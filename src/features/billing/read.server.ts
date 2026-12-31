@@ -59,10 +59,15 @@ export async function residentBilling(actor: Actor) {
 	return db.transaction(
 		async (tx) => {
 			const rows = await balances(tx, visible);
-			const originals = await tx
-				.select({ id: invoices.id })
+			const snapshots = await tx
+				.select({
+					id: invoices.id,
+					original: ownsProfile(actor, invoices.payerId),
+					processing: pending(),
+				})
 				.from(invoices)
-				.where(and(visible, ownsProfile(actor, invoices.payerId)));
+				.where(visible);
+			const metadata = new Map(snapshots.map((row) => [row.id, row]));
 			const payments = await tx
 				.select({
 					id: receipts.id,
@@ -89,7 +94,8 @@ export async function residentBilling(actor: Actor) {
 					installments: row.installments,
 					remittance: row.snapshot.remittance,
 					instructions: row.snapshot.policy.instructions,
-					original: originals.some((r) => r.id === row.id),
+					original: metadata.get(row.id)?.original ?? false,
+					processing: metadata.get(row.id)?.processing ?? 0,
 				})),
 			};
 		},

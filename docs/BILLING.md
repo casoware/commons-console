@@ -32,6 +32,12 @@ Map receivables, unapplied payments, processor clearing and processor fees. An o
 - Review attempts and verified events in **Processor**. Refresh status after resolving a missing grant, mapping or closed period. Never repeat an uncertain payment. A checkout dispatch can reuse its exact provider key for 23 hours. Investigate an ambiguous automatic debit or older dispatch directly with the merchant. Do not create a replacement charge.
 - Provider returns and disputes use linked corrections. For a partial refund combining an assessment and a recovered fee, reconcile the split before posting. A credit already applied elsewhere requires review. Automatic payouts must reconcile to every linked balance transaction and one exact bank deposit. Unknown adjustments and mismatches stay unmatched. Investigate failed payouts after a bank match separately.
 
+## Resident balances
+
+Choose **My homes** in your personal account. Select a property by lot and street address to see its balance, earliest unpaid installment, check instructions and statement. The outstanding total includes payments still processing. Wait for those payments to clear before paying that portion again. Confirm the property before continuing to online checkout.
+
+Approved co-owners see the same household obligation. Each person sees only their own receipts and the original invoices addressed to them. Switching properties clears any payment form in progress. Use **Forms and submission status** to follow requests and **Profile and notification settings** to review delivery preferences.
+
 ## Schedules and collections
 
 **Collections** shows installment aging by issue period and property. The settlement percentage includes all applied receipts and credits. Invoice rules take precedence over a single charge type and then the association default. A disabled override blocks the broader rule. Due-day overrides affect the review date for a single installment. Original documents and automatic debit dates remain unchanged.

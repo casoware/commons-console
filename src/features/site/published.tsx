@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+
 import { sections } from "./input";
 import type { publicSite } from "./site.functions";
 
@@ -105,6 +106,9 @@ const groups = ["news", "faq", "contact", "closing", "form"] as const;
 export function PublicHome({ site }: { site: Site }) {
 	const [search, setSearch] = useState("");
 	const term = search.trim().toLowerCase();
+	function clearFilter() {
+		if (search) setSearch("");
+	}
 	const visible = site.entries.filter((row) =>
 		[row.title, row.body, row.email].some((v) =>
 			v.toLowerCase().includes(term),
@@ -146,12 +150,14 @@ export function PublicHome({ site }: { site: Site }) {
 					</div>
 				)}
 				{news && (
-					<a
-						href="#news"
+					<Link
+						to="/"
+						hash="news"
+						onClick={clearFilter}
 						className="block border-t border-emerald-700 pt-4 text-sm hover:underline"
 					>
 						<strong>Latest notice</strong> · {news.title}
-					</a>
+					</Link>
 				)}
 			</div>
 			<nav
@@ -169,59 +175,65 @@ export function PublicHome({ site }: { site: Site }) {
 					<IconFiles size={17} aria-hidden />
 					Find documents
 				</Link>
-				{has("contact") && (
-					<a href="#contact" className={button}>
-						<IconMail size={17} aria-hidden />
-						Contact the board
-					</a>
-				)}
-				{has("closing") && (
-					<a href="#closing" className={button}>
-						Request closing information
-					</a>
-				)}
+				<Link to="/" hash="contact" className={button} onClick={clearFilter}>
+					<IconMail size={17} aria-hidden />
+					Contact the board
+				</Link>
+				<Link to="/" hash="closing" className={button} onClick={clearFilter}>
+					Request closing information
+				</Link>
 				{has("form") && (
-					<a href="#form" className={button}>
+					<Link to="/" hash="form" className={button} onClick={clearFilter}>
 						Forms
-					</a>
+					</Link>
 				)}
 			</nav>
 			{groups.some(has) && (
-				<>
-					<input
-						type="search"
-						className={field}
-						aria-label="Search public information"
-						placeholder="Search public information"
-						value={search}
-						onChange={(e) => setSearch(e.target.value)}
-					/>
-					{groups.map((key) => {
-						const rows = visible.filter((r) => r.section === key);
-						if (!rows.length) return null;
-						return (
-							<section key={key} id={key} className={panel}>
-								<h2 className={heading}>
-									{key === "form" ? "Forms" : sections[key]}
-								</h2>
-								{key === "form" ? (
-									<FormsList entries={rows} />
-								) : (
-									<div className="divide-y">
-										{rows.map((row) => (
-											<EntryView row={row} key={row.id} />
-										))}
-									</div>
-								)}
-							</section>
-						);
-					})}
-					{term &&
-						!visible.some((row) =>
-							groups.some((key) => row.section === key),
-						) && <p>No matching public information.</p>}
-				</>
+				<input
+					type="search"
+					className={field}
+					aria-label="Search public information"
+					placeholder="Search public information"
+					value={search}
+					onChange={(e) => setSearch(e.target.value)}
+				/>
 			)}
+			{groups.map((key) => {
+				const rows = visible.filter((r) => r.section === key);
+				const service = key === "contact" || key === "closing";
+				const forms = service
+					? visible.filter((r) => r.section === "form" && r.template === key)
+					: [];
+				if (!rows.length && !forms.length && (!service || term)) return null;
+				return (
+					<section key={key} id={key} className={panel}>
+						<h2 className={heading}>
+							{key === "form" ? "Forms" : sections[key]}
+						</h2>
+						{!rows.length && !forms.length && (
+							<p>
+								{key === "contact"
+									? "Board contact details have not been published."
+									: "Closing instructions have not been published."}
+							</p>
+						)}
+						{!!forms.length && <FormsList entries={forms} />}
+						{key === "form" ? (
+							<FormsList entries={rows} />
+						) : (
+							<div className="divide-y">
+								{rows.map((row) => (
+									<EntryView row={row} key={row.id} />
+								))}
+							</div>
+						)}
+					</section>
+				);
+			})}
+			{term &&
+				!visible.some((row) => groups.some((key) => row.section === key)) && (
+					<p>No matching public information.</p>
+				)}
 		</section>
 	);
 }

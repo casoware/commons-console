@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { HomeBilling } from "#/features/billing/home";
 import { ResidentUpdates } from "#/features/meetings/community";
@@ -17,6 +17,7 @@ import { OpenVotes } from "#/features/voting/controls";
 export const Route = createFileRoute("/app/resident")({ component: Resident });
 function Resident() {
 	const { user, access } = Route.useRouteContext();
+	const [selected, setSelected] = useState("");
 	const [search, setSearch] = useState("");
 	const query = useQuery({
 		queryKey: ["resident", user.id, access.officeId],
@@ -34,15 +35,60 @@ function Resident() {
 		);
 	if (!data) return <p role="status">Loading homes…</p>;
 	const { profile } = data;
+	const home = data.homes.find((row) => row.id === selected) ?? data.homes[0];
 	const term = search.trim().toLowerCase();
 	const directory = data.directory.filter((row) =>
 		Object.values(row).some((value) => value?.toLowerCase().includes(term)),
 	);
+	const community = (
+		<>
+			<OpenVotes scope={user.id} />
+			<nav
+				aria-label="Resident services"
+				className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border bg-card px-4 py-1 text-sm font-medium text-primary [&_a]:py-2 [&_a]:underline [&_a]:underline-offset-2"
+			>
+				<Link to="/app/documents">Published records</Link>
+				<Link to="/app/forms">Forms and submission status</Link>
+				<Link to="/app/notifications">Messages and notifications</Link>
+				<Link to="/app/meetings">Meetings</Link>
+				{profile && <a href="#profile">Profile and notification settings</a>}
+				<Link to="/app/security">Account security</Link>
+			</nav>
+			<ResidentUpdates scope={user.id} />
+		</>
+	);
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
 			<h1 className="text-3xl font-semibold tracking-tight">My homes</h1>
-			<OpenVotes scope={user.id} />
-			<ResidentUpdates scope={user.id} />
+			{home && (
+				<div id="billing" className="space-y-3">
+					{data.homes.length > 1 && (
+						<label className="block text-sm font-medium">
+							Selected property
+							<select
+								className={`${field} max-w-full`}
+								value={home.id}
+								onChange={(event) => setSelected(event.target.value)}
+							>
+								{data.homes.map((row) => (
+									<option value={row.id} key={row.id}>
+										Lot {row.lotId} · {row.streetAddress}
+									</option>
+								))}
+							</select>
+						</label>
+					)}
+					<HomeBilling
+						key={home.id}
+						userId={user.id}
+						home={home}
+						today={data.today}
+					>
+						{community}
+					</HomeBilling>
+				</div>
+			)}
+			{!home && community}
 			<MemberPackets scope={user.id} />
 			{data.invitations.length > 0 && (
 				<section className={panel}>
@@ -68,24 +114,10 @@ function Resident() {
 					))}
 				</section>
 			)}
-			{data.homes.length === 0 ? (
-				<p className={panel}>No approved homes.</p>
-			) : (
-				<ul className="grid gap-3 sm:grid-cols-2">
-					{data.homes.map((row) => (
-						<li key={row.id} className={panel}>
-							<strong>Lot {row.lotId}</strong>
-							<p>{row.streetAddress}</p>
-						</li>
-					))}
-				</ul>
-			)}
-			{data.homes.length > 0 && (
-				<HomeBilling homes={data.homes} userId={user.id} />
-			)}
+			{!home && <p className={panel}>No approved homes.</p>}
 			{profile && (
 				<>
-					<div className={panel}>
+					<div id="profile" className={panel}>
 						<h2 className={heading}>{profile.name}</h2>
 						<p>
 							{profile.email || "No contact email"} ·{" "}

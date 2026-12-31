@@ -12,12 +12,14 @@ import {
 type Offers = NonNullable<Awaited<ReturnType<typeof getMethods>>["result"]>;
 export function OnlinePayment({
 	id,
+	property,
 	remaining,
 	parts,
 	offers,
 	reload,
 }: {
 	id: string;
+	property: string;
 	remaining: number;
 	parts: { dueOn: string; remaining: number }[];
 	offers: Offers;
@@ -208,6 +210,9 @@ export function OnlinePayment({
 							Stripe confirms method and wallet availability. Bank debits can
 							take several business days to clear.
 						</p>
+						<label className="block font-medium">
+							<input type="checkbox" required /> Confirm payment for {property}
+						</label>
 						{methods.map((method) => {
 							const price = quote(settings, method, cents, pending.today);
 							return (

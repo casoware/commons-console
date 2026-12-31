@@ -53,6 +53,7 @@ const projection = {
 	body: p.body,
 	email: p.email,
 	section: p.section,
+	template: p.template,
 	startsAt: p.startsAt,
 	endsAt: p.endsAt,
 	publishedAt: p.publishedAt,
