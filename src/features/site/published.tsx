@@ -136,7 +136,7 @@ export function PublicHome({ site }: { site: Site }) {
 						)}
 					</div>
 				))}
-			<div className="space-y-4 rounded-2xl bg-emerald-950 p-6 text-emerald-50 dark:border dark:border-emerald-900">
+			<div className="brand-panel space-y-4 rounded-2xl p-6">
 				<div className="flex items-start gap-3">
 					<IconHome className="mt-1 shrink-0" size={26} aria-hidden />
 					<h1 className="text-3xl font-semibold leading-tight tracking-tight">
@@ -154,7 +154,7 @@ export function PublicHome({ site }: { site: Site }) {
 						to="/"
 						hash="news"
 						onClick={clearFilter}
-						className="block border-t border-emerald-700 pt-4 text-sm hover:underline"
+						className="block border-t pt-4 text-sm hover:underline"
 					>
 						<strong>Latest notice</strong> · {news.title}
 					</Link>

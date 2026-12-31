@@ -11,6 +11,16 @@ button, a { transition: opacity 150ms, background-color 150ms; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 h1, h2, h3 { color: var(--sidebar-foreground); }
+/* Evergreen panels carry their own foreground. Headings and rich text follow it. */
+.brand-panel {
+  --panel: var(--sidebar-primary); --on-panel: var(--sidebar-primary-foreground);
+  background: var(--panel); color: var(--on-panel);
+  --rich-foreground: var(--on-panel); --rich-primary: var(--on-panel); --rich-muted-foreground: var(--on-panel);
+  --rich-background: var(--panel); --rich-card: var(--panel); --rich-muted: color-mix(in srgb, var(--on-panel) 8%, var(--panel));
+  --rich-code-keyword: var(--on-panel); --rich-code-string: var(--on-panel); --rich-code-number: var(--on-panel); --rich-code-title: var(--on-panel); --rich-code-comment: var(--on-panel);
+}
+.dark .brand-panel { --panel: var(--accent); --on-panel: var(--accent-foreground); border: 1px solid var(--border); }
+.brand-panel :is(h1, h2, h3) { color: inherit; }
 .workspace-link { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: .5rem .75rem; border-radius: var(--radius); font-size: .875rem; font-weight: 500; }
 .workspace-link:hover, .workspace-link[aria-current="page"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
 .workspace-link[aria-current="page"] { font-weight: 650; }

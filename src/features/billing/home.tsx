@@ -66,10 +66,7 @@ export function HomeBilling({
 	const next = open.find((row) => row.remaining > row.processing);
 	return (
 		<section className="space-y-3 text-sm">
-			<div
-				aria-live="polite"
-				className="space-y-3 rounded-xl bg-emerald-950 p-4 text-emerald-50 dark:border dark:border-emerald-900"
-			>
+			<div aria-live="polite" className="brand-panel space-y-3 rounded-xl p-4">
 				<h2 className="text-lg font-semibold">{property}</h2>
 				{bills.length ? (
 					<>
@@ -97,7 +94,7 @@ export function HomeBilling({
 						)}
 						{next ? (
 							<a
-								className="inline-block rounded-lg bg-emerald-50 px-3 py-2 font-medium text-emerald-950 hover:underline"
+								className="inline-block rounded-lg bg-(--on-panel) px-3 py-2 font-medium text-(--panel) hover:underline"
 								href={`#invoice-${next.id}`}
 							>
 								Review and pay {next.number}
