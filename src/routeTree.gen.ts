@@ -17,6 +17,7 @@ import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
+import { Route as ApiFinancialRouteImport } from './routes/api/financial'
 import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMailAttachmentRouteImport } from './routes/api/mail-attachment'
@@ -90,6 +91,11 @@ const ApiBillingRoute = ApiBillingRouteImport.update({
 const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
   id: '/api/documents',
   path: '/api/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFinancialRoute = ApiFinancialRouteImport.update({
+  id: '/api/financial',
+  path: '/api/financial',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFormsRoute = ApiFormsRouteImport.update({
@@ -272,6 +278,7 @@ export interface FileRoutesByFullPath {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
+  '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
@@ -315,6 +322,7 @@ export interface FileRoutesByTo {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
+  '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
@@ -360,6 +368,7 @@ export interface FileRoutesById {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
+  '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
@@ -406,6 +415,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/billing'
     | '/api/documents'
+    | '/api/financial'
     | '/api/forms'
     | '/api/health'
     | '/api/mail-attachment'
@@ -449,6 +459,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/billing'
     | '/api/documents'
+    | '/api/financial'
     | '/api/forms'
     | '/api/health'
     | '/api/mail-attachment'
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/billing'
     | '/api/documents'
+    | '/api/financial'
     | '/api/forms'
     | '/api/health'
     | '/api/mail-attachment'
@@ -538,6 +550,7 @@ export interface RootRouteChildren {
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiBillingRoute: typeof ApiBillingRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
+  ApiFinancialRoute: typeof ApiFinancialRoute
   ApiFormsRoute: typeof ApiFormsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMailAttachmentRoute: typeof ApiMailAttachmentRoute
@@ -611,6 +624,13 @@ declare module '@tanstack/react-router' {
       path: '/api/documents'
       fullPath: '/api/documents'
       preLoaderRoute: typeof ApiDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/financial': {
+      id: '/api/financial'
+      path: '/api/financial'
+      fullPath: '/api/financial'
+      preLoaderRoute: typeof ApiFinancialRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/forms': {
@@ -909,6 +929,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiBillingRoute: ApiBillingRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
+  ApiFinancialRoute: ApiFinancialRoute,
   ApiFormsRoute: ApiFormsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMailAttachmentRoute: ApiMailAttachmentRoute,

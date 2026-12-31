@@ -19,9 +19,18 @@ import {
 import { chargeKinds, itemCents, total } from "./model";
 
 export function Invoices({ books, save, deliver }: Screen) {
-	const [filter, setFilter] = useState("");
+	const [filter, setFilter] = useState(() =>
+		typeof window === "undefined"
+			? ""
+			: (new URLSearchParams(window.location.search).get("invoice") ?? ""),
+	);
 	const matches = books.invoices.filter((row) =>
-		[row.displayNumber, row.snapshot.recipient.name, row.snapshot.property]
+		[
+			row.id,
+			row.displayNumber,
+			row.snapshot.recipient.name,
+			row.snapshot.property,
+		]
 			.join(" ")
 			.toLowerCase()
 			.includes(filter.trim().toLowerCase()),

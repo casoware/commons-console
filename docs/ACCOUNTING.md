@@ -45,3 +45,22 @@ Check the account, transaction count, signed total and rows before confirming. T
 Check institution support before connecting. In **Statements**, enter a fresh SimpleFIN Bridge setup token and the desired start date. Map each USD account to its register. Daily refresh is off until enabled. The scheduled job rechecks the effective office and grants of the person who saved the mapping. Choose **Refresh now** to retrieve another window. Each fetch covers at most 30 days, including a week of overlap on later requests. A feed more than 48 hours behind is marked out of date.
 
 The connection is encrypted using a key derived from the installation’s authentication secret. A replacement secret requires reconnection. Reconnecting resets the mappings and turns off automatic refresh. Disconnecting removes the local credential and preserves imported records. Revoke access with SimpleFIN Bridge as well. Manual entries and file imports remain available independently.
+
+## Reconcile bank statements
+
+1. Import a saved CSV or OFX statement and resolve pending and duplicate observations. Use **Reconcile** to select its register, original file, inclusive dates and signed opening and closing balances.
+2. Review each bank line. Suggestions use the amount, nearby date, reference, counterparty, and a verified payout link where present. A suggestion never posts a transaction. Select a candidate or combine several journal lines whose signed amounts equal the bank line. Review both registers for transfers. Enter missing fees, interest and adjustments through the journal, then refresh.
+3. Check the prior closing, outstanding withdrawals, deposits in transit, unmatched lines and differences. Only the first reconciliation uses the verified opening entry or zero opening. Completion requires exact agreement and an original covering the posted lines. It saves the source, reviewed matches and cleared dates together.
+4. To correct a statement, reopen the latest reconciliation with approval and a reason. Reopen any overlapping financial lock first. Earlier versions remain available. Opening a reconciliation restores prior manual clearance dates. Reconcile the corrected period again.
+
+## Reports and treasurer review
+
+**Treasurer review** groups current bank exceptions, outstanding and undeposited amounts, overdue balances, returns, missing evidence, approvals and upcoming bills. Open a count and follow the record or the permitted action. Bank status is association-wide. Vendor details require vendor and payable view permissions.
+
+**Reports** uses the selected date range and optional fund. Compare the previous year and drill through to journal lines and evidence. Journal and trial amounts are debit positive and credit negative. Balance-sheet accounts use their natural sides. The income statement uses recognition dates. Cash flows show posted bank-account movements. Aging uses installment due dates and obligations outstanding through the selected date. Annual budgets compare against selected-period activity. PDF and spreadsheet-safe CSV downloads require accounting export authority. CSV amounts are integer USD cents.
+
+## Close and archive
+
+Preview a month end or the configured fiscal year end under **Close and archive**. Review every exception and reconciliation. Saving with correction and approval authority freezes the board packet and locks all posting paths for that range. Accounts carry forward through the continuing ledger. The carry-forward schedule combines accumulated income and expenses by fund without posting duplicate openings. Annual packets preserve the reports for download even if the period is reopened. A viewer needs the applicable vendor and payable permissions for packets containing restricted vendor details.
+
+Only the separate totals shown under **Member summary** can be approved and then published. Publication requires its own accounting permission. Approved households see the released totals in **My homes**. Withdrawal removes that release. Reopening requires correction and approval authority, records the reason and retires the member release. Reopen every covering period before posting a dated correction, then review and close each again.

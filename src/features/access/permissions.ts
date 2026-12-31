@@ -27,6 +27,7 @@ export const actions = [
 	"accounting.post",
 	"accounting.approve",
 	"accounting.send",
+	"accounting.publish",
 	"vendors.view",
 	"vendors.correct",
 	"vendors.approve",

@@ -18,9 +18,15 @@ import {
 	panel,
 	primary,
 } from "#/features/accounting/style";
+import { Reports } from "#/features/reports/view";
 
 export const Route = createFileRoute("/app/accounting")({
 	component: Accounting,
+	validateSearch: (params: Record<string, unknown>) => ({
+		entry: typeof params.entry === "string" ? params.entry : undefined,
+		register: typeof params.register === "string" ? params.register : undefined,
+		review: params.review === 1,
+	}),
 });
 
 type Setup = Awaited<ReturnType<typeof getSetup>>;
@@ -30,6 +36,10 @@ type Submit = (
 ) => void;
 type EditorProps = { setup: Setup; submit: Submit };
 const sections = {
+	review: "Treasurer review",
+	reconcile: "Reconcile",
+	reports: "Reports",
+	close: "Close and archive",
 	journal: "Journal",
 	registers: "Registers",
 	budgets: "Budgets",
@@ -40,9 +50,18 @@ const sections = {
 	period: "Fiscal periods",
 };
 function Accounting() {
-	const { user } = Route.useRouteContext();
-	const [section, setSection] = useState<keyof typeof sections>("account");
-	const [entryId, setEntryId] = useState("");
+	const { user, access } = Route.useRouteContext();
+	const search = Route.useSearch();
+	const [section, setSection] = useState<keyof typeof sections>(
+		search.entry
+			? "journal"
+			: search.register
+				? "registers"
+				: search.review
+					? "review"
+					: "account",
+	);
+	const [entryId, setEntryId] = useState(search.entry ?? "");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
@@ -116,6 +135,25 @@ function Accounting() {
 					{section !== "journal" && !setup.settings.editable && (
 						<p>Read only</p>
 					)}
+					{(section === "review" ||
+						section === "reports" ||
+						section === "reconcile" ||
+						section === "close") && (
+						<Reports
+							key={section}
+							setup={setup}
+							scope={user.id + "/" + access.officeId}
+							tab={section}
+							journal={(id) => {
+								setEntryId(id);
+								setSection("journal");
+							}}
+							navigate={(tab) => {
+								setEntryId("");
+								setSection(tab);
+							}}
+						/>
+					)}
 					{section === "journal" && (
 						<Journal setup={setup} userId={user.id} entryId={entryId} />
 					)}
@@ -123,6 +161,7 @@ function Accounting() {
 						section === "budgets" ||
 						section === "statements") && (
 						<FinanceView
+							initialBank={search.register}
 							setup={setup}
 							userId={user.id}
 							tab={section}

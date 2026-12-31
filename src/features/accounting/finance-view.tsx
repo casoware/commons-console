@@ -23,13 +23,20 @@ export type FinanceProps = {
 	refresh: () => Promise<void>;
 };
 type ViewProps = {
+	initialBank?: string;
 	setup: Setup;
 	userId: string;
 	tab: "registers" | "statements" | "budgets";
 	openJournal: (id: string) => void;
 };
 
-export function FinanceView({ setup, userId, tab, openJournal }: ViewProps) {
+export function FinanceView({
+	setup,
+	userId,
+	tab,
+	openJournal,
+	initialBank,
+}: ViewProps) {
 	const query = useQuery({
 		queryKey: ["finance", userId],
 		queryFn: () => getFinance(),
@@ -43,7 +50,7 @@ export function FinanceView({ setup, userId, tab, openJournal }: ViewProps) {
 		retry: false,
 		enabled: tab !== "statements",
 	});
-	const [selection, setSelection] = useState("");
+	const [selection, setSelection] = useState(initialBank ?? "");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");

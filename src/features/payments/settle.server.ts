@@ -137,6 +137,7 @@ export async function reconcilePayment(
 				next <= original &&
 				(!row.recovery || !next || next === original),
 		);
+		const previousReceipt = receiptId;
 		if (movement.amount && receiptId) {
 			await reverseReceipt(
 				tx,
@@ -185,7 +186,7 @@ export async function reconcilePayment(
 			id: movement.id,
 			movement,
 			attemptId: row.id,
-			receiptId,
+			receiptId: receiptId ?? previousReceipt,
 			entryId: entry?.id,
 		});
 		settled = next;

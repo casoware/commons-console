@@ -297,6 +297,7 @@ export async function requireOpenPeriod(
 				lte(fiscalPeriods.startsOn, accountingDate),
 				gte(fiscalPeriods.endsOn, accountingDate),
 				eq(fiscalPeriods.locked, false),
+				sql`not exists(select 1 from financial_close where reopened_at is null and ${accountingDate}::date between starts_on and ends_on)`,
 			),
 		)
 		.for("share");

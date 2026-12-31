@@ -210,6 +210,13 @@ export async function changeFinance(
 			});
 		}
 		case "clear": {
+			const paired = await tx.execute(
+				sql`select 1 from bank_reconciliation r, jsonb_array_elements(r.snapshot->'book') b where ${allowed} and r.reopened_at is null and b->>'id'=${input.lineId} and b->>'matched' is not null`,
+			);
+			if (paired.rowCount)
+				throw new AccountingError(
+					"Reopen the reconciliation to change its cleared dates.",
+				);
 			const [last] = await tx
 				.select()
 				.from(clearanceEvents)

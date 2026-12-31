@@ -1,0 +1,256 @@
+import { z } from "zod";
+import { total } from "../billing/model";
+import { dayDistance } from "../payments/model";
+
+const id = z.uuid(),
+	date = z.iso.date(),
+	reason = z.string().trim().min(1).max(240);
+export const filters = z
+	.strictObject({ from: date, to: date, fundId: id.optional() })
+	.refine((v) => v.from <= v.to);
+export type Filters = z.infer<typeof filters>;
+export const period = z.strictObject({
+	kind: z.enum(["month", "year"]),
+	endsOn: date,
+});
+export const reconciliation = z
+	.strictObject({
+		bankId: id,
+		importId: id,
+		startsOn: date,
+		endsOn: date,
+		opening: z.int(),
+		closing: z.int(),
+		matches: z
+			.array(
+				z.strictObject({
+					transactionId: id,
+					lineIds: z.array(id).min(1).max(500),
+				}),
+			)
+			.max(2000),
+	})
+	.refine((v) => v.startsOn <= v.endsOn);
+export type Reconciliation = z.infer<typeof reconciliation>;
+export const command = z.discriminatedUnion("action", [
+	z.strictObject({
+		action: z.literal("reconcile"),
+		id,
+		statement: reconciliation,
+		digest: z.string().length(64),
+	}),
+	z.strictObject({
+		action: z.literal("reopen"),
+		id,
+		target: z.enum(["reconciliation", "period"]),
+		reason,
+	}),
+	z.strictObject({
+		action: z.literal("close"),
+		id,
+		period,
+		digest: z.string().length(64),
+	}),
+	z.strictObject({ action: z.enum(["approve", "publish", "withdraw"]), id }),
+]);
+export type Command = z.infer<typeof command>;
+export type BookLine = {
+	id: string;
+	entryId: string;
+	day: string;
+	reference: string;
+	type: string;
+	party: string;
+	clearedOn?: string | null;
+	amount: number;
+	matched?: string;
+};
+export type BankLine = {
+	id: string;
+	day: string;
+	description: string;
+	amount: number;
+	payoutEntry?: string;
+};
+export type Reconciled = {
+	bank: BankLine[];
+	book: BookLine[];
+	adjustments: BookLine[];
+	unmatched: BankLine[];
+	transit: BookLine[];
+	checks: BookLine[];
+	expected: number;
+	statementVariance: number;
+	bookVariance: number;
+	bookBalance: number;
+	priorBalance: number;
+	openingVariance: number;
+};
+function sum(rows: { amount: number }[]) {
+	return total(rows.map((r) => r.amount));
+}
+const words = (s: string) =>
+	s
+		.toLowerCase()
+		.split(/[^a-z0-9]+/)
+		.filter((w) => w.length > 2);
+export function suggest(row: BankLine, book: BookLine[]) {
+	const candidates = book.filter(
+		(b) => !b.matched && (!row.payoutEntry || row.payoutEntry === b.entryId),
+	);
+	const entries = new Map<string, BookLine[]>();
+	for (const b of candidates)
+		entries.set(b.entryId, [...(entries.get(b.entryId) ?? []), b]);
+	const groups = [...entries.values()].filter((g) => g.length > 1);
+	const values = [...groups, ...candidates.map((b) => [b])].filter(
+		(g) => sum(g) === row.amount,
+	);
+	const description = words(row.description);
+	return values
+		.map((lines) => {
+			const item = lines[0];
+			const reasons = [];
+			if (item.entryId === row.payoutEntry) reasons.push("Payout");
+			if (words(item.reference).some((w) => description.includes(w)))
+				reasons.push("Reference");
+			if (words(item.party).some((w) => description.includes(w)))
+				reasons.push("Counterparty");
+			if (Math.abs(dayDistance(item.day, row.day)) <= 3) reasons.push("Date");
+			if (lines.length > 1) reasons.push("Split");
+			return {
+				lines,
+				reasons,
+				score: reasons.length + (row.payoutEntry ? 10 : 0),
+			};
+		})
+		.sort((a, b) => b.score - a.score);
+}
+export function calculate(
+	statement: Reconciliation,
+	bank: BankLine[],
+	book: BookLine[],
+	priorBalance: number,
+	openingEntries: number,
+) {
+	book = book.map((row) => ({ ...row, matched: undefined }));
+	const used = new Set<string>(),
+		matched = new Set<string>();
+	const byId = new Map(book.map((r) => [r.id, r]));
+	for (const match of statement.matches) {
+		const transaction = bank.find((r) => r.id === match.transactionId);
+		if (!transaction || matched.has(transaction.id)) return null;
+		matched.add(transaction.id);
+		const lines: BookLine[] = [];
+		for (const lineId of match.lineIds) {
+			const line = byId.get(lineId);
+			if (
+				!line ||
+				used.has(lineId) ||
+				(transaction.payoutEntry && transaction.payoutEntry !== line.entryId) ||
+				bank.some(
+					(t) => t.payoutEntry === line.entryId && t.id !== transaction.id,
+				)
+			)
+				return null;
+			used.add(lineId);
+			line.matched = transaction.id;
+			lines.push(line);
+		}
+		if (sum(lines) !== transaction.amount) return null;
+	}
+	const unmatched = bank.filter((row) => !matched.has(row.id));
+	const transit = book.filter((b) => !used.has(b.id) && b.amount > 0);
+	const checks = book.filter((b) => !used.has(b.id) && b.amount < 0);
+	const expected = total([statement.opening, sum(bank)]);
+	const bookBalance = total([openingEntries, sum(book)]);
+	const result: Reconciled = {
+		bank,
+		book,
+		unmatched,
+		transit,
+		checks,
+		adjustments: book.filter((r) =>
+			["adjustment", "fee", "interest"].includes(r.type),
+		),
+		expected,
+		priorBalance,
+		openingVariance: statement.opening - priorBalance,
+		statementVariance: statement.closing - expected,
+		bookBalance,
+		bookVariance: total([
+			statement.closing,
+			sum(transit),
+			sum(checks),
+			-bookBalance,
+		]),
+	};
+	return result;
+}
+export const isBalanced = (view: Reconciled) =>
+	!view.unmatched.length &&
+	!view.openingVariance &&
+	!view.statementVariance &&
+	!view.bookVariance;
+export const reportNames = {
+	balance: "Balance sheet",
+	income: "Income and expenses",
+	cash: "Cash flows",
+	trial: "Trial balance",
+	ledger: "General ledger",
+	journal: "Journal",
+	funds: "Fund activity",
+	budget: "Budget variance",
+	receivable: "Receivable aging",
+	payable: "Payable aging",
+	roll: "Assessment roll",
+	payments: "Payment history",
+	deposits: "Deposits",
+	fees: "Processor clearing and fees",
+	vendors: "Vendor totals",
+	reconciliation: "Reconciliations",
+	exceptions: "Treasurer review",
+	carry: "Carry-forward",
+};
+export type ReportName = keyof typeof reportNames;
+export const categories = Object.keys(reportNames) as ReportName[];
+export type Row = {
+	label: string;
+	detail: string;
+	amount: number;
+	date?: string;
+	entry?: string;
+	invoice?: string;
+	payable?: string;
+	statement?: string;
+	reconciliation?: string;
+	action?:
+		| "billing"
+		| "journal"
+		| "statements"
+		| "reconcile"
+		| "processor"
+		| "vendors";
+};
+export type Dataset = Record<ReportName, Row[]>;
+export type Totals = {
+	assets: number;
+	liabilities: number;
+	equity: number;
+	income: number;
+	expenses: number;
+	cash: number;
+};
+export type Report = {
+	filters: Filters;
+	reports: Dataset;
+	totals: Totals;
+	privateVendors: boolean;
+};
+export function signedInput(value: string) {
+	const match = /^(-?)(\d{1,14})(?:\.(\d{1,2}))?$/.exec(value.trim());
+	if (!match) return null;
+	const n = BigInt(match[2]) * 100n + BigInt((match[3] ?? "").padEnd(2, "0"));
+	return n > BigInt(Number.MAX_SAFE_INTEGER)
+		? null
+		: Number(n) * (match[1] ? -1 : 1);
+}

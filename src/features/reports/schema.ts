@@ -1,0 +1,75 @@
+import { sql } from "drizzle-orm";
+import {
+	check,
+	date,
+	index,
+	jsonb,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid,
+} from "drizzle-orm/pg-core";
+import { offices, user } from "../../db/schema";
+import { bankAccounts, statementImports } from "../accounting/finance-schema";
+import type { Reconciled, Reconciliation, Report, Totals } from "./model";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+const version = () => ({
+	id: uuid("id").primaryKey(),
+	startsOn: date("starts_on").notNull(),
+	endsOn: date("ends_on").notNull(),
+	digest: text("digest").notNull(),
+	actorId: text("actor_id")
+		.notNull()
+		.references(() => user.id),
+	officeId: uuid("office_id").references(() => offices.id),
+	createdAt: at("created_at").defaultNow().notNull(),
+	reopenedAt: at("reopened_at"),
+	reopenedBy: text("reopened_by").references(() => user.id),
+	reason: text("reason"),
+});
+export const reconciliations = pgTable(
+	"bank_reconciliation",
+	{
+		...version(),
+		bankId: uuid("bank_id")
+			.notNull()
+			.references(() => bankAccounts.id),
+		importId: uuid("import_id")
+			.notNull()
+			.references(() => statementImports.id),
+		statement: jsonb("statement").$type<Reconciliation>().notNull(),
+		snapshot: jsonb("snapshot").$type<Reconciled>().notNull(),
+	},
+	(t) => [
+		index("reconciled_bank").on(t.bankId, t.endsOn),
+		uniqueIndex("active_statement")
+			.on(t.importId)
+			.where(sql`${t.reopenedAt} is null`),
+		check("reconciled_range", sql`${t.startsOn}<=${t.endsOn}`),
+	],
+);
+export const closings = pgTable(
+	"financial_close",
+	{
+		...version(),
+		kind: text("kind").$type<"month" | "year">().notNull(),
+		snapshot: jsonb("snapshot").$type<Report>().notNull(),
+		summary: jsonb("summary").$type<Totals>().notNull(),
+		approvedAt: at("approved_at"),
+		approvedBy: text("approved_by").references(() => user.id),
+		publishedAt: at("published_at"),
+		publishedBy: text("published_by").references(() => user.id),
+		withdrawnAt: at("withdrawn_at"),
+	},
+	(t) => [
+		uniqueIndex("active_close")
+			.on(t.kind, t.endsOn)
+			.where(sql`${t.reopenedAt} is null`),
+		check(
+			"financial_period",
+			sql`${t.kind} in ('month','year') and ${t.startsOn}<=${t.endsOn} and (${t.publishedAt} is null or ${t.approvedAt} is not null)`,
+		),
+	],
+);

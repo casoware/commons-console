@@ -19,7 +19,13 @@ import { Deposits, Payments } from "#/features/billing/payment-view";
 import { Collections } from "#/features/payments/collections-view";
 import { Processor } from "#/features/payments/processor-view";
 
-export const Route = createFileRoute("/app/billing")({ component: Billing });
+export const Route = createFileRoute("/app/billing")({
+	component: Billing,
+	validateSearch: (p: Record<string, unknown>) => ({
+		processor: p.processor === 1,
+		payments: p.payments === 1,
+	}),
+});
 const tabs = {
 	Invoices,
 	"New draft": NewDraft,
@@ -38,7 +44,10 @@ function Billing() {
 		retry: false,
 		gcTime: 0,
 	});
-	const [tab, setTab] = useState<keyof typeof tabs>("Invoices");
+	const search = Route.useSearch();
+	const [tab, setTab] = useState<keyof typeof tabs>(
+		search.processor ? "Processor" : search.payments ? "Payments" : "Invoices",
+	);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");

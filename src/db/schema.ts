@@ -468,7 +468,7 @@ export const accessGrants = pgTable(
 		check("access_scope", sql`num_nonnulls(${t.propertyId},${t.mailboxId})<=1`),
 		check(
 			"access_readonly",
-			sql`${t.role}!='accountant' or ${t.action} in ('accounting.view','accounting.export')`,
+			sql`${t.role}!='accountant' or ${t.action} in ('accounting.view','accounting.export','vendors.view','payables.view')`,
 		),
 		check(
 			"access_manage",
@@ -552,6 +552,7 @@ export * from "../features/meetings/schema";
 export * from "../features/migration/schema";
 export * from "../features/operations/schema";
 export * from "../features/payments/schema";
+export * from "../features/reports/schema";
 export * from "../features/site/schema";
 export * from "../features/vendors/schema";
 export * from "../features/voting/schema";
