@@ -1,0 +1,249 @@
+import { type FormEvent, useState } from "react";
+import { formatAmount, parseAmount } from "#/features/accounting/journal";
+import { button, input, primary } from "#/features/accounting/style";
+import type { getBilling } from "./billing.functions";
+import type { Delivery } from "./model";
+
+export type Books = NonNullable<
+	Awaited<ReturnType<typeof getBilling>>["result"]
+>;
+export type Screen = {
+	books: Books;
+	save: (input: unknown) => Promise<boolean>;
+	deliver: (data: Delivery) => Promise<boolean>;
+};
+export const link = "font-medium text-primary underline underline-offset-2";
+export const card =
+	"min-w-0 space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]";
+export const grid = "grid gap-3 sm:grid-cols-2";
+export function value(fields: FormData, key: string) {
+	return String(fields.get(key) ?? "").trim();
+}
+export function amount(fields: FormData, key: string) {
+	return parseAmount(value(fields, key)) ?? -1;
+}
+export function dates(fields: FormData) {
+	return value(fields, "due").split(/[,\s]+/);
+}
+export function localMoney(cents: number) {
+	return formatAmount(cents).replace(/[$,]/g, "");
+}
+export function Pdf({
+	type,
+	id,
+	title,
+}: {
+	type: string;
+	id: string;
+	title: string;
+}) {
+	return (
+		<a
+			target="_blank"
+			rel="noreferrer"
+			href={`/api/billing?type=${type}&id=${id}`}
+			className={link}
+		>
+			{title}
+		</a>
+	);
+}
+export function Fund({ books }: { books: Books }) {
+	return (
+		<label>
+			Fund
+			<select required name="fundId" className={input} defaultValue="">
+				<option value="">Select fund</option>
+				{books.funds
+					.filter((f) => f.active)
+					.map((f) => (
+						<option key={f.id} value={f.id}>
+							{f.code} · {f.name}
+						</option>
+					))}
+			</select>
+		</label>
+	);
+}
+export function Account({
+	books,
+	name = "accountId",
+	kind = "income",
+}: {
+	books: Books;
+	name?: string;
+	kind?: "income" | "offset" | "bank";
+}) {
+	return (
+		<label>
+			{kind === "income"
+				? "Income account"
+				: kind === "bank"
+					? "Refund bank"
+					: "Offset account"}
+			<select required className={input} name={name} defaultValue="">
+				<option value="">Select account</option>
+				{books.accounts
+					.filter(
+						(a) =>
+							a.active &&
+							(kind === "income"
+								? a.kind === "income"
+								: kind === "bank"
+									? books.banks.some((b) => b.accountId === a.id)
+									: a.kind === "income" || a.kind === "expense"),
+					)
+					.map((a) => (
+						<option key={a.id} value={a.id}>
+							{a.code} · {a.name}
+						</option>
+					))}
+			</select>
+		</label>
+	);
+}
+
+export function DeliveryControls({
+	books,
+	deliver,
+	target,
+	id,
+	email,
+	address,
+}: {
+	books: Books;
+	deliver: Screen["deliver"];
+	target: Delivery["target"];
+	id: string;
+	email?: string | null;
+	address?: string | null;
+}) {
+	const [request, setRequest] = useState(() => crypto.randomUUID());
+	const attempts = books.deliveries.filter(
+		(row) => (target === "invoice" ? row.invoiceId : row.receiptId) === id,
+	);
+	const uncertain = attempts.some((row) => row.state === "uncertain");
+	async function record(
+		event: FormEvent<HTMLFormElement>,
+		method: Delivery["method"],
+	) {
+		event.preventDefault();
+		const form = event.currentTarget;
+		const fields = new FormData(form);
+		if (
+			await deliver({
+				target,
+				targetId: id,
+				id: request,
+				method,
+				reviewed: fields.has("reviewed"),
+				sentOn: value(fields, "sentOn") || undefined,
+			})
+		) {
+			setRequest(crypto.randomUUID());
+			form.reset();
+		}
+	}
+	return (
+		<details>
+			<summary className="cursor-pointer font-medium">
+				Delivery · {attempts.length} attempts
+			</summary>
+			<div className="mt-2 space-y-3">
+				{attempts.map((row) => (
+					<p key={row.id}>
+						{row.sentOn ?? row.createdAt.toISOString().slice(0, 10)} ·{" "}
+						{row.method} · {row.destination} · {row.state}
+					</p>
+				))}
+				{books.access.send && (
+					<>
+						{email && (
+							<form
+								className="space-y-2"
+								onSubmit={(event) => record(event, "email")}
+							>
+								<p>Email to {email}</p>
+								{uncertain && (
+									<label className="flex items-center gap-2">
+										<input type="checkbox" required name="reviewed" /> I
+										reviewed the uncertain delivery before resending.
+									</label>
+								)}
+								<button type="submit" className={button}>
+									{attempts.some((row) => row.method === "email")
+										? "Resend email"
+										: "Send email"}
+								</button>
+							</form>
+						)}
+						{address && (
+							<form
+								className="flex flex-wrap items-end gap-2"
+								onSubmit={(event) => record(event, "postal")}
+							>
+								<p className="w-full whitespace-pre-line">{address}</p>
+								<label>
+									Mailed on
+									<input
+										name="sentOn"
+										type="date"
+										required
+										max={books.access.today}
+										className={input}
+									/>
+								</label>
+								<button type="submit" className={button}>
+									Record postal delivery
+								</button>
+							</form>
+						)}
+						{!address && !email && <p>No delivery address on file.</p>}
+					</>
+				)}
+			</div>
+		</details>
+	);
+}
+export function Correction({
+	action,
+	id,
+	save,
+}: {
+	action: "void" | "reverse";
+	id: string;
+	save: Screen["save"];
+}) {
+	return (
+		<details>
+			<summary className="cursor-pointer font-medium">
+				{action === "void" ? "Void invoice" : "Return or reverse"}
+			</summary>
+			<form
+				className="mt-2 flex flex-wrap items-end gap-2"
+				onSubmit={(event) => {
+					event.preventDefault();
+					const fields = new FormData(event.currentTarget);
+					void save({
+						action,
+						id,
+						reason: value(fields, "reason"),
+						accountingDate: value(fields, "date"),
+					});
+				}}
+			>
+				<label>
+					Accounting date
+					<input name="date" type="date" required className={input} />
+				</label>
+				<label className="min-w-0">
+					Reason
+					<input name="reason" required maxLength={160} className={input} />
+				</label>
+				<button type="submit" className={primary}>
+					Post reversal
+				</button>
+			</form>
+		</details>
+	);
+}

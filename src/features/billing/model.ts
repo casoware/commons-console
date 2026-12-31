@@ -1,0 +1,248 @@
+import { z } from "zod";
+import { roundCents } from "../accounting/journal";
+
+const id = z.uuid(),
+	date = z.iso.date().refine((d) => !d.startsWith("0000")),
+	cents = z.int().positive();
+const short = z.string().trim().min(1).max(160);
+const body = z.string().trim().min(1).max(1500);
+const dates = z
+	.array(date)
+	.min(1)
+	.max(48)
+	.refine((values) => values.every((d, i) => !i || d > values[i - 1]));
+export const policies = z.strictObject({
+	prefix: z
+		.string()
+		.trim()
+		.regex(/^[A-Za-z0-9-]{1,16}$/),
+	title: short,
+	terms: body,
+	instructions: body,
+	partial: z.boolean(),
+	order: z.enum(["oldest", "listed"]),
+});
+export type Policy = z.infer<typeof policies>;
+export const chargeKinds = {
+	annual: "Annual assessment",
+	special: "Special assessment",
+	closing: "Closing fee",
+	transfer: "Transfer fee",
+	form: "Form fee",
+	other: "Miscellaneous",
+	penalty: "Approved penalty",
+	discount: "Discount",
+	credit: "Credit",
+} as const;
+export const itemSchema = z
+	.strictObject({
+		kind: z.enum(Object.keys(chargeKinds) as (keyof typeof chargeKinds)[]),
+		description: short,
+		quantity: z.int().positive().max(1000000000),
+		unitCents: cents,
+		accountId: id,
+		authority: short.optional(),
+	})
+	.refine((item) => item.kind !== "penalty" || !!item.authority);
+export type Item = z.infer<typeof itemSchema>;
+export type Installment = { dueOn: string; cents: number };
+export type Recipient = {
+	id: string;
+	name: string;
+	email: string | null;
+	address: string | null;
+};
+export type Snapshot = {
+	recipient: Recipient;
+	association: string;
+	remittance: string;
+	policy: Policy;
+	property: string | null;
+	terms: string;
+	delivery: string;
+	reminders: string;
+};
+const common = { issueDate: date, dueDates: dates, fundId: id };
+export const draftSchema = z.strictObject({
+	...common,
+	payerId: id,
+	propertyId: id.optional(),
+	items: z
+		.array(itemSchema)
+		.min(1)
+		.max(100)
+		.refine((items) =>
+			items.every((row) => row.kind !== "annual" && row.kind !== "special"),
+		),
+	terms: body.optional(),
+	attachmentId: id.optional(),
+});
+export type Draft = z.infer<typeof draftSchema>;
+export const runSchema = z.strictObject({
+	...common,
+	year: z.int().min(1000).max(9999),
+	kind: z.enum(["annual", "special"]),
+	description: short,
+	expected: z.int().positive(),
+	amount: cents,
+	accountId: id,
+	delivery: z.enum(["email", "postal", "preference"]),
+	reminders: short,
+	exclusions: z.record(id, short),
+});
+export type Run = z.infer<typeof runSchema>;
+export type RunRow = {
+	propertyId: string;
+	property: string;
+	skip: string | null;
+	recipient: Recipient | null;
+	delivery: string;
+	issue: string | null;
+};
+export type RunPreview = {
+	rows: RunRow[];
+	count: number;
+	total: number;
+	fingerprint: string;
+	installments: Installment[];
+};
+export const receiptKinds = {
+	check: "Check",
+	cash: "Cash",
+	external: "External payment",
+	apply: "Apply credit",
+	refund: "Refund unapplied credit",
+	writeoff: "Write-off",
+	credit: "Credit memo",
+	adjustment: "Adjustment",
+} as const;
+const payment = {
+	id,
+	invoiceIds: z
+		.array(id)
+		.max(100)
+		.refine((ids) => new Set(ids).size === ids.length),
+	payerId: id,
+	propertyId: id.optional(),
+	fundId: id,
+	amount: cents,
+	receivedOn: date,
+	reference: short,
+	accountId: id.optional(),
+};
+const receiptSchema = z.strictObject({
+	...payment,
+	kind: z.enum(Object.keys(receiptKinds) as (keyof typeof receiptKinds)[]),
+});
+export type Receipt = z.infer<typeof receiptSchema>;
+export type PaymentInput = Omit<Receipt, "kind"> & {
+	kind: Receipt["kind"] | "provider";
+};
+const correction = { id, accountingDate: date, reason: short };
+export const issueAction = z.discriminatedUnion("action", [
+	z.strictObject({
+		action: z.literal("policy"),
+		policy: policies,
+		revision: z.int().nonnegative(),
+	}),
+	z.strictObject({ action: z.literal("draft"), id, draft: draftSchema }),
+	z.strictObject({ action: z.literal("issue"), id }),
+	z.strictObject({ action: z.literal("void"), ...correction }),
+	z.strictObject({ action: z.literal("run"), id, run: runSchema }),
+	z.strictObject({
+		action: z.literal("issueRun"),
+		id,
+		fingerprint: z.string().length(64),
+	}),
+	z.strictObject({ action: z.literal("receipt"), payment: receiptSchema }),
+	z.strictObject({ action: z.literal("reverse"), ...correction }),
+	z.strictObject({
+		action: z.literal("deposit"),
+		id,
+		receiptIds: z
+			.array(id)
+			.min(1)
+			.max(100)
+			.refine((ids) => new Set(ids).size === ids.length),
+		depositedOn: date,
+		reference: short,
+		bankId: id,
+	}),
+]);
+export type Change = z.infer<typeof issueAction>;
+export const deliverySchema = z.strictObject({
+	id,
+	target: z.enum(["invoice", "receipt"]),
+	targetId: id,
+	method: z.enum(["email", "postal"]),
+	sentOn: date.optional(),
+	reviewed: z.boolean(),
+});
+export type Delivery = z.infer<typeof deliverySchema>;
+export class BillingError extends Error {}
+export function requireBilling(
+	ok: unknown,
+	message = "Record unavailable. Check your access and refresh.",
+): asserts ok {
+	if (!ok) throw new BillingError(message);
+}
+export function itemCents(item: Item) {
+	const amount = roundCents(
+		BigInt(item.quantity) * BigInt(item.unitCents),
+		1000n,
+	);
+	requireBilling(amount > 0, "A line must total at least one cent.");
+	return ["discount", "credit"].includes(item.kind) ? -amount : amount;
+}
+export function total(values: number[]) {
+	const result = Number(values.reduce((sum, n) => sum + BigInt(n), 0n));
+	requireBilling(
+		Number.isSafeInteger(result),
+		"The total is outside the supported range.",
+	);
+	return result;
+}
+export function splitInstallments(
+	amount: number,
+	issueDate: string,
+	dueDates: string[],
+): Installment[] {
+	requireBilling(
+		amount >= dueDates.length && dueDates[0] >= issueDate,
+		"Use a positive total and ascending due dates on or after issue.",
+	);
+	const base = BigInt(amount) / BigInt(dueDates.length);
+	const remainder = amount % dueDates.length;
+	return dueDates.map((dueOn, index) => ({
+		dueOn,
+		cents: Number(base) + Number(index < remainder),
+	}));
+}
+export function allocate(
+	amount: number,
+	targets: {
+		invoiceId: string;
+		position: number;
+		dueOn: string;
+		remaining: number;
+	}[],
+	policy: Policy,
+) {
+	const rows = targets.slice();
+	if (policy.order === "oldest")
+		rows.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+	let excess = amount;
+	const applied: { invoiceId: string; position: number; cents: number }[] = [];
+	for (const row of rows) {
+		requireBilling(row.remaining >= 0, "An installment is overallocated.");
+		const cents = Math.min(row.remaining, excess);
+		if (!cents) continue;
+		requireBilling(
+			policy.partial || cents === row.remaining,
+			"Partial installment payments are not enabled.",
+		);
+		applied.push({ invoiceId: row.invoiceId, position: row.position, cents });
+		excess -= cents;
+	}
+	return { applied, excess };
+}

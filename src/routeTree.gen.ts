@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as FollowUpRouteImport } from './routes/follow-up'
 import { Route as RecordsRouteImport } from './routes/records'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
+import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -24,6 +25,7 @@ import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
+import { Route as AppBillingRouteImport } from './routes/app.billing'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppFormsRouteImport } from './routes/app.forms'
 import { Route as AppInboxRouteImport } from './routes/app.inbox'
@@ -59,6 +61,11 @@ const RecordsRoute = RecordsRouteImport.update({
 const ApiAssociationLogoRoute = ApiAssociationLogoRouteImport.update({
   id: '/api/association-logo',
   path: '/api/association-logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingRoute = ApiBillingRouteImport.update({
+  id: '/api/billing',
+  path: '/api/billing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
@@ -109,6 +116,11 @@ const AppAccessRoute = AppAccessRouteImport.update({
 const AppAccountingRoute = AppAccountingRouteImport.update({
   id: '/accounting',
   path: '/accounting',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDocumentsRoute = AppDocumentsRouteImport.update({
@@ -173,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
+  '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
@@ -182,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
@@ -200,6 +214,7 @@ export interface FileRoutesByTo {
   '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
+  '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
@@ -209,6 +224,7 @@ export interface FileRoutesByTo {
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
@@ -229,6 +245,7 @@ export interface FileRoutesById {
   '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
+  '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
@@ -238,6 +255,7 @@ export interface FileRoutesById {
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
@@ -259,6 +277,7 @@ export interface FileRouteTypes {
     | '/follow-up'
     | '/records'
     | '/api/association-logo'
+    | '/api/billing'
     | '/api/documents'
     | '/api/forms'
     | '/api/health'
@@ -268,6 +287,7 @@ export interface FileRouteTypes {
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
+    | '/app/billing'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
@@ -286,6 +306,7 @@ export interface FileRouteTypes {
     | '/follow-up'
     | '/records'
     | '/api/association-logo'
+    | '/api/billing'
     | '/api/documents'
     | '/api/forms'
     | '/api/health'
@@ -295,6 +316,7 @@ export interface FileRouteTypes {
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
+    | '/app/billing'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
@@ -314,6 +336,7 @@ export interface FileRouteTypes {
     | '/follow-up'
     | '/records'
     | '/api/association-logo'
+    | '/api/billing'
     | '/api/documents'
     | '/api/forms'
     | '/api/health'
@@ -323,6 +346,7 @@ export interface FileRouteTypes {
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
+    | '/app/billing'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
@@ -343,6 +367,7 @@ export interface RootRouteChildren {
   FollowUpRoute: typeof FollowUpRoute
   RecordsRoute: typeof RecordsRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
+  ApiBillingRoute: typeof ApiBillingRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiFormsRoute: typeof ApiFormsRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -389,6 +414,13 @@ declare module '@tanstack/react-router' {
       path: '/api/association-logo'
       fullPath: '/api/association-logo'
       preLoaderRoute: typeof ApiAssociationLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing': {
+      id: '/api/billing'
+      path: '/api/billing'
+      fullPath: '/api/billing'
+      preLoaderRoute: typeof ApiBillingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/documents': {
@@ -459,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/accounting'
       fullPath: '/app/accounting'
       preLoaderRoute: typeof AppAccountingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/billing': {
+      id: '/app/billing'
+      path: '/billing'
+      fullPath: '/app/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/documents': {
@@ -544,6 +583,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAccessRoute: typeof AppAccessRoute
   AppAccountingRoute: typeof AppAccountingRoute
+  AppBillingRoute: typeof AppBillingRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppFormsRoute: typeof AppFormsRoute
   AppInboxRoute: typeof AppInboxRoute
@@ -559,6 +599,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAccessRoute: AppAccessRoute,
   AppAccountingRoute: AppAccountingRoute,
+  AppBillingRoute: AppBillingRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppFormsRoute: AppFormsRoute,
   AppInboxRoute: AppInboxRoute,
@@ -579,6 +620,7 @@ const rootRouteChildren: RootRouteChildren = {
   FollowUpRoute: FollowUpRoute,
   RecordsRoute: RecordsRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
+  ApiBillingRoute: ApiBillingRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiFormsRoute: ApiFormsRoute,
   ApiHealthRoute: ApiHealthRoute,

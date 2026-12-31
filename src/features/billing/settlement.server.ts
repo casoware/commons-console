@@ -1,0 +1,408 @@
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import {
+	bankAccounts,
+	journalLines,
+	ledgerAccounts,
+	postingMappings,
+} from "#/db/schema";
+import type { Actor } from "#/features/access/access.server";
+import type { LineInput } from "#/features/accounting/journal";
+import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
+import {
+	authorize,
+	balances,
+	fingerprint,
+	lockBilling,
+	logChange,
+	policy,
+	recipient,
+	type Tx,
+} from "./context.server";
+import {
+	allocate,
+	type Change,
+	type PaymentInput,
+	requireBilling,
+	total,
+} from "./model";
+import { allocations, deposits, receipts } from "./schema";
+
+async function available(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	input: { fundId: string; payerId: string; propertyId?: string | null },
+) {
+	const [row] = await tx
+		.select({ cents: sql<string>`coalesce(sum(${receipts.creditDelta}),0)` })
+		.from(receipts)
+		.where(
+			and(
+				allowed,
+				isNull(receipts.reversalId),
+				eq(receipts.fundId, input.fundId),
+				eq(receipts.payerId, input.payerId),
+				input.propertyId
+					? eq(receipts.propertyId, input.propertyId)
+					: isNull(receipts.propertyId),
+			),
+		);
+	return Number(row.cents);
+}
+
+// A remapping cannot silently move an existing receivable or held check to
+// another control. Require review before settling across a changed control.
+async function checkControl(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	entries: string[],
+	purpose: "receivables" | "undeposited",
+) {
+	if (!entries.length) return;
+	const linked = await tx
+		.select({ entry: journalLines.entryId })
+		.from(journalLines)
+		.innerJoin(
+			postingMappings,
+			and(
+				eq(postingMappings.fundId, journalLines.fundId),
+				eq(postingMappings.accountId, journalLines.accountId),
+				eq(postingMappings.purpose, purpose),
+			),
+		)
+		.where(
+			and(
+				allowed,
+				eq(journalLines.purpose, purpose),
+				inArray(journalLines.entryId, entries),
+			),
+		);
+	requireBilling(
+		new Set(linked.map((r) => r.entry)).size === entries.length,
+		"The control account changed. Review its mapping before settlement.",
+	);
+}
+const correction = (kind: PaymentInput["kind"]) =>
+	["writeoff", "credit", "adjustment", "refund"].includes(kind);
+
+// Use a stable payment ID for every retry. Provider callers must independently
+// verify settlement and authorize the source before calling this transaction.
+export async function allocateReceipt(
+	tx: Tx,
+	actor: Actor,
+	input: PaymentInput,
+) {
+	const allowed = authorize(actor, correction(input.kind) ? "correct" : "post");
+	const settings = await lockBilling(tx, allowed);
+	const digest = fingerprint(input);
+	const [existing] = await tx
+		.select()
+		.from(receipts)
+		.where(and(allowed, eq(receipts.id, input.id)));
+	if (existing) {
+		requireBilling(
+			existing.fingerprint === digest,
+			"This receipt already has a different allocation.",
+		);
+		return existing.id;
+	}
+	const current = await policy(tx, allowed);
+	requireBilling(
+		current,
+		"Confirm the payment policy before recording a receipt.",
+	);
+	requireBilling(
+		Number.isSafeInteger(input.amount) &&
+			input.amount > 0 &&
+			input.receivedOn <= String(settings.today),
+		"Check the amount and received date.",
+	);
+	const payer = await recipient(tx, allowed, input.payerId);
+	const fundId = input.fundId;
+	const { kind, amount, propertyId } = input;
+	const targetRows = await balances(tx, allowed, input.invoiceIds);
+	const targets = input.invoiceIds.flatMap((id) => {
+		const invoice = targetRows.find((row) => row.id === id);
+		requireBilling(
+			invoice?.entryId &&
+				!invoice.voidEntryId &&
+				invoice.fundId === fundId &&
+				invoice.propertyId === (propertyId ?? null),
+			"Select issued invoices for one property and fund.",
+		);
+		return invoice.installments;
+	});
+	await checkControl(
+		tx,
+		allowed,
+		targetRows.flatMap((row) => (row.entryId ? [row.entryId] : [])),
+		"receivables",
+	);
+	const spendsCredit = kind === "apply" || kind === "refund";
+	if (spendsCredit)
+		requireBilling(
+			(await available(tx, allowed, input)) >= amount,
+			"Insufficient unapplied credit.",
+		);
+	requireBilling(
+		kind !== "refund" || !input.invoiceIds.length,
+		"Refunds draw from unapplied credit only.",
+	);
+	const { applied, excess } = allocate(amount, targets, current.settings);
+	if (kind === "apply" || (correction(kind) && kind !== "refund"))
+		requireBilling(!excess, "Choose invoices with enough open balance.");
+	const creditDelta = spendsCredit ? -amount : excess;
+	const dimensions = { fundId, payerId: payer.id, propertyId };
+	const debit: LineInput = { ...dimensions, side: "debit", cents: amount };
+	const lines: LineInput[] = [];
+	if (spendsCredit) lines.push({ ...debit, purpose: "unapplied" });
+	else if (correction(kind)) {
+		requireBilling(input.accountId, "Choose an income or expense offset.");
+		const [offset] = await tx
+			.select()
+			.from(ledgerAccounts)
+			.where(
+				and(
+					allowed,
+					eq(ledgerAccounts.id, input.accountId),
+					inArray(ledgerAccounts.kind, ["income", "expense"]),
+					eq(ledgerAccounts.active, true),
+				),
+			);
+		requireBilling(offset, "Choose an active income or expense offset.");
+		lines.push({ ...debit, accountId: offset.id });
+	} else
+		lines.push({
+			...debit,
+			purpose: kind === "provider" ? "clearing" : "undeposited",
+		});
+	if (kind === "refund") {
+		requireBilling(
+			input.accountId,
+			"Choose the cash account used for the refund.",
+		);
+		const [bank] = await tx
+			.select()
+			.from(bankAccounts)
+			.where(and(allowed, eq(bankAccounts.accountId, input.accountId)));
+		requireBilling(bank, "Choose a registered bank account.");
+		lines.push({
+			...dimensions,
+			accountId: bank.accountId,
+			side: "credit",
+			cents: amount,
+		});
+	} else {
+		for (const row of targetRows) {
+			const cents = total(
+				applied
+					.filter((line) => line.invoiceId === row.id)
+					.map((line) => line.cents),
+			);
+			if (cents)
+				lines.push({
+					...dimensions,
+					payerId: row.payerId,
+					purpose: "receivables",
+					side: "credit",
+					cents,
+				});
+		}
+		if (excess)
+			lines.push({
+				...dimensions,
+				purpose: "unapplied",
+				side: "credit",
+				cents: excess,
+			});
+	}
+	const entry = await postEntry(tx, actor, {
+		kind: correction(kind) ? "adjustment" : "source",
+		sourceType: "receipt",
+		sourceId: input.id,
+		accountingDate: input.receivedOn,
+		paymentDate: input.receivedOn,
+		reference: input.reference,
+		currency: "USD",
+		lines,
+	});
+	const result =
+		await tx.execute(sql`insert into ${receipts} (id,fund_id,property_id,payer_id,kind,reference,received_on,amount,credit_delta,payer,fingerprint,entry_id,actor_id,office_id)
+ select ${input.id},${fundId},${propertyId ?? null},${payer.id},${kind},${input.reference},${input.receivedOn},${amount},${creditDelta},${JSON.stringify(payer)}::jsonb,${digest},${entry.id},${actor.userId},${actor.officeId ?? null}
+ where ${allowed} on conflict do nothing`);
+	requireBilling(
+		result.rowCount,
+		"Check for a duplicate check number, payer and date.",
+	);
+	if (applied.length) {
+		const inserted =
+			await tx.execute(sql`insert into ${allocations} (receipt_id,invoice_id,position,cents)
+ select ${input.id},r."invoiceId",r.position,r.cents from jsonb_to_recordset(${JSON.stringify(applied)}::jsonb) as r("invoiceId" uuid,position integer,cents bigint) where ${allowed}`);
+		requireBilling(inserted.rowCount === applied.length);
+	}
+	await logChange(tx, actor, "receipt", input.id, "post", {
+		entryId: entry.id,
+	});
+	return input.id;
+}
+
+export async function deposit(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<Change, { action: "deposit" }>,
+) {
+	const allowed = authorize(actor, "post");
+	const settings = await lockBilling(tx, allowed);
+	const [bank] = await tx
+		.select()
+		.from(bankAccounts)
+		.where(and(allowed, eq(bankAccounts.id, input.bankId)));
+	const rows = await tx
+		.select()
+		.from(receipts)
+		.where(and(allowed, inArray(receipts.id, input.receiptIds)))
+		.orderBy(receipts.id)
+		.for("update");
+	requireBilling(bank && rows.length === input.receiptIds.length);
+	const [batch] = await tx
+		.select()
+		.from(deposits)
+		.where(and(allowed, eq(deposits.id, input.id)));
+	if (batch) {
+		const all = await tx
+			.select()
+			.from(receipts)
+			.where(and(allowed, eq(receipts.depositId, input.id)));
+		requireBilling(
+			rows.every((r) => r.depositId === input.id) &&
+				all.length === rows.length &&
+				batch.reference === input.reference &&
+				batch.depositedOn === input.depositedOn &&
+				batch.bankId === input.bankId,
+		);
+		return;
+	}
+	requireBilling(
+		input.depositedOn <= String(settings.today) &&
+			rows.every(
+				(row) =>
+					["check", "cash", "external"].includes(row.kind) &&
+					!row.depositId &&
+					!row.reversalId &&
+					row.receivedOn <= input.depositedOn,
+			),
+		"Check deposit date, prior deposits and returns.",
+	);
+	await checkControl(
+		tx,
+		allowed,
+		rows.map((row) => row.entryId),
+		"undeposited",
+	);
+	const lines: LineInput[] = [];
+	for (const fundId of new Set(rows.map((row) => row.fundId))) {
+		const cents = total(
+			rows.filter((r) => r.fundId === fundId).map((row) => row.amount),
+		);
+		lines.push(
+			{ fundId, cents, side: "debit", accountId: bank.accountId },
+			{ fundId, cents, side: "credit", purpose: "undeposited" },
+		);
+	}
+	const entry = await postEntry(tx, actor, {
+		kind: "source",
+		sourceType: "deposit",
+		sourceId: input.id,
+		accountingDate: input.depositedOn,
+		reference: input.reference,
+		currency: "USD",
+		lines,
+	});
+	const result =
+		await tx.execute(sql`insert into ${deposits} (id,bank_id,deposited_on,reference,total_cents,entry_id,actor_id,office_id)
+ select ${input.id},${bank.id},${input.depositedOn},${input.reference},${total(rows.map((r) => r.amount))},${entry.id},${actor.userId},${actor.officeId ?? null} where ${allowed}`);
+	requireBilling(result.rowCount);
+	const updated = await tx
+		.update(receipts)
+		.set({ depositId: input.id })
+		.where(
+			and(
+				allowed,
+				inArray(receipts.id, input.receiptIds),
+				isNull(receipts.depositId),
+			),
+		);
+	requireBilling(updated.rowCount === rows.length);
+	await logChange(tx, actor, "deposit", input.id, "record", {
+		entryId: entry.id,
+	});
+}
+
+export async function reverseReceipt(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<Change, { action: "reverse" }>,
+) {
+	const allowed = authorize(actor, "correct");
+	await lockBilling(tx, allowed);
+	const [row] = await tx
+		.select()
+		.from(receipts)
+		.where(and(allowed, eq(receipts.id, input.id)))
+		.for("update");
+	requireBilling(row);
+	if (row.reversalId) return;
+	requireBilling(
+		row.creditDelta <= (await available(tx, allowed, row)),
+		"Reverse the application of this credit first.",
+	);
+	requireBilling(
+		input.accountingDate >= row.receivedOn,
+		"Reversal date precedes the receipt.",
+	);
+	const reversal = await reverseEntry(
+		tx,
+		actor,
+		{
+			entryId: row.entryId,
+			accountingDate: input.accountingDate,
+			reference: input.reason,
+		},
+		"receipt",
+	);
+	let returnId: string | undefined;
+	if (row.depositId) {
+		await checkControl(tx, allowed, [row.entryId], "undeposited");
+		const [batch] = await tx
+			.select({ account: bankAccounts.accountId, date: deposits.depositedOn })
+			.from(deposits)
+			.innerJoin(bankAccounts, eq(deposits.bankId, bankAccounts.id))
+			.where(and(allowed, eq(deposits.id, row.depositId)));
+		requireBilling(
+			batch && batch.date <= input.accountingDate,
+			"Return date precedes the deposit.",
+		);
+		const dimensions = { fundId: row.fundId, cents: row.amount };
+		const returned = await postEntry(tx, actor, {
+			kind: "adjustment",
+			sourceType: "returned",
+			sourceId: row.id,
+			accountingDate: input.accountingDate,
+			reference: input.reason,
+			currency: "USD",
+			lines: [
+				{ ...dimensions, side: "credit", accountId: batch.account },
+				{ ...dimensions, side: "debit", purpose: "undeposited" },
+			],
+		});
+		returnId = returned.id;
+	}
+	const [updated] = await tx
+		.update(receipts)
+		.set({ reversalId: reversal.id, reason: input.reason, returnId })
+		.where(and(allowed, eq(receipts.id, row.id)))
+		.returning({ id: receipts.id });
+	requireBilling(updated);
+	await logChange(tx, actor, "receipt", input.id, "reverse", {
+		entryId: reversal.id,
+	});
+}

@@ -556,7 +556,8 @@ function Posted({
 			{permissions.correct &&
 				!entry.reversedBy &&
 				!entry.reversalOf &&
-				entry.kind !== "source" && (
+				entry.kind !== "source" &&
+				(entry.kind !== "adjustment" || entry.sourceType === "manual") && (
 					<details className="print:hidden">
 						<summary className="cursor-pointer">Reverse entry</summary>
 						<form

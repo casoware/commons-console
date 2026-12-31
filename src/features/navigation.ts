@@ -7,6 +7,7 @@ import {
 	IconForms,
 	IconHome,
 	IconMail,
+	IconReceipt,
 	IconSettings,
 	IconShieldLock,
 	IconUsersGroup,
@@ -19,6 +20,7 @@ type Destination = {
 	to:
 		| "/app/properties"
 		| "/app/accounting"
+		| "/app/billing"
 		| "/app/resident"
 		| "/app/security"
 		| "/app/notifications"
@@ -52,6 +54,8 @@ export function navigationFor(
 			label: "Accounting",
 			icon: IconCalculator,
 		});
+	if (access.actions.includes("accounting.view"))
+		work.push({ to: "/app/billing", label: "Billing", icon: IconReceipt });
 	if (access.actions.some((k) => k.startsWith("mailbox.")))
 		work.push({ to: "/app/inbox", label: "Inbox", icon: IconMail });
 	if (access.actions.includes("access.manage"))

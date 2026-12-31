@@ -1,0 +1,202 @@
+import { sql } from "drizzle-orm";
+import {
+	bigint,
+	check,
+	date,
+	index,
+	integer,
+	jsonb,
+	pgTable,
+	serial,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid,
+} from "drizzle-orm/pg-core";
+import {
+	documentVersions,
+	offices,
+	people,
+	properties,
+	user,
+} from "../../db/schema";
+import { bankAccounts } from "../accounting/finance-schema";
+import { funds, journalEntries } from "../accounting/schema";
+import type {
+	Delivery,
+	Installment,
+	Item,
+	PaymentInput,
+	Policy,
+	Recipient,
+	Run,
+	RunPreview,
+	Snapshot,
+} from "./model";
+
+const time = (name: string) => timestamp(name, { withTimezone: true });
+const money = (name: string) => bigint(name, { mode: "number" }).notNull();
+const actor = () => ({
+	actorId: text("actor_id")
+		.notNull()
+		.references(() => user.id),
+	officeId: uuid("office_id").references(() => offices.id),
+	createdAt: time("created_at").defaultNow().notNull(),
+});
+const dimensions = () => ({
+	fundId: uuid("fund_id")
+		.notNull()
+		.references(() => funds.id),
+	propertyId: uuid("property_id").references(() => properties.id),
+	payerId: uuid("payer_id")
+		.notNull()
+		.references(() => people.id),
+});
+const entry = (name: string) =>
+	uuid(name)
+		.unique()
+		.references(() => journalEntries.id);
+
+export const billingPolicies = pgTable("billing_policy", {
+	revision: integer("revision").primaryKey(),
+	settings: jsonb("settings").$type<Policy>().notNull(),
+	...actor(),
+});
+
+export const assessmentRuns = pgTable("assessment_run", {
+	id: uuid("id").primaryKey(),
+	...actor(),
+	settings: jsonb("settings").$type<Run>().notNull(),
+	preview: jsonb("preview").$type<RunPreview>().notNull(),
+	issuedAt: time("issued_at"),
+});
+
+export const invoices = pgTable(
+	"invoice",
+	{
+		id: uuid("id").primaryKey(),
+		...actor(),
+		...dimensions(),
+		number: serial("number").notNull().unique(),
+		runId: uuid("run_id").references(() => assessmentRuns.id),
+		annualYear: integer("annual_year"),
+		issueDate: date("issue_date").notNull(),
+		items: jsonb("items").$type<Item[]>().notNull(),
+		installments: jsonb("installments").$type<Installment[]>().notNull(),
+		totalCents: money("total_cents"),
+		snapshot: jsonb("snapshot").$type<Snapshot>().notNull(),
+		attachmentId: uuid("attachment_id").references(() => documentVersions.id),
+		fingerprint: text("fingerprint").notNull(),
+		entryId: entry("entry_id"),
+		voidEntryId: entry("void_entry_id"),
+		issuedAt: time("issued_at"),
+		pdfKey: text("pdf_key").unique(),
+		pdfHash: text("pdf_hash"),
+	},
+	(t) => [
+		uniqueIndex("assessment_obligation").on(t.runId, t.propertyId),
+		uniqueIndex("annual_obligation")
+			.on(t.annualYear, t.propertyId)
+			.where(sql`${t.voidEntryId} is null`),
+		index("invoice_property").on(t.propertyId, t.issueDate),
+		index("invoice_payer").on(t.payerId),
+		index("invoice_fund").on(t.fundId),
+		index("invoice_attachment").on(t.attachmentId),
+		check(
+			"invoice_amount",
+			sql`${t.totalCents} between 1 and 9007199254740991`,
+		),
+		check(
+			"invoice_issue",
+			sql`num_nonnulls(${t.entryId},${t.issuedAt},${t.pdfKey},${t.pdfHash}) in (0,4)`,
+		),
+	],
+);
+export const deposits = pgTable(
+	"deposit_batch",
+	{
+		id: uuid("id").primaryKey(),
+		...actor(),
+		bankId: uuid("bank_id")
+			.notNull()
+			.references(() => bankAccounts.id),
+		depositedOn: date("deposited_on").notNull(),
+		reference: text("reference").notNull(),
+		totalCents: money("total_cents"),
+		entryId: entry("entry_id").notNull(),
+	},
+	(t) => [index("deposit_bank").on(t.bankId, t.depositedOn)],
+);
+
+export const receipts = pgTable(
+	"billing_receipt",
+	{
+		id: uuid("id").primaryKey(),
+		...actor(),
+		...dimensions(),
+		kind: text("kind").$type<PaymentInput["kind"]>().notNull(),
+		reference: text("reference").notNull(),
+		receivedOn: date("received_on").notNull(),
+		amount: money("amount"),
+		creditDelta: money("credit_delta"),
+		payer: jsonb("payer").$type<Recipient>().notNull(),
+		fingerprint: text("fingerprint").notNull(),
+		entryId: entry("entry_id").notNull(),
+		reversalId: entry("reversal_id"),
+		returnId: entry("return_id"),
+		reason: text("reason"),
+		depositId: uuid("deposit_id").references(() => deposits.id),
+	},
+	(t) => [
+		index("receipt_credit").on(t.payerId, t.fundId, t.propertyId),
+		index("receipt_property").on(t.propertyId),
+		index("receipt_fund").on(t.fundId),
+		index("receipt_deposit").on(t.depositId),
+		check("receipt_amount", sql`${t.amount} between 1 and 9007199254740991`),
+		uniqueIndex("check_reference")
+			.on(t.payerId, t.reference, t.receivedOn)
+			.where(sql`${t.kind}='check' and ${t.reversalId} is null`),
+	],
+);
+export const allocations = pgTable(
+	"receipt_allocation",
+	{
+		invoiceId: uuid("invoice_id")
+			.notNull()
+			.references(() => invoices.id),
+		position: integer("position").notNull(),
+		receiptId: uuid("receipt_id")
+			.notNull()
+			.references(() => receipts.id),
+		cents: money("cents"),
+	},
+	(t) => [
+		uniqueIndex("receipt_installment").on(t.receiptId, t.invoiceId, t.position),
+		index("allocation_invoice").on(t.invoiceId, t.position),
+		check("allocation_positive", sql`${t.cents}>0 and ${t.position}>=0`),
+	],
+);
+
+export const billingDeliveries = pgTable(
+	"billing_delivery",
+	{
+		id: uuid("id").primaryKey(),
+		...actor(),
+		invoiceId: uuid("invoice_id").references(() => invoices.id),
+		receiptId: uuid("receipt_id").references(() => receipts.id),
+		method: text("method").$type<Delivery["method"]>().notNull(),
+		destination: text("destination").notNull(),
+		sentOn: date("sent_on"),
+		state: text("state")
+			.$type<"accepted" | "uncertain" | "rejected" | "recorded">()
+			.notNull(),
+	},
+	(t) => [
+		index("delivery_invoice").on(t.invoiceId),
+		index("delivery_receipt").on(t.receiptId),
+		check(
+			"delivery_target",
+			sql`num_nonnulls(${t.invoiceId},${t.receiptId})=1`,
+		),
+	],
+);

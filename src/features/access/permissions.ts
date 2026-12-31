@@ -22,6 +22,7 @@ export const actions = [
 	"accounting.correct",
 	"accounting.post",
 	"accounting.approve",
+	"accounting.send",
 	"mailbox.view",
 	"mailbox.reply",
 	"mailbox.send",

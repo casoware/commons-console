@@ -1,0 +1,191 @@
+import { createHash } from "node:crypto";
+import { and, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import { db } from "#/db";
+import {
+	association,
+	contactChoices,
+	contactIssues,
+	deliveryContacts,
+	people,
+	properties,
+	propertyRelationships,
+} from "#/db/schema";
+import { type Actor, can } from "#/features/access/access.server";
+import { logChange } from "#/features/accounting/finance.server";
+import type { LedgerTransaction } from "#/features/accounting/setup.server";
+import { currentLink, today } from "#/features/properties/access.server";
+import { type Recipient, requireBilling, total } from "./model";
+import { allocations, billingPolicies, invoices, receipts } from "./schema";
+
+export type Tx = LedgerTransaction;
+export type Invoice = typeof invoices.$inferSelect;
+export type Payment = typeof receipts.$inferSelect;
+export const numberOf = (row: Invoice) =>
+	`${row.snapshot.policy.prefix}${String(row.number).padStart(5, "0")}`;
+export const hash = (value: string | Uint8Array) =>
+	createHash("sha256").update(value).digest("hex");
+export const fingerprint = (input: unknown) =>
+	hash(
+		JSON.stringify(input, (_, value) =>
+			value && typeof value === "object" && !Array.isArray(value)
+				? Object.fromEntries(
+						Object.entries(value).sort(([a], [b]) => a.localeCompare(b)),
+					)
+				: value,
+		),
+	);
+export const authorize = (actor: Actor, act: string): SQL<boolean> =>
+	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, `accounting.${act}`)}`;
+export const provenance = (actor: Actor) => ({
+	actorId: actor.userId,
+	officeId: actor.officeId ?? null,
+});
+export { logChange };
+
+// Lock before deriving any open balance or obligation. Source header, journal,
+// allocations and audit record must all commit together.
+export async function lockBilling(tx: Tx, allowed: SQL<boolean>) {
+	const [settings] = await tx
+		.select({
+			name: association.displayName,
+			remit: association.remittanceAddress,
+			today: sql<string>`${today}::text`,
+		})
+		.from(association)
+		.where(allowed)
+		.for("update");
+	requireBilling(settings);
+	return settings;
+}
+
+export async function policy(tx: Tx, allowed: SQL<boolean>) {
+	const [row] = await tx
+		.select()
+		.from(billingPolicies)
+		.where(allowed)
+		.orderBy(desc(billingPolicies.revision))
+		.limit(1);
+	return row;
+}
+
+export async function recipient(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	payerId: string,
+) {
+	const [person] = await tx
+		.select({
+			id: people.id,
+			name: people.name,
+			address: people.mailingAddress,
+			email: people.email,
+		})
+		.from(people)
+		.where(and(allowed, eq(people.id, payerId)))
+		.for("share");
+	requireBilling(person);
+	return person;
+}
+
+export function emailConsent() {
+	return sql<boolean>`coalesce((select ${contactChoices.emailNotice} from ${contactChoices} where ${contactChoices.personId}=${people.id} and ${contactChoices.revision}=${people.revision} order by ${contactChoices.id} desc limit 1),false)
+ and not exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='email' and ${contactIssues.resolvedAt} is null)`;
+}
+
+export async function roster(tx: Tx, allowed: SQL<boolean>) {
+	const rows = await tx
+		.select({
+			propertyId: properties.id,
+			lot: properties.lotId,
+			street: properties.streetAddress,
+			personId: people.id,
+			name: people.name,
+			email: people.email,
+			address: people.mailingAddress,
+			emailOk: emailConsent(),
+			postal: sql<boolean>`coalesce((select ${contactChoices.postal} from ${contactChoices} where ${contactChoices.personId}=${people.id} and ${contactChoices.revision}=${people.revision} order by ${contactChoices.id} desc limit 1),false)`,
+			returned: sql<boolean>`exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='postal' and ${contactIssues.resolvedAt} is null)`,
+		})
+		.from(properties)
+		.leftJoin(
+			deliveryContacts,
+			and(
+				eq(deliveryContacts.propertyId, properties.id),
+				eq(deliveryContacts.primary, true),
+			),
+		)
+		.leftJoin(
+			propertyRelationships,
+			and(
+				eq(propertyRelationships.id, deliveryContacts.relationshipId),
+				eq(propertyRelationships.propertyId, properties.id),
+				currentLink,
+			),
+		)
+		.leftJoin(people, eq(people.id, propertyRelationships.personId))
+		.where(and(allowed, eq(properties.status, "active")))
+		.orderBy(properties.lotId, properties.id);
+	return rows.map((row) => {
+		const recipient: Recipient | null =
+			row.personId && row.name
+				? {
+						id: row.personId,
+						name: row.name,
+						address: row.address,
+						email: row.email,
+					}
+				: null;
+		return {
+			propertyId: row.propertyId,
+			property: `${row.lot} · ${row.street}`,
+			recipient,
+			emailOk: !!row.email && row.emailOk,
+			postal: row.postal,
+			postalOk: !!row.address && !row.returned,
+		};
+	});
+}
+
+export async function balances(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
+	const rows = await tx
+		.select()
+		.from(invoices)
+		.where(and(allowed, ids ? inArray(invoices.id, ids) : undefined))
+		.orderBy(desc(invoices.number));
+	const paid = await tx
+		.select({
+			id: allocations.invoiceId,
+			position: allocations.position,
+			amount: sql<string>`sum(${allocations.cents})`,
+		})
+		.from(allocations)
+		.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
+		.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
+		.where(
+			and(
+				allowed,
+				isNull(receipts.reversalId),
+				ids ? inArray(invoices.id, ids) : undefined,
+			),
+		)
+		.groupBy(allocations.invoiceId, allocations.position);
+	const applied = new Map(
+		paid.map((item) => [`${item.id}/${item.position}`, Number(item.amount)]),
+	);
+	return rows.map((row) => {
+		const installments = row.installments.map((item, position) => ({
+			...item,
+			position,
+			invoiceId: row.id,
+			remaining: item.cents - (applied.get(`${row.id}/${position}`) ?? 0),
+		}));
+		const remaining = row.voidEntryId
+			? 0
+			: total(installments.map((item) => item.remaining));
+		return { ...row, installments, remaining, displayNumber: numberOf(row) };
+	});
+}
+
+export async function withBilling<T>(work: (tx: Tx) => Promise<T>) {
+	return db.transaction(work);
+}

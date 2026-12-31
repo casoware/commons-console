@@ -1,0 +1,190 @@
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "#/db";
+import { type Actor, requireActor } from "#/features/access/access.server";
+import { formatAmount } from "#/features/accounting/journal";
+import { ownsProfile } from "#/features/properties/access.server";
+import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
+import { authorize, balances, hash } from "./context.server";
+import { requireBilling, total } from "./model";
+import { invoicePaper, invoicePdf, originals } from "./paper.server";
+import { homeBilling } from "./read.server";
+import { allocations, deposits, invoices, receipts } from "./schema";
+
+const options = z.strictObject({
+	type: z.enum(["invoice", "receipt", "deposit", "statement", "pack"]),
+	id: z.uuid(),
+});
+const access = (actor: Actor) => authorize(actor, "export");
+
+export async function billingPdf(
+	actor: Actor,
+	{ type, id }: z.infer<typeof options>,
+) {
+	const staff = access(actor);
+	if (type === "invoice") {
+		const select = () =>
+			db
+				.select()
+				.from(invoices)
+				.where(
+					and(
+						eq(invoices.id, id),
+						or(
+							staff,
+							and(isNull(invoices.entryId), authorize(actor, "post")),
+							and(
+								isNotNull(invoices.entryId),
+								homeBilling(actor, invoices.propertyId, invoices.issueDate),
+								ownsProfile(actor, invoices.payerId),
+							),
+						),
+					),
+				);
+		const [row] = await select();
+		requireBilling(row);
+		if (!row.entryId) return invoicePdf(row, new Date(), true);
+		requireBilling(row.pdfKey);
+		const { body, contentLength } = await originals.getObject(row.pdfKey);
+		try {
+			const chunks: Buffer[] = [];
+			for await (const part of body) chunks.push(part);
+			const bytes = Buffer.concat(chunks);
+			requireBilling(
+				bytes.length === contentLength &&
+					hash(bytes) === row.pdfHash &&
+					(await select()).length,
+			);
+			return bytes;
+		} finally {
+			body.destroy();
+		}
+	}
+	return db.transaction(
+		async (tx) => {
+			if (type === "receipt") {
+				const permitted = or(
+					staff,
+					and(
+						homeBilling(actor, receipts.propertyId, receipts.receivedOn),
+						ownsProfile(actor, receipts.payerId),
+					),
+				);
+				const [row] = await tx
+					.select()
+					.from(receipts)
+					.where(and(permitted, eq(receipts.id, id)));
+				requireBilling(row);
+				const lines = await tx
+					.select({
+						number: invoices.number,
+						details: invoices.snapshot,
+						cents: allocations.cents,
+					})
+					.from(allocations)
+					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
+					.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
+					.where(and(permitted, eq(receipts.id, id)));
+				return renderPdf({
+					title: row.reversalId ? "Reversed receipt" : "Receipt",
+					reference: id,
+					issuedAt: row.createdAt,
+					sections: [
+						{
+							heading: row.payer.name,
+							body: `${row.receivedOn} · ${row.kind} · ${row.reference}\n${formatAmount(row.amount)} USD`,
+						},
+						{
+							heading: "Allocations",
+							body: [
+								...lines.map(
+									(line) =>
+										`${line.details.policy.prefix}${String(line.number).padStart(5, "0")} · ${formatAmount(line.cents)}`,
+								),
+								`Credit change · ${formatAmount(row.creditDelta)}`,
+							].join("\n"),
+						},
+					],
+				});
+			}
+			if (type === "deposit") {
+				const [batch] = await tx
+					.select()
+					.from(deposits)
+					.where(and(staff, eq(deposits.id, id)));
+				requireBilling(batch);
+				const checks = await tx
+					.select()
+					.from(receipts)
+					.where(and(staff, eq(receipts.depositId, id)));
+				return renderPdf({
+					title: "Deposit batch",
+					reference: batch.reference,
+					issuedAt: batch.createdAt,
+					sections: [
+						{
+							heading: `${batch.depositedOn} · ${formatAmount(batch.totalCents)}`,
+							body: checks
+								.map(
+									(row) =>
+										`${row.receivedOn} · ${row.kind} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.reversalId ? " · Returned" : ""}`,
+								)
+								.join("\n"),
+						},
+					],
+				});
+			}
+			const scoped =
+				type === "pack"
+					? sql<boolean>`${staff} and ${invoices.runId}=${id}`
+					: sql<boolean>`(${staff} or ${homeBilling(actor, invoices.propertyId, invoices.issueDate)}) and ${invoices.propertyId}=${id}`;
+			const rows = (await balances(tx, scoped)).filter(
+				(row) => row.entryId && !row.voidEntryId,
+			);
+			requireBilling(rows.length);
+			if (type === "pack") {
+				return renderPdfPack(
+					rows.map((row) => invoicePaper(row, row.issuedAt ?? row.createdAt)),
+				);
+			}
+			return renderPdf({
+				title: "Property statement",
+				reference: rows[0].snapshot.property ?? id,
+				issuedAt: new Date(),
+				sections: [
+					...rows.map((row) => ({
+						heading: `${row.displayNumber} · ${row.issueDate}`,
+						body: `Original ${formatAmount(row.totalCents)} · Applied ${formatAmount(row.totalCents - row.remaining)} · Balance ${formatAmount(row.remaining)}`,
+					})),
+					{
+						heading: "Outstanding",
+						body: formatAmount(total(rows.map((row) => row.remaining))),
+					},
+				],
+			});
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+export async function downloadBilling({ request }: { request: Request }) {
+	const headers = {
+		"Cache-Control": "private, no-store",
+		"X-Content-Type-Options": "nosniff",
+	};
+	try {
+		const actor = await requireActor(request.headers);
+		const input = options.parse(
+			Object.fromEntries(new URL(request.url).searchParams),
+		);
+		const bytes = await billingPdf(actor, input);
+		return new Response(Buffer.from(bytes), {
+			headers: {
+				...headers,
+				"Content-Type": "application/pdf",
+				"Content-Disposition": `inline; filename="${input.type}-${input.id}.pdf"`,
+			},
+		});
+	} catch {
+		return new Response(null, { status: 404, headers });
+	}
+}

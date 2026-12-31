@@ -1,0 +1,214 @@
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	isNotNull,
+	isNull,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
+import { db } from "#/db";
+import {
+	association,
+	bankAccounts,
+	documentAccess,
+	documentVersions,
+	funds,
+	ledgerAccounts,
+	people,
+} from "#/db/schema";
+import { type Actor, can } from "#/features/access/access.server";
+import {
+	canViewHome,
+	ownsProfile,
+	today,
+} from "#/features/properties/access.server";
+import { balances, policy, roster } from "./context.server";
+import { requireBilling } from "./model";
+import {
+	allocations,
+	assessmentRuns,
+	billingDeliveries,
+	deposits,
+	invoices,
+	receipts,
+} from "./schema";
+
+// Today’s household approval does not authorize pre-transfer invoices.
+// Joint owners see their shared obligations without another payer's details.
+export function homeBilling(
+	actor: Actor,
+	property: SQLWrapper,
+	issue: SQLWrapper,
+) {
+	return sql<boolean>`${canViewHome(actor, property)} and exists(
+ select 1 from home_invitation consent
+ join property_relationship holder on consent.relationship_id=holder.id
+ join access_grant permission on permission.id=consent.grant_id
+ where consent.user_id=${actor.userId} and consent.approved_at is not null and consent.revoked_at is null
+ and permission.user_id=consent.user_id and permission.action='home.view' and permission.revoked_at is null
+ and permission.starts_at<=statement_timestamp() and (permission.ends_at is null or permission.ends_at>statement_timestamp())
+ and holder.role in ('owner','representative') and holder.property_id=${property}
+ and holder.starts_on<=${issue} and holder.starts_on<=${today} and (holder.ends_on is null or holder.ends_on>${today}))`;
+}
+
+export async function residentBilling(actor: Actor) {
+	const visible = sql<boolean>`${homeBilling(actor, invoices.propertyId, invoices.issueDate)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
+	return db.transaction(
+		async (tx) => {
+			const rows = await balances(tx, visible);
+			const originals = await tx
+				.select({ id: invoices.id })
+				.from(invoices)
+				.where(and(visible, ownsProfile(actor, invoices.payerId)));
+			const payments = await tx
+				.select({
+					id: receipts.id,
+					propertyId: receipts.propertyId,
+					amount: receipts.amount,
+					date: receipts.receivedOn,
+				})
+				.from(receipts)
+				.where(
+					and(
+						homeBilling(actor, receipts.propertyId, receipts.receivedOn),
+						ownsProfile(actor, receipts.payerId),
+						isNull(receipts.reversalId),
+					),
+				);
+			return {
+				payments,
+				rows: rows.map((row) => ({
+					id: row.id,
+					propertyId: row.propertyId,
+					number: row.displayNumber,
+					issueDate: row.issueDate,
+					remaining: row.remaining,
+					installments: row.installments,
+					remittance: row.snapshot.remittance,
+					instructions: row.snapshot.policy.instructions,
+					original: originals.some((r) => r.id === row.id),
+				})),
+			};
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+
+export async function readBilling(actor: Actor) {
+	const view = can(actor, "accounting.view");
+	return db.transaction(
+		async (tx) => {
+			const [access] = await tx
+				.select({
+					post: can(actor, "accounting.post"),
+					correct: can(actor, "accounting.correct"),
+					approve: can(actor, "accounting.approve"),
+					send: can(actor, "accounting.send"),
+					export: can(actor, "accounting.export"),
+					today: sql<string>`${today}::text`,
+					defaultAmount: association.assessmentCents,
+					issue: association.issueDate,
+					due: association.dueDate,
+				})
+				.from(association)
+				.where(view);
+			requireBilling(access);
+			const billing = await balances(tx, view);
+			const values = billing.map(
+				({
+					pdfKey: _key,
+					pdfHash: _hash,
+					fingerprint: _fingerprint,
+					...record
+				}) => record,
+			);
+			const current = await policy(tx, view);
+			return {
+				access,
+				invoices: values,
+				settings: current ?? null,
+				funds: await tx
+					.select()
+					.from(funds)
+					.where(view)
+					.orderBy(asc(funds.code)),
+				accounts: await tx
+					.select()
+					.from(ledgerAccounts)
+					.where(view)
+					.orderBy(asc(ledgerAccounts.code)),
+				banks: await tx.select().from(bankAccounts).where(view),
+				people: await tx
+					.select({ id: people.id, name: people.name })
+					.from(people)
+					.where(
+						and(
+							view,
+							sql`(${can(actor, "accounting.post")} or ${can(actor, "accounting.correct")})`,
+						),
+					)
+					.orderBy(asc(people.name)),
+				homes: await roster(
+					tx,
+					sql<boolean>`${view} and (${can(actor, "accounting.post")} or ${can(actor, "accounting.correct")})`,
+				),
+				evidence: await tx
+					.select({
+						id: documentVersions.id,
+						name: documentVersions.name,
+						version: documentVersions.version,
+					})
+					.from(documentVersions)
+					.innerJoin(
+						documentAccess,
+						eq(documentAccess.documentId, documentVersions.documentId),
+					)
+					.where(and(view, eq(documentAccess.userId, actor.userId))),
+				runs: await tx
+					.select()
+					.from(assessmentRuns)
+					.where(view)
+					.orderBy(desc(assessmentRuns.createdAt)),
+				receipts: await tx
+					.select()
+					.from(receipts)
+					.where(view)
+					.orderBy(desc(receipts.createdAt)),
+				allocations: await tx.select().from(allocations).where(view),
+				deliveries: await tx
+					.select()
+					.from(billingDeliveries)
+					.where(view)
+					.orderBy(desc(billingDeliveries.createdAt)),
+				deposits: await tx
+					.select()
+					.from(deposits)
+					.where(view)
+					.orderBy(desc(deposits.createdAt)),
+			};
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+
+export async function paymentInstructions(actor: Actor, id: string) {
+	return db.transaction(async (tx) => {
+		const [bill] = await balances(
+			tx,
+			sql<boolean>`${homeBilling(actor, invoices.propertyId, invoices.issueDate)} and ${isNotNull(invoices.entryId)} and ${isNull(invoices.voidEntryId)}`,
+			[id],
+		);
+		requireBilling(
+			bill && bill.remaining > 0,
+			"Refresh your balance before paying.",
+		);
+		return {
+			remaining: bill.remaining,
+			reference: bill.displayNumber,
+			remittance: bill.snapshot.remittance,
+			instructions: bill.snapshot.policy.instructions,
+		};
+	});
+}

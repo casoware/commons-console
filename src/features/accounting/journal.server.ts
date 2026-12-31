@@ -239,7 +239,9 @@ export async function reverseEntry(
 	);
 	if (
 		entry.reversalOf ||
-		(entry.kind === "source" && entry.sourceType !== sourceType)
+		((entry.kind === "source" ||
+			(entry.kind === "adjustment" && entry.sourceType !== "manual")) &&
+			entry.sourceType !== sourceType)
 	)
 		throw new AccountingError(
 			"Use the originating record to correct this posting.",

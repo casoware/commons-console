@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { HomeBilling } from "#/features/billing/home";
 import { field, primary } from "#/features/properties/editor";
 import {
 	ActionForm,
@@ -72,6 +73,9 @@ function Resident() {
 						</li>
 					))}
 				</ul>
+			)}
+			{data.homes.length > 0 && (
+				<HomeBilling homes={data.homes} userId={user.id} />
 			)}
 			{profile && (
 				<>
