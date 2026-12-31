@@ -14,6 +14,15 @@ import {
 import { tsvector, weightedSearchVector } from "../integrations/search/schema";
 
 export {
+	bankAccounts,
+	bankFeed,
+	bankTransactions,
+	budgetRevisions,
+	clearanceEvents,
+	statementImports,
+	statementRows,
+} from "../features/accounting/finance-schema";
+export {
 	fiscalPeriods,
 	funds,
 	journalEntries,

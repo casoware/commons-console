@@ -1,5 +1,6 @@
 import type { PgBoss } from "pg-boss";
 import type { z } from "zod";
+import { feedSync } from "../../features/accounting/feed-job.server";
 import { documentExpiry } from "../../features/documents/expiry.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 
@@ -10,6 +11,7 @@ import { handleStarterEcho, starterEchoPayload } from "./tasks/starter-echo";
 import { defineJob } from "./types";
 
 export const jobRegistry = {
+	"bank.refresh": feedSync,
 	"documents.expiry": documentExpiry,
 	...referenceStripeJobs,
 
@@ -44,6 +46,7 @@ export function parseJobPayload<TName extends JobName>(
 
 // Other registered jobs are consumed only by the standalone integration fixtures.
 export const applicationQueues = [
+	"bank.refresh",
 	"documents.expiry",
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
@@ -57,6 +60,7 @@ type ScheduledJob = {
 	};
 }[(typeof applicationQueues)[number]];
 export const applicationSchedules: readonly ScheduledJob[] = [
+	{ name: "bank.refresh", cron: "15 10 * * *", payload: {} },
 	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
 ];
 export async function scheduleApplicationJobs(worker: PgBoss) {

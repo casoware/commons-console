@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { FinanceView } from "#/features/accounting/finance-view";
 import { Journal } from "#/features/accounting/journal-view";
 import {
 	accountKinds,
@@ -30,6 +31,9 @@ type Submit = (
 type EditorProps = { setup: Setup; submit: Submit };
 const sections = {
 	journal: "Journal",
+	registers: "Registers",
+	budgets: "Budgets",
+	statements: "Statements",
 	account: "Accounts",
 	fund: "Funds",
 	map: "Posting mappings",
@@ -38,6 +42,7 @@ const sections = {
 function Accounting() {
 	const { user } = Route.useRouteContext();
 	const [section, setSection] = useState<keyof typeof sections>("account");
+	const [entryId, setEntryId] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
@@ -98,6 +103,7 @@ function Accounting() {
 								aria-pressed={section === key}
 								key={key}
 								onClick={() => {
+									setEntryId("");
 									setSection(key);
 									setMessage("");
 									setError("");
@@ -110,7 +116,22 @@ function Accounting() {
 					{section !== "journal" && !setup.settings.editable && (
 						<p>Read only</p>
 					)}
-					{section === "journal" && <Journal setup={setup} userId={user.id} />}
+					{section === "journal" && (
+						<Journal setup={setup} userId={user.id} entryId={entryId} />
+					)}
+					{(section === "registers" ||
+						section === "budgets" ||
+						section === "statements") && (
+						<FinanceView
+							setup={setup}
+							userId={user.id}
+							tab={section}
+							openJournal={(id) => {
+								setEntryId(id);
+								setSection("journal");
+							}}
+						/>
+					)}
 					<div className="sticky top-1 z-10 rounded-lg bg-background">
 						{error && (
 							<p role="alert" className="border-l-4 border-destructive p-2">

@@ -27,3 +27,21 @@ Choose **Journal** and **New journal entry**. Enter a reference, choose the acco
 Source modules authorize the originating action and call `postEntry` from `src/features/accounting/journal.server.ts` in the same database transaction. Pass a stable source type and ID for the business event. Repeating an identical request returns its original ID. Reusing the key for different content fails. Use `kind: "source"` for module-owned records and call `reverseEntry` with the matching source type on correction.
 
 Each line specifies a fund, one account ID or mapped purpose, debit or credit and positive integer cents. Pass the property, payer or vendor IDs on control lines when applicable. The service validates access, mappings, balances and periods before committing. The database also checks complete, balanced entries at commit and prevents edits, later additions or deletions.
+
+## Registers and budgets
+
+In **Registers**, assign each checking or savings register to a different asset account. Enter a confirmed zero opening date only when that account actually opened at zero. Otherwise record an opening entry with its offset in the journal. The balance stays unset until an opening is supplied. Enter interest, fees and transfers through the journal. A transfer between bank accounts within a fund credits the sending asset and debits the receiving asset. Add lines for splits. Follow a register reference to review the original posting, or record its cleared date separately. Filtering visible rows preserves the running balance. Choosing a fund recalculates activity for just that fund.
+
+In **Budgets**, select a fund and fiscal year ending date. Record each income or expense allowance with a reason. An amendment keeps the earlier amounts. Copying the preceding year requires an empty destination and carries forward the latest amounts entered for that fund. The prior comparison covers the preceding annual window. Expense variance is budget less actual, and income variance is actual less budget. Positive variance is favorable. A blank budget differs from an explicit zero. Fund activity separates income and designated spending from transfers, opening amounts and equity adjustments.
+
+## Statement review
+
+Use **Statements** with a selected bank register. Import a UTF-8 CSV or a single-account USD OFX statement of at most 2 MB and 2,000 transactions. For CSV, supply the exact column headers, date order and either signed amounts or separate positive debit and credit columns. A status column can distinguish pending and posted rows. Provide the transaction ID column when available. Each confirmed CSV preserves its mapping for reuse. Unrecognized dates, amounts or statuses stop the import.
+
+Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Replaying the same bytes and mapping does not add another import. Related files can update a pending item to posted. Review potential duplicates and choose whether to keep both, mark a duplicate or replace a pending item. No import posts to the journal or marks an entry cleared.
+
+### Optional read-only feed
+
+Check institution support before connecting. In **Statements**, enter a fresh SimpleFIN Bridge setup token and the desired start date. Map each USD account to its register. Daily refresh is off until enabled. The scheduled job rechecks the effective office and grants of the person who saved the mapping. Choose **Refresh now** to retrieve another window. Each fetch covers at most 30 days, including a week of overlap on later requests. A feed more than 48 hours behind is marked out of date.
+
+The connection is encrypted using a key derived from the installation’s authentication secret. A replacement secret requires reconnection. Reconnecting resets the mappings and turns off automatic refresh. Disconnecting removes the local credential and preserves imported records. Revoke access with SimpleFIN Bridge as well. Manual entries and file imports remain available independently.

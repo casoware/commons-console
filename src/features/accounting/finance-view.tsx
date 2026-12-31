@@ -1,0 +1,556 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+	annualActivity,
+	type Finance,
+	type FinanceChange,
+	financeChange,
+	priorYear,
+	type Records,
+	register,
+	type Setup,
+} from "./finance";
+import { getFinance, saveFinance } from "./finance.functions";
+import { entryKinds, formatAmount, parseAmount } from "./journal";
+import { getJournal } from "./journal.functions";
+import { Statements } from "./statement-view";
+import { button, input, list, panel, primary } from "./style";
+
+export type FinanceProps = {
+	setup: Setup;
+	data: Finance;
+	save: (change: FinanceChange) => Promise<void>;
+	refresh: () => Promise<void>;
+};
+type ViewProps = {
+	setup: Setup;
+	userId: string;
+	tab: "registers" | "statements" | "budgets";
+	openJournal: (id: string) => void;
+};
+
+export function FinanceView({ setup, userId, tab, openJournal }: ViewProps) {
+	const query = useQuery({
+		queryKey: ["finance", userId],
+		queryFn: () => getFinance(),
+		gcTime: 0,
+		retry: false,
+	});
+	const journal = useQuery({
+		queryKey: ["journal", userId],
+		queryFn: () => getJournal(),
+		gcTime: 0,
+		retry: false,
+		enabled: tab !== "statements",
+	});
+	const [selection, setSelection] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const [message, setMessage] = useState("");
+	const data = query.data;
+	if (query.isError || journal.isError)
+		return <p role="alert">Check accounting access and refresh.</p>;
+	if (!data || (!journal.data && tab !== "statements"))
+		return <p role="status">Loading records…</p>;
+	const refresh = async () => {
+		await query.refetch();
+	};
+	const save = async (change: FinanceChange) => {
+		setError("");
+		setMessage("");
+		setBusy(true);
+		try {
+			const parsed = financeChange.safeParse(change);
+			if (!parsed.success) {
+				setError(
+					"Check dates and amounts. Use dollars and up to two decimal places.",
+				);
+				return;
+			}
+			const result = await saveFinance({ data: parsed.data });
+			if (result.error) setError(result.error);
+			else {
+				await refresh();
+				setMessage("Saved.");
+			}
+		} catch {
+			setError("Review records before retrying.");
+		} finally {
+			setBusy(false);
+		}
+	};
+	const props = { setup, data, save, refresh };
+	const bank = data.banks.find((row) => row.id === selection) ?? data.banks[0];
+	const entries = journal.data?.entries ?? [];
+	return (
+		<fieldset disabled={busy} className="min-w-0 space-y-4">
+			{error && (
+				<p className="sticky top-1 bg-background p-2" role="alert">
+					{error}
+				</p>
+			)}
+			<p role="status" className="empty:hidden">
+				{busy ? "Saving…" : message}
+			</p>
+			{tab === "budgets" ? (
+				<Budgets {...props} entries={entries} />
+			) : (
+				<>
+					{tab === "registers" && data.access.correct && (
+						<AddRegister {...props} />
+					)}
+					{!bank ? (
+						<p>Set up a checking or savings account in Registers.</p>
+					) : (
+						<>
+							<label className="block max-w-sm">
+								Bank register
+								<select
+									className={input}
+									value={bank.id}
+									onChange={(event) => setSelection(event.target.value)}
+								>
+									{data.banks.map((row) => {
+										const account = setup.accounts.find(
+											(a) => a.id === row.accountId,
+										);
+										return (
+											<option key={row.id} value={row.id}>
+												{account?.code} · {account?.name} · {row.kind}
+											</option>
+										);
+									})}
+								</select>
+							</label>
+							{tab === "registers" ? (
+								<Register
+									{...props}
+									key={bank.id}
+									bank={bank}
+									entries={entries}
+									openJournal={openJournal}
+								/>
+							) : (
+								<Statements {...props} key={bank.id} bank={bank} />
+							)}
+						</>
+					)}
+				</>
+			)}
+		</fieldset>
+	);
+}
+
+function AddRegister({ setup, data, save }: FinanceProps) {
+	const available = setup.accounts.filter(
+		(account) =>
+			account.active &&
+			account.kind === "asset" &&
+			!data.banks.some((row) => row.accountId === account.id),
+	);
+	if (!available.length) return null;
+	return (
+		<details className="rounded-xl border bg-card p-3 print:hidden">
+			<summary className="cursor-pointer">Add bank register</summary>
+			<form
+				className="mt-2 flex flex-wrap items-end gap-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					const fields = new FormData(event.currentTarget);
+					void save({
+						action: "bank",
+						accountId: String(fields.get("accountId")),
+						kind: fields.get("kind") === "checking" ? "checking" : "savings",
+						zeroOpeningOn: String(fields.get("date")) || undefined,
+					});
+				}}
+			>
+				<label className="min-w-0">
+					Asset account
+					<select className={input} name="accountId" required defaultValue="">
+						<option value="">Choose account</option>
+						{available.map((row) => (
+							<option key={row.id} value={row.id}>
+								{row.code} · {row.name}
+							</option>
+						))}
+					</select>
+				</label>
+				<label>
+					Register type
+					<select className={input} name="kind" required defaultValue="">
+						<option value="">Choose type</option>
+						<option value="checking">Checking</option>
+						<option value="savings">Savings</option>
+					</select>
+				</label>
+				<label>
+					Confirmed zero opening date (optional)
+					<input type="date" className={input} name="date" />
+				</label>
+				<button type="submit" className={primary}>
+					Add register
+				</button>
+				<p>For a nonzero opening, post opening balances in the journal.</p>
+			</form>
+		</details>
+	);
+}
+
+function Register({
+	setup,
+	data,
+	save,
+	bank,
+	entries,
+	openJournal,
+}: FinanceProps & {
+	bank: Finance["banks"][number];
+	entries: Records;
+	openJournal: (id: string) => void;
+}) {
+	const [fund, setFund] = useState("");
+	const [filter, setFilter] = useState("");
+	const { balance, openingOn, activity } = register(entries, bank, fund);
+	const visible = activity.filter(({ entry, line }) =>
+		[
+			entry.reference,
+			entry.accountingDate,
+			line.memo,
+			line.fundCode,
+			entryKinds[entry.kind],
+		]
+			.join(" ")
+			.toLowerCase()
+			.includes(filter.trim().toLowerCase()),
+	);
+	return (
+		<>
+			<div className="flex flex-wrap items-end gap-3">
+				<label className="min-w-0">
+					Fund view
+					<select
+						className={input}
+						value={fund}
+						onChange={(e) => setFund(e.target.value)}
+					>
+						<option value="">All funds</option>
+						{setup.funds.map((f) => (
+							<option key={f.id} value={f.id}>
+								{f.code} · {f.name}
+							</option>
+						))}
+					</select>
+				</label>
+				<label className="min-w-0">
+					Filter register
+					<input
+						className={input}
+						type="search"
+						value={filter}
+						onChange={(e) => setFilter(e.target.value)}
+					/>
+				</label>
+				<button
+					className={button}
+					type="button"
+					onClick={() => openJournal("")}
+				>
+					Enter in journal
+				</button>
+			</div>
+			<h2 className="font-semibold tabular-nums">
+				{openingOn ? `Since ${openingOn}` : "Opening balance unset"} ·{" "}
+				{balance === null ? "Balance unavailable" : formatAmount(balance)}
+			</h2>
+			{!visible.length ? (
+				<p>No matching postings.</p>
+			) : (
+				<ul className={list}>
+					{visible.map(({ entry, line, change, balance }) => {
+						const status = data.clearances.find(
+							(row) => row.lineId === line.id,
+						);
+						return (
+							<li
+								key={line.id}
+								className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+							>
+								<div className="[overflow-wrap:anywhere]">
+									{entry.accountingDate} · {line.fundCode} ·{" "}
+									{entryKinds[entry.kind]}
+									<br />
+									<button
+										className="text-left font-medium underline"
+										type="button"
+										onClick={() => openJournal(entry.id)}
+									>
+										{entry.reference}
+									</button>
+									{line.memo && <p>{line.memo}</p>}
+									<p>
+										{entry.sourceType}{" "}
+										{entry.importDate && `· Imported ${entry.importDate}`}
+									</p>
+								</div>
+								<div className="text-right tabular-nums">
+									<strong>{formatAmount(change)}</strong>
+									<p>
+										Balance {balance === null ? "—" : formatAmount(balance)}
+									</p>
+								</div>
+								<div>
+									{status?.clearedOn
+										? `Cleared ${status.clearedOn}`
+										: "Outstanding"}
+									{data.access.correct && (
+										<details className="print:hidden">
+											<summary className="cursor-pointer underline">
+												Change status
+											</summary>
+											<form
+												className="space-y-1"
+												onSubmit={(event) => {
+													event.preventDefault();
+													void save({
+														action: "clear",
+														lineId: line.id,
+														revision: status?.revision ?? 0,
+														clearedOn:
+															String(
+																new FormData(event.currentTarget).get("date") ??
+																	"",
+															) || null,
+													});
+												}}
+											>
+												{!status?.clearedOn && (
+													<label>
+														Cleared on
+														<input
+															className={input}
+															type="date"
+															name="date"
+															required
+														/>
+													</label>
+												)}
+												<button className={button} type="submit">
+													{status?.clearedOn
+														? "Mark outstanding"
+														: "Mark cleared"}
+												</button>
+											</form>
+										</details>
+									)}
+								</div>
+							</li>
+						);
+					})}
+				</ul>
+			)}
+		</>
+	);
+}
+
+function Budgets({
+	data,
+	setup,
+	entries,
+	save,
+}: FinanceProps & { entries: Records }) {
+	const [year, setYear] = useState("");
+	const [selected, setSelected] = useState("");
+	const years = Array.from(
+		new Set(setup.periods.map((period) => period.yearEnd)),
+	);
+	const fund = setup.funds.find((row) => row.id === selected) ?? setup.funds[0];
+	const yearEnd = year || years[0];
+	if (!fund || !yearEnd)
+		return <p>Configure a fund and fiscal period to compare budgets.</p>;
+	const fundId = fund.id;
+	const current = annualActivity(entries, setup, yearEnd, fundId);
+	const prior = priorYear(yearEnd);
+	const previous = annualActivity(entries, setup, prior, fundId);
+	const records = data.budgets.filter((row) => row.fundId === fundId);
+	const editable = data.access.correct && fund.active;
+	const balances = [
+		["Opening", current.hasOpening ? current.opening : null],
+		["Contributions and income", current.contributions],
+		["Designated spending", current.spending],
+		["Transfers", current.transfers],
+		["Equity changes", current.adjustments],
+		["Closing", current.hasOpening ? current.closing : null],
+	] as const;
+	return (
+		<>
+			<div className={panel}>
+				<label className="min-w-0">
+					Budget fund
+					<select
+						className={input}
+						value={fundId}
+						onChange={(e) => setSelected(e.target.value)}
+					>
+						{setup.funds.map((row) => (
+							<option key={row.id} value={row.id}>
+								{row.code} · {row.name}
+							</option>
+						))}
+					</select>
+				</label>
+				<label>
+					Year ending
+					<select
+						className={input}
+						value={yearEnd}
+						onChange={(e) => setYear(e.target.value)}
+					>
+						{years.map((y) => (
+							<option key={y}>{y}</option>
+						))}
+					</select>
+				</label>
+				{editable &&
+					!records.some((r) => r.yearEnd === yearEnd) &&
+					records.some((r) => r.yearEnd === prior) && (
+						<button
+							type="button"
+							className={button}
+							onClick={() => save({ action: "copy", fundId, yearEnd })}
+						>
+							Copy year ending {prior}
+						</button>
+					)}
+			</div>
+			<h2 className="font-semibold">
+				{fund.kind === "reserve" ? "Reserve activity" : "Fund activity"}
+			</h2>
+			<dl className="grid gap-3 sm:grid-cols-3">
+				{balances.map(([label, amount]) => (
+					<div key={label} className="rounded-lg border bg-card p-3">
+						<dt>{label}</dt>
+						<dd className="text-right font-semibold tabular-nums">
+							{amount === null ? "Unset" : formatAmount(amount)}
+						</dd>
+					</div>
+				))}
+			</dl>
+			<p>Remaining is budget less actual. Positive variance is favorable.</p>
+			<ul className={list}>
+				{setup.accounts
+					.filter((a) => a.kind === "income" || a.kind === "expense")
+					.map((account) => {
+						const history = records.filter(
+							(r) => r.yearEnd === yearEnd && r.accountId === account.id,
+						);
+						const latest = history[0];
+						const actual = current.actuals.get(account.id) ?? 0n;
+						const remaining = latest ? BigInt(latest.cents) - actual : null;
+						const priorBudget = records.find(
+							(r) => r.accountId === account.id && r.yearEnd === prior,
+						);
+						const comparisons = [
+							["Prior budget", priorBudget?.cents],
+							["Prior actual", previous.actuals.get(account.id) ?? 0n],
+							["Budget", latest?.cents],
+							["Actual", actual],
+							["Remaining", remaining],
+							[
+								"Variance",
+								remaining === null
+									? null
+									: account.kind === "expense"
+										? remaining
+										: -remaining,
+							],
+						] as const;
+						return (
+							<li
+								key={`${yearEnd}/${fundId}/${account.id}/${latest?.revision}`}
+								className="space-y-2 p-3"
+							>
+								<strong className="break-words">
+									{account.code} · {account.name} · {account.kind}
+								</strong>
+								<dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+									{comparisons.map(([label, total]) => (
+										<div key={label}>
+											<dt className="text-muted-foreground">{label}</dt>
+											<dd className="text-right tabular-nums [overflow-wrap:anywhere]">
+												{total == null ? "—" : formatAmount(total)}
+											</dd>
+										</div>
+									))}
+								</dl>
+								{history.length > 0 && (
+									<details>
+										<summary className="cursor-pointer underline">
+											Revision history
+										</summary>
+										{history.map((r) => (
+											<p key={r.id} className="[overflow-wrap:anywhere]">
+												{r.revision === 1
+													? "Original"
+													: `Revision ${r.revision}`}{" "}
+												· {formatAmount(r.cents)} · {r.reason}
+											</p>
+										))}
+									</details>
+								)}
+								{editable && (account.active || latest) && (
+									<details className="print:hidden">
+										<summary className="cursor-pointer underline">
+											{latest ? "Amend budget" : "Set budget"}
+										</summary>
+										<form
+											className="flex flex-wrap items-end gap-2"
+											onSubmit={(event) => {
+												event.preventDefault();
+												const fields = new FormData(event.currentTarget);
+												const amount = String(fields.get("amount")).trim();
+												const cents = /^0+(\.0{1,2})?$/.test(amount)
+													? 0
+													: parseAmount(amount);
+												void save({
+													action: "budget",
+													yearEnd,
+													fundId,
+													accountId: account.id,
+													cents: cents ?? -1,
+													revision: latest?.revision ?? 0,
+													reason: String(fields.get("reason")),
+												});
+											}}
+										>
+											<label className="min-w-0">
+												Amount (USD)
+												<input
+													className={input}
+													name="amount"
+													inputMode="decimal"
+													required
+												/>
+											</label>
+											<label className="min-w-0 flex-1">
+												Reason
+												<input
+													className={input}
+													name="reason"
+													required
+													maxLength={300}
+												/>
+											</label>
+											<button type="submit" className={button}>
+												Save budget
+											</button>
+										</form>
+									</details>
+								)}
+							</li>
+						);
+					})}
+			</ul>
+		</>
+	);
+}

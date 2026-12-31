@@ -176,6 +176,13 @@
       "when": 1798744648822,
       "tag": "0024_document_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798744924938,
+      "tag": "0025_finance",
+      "breakpoints": true
     }
   ]
 }

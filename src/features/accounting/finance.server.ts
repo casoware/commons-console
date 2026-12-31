@@ -1,0 +1,285 @@
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	getTableColumns,
+	isNull,
+	type SQL,
+	sql,
+} from "drizzle-orm";
+import { db } from "#/db";
+import { association } from "#/db/schema";
+import {
+	type Actor,
+	can,
+	type JobActor,
+} from "#/features/access/access.server";
+import {
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
+import { type FinanceChange, priorYear } from "./finance";
+import {
+	bankAccounts,
+	bankTransactions,
+	budgetRevisions,
+	clearanceEvents,
+	statementImports,
+	statementRows,
+} from "./finance-schema";
+import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
+import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
+
+export const modify = (actor: Actor) =>
+	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
+export const unavailable =
+	"Access unavailable or record changed. Refresh to check.";
+export async function logChange(
+	tx: Tx,
+	actor: JobActor,
+	entity: string,
+	id: string,
+	operation: string,
+	metadata: Record<string, unknown> = {},
+) {
+	await appendAuditEvent(tx, {
+		actor: createAuditActor("user", actor.userId),
+		subject: createAuditSubject(entity, id),
+		action: `accounting.${entity}.${operation}`,
+		metadata: { officeId: actor.officeId ?? null, ...metadata },
+	});
+}
+
+export async function readFinance(actor: Actor) {
+	const view = can(actor, "accounting.view");
+	return db.transaction(
+		async (tx) => {
+			const [access] = await tx
+				.select({
+					correct: modify(actor),
+					export: can(actor, "accounting.export"),
+				})
+				.from(association)
+				.where(view);
+			if (!access) throw new AccountingError(unavailable);
+			const {
+				storageKey: _key,
+				digest: _digest,
+				...receipt
+			} = getTableColumns(statementImports);
+			return {
+				access,
+				banks: await tx
+					.select()
+					.from(bankAccounts)
+					.where(view)
+					.orderBy(asc(bankAccounts.createdAt)),
+				clearances: await tx
+					.selectDistinctOn([clearanceEvents.lineId])
+					.from(clearanceEvents)
+					.where(view)
+					.orderBy(asc(clearanceEvents.lineId), desc(clearanceEvents.revision)),
+				budgets: await tx
+					.select()
+					.from(budgetRevisions)
+					.where(view)
+					.orderBy(desc(budgetRevisions.revision)),
+				imports: await tx
+					.select(receipt)
+					.from(statementImports)
+					.where(view)
+					.orderBy(desc(statementImports.createdAt)),
+				transactions: await tx
+					.select()
+					.from(bankTransactions)
+					.where(view)
+					.orderBy(desc(bankTransactions.occurredOn)),
+				observations: await tx
+					.select({
+						transactionId: statementRows.transactionId,
+						importId: statementRows.importId,
+						rowNumber: statementRows.rowNumber,
+						outcome: statementRows.outcome,
+					})
+					.from(statementRows)
+					.where(view),
+			};
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+
+async function budget(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<FinanceChange, { action: "budget" | "copy" }>,
+	allowed: SQL<boolean>,
+) {
+	const [period] = await tx
+		.select({ id: fiscalPeriods.id })
+		.from(fiscalPeriods)
+		.where(and(allowed, eq(fiscalPeriods.yearEnd, input.yearEnd)))
+		.limit(1);
+	const [fund] = await tx
+		.select({ id: funds.id })
+		.from(funds)
+		.where(and(allowed, eq(funds.id, input.fundId), eq(funds.active, true)));
+	if (!period || !fund)
+		throw new AccountingError(
+			"Choose a configured fiscal year and an active fund.",
+		);
+	const current = and(
+		allowed,
+		eq(budgetRevisions.yearEnd, input.yearEnd),
+		eq(budgetRevisions.fundId, input.fundId),
+	);
+	if (input.action === "copy") {
+		const [exists] = await tx
+			.select()
+			.from(budgetRevisions)
+			.where(current)
+			.limit(1);
+		if (exists)
+			throw new AccountingError(
+				"Only an empty annual budget can receive a copy.",
+			);
+		const { rows } = await tx.execute<{ id: string }>(sql`
+ insert into ${budgetRevisions} (year_end,fund_id,account_id,revision,cents,reason,copied_from,actor_id,office_id)
+ select distinct on (account_id) ${input.yearEnd}::date,fund_id,account_id,1,cents,'Copied prior year',id,${actor.userId},${actor.officeId ?? null}::uuid
+ from ${budgetRevisions} where ${allowed} and fund_id=${input.fundId} and year_end=${priorYear(input.yearEnd)}
+ order by account_id,revision desc returning id`);
+		if (!rows.length)
+			throw new AccountingError("There is no prior-year budget for this fund.");
+		await logChange(tx, actor, "fund", input.fundId, "copy-budget", {
+			yearEnd: input.yearEnd,
+			rows: rows.length,
+		});
+		return;
+	}
+	const [previous] = await tx
+		.select()
+		.from(budgetRevisions)
+		.where(and(current, eq(budgetRevisions.accountId, input.accountId)))
+		.orderBy(desc(budgetRevisions.revision))
+		.limit(1);
+	if ((previous?.revision ?? 0) !== input.revision)
+		throw new AccountingError(unavailable);
+	const {
+		rows: [row],
+	} = await tx.execute<{ id: string }>(sql`
+ insert into ${budgetRevisions} (year_end,fund_id,account_id,revision,cents,reason,actor_id,office_id)
+ select ${input.yearEnd},${input.fundId},id,${input.revision + 1},${input.cents},${input.reason},${actor.userId},${actor.officeId ?? null}
+ from ${ledgerAccounts} where ${allowed} and id=${input.accountId} and kind in ('income','expense') and (active or ${Boolean(previous)}) returning id`);
+	if (!row) throw new AccountingError("Choose an income or expense account.");
+	await logChange(tx, actor, "budget", row.id, "save", {
+		revision: input.revision + 1,
+	});
+}
+
+export async function changeFinance(
+	tx: Tx,
+	actor: Actor,
+	input: FinanceChange,
+) {
+	const allowed = modify(actor);
+	const [settings] = await tx
+		.select({ id: association.singleton })
+		.from(association)
+		.where(allowed)
+		.for("update");
+	if (!settings) throw new AccountingError(unavailable);
+	switch (input.action) {
+		case "budget":
+		case "copy":
+			return budget(tx, actor, input, allowed);
+		case "bank": {
+			const {
+				rows: [bank],
+			} = await tx.execute<{ id: string }>(sql`
+ insert into ${bankAccounts} (account_id,kind,zero_opening_on,actor_id,office_id)
+ select id,${input.kind},${input.zeroOpeningOn ?? null},${actor.userId},${actor.officeId ?? null}
+ from ${ledgerAccounts} where ${allowed} and id=${input.accountId} and kind='asset' and active
+ on conflict do nothing returning id`);
+			if (!bank)
+				throw new AccountingError("Select an active asset without a register.");
+			return logChange(tx, actor, "bank", bank.id, "create", {
+				accountId: input.accountId,
+				zeroOpeningOn: input.zeroOpeningOn ?? null,
+			});
+		}
+		case "clear": {
+			const [last] = await tx
+				.select()
+				.from(clearanceEvents)
+				.where(and(allowed, eq(clearanceEvents.lineId, input.lineId)))
+				.orderBy(desc(clearanceEvents.revision))
+				.limit(1);
+			if ((last?.revision ?? 0) !== input.revision)
+				throw new AccountingError(unavailable);
+			const {
+				rows: [event],
+			} = await tx.execute<{ id: string }>(sql`
+ insert into ${clearanceEvents} (line_id,revision,cleared_on,actor_id,office_id)
+ select l.id,${input.revision + 1},${input.clearedOn},${actor.userId},${actor.officeId ?? null}
+ from ${journalLines} l join ${bankAccounts} b on b.account_id=l.account_id
+ where ${allowed} and l.id=${input.lineId} returning id`);
+			if (!event) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "clearance", event.id, "record", {
+				lineId: input.lineId,
+				revision: input.revision + 1,
+			});
+		}
+		case "resolve": {
+			const [row] = await tx
+				.select()
+				.from(bankTransactions)
+				.where(
+					and(
+						allowed,
+						eq(bankTransactions.id, input.transactionId),
+						isNull(bankTransactions.resolution),
+					),
+				)
+				.for("update");
+			if (!row?.candidateId) throw new AccountingError(unavailable);
+			const [other] = await tx
+				.select()
+				.from(bankTransactions)
+				.where(
+					and(
+						allowed,
+						eq(bankTransactions.id, row.candidateId),
+						eq(bankTransactions.bankId, row.bankId),
+					),
+				)
+				.for("update");
+			if (!other) throw new AccountingError(unavailable);
+			if (input.resolution === "advance") {
+				if (!other.pending || row.pending || row.cents !== other.cents)
+					throw new AccountingError(
+						"Choose a pending match for the same amount.",
+					);
+				await tx
+					.update(bankTransactions)
+					.set({
+						pending: false,
+						description: row.description,
+						externalId: row.externalId ?? other.externalId,
+						occurredOn: row.occurredOn,
+					})
+					.where(and(allowed, eq(bankTransactions.id, other.id)));
+			}
+			const [changed] = await tx
+				.update(bankTransactions)
+				.set({ resolution: input.resolution })
+				.where(and(allowed, eq(bankTransactions.id, row.id)))
+				.returning({ id: bankTransactions.id });
+			if (!changed) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "transaction", row.id, input.resolution, {
+				candidateId: row.candidateId,
+			});
+		}
+	}
+}

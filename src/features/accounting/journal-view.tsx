@@ -22,11 +22,19 @@ type JournalData = Awaited<ReturnType<typeof getJournal>>;
 type Entry = JournalData["entries"][number];
 type Send = (command: JournalCommand) => Promise<boolean>;
 
-export function Journal({ setup, userId }: { setup: Setup; userId: string }) {
+export function Journal({
+	setup,
+	userId,
+	entryId,
+}: {
+	setup: Setup;
+	userId: string;
+	entryId: string;
+}) {
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
-	const [filter, setFilter] = useState("");
+	const [filter, setFilter] = useState(entryId);
 	const query = useQuery({
 		queryKey: ["journal", userId],
 		queryFn: () => getJournal(),

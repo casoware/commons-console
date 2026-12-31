@@ -15,6 +15,7 @@ import { Route as RecordsRouteImport } from './routes/records'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
@@ -54,6 +55,11 @@ const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStatementsRoute = ApiStatementsRouteImport.update({
+  id: '/api/statements',
+  path: '/api/statements',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
+    | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
+    | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
+    | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiStatementsRoute: typeof ApiStatementsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -269,6 +282,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/statements': {
+      id: '/api/statements'
+      path: '/api/statements'
+      fullPath: '/api/statements'
+      preLoaderRoute: typeof ApiStatementsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -377,6 +397,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiStatementsRoute: ApiStatementsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

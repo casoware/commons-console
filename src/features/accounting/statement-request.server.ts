@@ -1,0 +1,150 @@
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "#/db";
+import { env } from "#/env";
+import { can, requireActor } from "#/features/access/access.server";
+import { createPrivateFiles } from "#/lib/private-files.server";
+import { modify } from "./finance.server";
+import { bankAccounts, statementImports } from "./finance-schema";
+import { parseStatement } from "./parse-statement.server";
+import { AccountingError } from "./setup.server";
+import { importStatement } from "./statement-store.server";
+import { maxBytes, statementRequest } from "./statements";
+
+const files = createPrivateFiles(["statements"]);
+const headers = {
+	"Cache-Control": "private, no-store",
+	"X-Content-Type-Options": "nosniff",
+};
+const hash = (bytes: Uint8Array | string) =>
+	createHash("sha256").update(bytes).digest("hex");
+
+async function readUpload(request: Request, signal: AbortSignal) {
+	if (!request.body) throw new AccountingError("Choose a nonempty statement.");
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let length = 0;
+	const cancel = () => void reader.cancel().catch(() => {});
+	signal.addEventListener("abort", cancel, { once: true });
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) break;
+			length += part.value.length;
+			if (length > maxBytes)
+				throw new AccountingError("Choose a statement of at most 2 MB.");
+			chunks.push(part.value);
+		}
+		signal.throwIfAborted();
+		return Buffer.concat(chunks);
+	} finally {
+		signal.removeEventListener("abort", cancel);
+		cancel();
+	}
+}
+
+export async function handleStatement({ request }: { request: Request }) {
+	try {
+		const actor = await requireActor(request.headers);
+		const signal = AbortSignal.any([
+			request.signal,
+			AbortSignal.timeout(30000),
+		]);
+		if (request.method === "GET") {
+			const id = z.uuid().parse(new URL(request.url).searchParams.get("id"));
+			const lookup = () =>
+				db
+					.select()
+					.from(statementImports)
+					.where(
+						and(
+							can(actor, "accounting.view"),
+							can(actor, "accounting.export"),
+							eq(statementImports.id, id),
+						),
+					);
+			const [record] = await lookup();
+			if (!record?.storageKey)
+				return new Response(null, { status: 404, headers });
+			const { body, contentLength } = await files.getObject(record.storageKey, {
+				signal,
+			});
+			try {
+				if (contentLength !== record.byteCount || contentLength > maxBytes)
+					throw new Error();
+				const chunks: Buffer[] = [];
+				for await (const chunk of body) chunks.push(chunk);
+				signal.throwIfAborted();
+				const bytes = Buffer.concat(chunks);
+				if (hash(bytes) !== record.digest || !(await lookup()).length)
+					throw new Error();
+				return new Response(bytes, {
+					headers: {
+						...headers,
+						"Content-Type": "application/octet-stream",
+						"Content-Disposition": `attachment; filename="statement-${id}.${record.format}"`,
+					},
+				});
+			} finally {
+				body.destroy();
+			}
+		}
+		if (request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin)
+			return new Response(null, { status: 403, headers });
+		const input = statementRequest.parse(
+			JSON.parse(decodeURIComponent(request.headers.get("X-Statement") ?? "")),
+		);
+		const allowed = modify(actor);
+		const lookup = () =>
+			db
+				.select()
+				.from(bankAccounts)
+				.where(and(allowed, eq(bankAccounts.id, input.bankId)));
+		const [bank] = await lookup();
+		if (!bank) return new Response(null, { status: 403, headers });
+		const bytes = await readUpload(request, signal);
+		const parsed = parseStatement(bytes, bank.kind, input.mapping);
+		const digest = hash(bytes);
+		const confirmation = hash(
+			JSON.stringify([input.bankId, input.format, input.mapping, digest]),
+		);
+		if (!input.confirmation) {
+			if (!(await lookup()).length)
+				return new Response(null, { status: 403, headers });
+			return Response.json({ ...parsed, confirmation }, { headers });
+		}
+		if (input.confirmation !== confirmation)
+			throw new AccountingError("The file or mapping changed. Preview again.");
+		const storageKey = files.createKey("statements");
+		await files.putObject(storageKey, bytes, { signal });
+		if (
+			(await files.headObject(storageKey, { signal })).contentLength !==
+			bytes.length
+		)
+			throw new Error();
+		const result = await db.transaction((tx) =>
+			importStatement(tx, actor, allowed, {
+				...input,
+				storageKey,
+				byteCount: bytes.length,
+				lines: parsed.lines,
+				digest,
+			}),
+		);
+		// Only a confirmed replay proves this new key has no committed reference.
+		if (result.replayed) await files.deleteObject(storageKey);
+		return Response.json(result, { headers });
+	} catch (error) {
+		return Response.json(
+			{
+				error:
+					error instanceof AccountingError
+						? error.message
+						: "Statement unavailable. Check your access, file and mapping.",
+			},
+			{ status: 400, headers },
+		);
+	}
+}

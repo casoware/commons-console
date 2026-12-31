@@ -3,6 +3,8 @@ import { purposeKeys } from "./setup";
 
 export const manualKinds = {
 	manual: "Manual entry",
+	interest: "Interest",
+	fee: "Bank fee",
 	opening: "Opening balances",
 	transfer: "Transfer",
 	accrual: "Accrual",
