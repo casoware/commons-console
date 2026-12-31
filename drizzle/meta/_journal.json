@@ -155,6 +155,13 @@
       "when": 1798743719929,
       "tag": "0021_dated_access",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798744154935,
+      "tag": "0022_property_register",
+      "breakpoints": true
     }
   ]
 }

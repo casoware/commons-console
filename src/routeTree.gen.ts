@@ -23,6 +23,8 @@ import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
+import { Route as AppPropertiesRouteImport } from './routes/app.properties'
+import { Route as AppResidentRouteImport } from './routes/app.resident'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppTransfersRouteImport } from './routes/app.transfers'
@@ -100,6 +102,16 @@ const AppProjectsRoute = AppProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPropertiesRoute = AppPropertiesRouteImport.update({
+  id: '/properties',
+  path: '/properties',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppResidentRoute = AppResidentRouteImport.update({
+  id: '/resident',
+  path: '/resident',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSecurityRoute = AppSecurityRouteImport.update({
   id: '/security',
   path: '/security',
@@ -148,6 +160,8 @@ export interface FileRoutesByFullPath {
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/properties': typeof AppPropertiesRoute
+  '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/transfers': typeof AppTransfersRoute
@@ -170,6 +184,8 @@ export interface FileRoutesByTo {
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/properties': typeof AppPropertiesRoute
+  '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/transfers': typeof AppTransfersRoute
@@ -193,6 +209,8 @@ export interface FileRoutesById {
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/properties': typeof AppPropertiesRoute
+  '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/transfers': typeof AppTransfersRoute
@@ -217,6 +235,8 @@ export interface FileRouteTypes {
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
+    | '/app/properties'
+    | '/app/resident'
     | '/app/security'
     | '/app/settings'
     | '/app/transfers'
@@ -239,6 +259,8 @@ export interface FileRouteTypes {
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
+    | '/app/properties'
+    | '/app/resident'
     | '/app/security'
     | '/app/settings'
     | '/app/transfers'
@@ -261,6 +283,8 @@ export interface FileRouteTypes {
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
+    | '/app/properties'
+    | '/app/resident'
     | '/app/security'
     | '/app/settings'
     | '/app/transfers'
@@ -384,6 +408,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/properties': {
+      id: '/app/properties'
+      path: '/properties'
+      fullPath: '/app/properties'
+      preLoaderRoute: typeof AppPropertiesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/resident': {
+      id: '/app/resident'
+      path: '/resident'
+      fullPath: '/app/resident'
+      preLoaderRoute: typeof AppResidentRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/security': {
       id: '/app/security'
       path: '/security'
@@ -435,6 +473,8 @@ interface AppRouteChildren {
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppProjectsRoute: typeof AppProjectsRoute
+  AppPropertiesRoute: typeof AppPropertiesRoute
+  AppResidentRoute: typeof AppResidentRoute
   AppSecurityRoute: typeof AppSecurityRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTransfersRoute: typeof AppTransfersRoute
@@ -446,6 +486,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppNotificationsRoute: AppNotificationsRoute,
   AppPaymentsRoute: AppPaymentsRoute,
   AppProjectsRoute: AppProjectsRoute,
+  AppPropertiesRoute: AppPropertiesRoute,
+  AppResidentRoute: AppResidentRoute,
   AppSecurityRoute: AppSecurityRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTransfersRoute: AppTransfersRoute,

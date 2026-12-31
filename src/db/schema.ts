@@ -469,3 +469,4 @@ export const delegations = pgTable(
 		index("delegate_grant_idx").on(t.grantId),
 	],
 );
+export * from "../features/properties/schema";

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { db } from "#/db";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { association, user } from "#/db/schema";
 import {
 	appendAuditEvent,
@@ -10,7 +10,7 @@ import {
 
 // Operator-only. A competing nomination rolls back the candidate account as well.
 export async function provision(
-	database: typeof db,
+	database: NodePgDatabase<typeof import("#/db/schema")>,
 	values: { name: string; email: string; administrator?: true },
 ) {
 	return database.transaction(async (tx) => {

@@ -1,0 +1,461 @@
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { accessGrants as grants, user } from "#/db/schema";
+import { type Actor, can, verified } from "#/features/access/access.server";
+import { provision } from "#/features/association/provision.server";
+import {
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
+import {
+	currentLink,
+	type Database,
+	endTime,
+	ensure,
+	ownsProfile,
+	RegisterError,
+	today,
+} from "./access.server";
+import { globalManager, pendingCheck } from "./households.server";
+import { householdInput } from "./input";
+import {
+	contactChoices as choices,
+	deliveryContacts as contacts,
+	contactCorrections as corrections,
+	invitations as invites,
+	contactIssues as issues,
+	propertyRelationships as links,
+	people,
+	properties,
+} from "./schema";
+
+type Invitation = { email: string; setup: boolean; expiresOn: string };
+export async function sendInvitation({ email, setup, expiresOn }: Invitation) {
+	const { env } = await import("#/env");
+	const { getApplicationEmail } = await import("#/lib/email.server");
+	if (setup) {
+		const { auth } = await import("#/lib/auth");
+		await auth.api.requestPasswordReset({ body: { email } });
+	}
+	const link = new URL("/app/resident", env.APP_BASE_URL);
+	const result = await getApplicationEmail().sendEmail({
+		to: [{ address: email }],
+		subject: "Your Commons Console invitation",
+		text: [
+			setup
+				? "Follow your separate account setup email to create a password."
+				: "Sign in with your existing account.",
+			`Open ${link.href} and claim your invitation before ${expiresOn}. Access requires approval.`,
+			"If you did not expect this invitation, ignore this message.",
+		].join("\n\n"),
+	});
+	if (result.outcome !== "accepted") throw new Error("Delivery unavailable");
+}
+
+export async function updateHousehold(
+	db: Database,
+	actor: Actor,
+	raw: unknown,
+	send = sendInvitation,
+) {
+	const parsed = householdInput.safeParse(raw);
+	if (!parsed.success)
+		return { ok: false, message: "Check required fields and dates." };
+	const input = parsed.data;
+	try {
+		const invitation = await db.transaction(
+			async (tx): Promise<Invitation | undefined> => {
+				const createdBy = actor.userId;
+				const now = sql<Date>`statement_timestamp()`;
+				async function audit(subject: string, id: string) {
+					await appendAuditEvent(tx, {
+						action: `household.${"decision" in input ? input.decision : input.action}`,
+						actor: createAuditActor("user", createdBy),
+						subject: createAuditSubject(subject, id),
+						metadata: {
+							officeId: actor.officeId ?? null,
+							propertyId: "propertyId" in input ? input.propertyId : null,
+						},
+					});
+				}
+				if (input.action === "claim") {
+					ensure(!actor.officeId);
+					const [saved] = await tx
+						.update(invites)
+						.set({ claimedAt: now })
+						.where(
+							and(
+								verified(actor),
+								eq(invites.id, input.invitationId),
+								eq(invites.userId, createdBy),
+								isNull(invites.claimedAt),
+								sql`exists(select 1 from ${user} cross join ${links}
+       join ${properties} on ${properties.id}=${links.propertyId}
+       join ${people} on ${people.id}=${links.personId}
+       where ${user.id}=${invites.userId} and ${links.id}=${invites.relationshipId} and ${pendingCheck})`,
+							),
+						)
+						.returning({ id: invites.id });
+					ensure(saved);
+					await audit("invitation", saved.id);
+					return;
+				}
+				if ("propertyId" in input) {
+					const propertyId = input.propertyId;
+					const required =
+						input.action === "invite"
+							? "properties.invite"
+							: input.action === "decide"
+								? "properties.approve"
+								: "properties.correct";
+					const [lot] = await tx
+						.select({
+							status: properties.status,
+							date: sql<string>`to_char(${today},'YYYY-MM-DD')`,
+						})
+						.from(properties)
+						.where(
+							and(
+								eq(properties.id, propertyId),
+								can(actor, "properties.view", { propertyId }),
+								can(actor, required, { propertyId }),
+							),
+						)
+						.for("update");
+					ensure(lot);
+					if (input.action === "decide") {
+						const [pending] = await tx
+							.select({
+								id: invites.id,
+								grantId: invites.grantId,
+								personId: people.id,
+								userId: user.id,
+								role: links.role,
+								endsOn: links.endsOn,
+							})
+							.from(invites)
+							.innerJoin(user, eq(invites.userId, user.id))
+							.innerJoin(links, eq(invites.relationshipId, links.id))
+							.innerJoin(people, eq(links.personId, people.id))
+							.innerJoin(properties, eq(properties.id, links.propertyId))
+							.where(
+								and(
+									eq(invites.id, input.invitationId),
+									eq(links.propertyId, propertyId),
+									isNull(invites.revokedAt),
+									can(actor, required, { propertyId: links.propertyId }),
+									input.decision === "approve"
+										? sql`${pendingCheck} and ${invites.claimedAt} is not null and ${invites.userId}<>${actor.userId}`
+										: undefined,
+								),
+							)
+							.for("update");
+						ensure(pending);
+						if (input.decision === "revoke") {
+							if (pending.grantId)
+								await tx
+									.update(grants)
+									.set({ revokedAt: now })
+									.where(
+										and(
+											eq(grants.id, pending.grantId),
+											isNull(grants.revokedAt),
+										),
+									);
+							await tx
+								.update(invites)
+								.set({ revokedAt: now, revokedBy: createdBy })
+								.where(eq(invites.id, pending.id));
+						} else {
+							// The locked person and account serialize approvals across multiple homes.
+							const [conflict] = await tx
+								.select({ id: invites.id })
+								.from(invites)
+								.innerJoin(links, eq(links.id, invites.relationshipId))
+								.innerJoin(grants, eq(grants.id, invites.grantId))
+								.where(sql`${invites.revokedAt} is null and ${grants.revokedAt} is null and ${currentLink}
+        and ((${invites.userId}=${pending.userId}) <> (${links.personId}=${pending.personId}))`)
+								.limit(1);
+							ensure(
+								!conflict,
+								"Another active approval links this person or account. Review access first.",
+							);
+							const [grant] = await tx
+								.insert(grants)
+								.values({
+									userId: pending.userId,
+									role: pending.role === "owner" ? "owner" : "resident",
+									propertyId,
+									action: "home.view",
+									endsAt: pending.endsOn ? endTime(pending.endsOn) : null,
+								})
+								.returning({ id: grants.id });
+							await tx
+								.update(invites)
+								.set({
+									approvedAt: now,
+									approvedBy: createdBy,
+									grantId: grant.id,
+								})
+								.where(eq(invites.id, pending.id));
+						}
+						await audit("invitation", pending.id);
+						return;
+					}
+					const relationshipId = input.relationshipId;
+					const [person] = await tx
+						.select({
+							name: people.name,
+							kind: people.kind,
+							email: people.email,
+						})
+						.from(links)
+						.innerJoin(people, eq(links.personId, people.id))
+						.where(
+							and(
+								eq(links.propertyId, propertyId),
+								eq(links.id, relationshipId),
+								currentLink,
+								can(actor, required, { propertyId: links.propertyId }),
+							),
+						)
+						.for("update");
+					ensure(person && lot.status === "active");
+					if (input.action === "delivery") {
+						if (input.role === "primary")
+							await tx
+								.delete(contacts)
+								.where(
+									and(
+										eq(contacts.propertyId, propertyId),
+										eq(contacts.primary, true),
+									),
+								);
+						if (input.role === "remove")
+							await tx
+								.delete(contacts)
+								.where(eq(contacts.relationshipId, relationshipId));
+						else
+							await tx
+								.insert(contacts)
+								.values({
+									propertyId,
+									relationshipId,
+									primary: input.role === "primary",
+									createdBy,
+								})
+								.onConflictDoUpdate({
+									target: contacts.relationshipId,
+									set: {
+										primary: input.role === "primary",
+										createdBy,
+										createdAt: now,
+									},
+								});
+						await audit("relationship", relationshipId);
+						return;
+					}
+					ensure(
+						person.kind === "individual" && person.email,
+						"Record an individual and email address first.",
+					);
+					ensure(
+						input.expiresOn > lot.date,
+						"Choose a future expiration date.",
+					);
+					const email = person.email.toLowerCase();
+					const [active] = await tx
+						.select({ id: invites.id })
+						.from(invites)
+						.leftJoin(grants, eq(grants.id, invites.grantId))
+						.where(
+							and(
+								eq(invites.relationshipId, relationshipId),
+								isNull(invites.revokedAt),
+								sql`((${invites.grantId} is null and ${invites.expiresOn}>${today} and ${invites.email}=${email})
+      or (${invites.grantId} is not null and ${grants.revokedAt} is null and (${grants.endsAt} is null or ${grants.endsAt}>statement_timestamp())))`,
+							),
+						);
+					ensure(!active, "Revoke the existing invitation or approval first.");
+					await provision(tx, { name: person.name, email });
+					const [candidate] = await tx
+						.select({ id: user.id, verified: user.emailVerified })
+						.from(user)
+						.where(eq(user.email, email))
+						.for("update");
+					ensure(candidate);
+					const [created] = await tx
+						.insert(invites)
+						.values({
+							relationshipId,
+							userId: candidate.id,
+							email,
+							expiresOn: input.expiresOn,
+							createdBy,
+						})
+						.returning({ id: invites.id });
+					await audit("invitation", created.id);
+					return {
+						email,
+						expiresOn: input.expiresOn,
+						setup: !candidate.verified,
+					};
+				}
+				const personId = input.personId;
+				const [person] = await tx
+					.select({
+						revision: people.revision,
+						email: people.email,
+						phone: people.phone,
+						mailingAddress: people.mailingAddress,
+						date: sql<string>`to_char(${today},'YYYY-MM-DD')`,
+					})
+					.from(people)
+					.where(
+						and(
+							eq(people.id, personId),
+							input.action === "request"
+								? ownsProfile(actor, people.id)
+								: input.action === "choices"
+									? sql`(${globalManager(actor)} or ${ownsProfile(actor, people.id)})`
+									: globalManager(actor),
+						),
+					)
+					.for("update");
+				ensure(person);
+				const stale = "Contact details changed. Refresh before saving.";
+				if ("revision" in input)
+					ensure(person.revision === input.revision, stale);
+				switch (input.action) {
+					case "choices": {
+						const { action, previous, confirm, ...values } = input;
+						const [prior] = await tx
+							.select()
+							.from(choices)
+							.where(eq(choices.personId, personId))
+							.orderBy(desc(choices.id))
+							.limit(1);
+						ensure(previous === (prior?.id ?? 0), stale);
+						ensure(
+							!values.emailNotice || person.email,
+							"An email address is required for email notices.",
+						);
+						ensure(
+							values.shareName ||
+								!(
+									values.shareEmail ||
+									values.shareAddress ||
+									values.sharePhone
+								),
+							"Include your name to share contact details.",
+						);
+						const confirmedOn = confirm
+							? person.date
+							: prior?.revision === person.revision
+								? prior.confirmedOn
+								: null;
+						await tx
+							.insert(choices)
+							.values({ ...values, createdBy, confirmedOn });
+						break;
+					}
+					case "request": {
+						const { action, ...values } = input;
+						const [saved] = await tx
+							.insert(corrections)
+							.values({ ...values, createdBy })
+							.onConflictDoNothing()
+							.returning({ id: corrections.id });
+						ensure(saved, "A correction is already pending.");
+						break;
+					}
+					case "review": {
+						const [request] = await tx
+							.update(corrections)
+							.set({
+								reviewedAt: now,
+								reviewedBy: createdBy,
+								accepted: input.decision === "accept",
+							})
+							.where(
+								and(
+									eq(corrections.id, input.correctionId),
+									eq(corrections.personId, personId),
+									isNull(corrections.reviewedAt),
+									sql`${corrections.createdBy}<>${createdBy}`,
+								),
+							)
+							.returning();
+						ensure(request);
+						if (input.decision === "accept") {
+							ensure(request.revision === person.revision, stale);
+							const { phone, email, mailingAddress } = request;
+							await tx
+								.update(people)
+								.set({
+									phone,
+									email,
+									mailingAddress,
+									revision: person.revision + 1,
+								})
+								.where(eq(people.id, personId));
+						}
+						break;
+					}
+					case "report": {
+						const address =
+							input.channel === "email" ? person.email : person.mailingAddress;
+						ensure(address, "Record the address first.");
+						ensure(
+							input.occurredOn <= person.date,
+							"Choose today or an earlier date.",
+						);
+						await tx.insert(issues).values({
+							personId,
+							channel: input.channel,
+							address,
+							occurredOn: input.occurredOn,
+							createdBy,
+						});
+						break;
+					}
+					case "resolve": {
+						const [saved] = await tx
+							.update(issues)
+							.set({ resolvedAt: now, resolvedBy: createdBy })
+							.where(
+								and(
+									eq(issues.personId, personId),
+									eq(issues.id, input.issueId),
+									isNull(issues.resolvedAt),
+								),
+							)
+							.returning({ id: issues.id });
+						ensure(saved);
+					}
+				}
+				await audit("person", personId);
+			},
+		);
+		if (invitation) {
+			try {
+				await send(invitation);
+			} catch {
+				return {
+					ok: true,
+					message:
+						"Invitation recorded. Email delivery unconfirmed. Check delivery before revoking and sending again.",
+				};
+			}
+		}
+		return { ok: true, message: invitation ? "Invitation sent." : "Saved." };
+	} catch (error) {
+		return {
+			ok: false,
+			message:
+				error instanceof RegisterError
+					? error.message
+					: "Could not save. Refresh and try again.",
+		};
+	}
+}
