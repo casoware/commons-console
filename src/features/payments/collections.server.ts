@@ -16,7 +16,7 @@ import {
 } from "../billing/context.server";
 import { deliver } from "../billing/delivery.server";
 import { createDraft, issueInvoice } from "../billing/invoices.server";
-import { requireBilling, total } from "../billing/model";
+import { remindersFor, requireBilling, total } from "../billing/model";
 import { currentLink, today } from "../properties/access.server";
 import { actorOf, pending } from "./authorization.server";
 import {
@@ -49,13 +49,14 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 		.select({
 			id: invoices.id,
 			pending: pending(),
-			disputed: sql<boolean>`exists(select 1 from ${attempts} where ${attempts.invoiceId}=invoice.id and ${attempts.disputed})`,
+			disputed: sql<boolean>`exists(select 1 from ${attempts} where ${attempts.invoiceId}=invoice.id and (${attempts.disputed} or ${attempts.adjustment} is not null))`,
 		})
 		.from(invoices)
 		.where(allowed);
 	const list = rows
 		.filter((row) => row.entryId && !row.voidEntryId)
 		.map((row) => {
+			const reminderMode = remindersFor(row);
 			const status = statuses.find((s) => s.id === row.id);
 			requireBilling(status);
 			const kinds = new Set(
@@ -139,6 +140,7 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 			return {
 				id: row.id,
 				issued: row.issueDate,
+				reminderMode,
 				number: row.displayNumber,
 				property: row.snapshot.property ?? row.snapshot.recipient.name,
 				propertyId: row.propertyId,
@@ -197,19 +199,28 @@ async function currentOwner(
 		);
 	return !!link;
 }
-async function follow(
+export async function follow(
 	actor: Poster,
 	id: string,
 	method: "email" | "postal",
 	sentOn?: string,
 	automatic = false,
 	mail = deliver,
+	database = db,
 ) {
-	const input = await db.transaction(async (tx) => {
+	const input = await database.transaction(async (tx) => {
 		const allowed = authorize(actor, "send");
 		const { today: day } = await lockBilling(tx, allowed);
 		const row = (await roll(tx, allowed, day)).list.find((r) => r.id === id);
-		if (!row || row.excluded || !row.remaining || row.age <= 0) return;
+		if (
+			!row ||
+			row.excluded ||
+			!row.remaining ||
+			row.age <= 0 ||
+			row.reminderMode === "none" ||
+			(automatic && row.reminderMode !== "policy")
+		)
+			return;
 		if (method === "postal") requireBilling(sentOn && sentOn <= day);
 		const latest = row.log.find((e) => e.kind === "reminder");
 		const interval = row.selected?.rule?.reminder;
@@ -467,6 +478,7 @@ export async function runCollections() {
 				const settings = await lockBilling(tx, allowed);
 				return (await roll(tx, allowed, settings.today)).list.filter(
 					(r) =>
+						r.reminderMode === "policy" &&
 						r.selected?.rule?.reminder &&
 						r.remaining &&
 						!r.excluded &&

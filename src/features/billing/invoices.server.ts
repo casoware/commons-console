@@ -11,6 +11,7 @@ import {
 	type Poster as Actor,
 	permittedFor as can,
 } from "../accounting/poster.server";
+import { captureLogo, savedLogo } from "./branding.server";
 import {
 	authorize,
 	balances,
@@ -30,6 +31,7 @@ import {
 	itemCents,
 	type Run,
 	type RunPreview,
+	reminderChoices,
 	requireBilling,
 	splitInstallments,
 	total,
@@ -72,6 +74,7 @@ async function setup(tx: Tx, allowed: SQL<boolean>) {
 		policy: current.settings,
 		association: settings.name,
 		remittance: settings.remit,
+		logoDigest: await captureLogo(tx, allowed, settings.logoKey),
 	};
 }
 
@@ -164,7 +167,10 @@ export async function createDraft(
 		property,
 		terms: draft.terms ?? config.policy.terms,
 		delivery: run?.delivery ?? "Manual",
-		reminders: run?.settings.reminders ?? "None scheduled",
+		reminders: run
+			? (reminderChoices[run.settings.reminders] ?? reminderChoices.none)
+			: reminderChoices.policy,
+		reminderMode: run?.settings.reminders ?? "policy",
 	};
 	const amount = total(draft.items.map(itemCents));
 	const installments = splitInstallments(
@@ -232,7 +238,12 @@ export async function issueInvoice(tx: Tx, actor: Actor, id: string) {
 			})),
 		],
 	});
-	const bytes = await invoicePdf(invoice, issuedAt);
+	const bytes = await invoicePdf(
+		invoice,
+		issuedAt,
+		false,
+		await savedLogo(tx, allowed, invoice.snapshot.logoDigest),
+	);
 	const key = originals.createKey("invoices");
 	await originals.putObject(key, bytes);
 	const [row] = await tx

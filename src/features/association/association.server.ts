@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { db } from "#/db";
-import { association as a, accessGrants } from "#/db/schema";
+import { association as a, accessGrants, billingLogos } from "#/db/schema";
 import { type Actor, can, verified } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
@@ -158,8 +158,19 @@ export function createAssociation(
 				committing = true;
 				return true;
 			});
-			if (updated && before.logo && before.logo !== key)
-				await files.deleteObject(before.logo).catch(() => {});
+			if (updated && before.logo && before.logo !== key) {
+				const prior = before.logo;
+				const [unused] = await database
+					.select({ id: a.singleton })
+					.from(a)
+					.where(
+						and(
+							admin(actor),
+							sql`not exists(select 1 from ${billingLogos} where ${billingLogos.storageKey}=${prior})`,
+						),
+					);
+				if (unused) await files.deleteObject(prior).catch(() => {});
+			}
 			return updated;
 		} finally {
 			if (fresh && !committing) await files.deleteObject(fresh);

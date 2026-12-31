@@ -5,7 +5,12 @@ import { type Invoice, numberOf } from "./context.server";
 import { chargeKinds, itemCents } from "./model";
 export const originals = createPrivateFiles(["invoices"]);
 
-export function invoicePaper(row: Invoice, issuedAt: Date, draft = false) {
+export function invoicePaper(
+	row: Invoice,
+	issuedAt: Date,
+	draft = false,
+	logo?: Buffer,
+) {
 	const {
 		recipient,
 		property,
@@ -18,6 +23,7 @@ export function invoicePaper(row: Invoice, issuedAt: Date, draft = false) {
 	} = row.snapshot;
 	return {
 		title: `${draft ? "DRAFT · " : ""}${association} · ${policy.title}`,
+		logo,
 		reference: `${numberOf(row)} · Issue date ${row.issueDate}`,
 		issuedAt,
 		sections: [
@@ -52,6 +58,11 @@ export function invoicePaper(row: Invoice, issuedAt: Date, draft = false) {
 	};
 }
 
-export function invoicePdf(row: Invoice, issuedAt: Date, draft = false) {
-	return renderPdf(invoicePaper(row, issuedAt, draft));
+export function invoicePdf(
+	row: Invoice,
+	issuedAt: Date,
+	draft = false,
+	logo?: Buffer,
+) {
+	return renderPdf(invoicePaper(row, issuedAt, draft, logo));
 }

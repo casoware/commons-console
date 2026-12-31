@@ -41,6 +41,8 @@ export async function readProcessor(actor: Actor) {
 					method: attempts.method,
 					receiptId: attempts.receiptId,
 					charge: attempts.charge,
+					adjustment: attempts.adjustment,
+					revision: attempts.revisionToken,
 					createdAt: attempts.createdAt,
 					automatic: attempts.dueOn,
 				})
@@ -145,6 +147,18 @@ export async function paymentChange(actor: Actor, action: PaymentAction) {
 			.from(attempts)
 			.where(and(allowed, eq(attempts.id, action.id)));
 		requireBilling(attempt);
+		if (action.action === "split") {
+			requireBilling(
+				attempt.adjustment?.movement.id === action.movement &&
+					action.revision === attempt.revisionToken,
+				"Refresh and review the current adjustment.",
+			);
+			await refreshPayment(attempt, undefined, undefined, {
+				actor,
+				split: action,
+			});
+			return "Adjustment recorded.";
+		}
 		if (attempt.state === "reserved") {
 			requireBilling(
 				!attempt.dueOn && replayAllowed(attempt.createdAt),

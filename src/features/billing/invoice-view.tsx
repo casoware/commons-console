@@ -17,7 +17,7 @@ import {
 	type Screen,
 	value,
 } from "./controls";
-import { chargeKinds, itemCents, total } from "./model";
+import { chargeKinds, itemCents, reminderChoices, total } from "./model";
 
 export function Invoices({ books, save, deliver }: Screen) {
 	const [filter, setFilter] = useState(() =>
@@ -582,13 +582,19 @@ export function Runs({ books, save }: Screen) {
 					</label>
 					<label>
 						Reminder policy
-						<input
+						<select
 							name="reminders"
 							className={input}
 							required
-							maxLength={160}
-							defaultValue={previous?.reminders}
-						/>
+							defaultValue={previous?.reminders ?? ""}
+						>
+							<option value="">Choose reminders</option>
+							{Object.entries(reminderChoices).map(([id, label]) => (
+								<option key={id} value={id}>
+									{label}
+								</option>
+							))}
+						</select>
 					</label>
 					<label>
 						Expected active properties
@@ -673,7 +679,8 @@ export function Runs({ books, save }: Screen) {
 								</p>
 							))}
 							<p>
-								{settings.delivery} · {settings.reminders}
+								{settings.delivery} ·{" "}
+								{reminderChoices[settings.reminders] ?? settings.reminders}
 							</p>
 						</details>
 						<details>

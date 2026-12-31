@@ -52,6 +52,7 @@ export async function lockBilling(tx: Tx, allowed: SQL<boolean>) {
 	const [settings] = await tx
 		.select({
 			name: association.displayName,
+			logoKey: association.logoKey,
 			remit: association.remittanceAddress,
 			today: sql<string>`${today}::text`,
 		})
@@ -198,7 +199,7 @@ export async function paymentTotal(tx: Tx, id: string, allowed: SQL) {
 	const [row] = await tx
 		.select({
 			recovery:
-				sql<number>`coalesce((select pa.recovery from processor_movement pm join payment_attempt pa on pa.id=pm.attempt_id where pm.receipt_id=${id} limit 1),0)`.mapWith(
+				sql<number>`coalesce((select coalesce(pm.receipt_recovery,pa.recovery) from processor_movement pm join payment_attempt pa on pa.id=pm.attempt_id where pm.receipt_id=${id} order by pm.receipt_recovery nulls last limit 1),0)`.mapWith(
 					Number,
 				),
 			amount: receipts.amount,

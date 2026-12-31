@@ -82,7 +82,19 @@ export function quote(
 		accountId: active?.accountId ?? null,
 	};
 }
+const splitAction = z.strictObject({
+	action: z.literal("split"),
+	id,
+	revision: z.int().nonnegative(),
+	movement: z.string().min(1).max(256),
+	invoiceCents: z.int().min(0).max(99999999),
+	feeCents: z.int().min(0).max(99999999),
+	reason: text,
+	confirmed: z.literal(true),
+});
+export type Split = z.infer<typeof splitAction>;
 export const paymentAction = z.discriminatedUnion("action", [
+	splitAction,
 	z.strictObject({
 		action: z.literal("configure"),
 		settings: configSchema,

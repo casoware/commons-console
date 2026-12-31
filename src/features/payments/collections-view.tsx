@@ -3,7 +3,7 @@ import { useState } from "react";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { amount, card, grid, type Screen, value } from "../billing/controls";
-import { chargeKinds, total } from "../billing/model";
+import { chargeKinds, reminderChoices, total } from "../billing/model";
 import { collectionAction } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
@@ -39,7 +39,10 @@ export function Collections({ books }: Screen) {
 	const billed = total(filtered.map((r) => r.total));
 	const open = total(filtered.map((r) => r.remaining));
 	const due = filtered
-		.filter((r) => r.remaining && r.age > 0 && !r.excluded)
+		.filter(
+			(r) =>
+				r.remaining && r.age > 0 && !r.excluded && r.reminderMode !== "none",
+		)
 		.map((r) => r.id);
 	const chosen = due.filter((id) => selected.includes(id));
 	return (
@@ -234,7 +237,7 @@ export function Collections({ books }: Screen) {
 							{data.list.find((i) => i.id === rule.scope)?.number ?? rule.scope}{" "}
 							· {rule.reason} ·{" "}
 							{rule.rule
-								? `${rule.rule.authority} · ${rule.rule.grace} grace days · ${rule.rule.flat ? formatAmount(rule.rule.flat) : rule.rule.bps ? rule.rule.bps + " bp" : "No fees"}`
+								? `${rule.rule.authority} · ${rule.rule.grace} grace days · ${rule.rule.flat ? formatAmount(rule.rule.flat) : rule.rule.bps ? `${rule.rule.bps} bp` : "No fees"}`
 								: "Disabled"}
 						</p>
 					))}
@@ -385,6 +388,7 @@ export function Collections({ books }: Screen) {
 								{p.dueOn} · {p.bucket} · {formatAmount(p.remaining)}
 							</p>
 						))}
+					<p>{reminderChoices[row.reminderMode]}</p>
 					{row.excluded && <p>Excluded · {row.excluded}</p>}
 					{row.escalate && <p>Escalation review due</p>}
 					{books.access.send && due.includes(row.id) && (

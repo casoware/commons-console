@@ -22,7 +22,7 @@ import {
 	payoutState,
 	type Result,
 } from "./direct.server";
-import { summarize } from "./model";
+import { type Split, summarize } from "./model";
 import {
 	attempts,
 	mandates,
@@ -55,8 +55,15 @@ export async function reconcilePayment(
 	tx: Tx,
 	expected: Attempt,
 	snapshot: Result,
+	approval?: { actor: Actor; split: Split },
+	resolveOfficer = officer,
 ) {
-	const { actor, allowed, today } = await officer(tx, expected.merchant);
+	const current = await resolveOfficer(tx, expected.merchant);
+	const { today } = current;
+	const actor = approval?.actor ?? current.actor;
+	const allowed = approval
+		? sql<boolean>`${current.allowed} and ${authorize(actor, "post")} and ${authorize(actor, "correct")} and ${authorize(actor, "approve")}`
+		: current.allowed;
 	const [row] = await tx
 		.select()
 		.from(attempts)
@@ -64,6 +71,24 @@ export async function reconcilePayment(
 		.for("update");
 	requireBilling(row && row.revisionToken === expected.revisionToken);
 	const { state, intent, charge, parts, disputed } = snapshot;
+	const split = approval?.split;
+	if (split)
+		requireBilling(
+			state === "confirmed" &&
+				row.id === split.id &&
+				row.revisionToken === split.revision &&
+				row.adjustment?.movement.id === split.movement,
+			"Refresh and review the current adjustment.",
+		);
+	if (row.adjustment)
+		requireBilling(
+			parts?.some(
+				(p) =>
+					p.id === row.adjustment?.movement.id &&
+					fingerprint(p) === fingerprint(row.adjustment.movement),
+			),
+			"Check the current processor adjustment.",
+		);
 	if (state !== "confirmed") {
 		requireBilling(!row.receiptId, "Review a conflicting processor result.");
 		if (state === "failed" && row.mandateId)
@@ -117,11 +142,6 @@ export async function reconcilePayment(
 	requireBilling(
 		gross >= 0 && gross <= original && parts[0].amount === original,
 	);
-	// A partial refund of a combined fee and assessment has no implied split.
-	requireBilling(
-		!row.recovery || !gross || gross === original,
-		"Review the allocation of this partial refund.",
-	);
 	const recoveryAccount = (
 		row.method === "card"
 			? policy.settings.cardRecovery
@@ -130,12 +150,60 @@ export async function reconcilePayment(
 	const fundId = invoice.fundId;
 	let settled = summarize([...known.values()]).gross;
 	let receiptId = row.receiptId;
+	// Older rows only support complete reversals. Preserve their original recovery.
+	let retained = total(
+		history.map(
+			(m) => m.recoveryDelta ?? Math.sign(m.movement.amount) * row.recovery,
+		),
+	);
+	let adjustment: Attempt["adjustment"] = null;
+	let applied = false;
+	const pending = row.adjustment?.movement.id;
+	if (pending)
+		fresh.sort((x, y) => Number(y.id === pending) - Number(x.id === pending));
 	for (const movement of fresh) {
 		const next = total([settled, movement.amount]);
+		requireBilling(next >= 0 && next <= original);
+		let recovery = 0;
+		let review: typeof movements.$inferInsert.review = null;
+		if (row.recovery && movement.amount) {
+			if (next === 0 || next === original)
+				recovery = (next === 0 ? 0 : row.recovery) - retained;
+			else {
+				// Neither a refund nor a reinstatement says which component changed.
+				// Pause at the first ambiguous movement and never infer a proportion.
+				if (!split || applied) {
+					adjustment = {
+						movement,
+						principal: settled - retained,
+						recovery: retained,
+					};
+					break;
+				}
+				requireBilling(
+					split.movement === movement.id &&
+						split.invoiceCents + split.feeCents === Math.abs(movement.amount),
+					"The invoice and fee amounts must equal the adjustment.",
+				);
+				recovery = Math.sign(movement.amount) * split.feeCents;
+				review = {
+					actorId: actor.userId,
+					officeId: actor.officeId ?? null,
+					reason: split.reason,
+					invoiceCents: split.invoiceCents,
+					feeCents: split.feeCents,
+				};
+				applied = true;
+			}
+		}
+		const retainedAfter = retained + recovery,
+			principal = next - retainedAfter;
 		requireBilling(
-			next >= 0 &&
-				next <= original &&
-				(!row.recovery || !next || next === original),
+			retainedAfter >= 0 &&
+				retainedAfter <= row.recovery &&
+				principal >= 0 &&
+				principal <= row.amount,
+			"The split exceeds the original invoice or fee.",
 		);
 		const previousReceipt = receiptId;
 		if (movement.amount && receiptId) {
@@ -146,26 +214,26 @@ export async function reconcilePayment(
 					action: "reverse",
 					id: receiptId,
 					accountingDate: today,
-					reason: "Stripe adjustment " + movement.id,
+					reason: `Stripe adjustment ${movement.id}`,
 				},
 				true,
 			);
 			receiptId = null;
 		}
-		if (movement.amount && next) {
+		if (movement.amount && principal) {
 			receiptId = await allocateReceipt(tx, actor, {
 				kind: "provider",
 				id: randomUUID(),
 				invoiceIds: [invoice.id],
-				amount: next - row.recovery,
+				amount: principal,
 				fundId,
 				payerId: row.payerId,
 				propertyId: row.propertyId,
 				receivedOn: today,
-				reference: "Stripe " + movement.id,
+				reference: `Stripe ${movement.id}`,
 			});
 		}
-		const recovery = (Number(next > 0) - Number(settled > 0)) * row.recovery;
+		retained = retainedAfter;
 		requireBilling(!recovery || recoveryAccount);
 		const lines = [
 			...offsets(fundId, -movement.fee),
@@ -175,7 +243,7 @@ export async function reconcilePayment(
 			? await postEntry(tx, actor, {
 					sourceType: "processor",
 					sourceId: movement.id,
-					reference: "Stripe " + movement.id,
+					reference: `Stripe ${movement.id}`,
 					kind: "source",
 					currency: "USD",
 					accountingDate: today,
@@ -186,11 +254,22 @@ export async function reconcilePayment(
 			id: movement.id,
 			movement,
 			attemptId: row.id,
-			receiptId: receiptId ?? previousReceipt,
+			receiptId: movement.amount ? (receiptId ?? previousReceipt) : null,
+			recoveryDelta: recovery,
+			receiptRecovery: movement.amount && receiptId ? retained : null,
+			review,
 			entryId: entry?.id,
 		});
 		settled = next;
+		if (review)
+			await logChange(tx, actor, "payment", row.id, "split", {
+				movement: movement.id,
+			});
 	}
+	requireBilling(
+		!split || applied,
+		"This adjustment changed. Refresh before reviewing.",
+	);
 	if (
 		row.mandateId &&
 		!row.dueOn &&
@@ -228,14 +307,17 @@ export async function reconcilePayment(
 		intent,
 		charge,
 		receiptId,
+		adjustment,
 		disputed: !!disputed,
-		state: disputed
-			? "disputed"
-			: !gross
-				? "returned"
-				: gross === original
-					? "paid"
-					: "partial",
+		state: adjustment
+			? "partial"
+			: disputed
+				? "disputed"
+				: !gross
+					? "returned"
+					: gross === original
+						? "paid"
+						: "partial",
 	});
 	if (fresh.length)
 		await logChange(tx, actor, "payment", row.id, "reconcile", {
@@ -248,12 +330,13 @@ export async function refreshPayment(
 	row: Attempt,
 	read = paymentState,
 	mail = deliver,
+	approval?: { actor: Actor; split: Split },
 ) {
 	const snapshot = await read(row);
 	const { saved, actor } = await db.transaction((tx) =>
-		reconcilePayment(tx, row, snapshot),
+		reconcilePayment(tx, row, snapshot, approval),
 	);
-	if (saved.receiptId && !saved.disputed) {
+	if (saved.receiptId && !saved.disputed && !saved.adjustment) {
 		// Stable delivery ID also covers a crash after posting and before SMTP.
 		await mail(actor, {
 			id: saved.receiptId,
@@ -392,7 +475,7 @@ export async function matchPayout(
 	const { id: entryId } = await postEntry(tx, actor, {
 		sourceType: "payout",
 		sourceId: id,
-		reference: "Stripe " + payout.remoteId,
+		reference: `Stripe ${payout.remoteId}`,
 		kind: "source",
 		currency: "USD",
 		accountingDate: bank.date,

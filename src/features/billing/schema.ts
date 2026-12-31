@@ -58,6 +58,10 @@ const entry = (name: string) =>
 		.unique()
 		.references(() => journalEntries.id);
 
+export const billingLogos = pgTable("billing_logo", {
+	digest: text("digest").primaryKey(),
+	storageKey: text("storage_key").notNull().unique(),
+});
 export const billingPolicies = pgTable("billing_policy", {
 	revision: integer("revision").primaryKey(),
 	settings: jsonb("settings").$type<Policy>().notNull(),

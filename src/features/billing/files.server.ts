@@ -5,6 +5,7 @@ import { type Actor, requireActor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { ownsProfile } from "#/features/properties/access.server";
 import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
+import { savedLogo } from "./branding.server";
 import { authorize, balances, hash, paymentTotal } from "./context.server";
 import { requireBilling, total } from "./model";
 import { invoicePaper, invoicePdf, originals } from "./paper.server";
@@ -43,7 +44,17 @@ export async function billingPdf(
 				);
 		const [row] = await select();
 		requireBilling(row);
-		if (!row.entryId) return invoicePdf(row, new Date(), true);
+		if (!row.entryId)
+			return invoicePdf(
+				row,
+				new Date(),
+				true,
+				await savedLogo(
+					db,
+					sql<boolean>`(${staff} or ${authorize(actor, "post")})`,
+					row.snapshot.logoDigest,
+				),
+			);
 		requireBilling(row.pdfKey);
 		const { body, contentLength } = await originals.getObject(row.pdfKey);
 		try {
@@ -148,8 +159,20 @@ export async function billingPdf(
 			);
 			requireBilling(rows.length);
 			if (type === "pack") {
+				const logos = new Map<string, Buffer>();
+				for (const digest of new Set(rows.map((r) => r.snapshot.logoDigest))) {
+					const logo = await savedLogo(tx, staff, digest);
+					if (logo && digest) logos.set(digest, logo);
+				}
 				return renderPdfPack(
-					rows.map((row) => invoicePaper(row, row.issuedAt ?? row.createdAt)),
+					rows.map((row) =>
+						invoicePaper(
+							row,
+							row.issuedAt ?? row.createdAt,
+							false,
+							logos.get(row.snapshot.logoDigest ?? ""),
+						),
+					),
 				);
 			}
 			return renderPdf({

@@ -121,6 +121,11 @@ export const attempts = pgTable(
 			.notNull(),
 		receiptId: uuid("receipt_id").references(() => receipts.id),
 		disputed: boolean("disputed").notNull().default(false),
+		adjustment: jsonb("adjustment").$type<{
+			movement: Movement;
+			principal: number;
+			recovery: number;
+		}>(),
 		revisionToken: integer("revision_token").default(0).notNull(),
 	},
 	(t) => [
@@ -174,6 +179,15 @@ export const processorMovements = pgTable(
 		attemptId: uuid("attempt_id")
 			.notNull()
 			.references(() => attempts.id),
+		recoveryDelta: bigint("recovery_delta", { mode: "number" }),
+		receiptRecovery: bigint("receipt_recovery", { mode: "number" }),
+		review: jsonb("review").$type<{
+			actorId: string;
+			officeId: string | null;
+			reason: string;
+			invoiceCents: number;
+			feeCents: number;
+		}>(),
 		movement: jsonb("movement").$type<Movement>().notNull(),
 		payoutId: uuid("payout_id").references(() => stripePayouts.id),
 		receiptId: uuid("receipt_id").references(() => receipts.id),

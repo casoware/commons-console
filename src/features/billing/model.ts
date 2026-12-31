@@ -52,6 +52,21 @@ export type Recipient = {
 	email: string | null;
 	address: string | null;
 };
+export const reminderChoices = {
+	none: "No follow-up reminders",
+	manual: "Manual reminders only",
+	policy: "Manual and adopted collection reminders",
+} as const;
+export type ReminderMode = keyof typeof reminderChoices;
+export function remindersFor(invoice: {
+	runId: string | null;
+	imported: boolean;
+	snapshot: Snapshot;
+}): ReminderMode {
+	if (invoice.imported) return "none";
+	if (!invoice.runId) return "policy";
+	return invoice.snapshot.reminderMode ?? "none";
+}
 export type Snapshot = {
 	recipient: Recipient;
 	association: string;
@@ -61,6 +76,8 @@ export type Snapshot = {
 	terms: string;
 	delivery: string;
 	reminders: string;
+	reminderMode?: ReminderMode;
+	logoDigest?: string;
 };
 const common = { issueDate: date, dueDates: dates, fundId: id };
 export const draftSchema = z.strictObject({
@@ -87,7 +104,7 @@ export const runSchema = z.strictObject({
 	amount: cents,
 	accountId: id,
 	delivery: z.enum(["email", "postal", "preference"]),
-	reminders: short,
+	reminders: z.enum(["none", "manual", "policy"]),
 	exclusions: z.record(id, short),
 });
 export type Run = z.infer<typeof runSchema>;

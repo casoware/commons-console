@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
 interface Paper {
+	logo?: Buffer;
 	title: string;
 	reference: string;
 	issuedAt: Date;
@@ -44,9 +45,16 @@ export async function renderPdfPack(
 	});
 	for (const [
 		index,
-		{ title, reference, issuedAt, sections },
+		{ title, reference, issuedAt, sections, logo },
 	] of papers.entries()) {
 		if (index) doc.addPage();
+		if (logo) {
+			// An internal data URI lets PDFKit reuse one image across the mailing pack.
+			doc.image(`data:image/png;base64,${logo.toString("base64")}`, 50, 50, {
+				fit: [100, 44],
+			});
+			doc.y = 102;
+		}
 		doc.font(font).fillColor("#164438").fontSize(22).text(title);
 		doc
 			.fillColor("#354861")

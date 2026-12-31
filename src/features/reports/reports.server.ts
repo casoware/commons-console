@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { db } from "#/db";
 import {
 	allocations,
@@ -543,6 +543,25 @@ export async function buildReport(
 			amount: r.amount,
 			action: "billing",
 		});
+	const unresolved = await tx
+		.select({ invoice: attempts.invoiceId, change: attempts.adjustment })
+		.from(attempts)
+		.innerJoin(invoices, eq(invoices.id, attempts.invoiceId))
+		.where(
+			and(
+				view,
+				sql`${attempts.adjustment} is not null`,
+				fundId ? eq(invoices.fundId, fundId) : undefined,
+			),
+		);
+	for (const row of unresolved)
+		if (row.change)
+			exception("Processor adjustments", {
+				detail: "Review invoice and fee split",
+				invoice: row.invoice,
+				amount: row.change.movement.amount,
+				action: "processor",
+			});
 	const parts = await tx
 		.select({ m: processorMovements, a: attempts })
 		.from(processorMovements)
@@ -563,7 +582,9 @@ export async function buildReport(
 					"Gross " +
 					formatAmount(m.movement.amount) +
 					" · recovery " +
-					formatAmount(Math.sign(m.movement.amount) * a.recovery) +
+					formatAmount(
+						m.recoveryDelta ?? Math.sign(m.movement.amount) * a.recovery,
+					) +
 					" · fee " +
 					formatAmount(m.movement.fee),
 				amount: m.movement.net,

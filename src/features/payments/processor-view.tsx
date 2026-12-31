@@ -66,7 +66,7 @@ function Recovery({
 					<label>
 						Authority covering every included method
 						<input
-							name={kind + "authority"}
+							name={`${kind}authority`}
 							className={input}
 							required
 							defaultValue={rule?.authority}
@@ -75,7 +75,7 @@ function Recovery({
 					<label>
 						Verified pricing reference
 						<input
-							name={kind + "pricing"}
+							name={`${kind}pricing`}
 							className={input}
 							required
 							defaultValue={rule?.pricing}
@@ -85,7 +85,7 @@ function Recovery({
 						Verified through
 						<input
 							type="date"
-							name={kind + "through"}
+							name={`${kind}through`}
 							className={input}
 							required
 							defaultValue={rule?.through}
@@ -95,7 +95,7 @@ function Recovery({
 						Fixed cents
 						<input
 							type="number"
-							name={kind + "flat"}
+							name={`${kind}flat`}
 							min="0"
 							required
 							className={input}
@@ -108,7 +108,7 @@ function Recovery({
 							type="number"
 							min="0"
 							max="10000"
-							name={kind + "bps"}
+							name={`${kind}bps`}
 							required
 							className={input}
 							defaultValue={rule?.bps}
@@ -117,14 +117,14 @@ function Recovery({
 					<label>
 						Maximum (USD)
 						<input
-							name={kind + "cap"}
+							name={`${kind}cap`}
 							inputMode="decimal"
 							required
 							className={input}
 							defaultValue={(rule && localMoney(rule.cap)) || ""}
 						/>
 					</label>
-					<Account books={books} name={kind + "accountId"} />
+					<Account books={books} name={`${kind}accountId`} />
 				</div>
 			)}
 		</div>
@@ -172,13 +172,13 @@ export function Processor({ books }: Screen) {
 							function rule(name: string) {
 								return fields.has(name)
 									? {
-											authority: value(fields, name + "authority"),
-											pricing: value(fields, name + "pricing"),
-											through: value(fields, name + "through"),
-											flat: Number(value(fields, name + "flat")),
-											bps: Number(value(fields, name + "bps")),
-											cap: amount(fields, name + "cap"),
-											accountId: value(fields, name + "accountId"),
+											authority: value(fields, `${name}authority`),
+											pricing: value(fields, `${name}pricing`),
+											through: value(fields, `${name}through`),
+											flat: Number(value(fields, `${name}flat`)),
+											bps: Number(value(fields, `${name}bps`)),
+											cap: amount(fields, `${name}cap`),
+											accountId: value(fields, `${name}accountId`),
 										}
 									: null;
 							}
@@ -268,6 +268,87 @@ export function Processor({ books }: Screen) {
 							Confirmed gross {formatAmount(totals.gross)} · actual fees{" "}
 							{formatAmount(totals.fee)} · net {formatAmount(totals.net)}
 						</p>
+						{row.adjustment && (
+							<section className={card}>
+								<h4 className="font-semibold">
+									Allocation required ·{" "}
+									{row.adjustment.movement.amount < 0
+										? "Refund or withdrawal"
+										: "Reinstatement"}{" "}
+									· {formatAmount(Math.abs(row.adjustment.movement.amount))}
+								</h4>
+								<p>
+									{row.adjustment.movement.type} · {row.adjustment.movement.id}
+								</p>
+								<p>
+									Previously retained · invoice{" "}
+									{formatAmount(row.adjustment.principal)} · payer fee{" "}
+									{formatAmount(row.adjustment.recovery)}
+								</p>
+								{canSetup ? (
+									<form
+										className={grid}
+										key={row.revision}
+										onSubmit={(event) => {
+											event.preventDefault();
+											const f = new FormData(event.currentTarget);
+											void change({
+												action: "split",
+												id: row.id,
+												movement: row.adjustment?.movement.id,
+												revision: row.revision,
+												invoiceCents: Number(value(f, "invoice")),
+												feeCents: Number(value(f, "fee")),
+												reason: value(f, "reason"),
+												confirmed: f.has("confirmed"),
+											});
+										}}
+									>
+										<label>
+											Invoice portion in cents
+											<input
+												name="invoice"
+												className={input}
+												type="number"
+												required
+												min={0}
+												max={Math.abs(row.adjustment.movement.amount)}
+											/>
+										</label>
+										<label>
+											Payer fee portion in cents
+											<input
+												name="fee"
+												className={input}
+												type="number"
+												required
+												min={0}
+												max={Math.abs(row.adjustment.movement.amount)}
+											/>
+										</label>
+										<label>
+											Evidence or reason
+											<input
+												name="reason"
+												className={input}
+												required
+												maxLength={200}
+											/>
+										</label>
+										<label>
+											<input type="checkbox" required name="confirmed" /> I
+											verified this split against the processor record. This
+											records an existing adjustment.
+										</label>
+										<button className={primary} type="submit">
+											Record split
+										</button>
+									</form>
+								) : (
+									<p>Requires posting, correction and approval rights.</p>
+								)}
+							</section>
+						)}
 						<details>
 							<summary className="cursor-pointer">History and payout</summary>
 							<p>
@@ -277,6 +358,13 @@ export function Processor({ books }: Screen) {
 							{parts.map((p) => (
 								<p key={p.id}>
 									{p.movement.type} · {p.id} · {formatAmount(p.movement.net)} ·{" "}
+									{p.review && (
+										<span>
+											Reviewed · invoice {formatAmount(p.review.invoiceCents)} ·
+											fee {formatAmount(p.review.feeCents)} · {p.review.reason}{" "}
+											·{" "}
+										</span>
+									)}
 									{data.payouts.find((v) => v.id === p.payoutId)?.remoteId ??
 										"Clearing"}
 								</p>
