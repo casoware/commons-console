@@ -72,3 +72,13 @@ console_compose exec -T app node .output/jobs-doctor.mjs
 ```
 
 Verify health, account access, record counts and downloads of known attachments, including a denial check with an unauthorized account. Review pending deliveries and compare file hashes with the original records. Reopen access and outbound traffic only after verification. Repeat the drill periodically in isolation.
+
+## Operations and recovery ownership
+
+Grant `operations.view` to a named administrator or board member to inspect **Operations**. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
+
+The application records the latest completion and failure of each background handler and its cumulative failures. A completed handler can skip an unconfigured provider. Integration status uses actual stored sync observations or configuration state, without contacting providers. Scheduled mail sync becomes stale after 15 minutes. The bank feed becomes stale if the last successful sync or covered data is older than 48 hours. No connection or disabled scheduling remains visible.
+
+After checking a complete backup, obtain its manifest digest with `sha256sum "$BACKUP/SHA256SUMS"`. Record only the digest, completion time, outcome and next due date in Operations. Record a separate restore check against the same digest after testing recovery. These are manual attestations. Missing, failed and overdue reports require review. Keep encrypted material and recovery instructions outside the application.
+
+For an isolated rehearsal on a development host with Bun, Node and Docker, run `bash scripts/rehearse-restore.sh` from the checkout. It creates two disposable PostgreSQL instances, copies synthetic configuration and recovery material, archives restricted files and restores a full database dump. It checks configuration and file integrity, access denial, job and queue health, backup reporting and actual account recovery using a local callback. It starts no application worker and sends no external messages. This exercise does not verify a production backup. Test that backup separately using the controlled restore steps above.

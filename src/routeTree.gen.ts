@@ -41,6 +41,7 @@ import { Route as AppInboxRouteImport } from './routes/app.inbox'
 import { Route as AppMeetingsRouteImport } from './routes/app.meetings'
 import { Route as AppMigrationRouteImport } from './routes/app.migration'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
+import { Route as AppOperationsRouteImport } from './routes/app.operations'
 import { Route as AppPropertiesRouteImport } from './routes/app.properties'
 import { Route as AppResidentRouteImport } from './routes/app.resident'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
@@ -211,6 +212,11 @@ const AppNotificationsRoute = AppNotificationsRouteImport.update({
   path: '/notifications',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOperationsRoute = AppOperationsRouteImport.update({
+  id: '/operations',
+  path: '/operations',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPropertiesRoute = AppPropertiesRouteImport.update({
   id: '/properties',
   path: '/properties',
@@ -289,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/app/meetings': typeof AppMeetingsRoute
   '/app/migration': typeof AppMigrationRoute
   '/app/notifications': typeof AppNotificationsRoute
+  '/app/operations': typeof AppOperationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
@@ -331,6 +338,7 @@ export interface FileRoutesByTo {
   '/app/meetings': typeof AppMeetingsRoute
   '/app/migration': typeof AppMigrationRoute
   '/app/notifications': typeof AppNotificationsRoute
+  '/app/operations': typeof AppOperationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
@@ -375,6 +383,7 @@ export interface FileRoutesById {
   '/app/meetings': typeof AppMeetingsRoute
   '/app/migration': typeof AppMigrationRoute
   '/app/notifications': typeof AppNotificationsRoute
+  '/app/operations': typeof AppOperationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
@@ -420,6 +429,7 @@ export interface FileRouteTypes {
     | '/app/meetings'
     | '/app/migration'
     | '/app/notifications'
+    | '/app/operations'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
@@ -462,6 +472,7 @@ export interface FileRouteTypes {
     | '/app/meetings'
     | '/app/migration'
     | '/app/notifications'
+    | '/app/operations'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
@@ -505,6 +516,7 @@ export interface FileRouteTypes {
     | '/app/meetings'
     | '/app/migration'
     | '/app/notifications'
+    | '/app/operations'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
@@ -769,6 +781,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNotificationsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/operations': {
+      id: '/app/operations'
+      path: '/operations'
+      fullPath: '/app/operations'
+      preLoaderRoute: typeof AppOperationsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/properties': {
       id: '/app/properties'
       path: '/properties'
@@ -846,6 +865,7 @@ interface AppRouteChildren {
   AppMeetingsRoute: typeof AppMeetingsRoute
   AppMigrationRoute: typeof AppMigrationRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
+  AppOperationsRoute: typeof AppOperationsRoute
   AppPropertiesRoute: typeof AppPropertiesRoute
   AppResidentRoute: typeof AppResidentRoute
   AppSecurityRoute: typeof AppSecurityRoute
@@ -867,6 +887,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMeetingsRoute: AppMeetingsRoute,
   AppMigrationRoute: AppMigrationRoute,
   AppNotificationsRoute: AppNotificationsRoute,
+  AppOperationsRoute: AppOperationsRoute,
   AppPropertiesRoute: AppPropertiesRoute,
   AppResidentRoute: AppResidentRoute,
   AppSecurityRoute: AppSecurityRoute,
@@ -907,3 +928,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

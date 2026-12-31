@@ -14,6 +14,8 @@ export const roles = [
 export const actions = [
 	"access.manage",
 	"account.recover",
+	"operations.view",
+	"operations.manage",
 	"properties.view",
 	"migration.manage",
 	"properties.correct",
@@ -90,7 +92,7 @@ export function allowed(role: Role, action: Action) {
 			action === "vendors.view" ||
 			action === "payables.view"
 		);
-	if (action === "account.recover")
+	if (action === "account.recover" || action.startsWith("operations."))
 		return role === "administrator" || role === "board";
 	if (action === "voting.board") return role === "board";
 	if (action === "voting.cast" || action === "voting.proxy") return false;

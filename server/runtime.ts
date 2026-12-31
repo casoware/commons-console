@@ -1,3 +1,4 @@
+import { track } from "../src/features/operations/health.server";
 import {applicationQueues,scheduleApplicationJobs} from "../src/integrations/jobs/registry";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -44,8 +45,11 @@ async function migrateSchemas() {
 export async function startRuntime() {
 	await migrateSchemas();
 	initObservability({ registerSignals: false });
-	const worker = await startJobsWorker({ execute: observeJob,queues: applicationQueues });
- await scheduleApplicationJobs(worker);
+	const worker = await startJobsWorker({
+		execute: (job, handler) => track(db, job.name, () => observeJob(job, handler)),
+		queues: applicationQueues,
+	});
+	await scheduleApplicationJobs(worker);
 	return {
 		drain: () => worker.stop({ graceful: true, timeout: 30_000 }),
 		async close() {

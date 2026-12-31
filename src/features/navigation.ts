@@ -9,6 +9,7 @@ import {
 	IconFileImport,
 	IconFiles,
 	IconForms,
+	IconHeartbeat,
 	IconHome,
 	IconMail,
 	IconReceipt,
@@ -25,6 +26,7 @@ type Destination = {
 	to:
 		| "/app/properties"
 		| "/app/meetings"
+		| "/app/operations"
 		| "/app/voting"
 		| "/app/announcements"
 		| "/app/accounting"
@@ -82,6 +84,12 @@ export function navigationFor(
 			to: "/app/migration",
 			label: "Migration previews",
 			icon: IconFileImport,
+		});
+	if (access.actions.some((k) => k.startsWith("operations.")))
+		work.push({
+			to: "/app/operations",
+			label: "Operations",
+			icon: IconHeartbeat,
 		});
 	if (access.actions.includes("access.manage"))
 		work.push({
