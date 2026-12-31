@@ -13,6 +13,8 @@ import {
 	redirect,
 } from "@tanstack/react-router";
 import { ThemeSelector } from "#/components/theme-selector";
+import { accessContext } from "#/features/access/access.functions";
+import { OfficeSelector } from "#/features/access/selector";
 import { associationStatus } from "#/features/association/association.functions";
 import { getCurrentUser } from "#/features/projects/projects.functions";
 import { authClient } from "#/lib/auth-client";
@@ -26,13 +28,17 @@ export const Route = createFileRoute("/app")({
 				to: "/",
 				search: { redirect: safeInternalRedirect(location.href) },
 			});
-		return { user, administration: await associationStatus() };
+		const [administration, access] = await Promise.all([
+			associationStatus(),
+			accessContext(),
+		]);
+		return { user, administration, access };
 	},
 	component: AppShell,
 });
 
 function AppShell() {
-	const { user, administration } = Route.useRouteContext();
+	const { user, administration, access } = Route.useRouteContext();
 	return (
 		<div className="min-h-screen bg-muted/30 text-foreground">
 			<header className="border-b bg-background">
@@ -43,6 +49,7 @@ function AppShell() {
 					>
 						<IconSparkles size={20} /> Commons Console
 					</Link>
+					<OfficeSelector access={access} />
 					<div className="flex items-center gap-3">
 						<ThemeSelector />
 						<Link
@@ -69,6 +76,15 @@ function AppShell() {
 			<div className="mx-auto grid max-w-6xl grid-cols-1 md:grid-cols-[190px_minmax(0,1fr)]">
 				<aside className="border-r p-4 max-md:border-b">
 					<nav className="space-y-1">
+						{access.actions.includes("access.manage") && (
+							<Link
+								to="/app/access"
+								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
+								activeProps={{ className: "bg-accent" }}
+							>
+								Offices and access
+							</Link>
+						)}
 						{administration !== "none" && (
 							<Link
 								to="/app/settings"

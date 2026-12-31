@@ -18,6 +18,7 @@ import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTransfersDownloadRouteImport } from './routes/api/transfers-download'
 import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-stage'
+import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
@@ -73,6 +74,11 @@ const ApiTransfersStageRoute = ApiTransfersStageRouteImport.update({
   id: '/api/transfers-stage',
   path: '/api/transfers-stage',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAccessRoute = AppAccessRouteImport.update({
+  id: '/access',
+  path: '/access',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppDocumentsRoute = AppDocumentsRouteImport.update({
   id: '/documents',
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
+  '/app/access': typeof AppAccessRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
+  '/app/access': typeof AppAccessRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -180,6 +188,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
+  '/app/access': typeof AppAccessRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -203,6 +212,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/transfers-download'
     | '/api/transfers-stage'
+    | '/app/access'
     | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/transfers-download'
     | '/api/transfers-stage'
+    | '/app/access'
     | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/transfers-download'
     | '/api/transfers-stage'
+    | '/app/access'
     | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
@@ -337,6 +349,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTransfersStageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/access': {
+      id: '/app/access'
+      path: '/access'
+      fullPath: '/app/access'
+      preLoaderRoute: typeof AppAccessRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/documents': {
       id: '/app/documents'
       path: '/documents'
@@ -411,6 +430,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAccessRoute: typeof AppAccessRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
@@ -421,6 +441,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccessRoute: AppAccessRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppPaymentsRoute: AppPaymentsRoute,

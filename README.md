@@ -85,3 +85,9 @@ Production Compose runs the application and PostgreSQL. The app migrates the dat
 ## License
 
 [MIT](LICENSE)
+
+## Offices and access
+
+The first administrator can manage settings and the access register. Grant operational permissions explicitly under **Offices and access**. Add an officer position or committee, appoint a person with a dated term, then grant individual actions to that position. Use **Acting as** to switch between the personal account and a current position. Times in the register are UTC. A new term can start at the exact end of its predecessor. To leave an office vacant, let the term end or revoke it.
+
+A temporary delegate receives one office action within its existing term. Ending the appointment or permission also stops the delegation. Before transferring administration, verify the successor’s named account and grant it **administrator** with **access · manage**. The successor can then revoke the previous administrator’s grant. You cannot revoke your own administration.

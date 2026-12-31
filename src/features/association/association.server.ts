@@ -2,8 +2,8 @@ import { Readable } from "node:stream";
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { db } from "#/db";
-import { association as a } from "#/db/schema";
-import { type Actor, verified } from "#/features/access/access.server";
+import { association as a, accessGrants } from "#/db/schema";
+import { type Actor, can, verified } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -14,7 +14,8 @@ import { logoLimit, type SettingsInput, toCents } from "./settings";
 
 const nominee = (actor: Actor) =>
 	and(verified(actor), eq(a.administratorId, actor.userId));
-const admin = (actor: Actor) => and(nominee(actor), isNotNull(a.acceptedAt));
+const admin = (actor: Actor) =>
+	and(can(actor, "access.manage"), isNotNull(a.acceptedAt));
 
 function audit(actor: Actor, action: string, revision: number) {
 	return {
@@ -53,7 +54,9 @@ export function createAssociation(
 		const [row] = await database
 			.select({ accepted: a.acceptedAt })
 			.from(a)
-			.where(nominee(actor));
+			.where(
+				sql`(${nominee(actor)} and ${a.acceptedAt} is null) or ${admin(actor)}`,
+			);
 		return !row ? "none" : row.accepted ? "active" : "pending";
 	}
 	async function accept(actor: Actor) {
@@ -64,6 +67,11 @@ export function createAssociation(
 				.where(and(nominee(actor), isNull(a.acceptedAt)))
 				.returning({ revision: a.revision });
 			if (!row) return false;
+			await tx.insert(accessGrants).values({
+				userId: actor.userId,
+				role: "administrator",
+				action: "access.manage",
+			});
 			await appendAuditEvent(
 				tx,
 				audit(actor, "association.accept", row.revision),

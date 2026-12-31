@@ -50,3 +50,13 @@ The Documents page calls a server function for paginated listings and version hi
 The application enables 14 of the 29 reusable [capabilities](CAPABILITIES.md). The catalog keeps the others available for independent installation. Each add-on has a contract in `capabilities/<id>/CAPABILITY.md`.
 
 Import and export files live in `private/`, outside the web root. Only an authenticated, authorized request can download an export. File paths never come from the browser. Back up this directory with the database.
+
+## Dated authority
+
+Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and selected office. The office comes from the session, never a form. Personal grants and an office's grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and cannot outlive either. All intervals include the start and exclude the end.
+
+Include `can(actor, "properties.view", { propertyId: properties.id })` or the corresponding action and scope directly in the SQL predicate. A property check matches that property or association-wide permission. A mailbox always requires an exact match. Omitting scope only checks association-wide permission. Enforce any additional record-level rules in the same operation. For inserts, authorize and audit within the write transaction. Keep the signed-in actor ID and effective office ID distinct. Navigation uses `access.actions` as a display hint only. An action in this list may apply to a single record.
+
+Only trusted queue handlers use `canQueued({userId, officeId}, action, scope)` with the original actor and office persisted by the authorized enqueue operation. Apply it again at execution and before delivery. Never accept a job actor from a public request. For visitors, `publicSiteEnabled()` only enables site access. Public content still requires an approved release.
+
+Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights.

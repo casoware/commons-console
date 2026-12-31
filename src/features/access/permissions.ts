@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+export const roles = [
+	"administrator",
+	"board",
+	"owner",
+	"resident",
+	"accountant",
+	"officer",
+	"committee",
+	"visitor",
+] as const;
+export const actions = [
+	"access.manage",
+	"properties.view",
+	"properties.correct",
+	"properties.invite",
+	"properties.approve",
+	"accounting.view",
+	"accounting.export",
+	"accounting.correct",
+	"accounting.post",
+	"accounting.approve",
+	"mailbox.view",
+	"mailbox.reply",
+	"mailbox.send",
+	"mailbox.manage",
+	"documents.view",
+	"documents.publish",
+	"documents.export",
+	"documents.correct",
+	"site.publish",
+	"site.view",
+	"home.view",
+] as const;
+
+export type Role = (typeof roles)[number];
+export type Action = (typeof actions)[number];
+
+export function allowed(role: Role, action: Action) {
+	if (role === "visitor") return action === "site.view";
+	if (role === "owner" || role === "resident") return action === "home.view";
+	if (role === "accountant")
+		return action === "accounting.view" || action === "accounting.export";
+	if (action === "access.manage") return role === "administrator";
+	return action !== "site.view" && action !== "home.view";
+}
+const id = z.string().trim().min(1).max(128);
+const date = z.iso.datetime();
+const interval = { startsAt: date.optional(), endsAt: date };
+const officeId = z.uuid(),
+	userId = id;
+export const change = z.discriminatedUnion("kind", [
+	z.strictObject({
+		kind: z.literal("office"),
+		title: z.string().trim().min(1).max(80),
+		type: z.enum(["officer", "committee"]),
+	}),
+	z.strictObject({ kind: z.literal("term"), officeId, userId, ...interval }),
+	z.strictObject({
+		kind: z.literal("delegate"),
+		termId: z.uuid(),
+		grantId: z.uuid(),
+		userId,
+		...interval,
+	}),
+	z.strictObject({
+		kind: z.literal("grant"),
+		role: z.enum(roles),
+		action: z.enum(actions),
+		officeId: officeId.optional(),
+		userId: userId.optional(),
+		propertyId: z.uuid().optional(),
+		mailboxId: id.optional(),
+		startsAt: date.optional(),
+		endsAt: date.optional(),
+	}),
+	z.strictObject({
+		kind: z.literal("revoke"),
+		subject: z.enum(["grant", "term", "delegate"]),
+		id: z.uuid(),
+	}),
+]);
+export type Change = z.infer<typeof change>;
+export function grantError(input: Extract<Change, { kind: "grant" }>) {
+	const { role, action, propertyId, mailboxId, officeId, userId } = input;
+	if (!allowed(role, action)) return "Select an action allowed for this role.";
+	const office = role === "officer" || role === "committee";
+	if (office !== !!officeId || (!office && role !== "visitor") !== !!userId)
+		return "Choose a matching account or office.";
+	if (action === "home.view" && !propertyId) return "Select a property.";
+	if (propertyId && !action.startsWith("properties.") && action !== "home.view")
+		return "This action cannot be limited to a property.";
+	if (!!mailboxId !== action.startsWith("mailbox."))
+		return "Mailbox actions require one mailbox ID.";
+	if (action === "access.manage" && input.endsAt)
+		return "Transfer administrator access explicitly.";
+	if (role === "board" && !input.endsAt)
+		return "Set the end of the board term.";
+	return null;
+}

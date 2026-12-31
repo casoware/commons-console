@@ -350,3 +350,122 @@ export const association = pgTable(
 		),
 	],
 );
+
+export const offices = pgTable(
+	"office",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		title: text("title").unique().notNull(),
+		kind: text("kind", { enum: ["officer", "committee"] }).notNull(),
+	},
+	(t) => [check("office_kind", sql`${t.kind} in ('officer','committee')`)],
+);
+
+export const sessionOffice = pgTable(
+	"session_office",
+	{
+		sessionId: text("session_id")
+			.primaryKey()
+			.references(() => session.id, { onDelete: "cascade" }),
+		officeId: uuid("office_id")
+			.notNull()
+			.references(() => offices.id),
+	},
+	(t) => [index("session_office_idx").on(t.officeId)],
+);
+
+function intervalColumns() {
+	return {
+		id: uuid("id").primaryKey().defaultRandom(),
+		startsAt: timestamp("starts_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		endsAt: timestamp("ends_at", { withTimezone: true }),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+	};
+}
+export const officeTerms = pgTable(
+	"office_term",
+	{
+		...intervalColumns(),
+		officeId: uuid("office_id")
+			.notNull()
+			.references(() => offices.id),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id),
+	},
+	(t) => [
+		check(
+			"office_term_interval",
+			sql`${t.endsAt} is not null and ${t.endsAt}>${t.startsAt}`,
+		),
+		index("term_office_idx").on(t.officeId, t.startsAt),
+		index("term_user_idx").on(t.userId, t.officeId),
+	],
+);
+
+export const accessGrants = pgTable(
+	"access_grant",
+	{
+		...intervalColumns(),
+		userId: text("user_id").references(() => user.id),
+		officeId: uuid("office_id").references(() => offices.id),
+		role: text("role").notNull(),
+		action: text("action").notNull(),
+		propertyId: text("property_id"),
+		mailboxId: text("mailbox_id"),
+	},
+	(t) => [
+		check(
+			"access_interval",
+			sql`${t.endsAt} is null or ${t.endsAt}>${t.startsAt}`,
+		),
+		check(
+			"access_subject",
+			sql`case
+ when ${t.role}='visitor' then ${t.userId} is null and ${t.officeId} is null and ${t.action}='site.view'
+ when ${t.role} in ('officer','committee') then ${t.officeId} is not null and ${t.userId} is null
+ when ${t.role} in ('administrator','board','resident','owner','accountant') then ${t.userId} is not null and ${t.officeId} is null
+ else false end`,
+		),
+		check("access_scope", sql`num_nonnulls(${t.propertyId},${t.mailboxId})<=1`),
+		check(
+			"access_readonly",
+			sql`${t.role}!='accountant' or ${t.action} in ('accounting.view','accounting.export')`,
+		),
+		check(
+			"access_manage",
+			sql`${t.action}!='access.manage' or (${t.role}='administrator' and ${t.endsAt} is null and ${t.mailboxId} is null and ${t.propertyId} is null)`,
+		),
+		index("grant_user_action_idx").on(t.userId, t.action),
+		index("grant_office_action_idx").on(t.officeId, t.action),
+		index("grant_property_idx").on(t.propertyId),
+		index("grant_mailbox_idx").on(t.mailboxId),
+	],
+);
+
+export const delegations = pgTable(
+	"delegation",
+	{
+		...intervalColumns(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id),
+		grantId: uuid("grant_id")
+			.notNull()
+			.references(() => accessGrants.id),
+		termId: uuid("term_id")
+			.notNull()
+			.references(() => officeTerms.id),
+	},
+	(t) => [
+		check(
+			"delegate_interval",
+			sql`${t.endsAt} is not null and ${t.endsAt}>${t.startsAt}`,
+		),
+		index("delegate_user_idx").on(t.userId, t.grantId),
+		index("delegate_term_idx").on(t.termId),
+		index("delegate_grant_idx").on(t.grantId),
+	],
+);
