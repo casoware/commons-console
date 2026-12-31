@@ -23,8 +23,6 @@ function TransfersPage() {
 		try {
 			const result = await transferAction({ data: input });
 			if (!result.ok) setMessage(result.error.message);
-			else if (result.kind === "download")
-				window.location.assign(result.value.url);
 			else {
 				setMessage("Transfer updated");
 				await refresh();
@@ -178,15 +176,12 @@ function TransfersPage() {
 									</button>
 								)}
 								{row.direction === "export" && row.status === "succeeded" && (
-									<button
-										type="button"
-										disabled={busy}
-										onClick={() =>
-											action({ action: "download", transferId: row.id })
-										}
+									<a
+										href={`/api/transfers-download?id=${encodeURIComponent(row.id)}`}
+										download
 									>
 										Download CSV
-									</button>
+									</a>
 								)}
 							</div>
 						</li>

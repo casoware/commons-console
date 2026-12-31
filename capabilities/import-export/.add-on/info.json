@@ -2,7 +2,7 @@
   "id": "import-export",
   "name": "import-export",
   "displayName": "Import / Export",
-  "description": "Durable scoped bounded CSV transfers using Jobs and Object Storage.",
+  "description": "Durable scoped bounded CSV transfers using Jobs and private local files.",
   "version": "1.0.0",
   "type": "add-on",
   "phase": "example",
@@ -11,8 +11,7 @@
     "file-router"
   ],
   "dependsOn": [
-    "postgres-jobs",
-    "object-storage"
+    "postgres-jobs"
   ],
   "author": "Commons Console",
   "license": "MIT",

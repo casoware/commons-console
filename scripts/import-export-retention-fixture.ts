@@ -1,3 +1,6 @@
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -13,8 +16,8 @@ import {createTransferTransactions} from '../src/integrations/import-export/data
 import {createTransferRegistry} from '../src/integrations/import-export/registry.server';
 import {createTransfers,transferQueue} from '../src/integrations/import-export/service.server';
 import {transfers} from '../src/integrations/import-export/schema';
-import {createStorage} from '../src/integrations/storage/storage.server';
-const name=`retention_${randomUUID().replaceAll('-','')}`;assert(process.env.DATABASE_URL);const url=new URL(process.env.DATABASE_URL);const admin=new pg.Pool({connectionString:url.toString()});url.pathname=`/${name}`;const pool=new pg.Pool({connectionString:url.toString()});const db=drizzle(pool);const boss=new PgBoss({connectionString:url.toString(),migrate:true});/* Forced database removal may terminate connections that are still closing; 57P01 during teardown is expected. */pool.on('error',()=>{});boss.on('error',()=>{});const storage=createStorage();const keys:string[]=[];
+import {createTransferStorage} from '../src/integrations/import-export/artifacts.server';
+const name=`retention_${randomUUID().replaceAll('-','')}`;assert(process.env.DATABASE_URL);const url=new URL(process.env.DATABASE_URL);const admin=new pg.Pool({connectionString:url.toString()});url.pathname=`/${name}`;const pool=new pg.Pool({connectionString:url.toString()});const db=drizzle(pool);const boss=new PgBoss({connectionString:url.toString(),migrate:true});/* Forced database removal may terminate connections that are still closing; 57P01 during teardown is expected. */pool.on('error',()=>{});boss.on('error',()=>{});const root=await mkdtemp(join(tmpdir(),'csv-transfer-')); const storage=createTransferStorage(root);const keys:string[]=[];
 try{
  await admin.query(`CREATE DATABASE "${name}"`);await migrate(db,{migrationsFolder:'drizzle'});await pool.query('create table retained_domain(value text)');await boss.start();await boss.createQueue(transferQueue,{retryLimit:5,retryDelay:30,retryBackoff:true,retryDelayMax:900,expireInSeconds:90,deleteAfterSeconds:86400});
  const registry=createTransferRegistry([{name:'fixture',version:'1',columns:['name'],rowSchema:z.object({name:z.string()}),authorize:async()=>true,importRows:async(tx,rows)=>{for(const row of rows)await tx.execute(sql`insert into retained_domain values(${(row as {name:string}).name})`);},async *exportRows(tx){const result=await tx.execute<{value:string}>(sql`select value from retained_domain order by value`);for(const row of result.rows)yield[row.value];}}]);
@@ -28,4 +31,4 @@ try{
  assert.deepEqual(await Promise.all([input,output].map(row=>boss.getJobById(transferQueue,row.jobId!))),jobs);assert.deepEqual(await db.select().from(transfers).orderBy(transfers.id),records);assert.deepEqual((await pool.query('select hash,created_at from drizzle.__drizzle_migrations order by id')).rows,history);assert.equal((await pool.query('select value from retained_domain')).rows[0].value,'retained-content');assert.deepEqual(await Promise.all(keys.map(key=>storage.headObject(key))),heads);
  for(const key of keys){const result=await storage.getObject(key);const chunks:Buffer[]=[];for await(const chunk of result.body as AsyncIterable<Uint8Array>)chunks.push(Buffer.from(chunk));assert.equal(Buffer.concat(chunks).toString(),'name\r\nretained-content\r\n');}
  console.info('Final code/package removal and rebuild preserve exact completed native jobs, both receipts, domain data, migration history, source object and output object');
-}finally{for(const key of keys)await storage.deleteObject(key);storage.close();await boss.stop({graceful:false});await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);await admin.end();}
+}finally{for(const key of keys)await storage.deleteObject(key);await rm(root,{recursive:true,force:true});await boss.stop({graceful:false});await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);await admin.end();}

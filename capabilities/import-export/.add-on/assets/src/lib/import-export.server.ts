@@ -1,10 +1,10 @@
 import * as transferDatabaseSchema from "../db/schema";
+import { createTransferStorage } from "../integrations/import-export/artifacts.server";
 import { createTransferTransactions } from "../integrations/import-export/database.server";
 import { createTransferJobs } from "../integrations/import-export/jobs.server";
 import { createTransferRegistry } from "../integrations/import-export/registry.server";
 import { createTransfers } from "../integrations/import-export/service.server";
 import { TransferError } from "../integrations/import-export/validation";
-import { getStorage } from "../integrations/storage/storage.server";
 // Register reviewed application definitions and resolve current scope permission here.
 export const applicationTransfers = createTransfers({
 	transaction: createTransferTransactions(() => {
@@ -12,7 +12,7 @@ export const applicationTransfers = createTransfers({
 		return process.env.DATABASE_URL;
 	}, transferDatabaseSchema),
 	registry: createTransferRegistry([]),
-	storage: getStorage,
+	storage: createTransferStorage,
 	jobs: async () =>
 		(await import("../integrations/jobs/client.server")).getJobsClient(),
 	enqueue: async (tx, transferId) =>

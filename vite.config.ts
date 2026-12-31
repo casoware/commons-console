@@ -8,6 +8,20 @@ import { clientDisconnect } from "./scripts/vite-client-disconnect";
 
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
+	// Keep Vite's default exclusions when adding the private data directory.
+	server: {
+		fs: {
+			deny: [
+				".env",
+				".env.*",
+				"*.{crt,pem,key,p12,pfx,cer,der}",
+				".npmrc",
+				".yarnrc.yml",
+				"**/.git/**",
+				"**/private/**",
+			],
+		},
+	},
 	environments: {
 		client: {
 			// Keep the client dependency set stable while the first page hydrates.

@@ -1087,8 +1087,7 @@
       "status": "done",
       "defaultInstalled": false,
       "requires": [
-        "jobs",
-        "object-storage"
+        "jobs"
       ],
       "integratesWith": [
         "notifications",
@@ -1103,7 +1102,7 @@
         "authentication"
       ],
       "externalRequirements": [],
-      "summary": "Asynchronous bulk data ingestion and export backed by durable jobs and objects Supports opt-in spreadsheet layouts through messy-table.",
+      "summary": "Scoped asynchronous CSV transfers with durable jobs, private local files and optional spreadsheet layouts.",
       "documentationPath": "capabilities/import-export/CAPABILITY.md",
       "scripts": [
         "import-export:unit",
@@ -1147,8 +1146,7 @@
         "distributablePath": "capabilities/import-export/add-on.json",
         "cleanInstallFixture": "capabilities/import-export/test/clean-install.json",
         "dependsOn": [
-          "postgres-jobs",
-          "object-storage"
+          "postgres-jobs"
         ],
         "conflictsWith": []
       }

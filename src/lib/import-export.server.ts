@@ -9,6 +9,7 @@ import {
 import { insertProjectInTransaction } from "../features/projects/project-write.server";
 import { AuditLogError } from "../integrations/audit-log/validation";
 import { AuthorizationError } from "../integrations/authorization/validation";
+import { createTransferStorage } from "../integrations/import-export/artifacts.server";
 import { createTransferTransactions } from "../integrations/import-export/database.server";
 import { createTransferJobs } from "../integrations/import-export/jobs.server";
 import {
@@ -17,7 +18,6 @@ import {
 } from "../integrations/import-export/registry.server";
 import { createTransfers } from "../integrations/import-export/service.server";
 import { TransferError } from "../integrations/import-export/validation";
-import { getStorage } from "../integrations/storage/storage.server";
 
 // This personal sample deliberately does not authorize tenant scopes or trust an active organization.
 const projectsDefinition = defineTransferDefinition<ProjectData>({
@@ -117,7 +117,7 @@ export const applicationTransfers = createTransfers({
 		transferDatabaseSchema,
 	),
 	registry,
-	storage: getStorage,
+	storage: createTransferStorage,
 	enqueue: async (tx, transferId) =>
 		(await import("../integrations/jobs/client.server")).sendJobInTransaction(
 			tx,

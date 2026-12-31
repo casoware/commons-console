@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, lt, or, sql } from "drizzle-orm";
+import { PrivateFileError } from "../../lib/private-files.server";
 import type { JobHandlerContext } from "../jobs/types";
-import { StorageError } from "../storage/errors.server";
-import type { createStorage } from "../storage/storage.server";
+import type { createTransferStorage } from "./artifacts.server";
 import { transferConfig } from "./config.server";
 import {
 	boundedBody,
@@ -51,7 +51,7 @@ export interface TransferDependencies {
 		signal?: AbortSignal,
 	): Promise<T>;
 	registry: ReturnType<typeof createTransferRegistry>;
-	storage(): ReturnType<typeof createStorage>;
+	storage(): ReturnType<typeof createTransferStorage>;
 	enqueue(tx: Transaction, transferId: string): Promise<string>;
 	jobs(): Promise<{
 		getJobById(name: string, id: string): Promise<{ state: string } | null>;
@@ -62,14 +62,8 @@ export interface TransferDependencies {
 }
 function classify(error: unknown) {
 	if (error instanceof TransferError) return error;
-	if (error instanceof StorageError)
-		return new TransferError(
-			error.code === "configuration"
-				? "configuration"
-				: error.code === "cancelled"
-					? "cancelled"
-					: "unavailable",
-		);
+	if (error instanceof PrivateFileError)
+		return new TransferError("unavailable");
 	if (isPostgresTimeout(error)) return new TransferError("timeout");
 	let code: string | undefined;
 	let current: unknown = error;
@@ -235,8 +229,6 @@ export function createTransfers(deps: TransferDependencies) {
 				controller.signal,
 			);
 			await deps.storage().putObject(row.sourceKey!, source.bytes, {
-				contentLength: source.byteCount,
-				contentType: "text/csv",
 				signal: controller.signal,
 			});
 			const head = await deps
@@ -510,24 +502,52 @@ export function createTransfers(deps: TransferDependencies) {
 			}
 		return transferSummary(row);
 	}
-	async function getExportDownload(ctx: TransferContext, id: string) {
+	async function getExportDownload(
+		ctx: TransferContext,
+		id: string,
+		requestSignal?: AbortSignal,
+	) {
 		validContext(ctx);
-		const artifact = await transaction(async (tx) => {
-			const row = await load(tx, id, ctx, true);
-			await authorize(tx, ctx, row.definition, row.version);
-			if (row.direction !== "export" || row.status !== "succeeded")
-				throw new TransferError("conflict");
-			if (!row.outputKey) throw new TransferError("expired");
-			return {
-				key: row.outputKey,
-				expiry: row.artifactExpiresAt?.getTime() ?? 0,
-			};
-		});
-		const remaining = Math.floor((artifact.expiry - Date.now()) / 1000);
-		if (remaining < 30) throw new TransferError("expired");
-		return deps
-			.storage()
-			.presignDownload(artifact.key, { ttl: Math.min(600, remaining) });
+		const config = transferConfig();
+		const timeout = AbortSignal.timeout(config.timeoutSeconds * 1000);
+		const signal = requestSignal
+			? AbortSignal.any([timeout, requestSignal])
+			: timeout;
+		const deadline = Date.now() + config.timeoutSeconds * 1000;
+		const artifact = await transaction(
+			async (tx) => {
+				const row = await load(tx, id, ctx, true);
+				await authorize(tx, ctx, row.definition, row.version);
+				if (row.direction !== "export" || row.status !== "succeeded")
+					throw new TransferError("conflict");
+				if (!row.outputKey || !row.artifactExpiresAt)
+					throw new TransferError("expired");
+				if (!row.outputKey.startsWith("transfer-exports-"))
+					throw new TransferError("invalid-format");
+				return {
+					key: row.outputKey,
+					expiry: row.artifactExpiresAt.getTime(),
+					length: row.byteCount,
+				};
+			},
+			deadline,
+			false,
+			signal,
+		);
+		if (artifact.expiry - Date.now() < 30000)
+			throw new TransferError("expired");
+		try {
+			const { body } = await deps.storage().getObject(artifact.key, { signal });
+			const { bytes } = await boundedBody(body, config.maxBytes, signal);
+			if (bytes.length !== artifact.length)
+				throw new TransferError("invalid-format");
+			if (Date.now() >= artifact.expiry) throw new TransferError("expired");
+			return bytes;
+		} catch (error) {
+			if (timeout.aborted) throw new TransferError("timeout");
+			if (signal.aborted) throw new TransferError("cancelled");
+			throw error;
+		}
 	}
 	async function reconcileTransfer(ctx: TransferContext, id: string) {
 		validContext(ctx);
@@ -771,8 +791,6 @@ export function createTransfers(deps: TransferDependencies) {
 					controller.signal,
 				);
 				await deps.storage().putObject(key, snapshot.bytes, {
-					contentLength: snapshot.bytes.length,
-					contentType: "text/csv",
 					signal: controller.signal,
 				});
 				check();

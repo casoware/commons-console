@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { TransferErrorCode } from "../../integrations/import-export/validation";
 
 interface Input {
-	action: "list" | "get" | "start" | "export" | "cancel" | "download";
+	action: "list" | "get" | "start" | "export" | "cancel";
 	transferId?: string;
 	idempotencyKey?: string;
 	cursor?: string;
@@ -41,7 +41,6 @@ export const transferAction = createServerFn({ method: "POST" })
 				}),
 				z.strictObject({ action: z.literal("export"), idempotencyKey: key }),
 				z.strictObject({ action: z.literal("cancel"), transferId: receipt }),
-				z.strictObject({ action: z.literal("download"), transferId: receipt }),
 			]);
 			const parsed = schema.safeParse(data);
 			if (!parsed.success) throw new TransferError("invalid-input");
@@ -88,15 +87,6 @@ export const transferAction = createServerFn({ method: "POST" })
 						ok: true as const,
 						kind: "transfer" as const,
 						value: await applicationTransfers.cancelTransfer(
-							ctx,
-							input.transferId,
-						),
-					};
-				case "download":
-					return {
-						ok: true as const,
-						kind: "download" as const,
-						value: await applicationTransfers.getExportDownload(
 							ctx,
 							input.transferId,
 						),

@@ -41,7 +41,7 @@ The catalog retains all twenty-nine add-ons. Each is opt-in for clean consumers.
 | `search` | `search` | Done | Enabled | No | `drizzle` | None | PostgreSQL only | [Search](../capabilities/search/CAPABILITY.md) |
 | `realtime` | `realtime` | Done | Enabled | No | None | None | Optional Cache backplane | [Realtime](../capabilities/realtime/CAPABILITY.md) |
 | `notifications` | `notifications` | Done | Enabled | No | `postgres-jobs` | Jobs | Optional ntfy; optional Email adapter | [Notifications](../capabilities/notifications/CAPABILITY.md) |
-| `import-export` | `import-export` | Done | Enabled | No | `postgres-jobs`, `object-storage` | Jobs, Object Storage | None additional | [Import / Export](../capabilities/import-export/CAPABILITY.md) |
+| `import-export` | `import-export` | Done | Enabled | No | `postgres-jobs` | Jobs | Private local directory | [Import / Export](../capabilities/import-export/CAPABILITY.md) |
 | `invoice-ninja` | `invoice-ninja` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Invoice Ninja on use | [Invoice Ninja](../capabilities/invoice-ninja/CAPABILITY.md) |
 | `stripe` | `stripe` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Stripe on use | [Stripe](../capabilities/stripe/CAPABILITY.md) |
 | `medusa` | `medusa` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Medusa 2.21.2 on use | [Medusa](../capabilities/medusa/CAPABILITY.md) |
@@ -201,7 +201,7 @@ Notifications owns durable records/read state and uses caller DB/transaction exe
 
 The integrated migration journal retains both original additive SQL files and timestamps: Search is entry 4 (`0004_search`) and Notifications entry 5 (`0004_tough_mindworm`). Snapshot 0004 remains Search; snapshot 0005 combines both schemas and links to snapshot 0004. Applied baseline migrations are unchanged. Branch-specific deployed databases must be reviewed against their recorded migration history before upgrade.
 
-Import / Export is completed: [contract](../capabilities/import-export/CAPABILITY.md). It requires Jobs + Object Storage; Notifications/Audit remain optional composition. Clean consumers remain opt-in.
+Import / Export is completed: [contract](../capabilities/import-export/CAPABILITY.md). It requires Jobs and a writable private directory shared by the app and worker. Notifications and Audit remain optional. Clean consumers remain opt-in.
 
 ## Stripe
 

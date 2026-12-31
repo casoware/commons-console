@@ -9,5 +9,5 @@ const directory=await mkdtemp(`/tmp/ie-retention-${randomUUID().slice(0,8)}-`);c
 try{
  run(['build','scripts/import-export-retention-fixture.ts','--target=bun',`--outfile=${kernel}`]);run(['build','scripts/import-export-compat.ts','--target=bun',`--outfile=${orchestrator}`]);
  run([orchestrator],{...process.env,IMPORT_EXPORT_FIXTURE_SCRIPT:kernel});
- console.info('Import/export clean removal retains hard dependency packages and exact persistent resources on both providers');
+ console.info('Import/export clean removal retains hard dependency packages and exact persistent resources on local disk');
 }finally{await rm(directory,{recursive:true,force:true});await rm('scripts/import-export-remove-fixture.ts',{force:true});}

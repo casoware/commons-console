@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as ChartsTestRouteImport } from './routes/charts-test'
 import { Route as RichTextTestRouteImport } from './routes/rich-text-test'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiTransfersDownloadRouteImport } from './routes/api/transfers-download'
 import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-stage'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
@@ -46,6 +47,11 @@ const RichTextTestRoute = RichTextTestRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTransfersDownloadRoute = ApiTransfersDownloadRouteImport.update({
+  id: '/api/transfers-download',
+  path: '/api/transfers-download',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTransfersStageRoute = ApiTransfersStageRouteImport.update({
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/charts-test'
     | '/rich-text-test'
     | '/api/health'
+    | '/api/transfers-download'
     | '/api/transfers-stage'
     | '/app/notifications'
     | '/app/payments'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/charts-test'
     | '/rich-text-test'
     | '/api/health'
+    | '/api/transfers-download'
     | '/api/transfers-stage'
     | '/app/notifications'
     | '/app/payments'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/charts-test'
     | '/rich-text-test'
     | '/api/health'
+    | '/api/transfers-download'
     | '/api/transfers-stage'
     | '/app/notifications'
     | '/app/payments'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   ChartsTestRoute: typeof ChartsTestRoute
   RichTextTestRoute: typeof RichTextTestRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiTransfersDownloadRoute: typeof ApiTransfersDownloadRoute
   ApiTransfersStageRoute: typeof ApiTransfersStageRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiIntegrationsStripeActionRoute: typeof ApiIntegrationsStripeActionRoute
@@ -232,6 +245,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/transfers-download': {
+      id: '/api/transfers-download'
+      path: '/api/transfers-download'
+      fullPath: '/api/transfers-download'
+      preLoaderRoute: typeof ApiTransfersDownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/transfers-stage': {
@@ -315,6 +335,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChartsTestRoute: ChartsTestRoute,
   RichTextTestRoute: RichTextTestRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiTransfersDownloadRoute: ApiTransfersDownloadRoute,
   ApiTransfersStageRoute: ApiTransfersStageRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiIntegrationsStripeActionRoute: ApiIntegrationsStripeActionRoute,
