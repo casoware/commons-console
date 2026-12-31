@@ -12,6 +12,7 @@ import {
 	roles,
 } from "#/features/access/permissions";
 import { button, input } from "#/features/account/security";
+import { addresses, categories } from "#/features/mail/input";
 
 export const Route = createFileRoute("/app/access")({
 	loader: () => readAccess(),
@@ -114,7 +115,7 @@ function AccessPage() {
 		[
 			office(g.officeId) ?? account(g.userId),
 			actionTitle(g.action),
-			g.propertyId ?? g.mailboxId,
+			g.propertyId ?? data.boxes.find((b) => b.id === g.mailboxId)?.title,
 		]
 			.filter(Boolean)
 			.join(" · ");
@@ -149,7 +150,11 @@ function AccessPage() {
 			else if (key === "startsAt" || key === "endsAt")
 				values[key] = new Date(`${values[key]}Z`).toISOString();
 		}
-		const parsed = change.safeParse(values);
+		const parsed = change.safeParse(
+			values.kind === "mailbox"
+				? { ...values, aliases: addresses(values.aliases ?? "") }
+				: values,
+		);
 		if (!parsed.success) {
 			setError("Check all required fields and record IDs.");
 			return;
@@ -264,6 +269,56 @@ function AccessPage() {
 						</section>
 					</>
 				)}
+				<details className="rounded-xl border bg-card p-4">
+					<summary className="cursor-pointer font-semibold">
+						Shared addresses ({data.boxes.length})
+					</summary>
+					{data.boxes.map((b) => (
+						<p key={b.id} className="my-3 break-all text-sm">
+							{b.title} · {b.address}
+							{b.aliases.length > 0 ? ` · ${b.aliases.join(", ")}` : ""}{" "}
+							<button
+								type="button"
+								className="underline"
+								onClick={() => navigator.clipboard.writeText(b.id)}
+							>
+								Copy mailbox ID
+							</button>
+						</p>
+					))}
+					<form
+						className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2"
+						data-kind="mailbox"
+						onSubmit={submit}
+					>
+						<label className={label}>
+							Mailbox name
+							<input required name="title" className={input} />
+						</label>
+						<label className={label}>
+							Audience
+							<select name="category" className={input}>
+								{categories.map((c) => (
+									<option key={c}>{c}</option>
+								))}
+							</select>
+						</label>
+						<label className={label}>
+							Primary address
+							<input type="email" name="address" required className={input} />
+						</label>
+						<label className={label}>
+							Aliases · comma separated
+							<input name="aliases" className={input} />
+						</label>
+						<p className="text-sm sm:col-span-2">
+							All aliases share exactly the same rights. Use separate mailboxes
+							for restricted audiences. Add matching addresses at the mail host
+							first.
+						</p>
+						{save("Create mailbox")}
+					</form>
+				</details>
 				<form className={panel} data-kind="grant" onSubmit={submit}>
 					<h2 className={title}>Grant one action</h2>
 					<label className={label}>
@@ -309,8 +364,22 @@ function AccessPage() {
 					</label>
 					{action.startsWith("mailbox.") && (
 						<label className={label}>
-							Mailbox ID
-							<input className={input} name="mailboxId" required />
+							Mailbox
+							<select
+								required
+								name="mailboxId"
+								className={input}
+								defaultValue=""
+							>
+								<option value="" disabled>
+									Choose a mailbox
+								</option>
+								{data.boxes.map((b) => (
+									<option key={b.id} value={b.id}>
+										{b.title} · {b.address}
+									</option>
+								))}
+							</select>
 						</label>
 					)}
 					{(action.startsWith("properties.") || requiresProperty) && (

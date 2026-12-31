@@ -13,7 +13,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentAccess, documentVersions } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
+import { type Actor, can } from "#/features/access/access-sql.server";
 import {
 	appendAuditEvent,
 	createAuditActor,

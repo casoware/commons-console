@@ -94,6 +94,14 @@ it("checks active grants for live sessions and queued work across succession", a
 		).toBe(false);
 		const propertyId = randomUUID(),
 			mailboxId = randomUUID();
+		await db
+			.insert(schema.mailboxes)
+			.values({
+				id: mailboxId,
+				title: "Fixture",
+				address: "shared@example.test",
+				kind: "Board",
+			});
 		expect(
 			await register.apply(manager, {
 				kind: "grant",

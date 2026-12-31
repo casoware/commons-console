@@ -6,6 +6,7 @@ import {
 	IconFiles,
 	IconForms,
 	IconHome,
+	IconMail,
 	IconSettings,
 	IconShieldLock,
 	IconUsersGroup,
@@ -24,6 +25,7 @@ type Destination = {
 		| "/app/documents"
 		| "/app/forms"
 		| "/app/website"
+		| "/app/inbox"
 		| "/app/access"
 		| "/app/settings";
 	label: string;
@@ -50,6 +52,8 @@ export function navigationFor(
 			label: "Accounting",
 			icon: IconCalculator,
 		});
+	if (access.actions.some((k) => k.startsWith("mailbox.")))
+		work.push({ to: "/app/inbox", label: "Inbox", icon: IconMail });
 	if (access.actions.includes("access.manage"))
 		work.push({
 			to: "/app/access",

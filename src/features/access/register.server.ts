@@ -14,6 +14,7 @@ import {
 	association,
 	delegations,
 	accessGrants as grants,
+	mailboxes,
 	offices,
 	session,
 	sessionOffice,
@@ -109,7 +110,7 @@ export function createRegister(database: typeof db) {
 			.from(user)
 			.where(and(eq(user.id, actor.userId), rights));
 		if (!viewer) return null;
-		const [accounts, positions, appointments, permissions, deputies] =
+		const [accounts, positions, appointments, permissions, deputies, boxes] =
 			await Promise.all([
 				database
 					.select({ id: user.id, name: user.name, email: user.email })
@@ -139,8 +140,18 @@ export function createRegister(database: typeof db) {
 					.from(delegations)
 					.where(rights)
 					.orderBy(asc(delegations.startsAt)),
+				database
+					.select({
+						id: mailboxes.id,
+						title: mailboxes.title,
+						address: mailboxes.address,
+						aliases: mailboxes.aliases,
+					})
+					.from(mailboxes)
+					.where(rights)
+					.orderBy(asc(mailboxes.title)),
 			]);
-		return { accounts, positions, appointments, permissions, deputies };
+		return { accounts, positions, appointments, permissions, deputies, boxes };
 	}
 	async function apply(actor: Actor, input: Change) {
 		return database.transaction(async (tx) => {
@@ -165,6 +176,27 @@ export function createRegister(database: typeof db) {
 			let subject: string = input.kind;
 			let record: { id: string } | undefined;
 			switch (input.kind) {
+				case "mailbox": {
+					const { title, address, category, aliases } = input;
+					const used = [address, ...aliases];
+					if (new Set(used).size !== used.length) return false;
+					// The register lock above serializes primary and alias reservations.
+					const owners = await tx
+						.select({ address: mailboxes.address, aliases: mailboxes.aliases })
+						.from(mailboxes)
+						.where(rights);
+					if (
+						owners.some((box) =>
+							[box.address, ...box.aliases].some((a) => used.includes(a)),
+						)
+					)
+						return false;
+					[record] = await tx
+						.insert(mailboxes)
+						.values({ title, address, kind: category, aliases })
+						.returning({ id: mailboxes.id });
+					break;
+				}
 				case "office": {
 					[record] = await tx
 						.insert(offices)
@@ -209,6 +241,14 @@ export function createRegister(database: typeof db) {
 				}
 				case "grant": {
 					if (grantError(input)) return false;
+					if (input.mailboxId) {
+						const [known] = await tx
+							.select({ id: mailboxes.id })
+							.from(mailboxes)
+							.where(and(rights, eq(mailboxes.id, input.mailboxId)));
+						if (!known) return false;
+					}
+
 					if (input.officeId) {
 						const [office] = await tx
 							.select()

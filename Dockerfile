@@ -9,7 +9,7 @@ RUN bun run build
 # needs the Start virtual modules, which only the web build provides.
 RUN bun build scripts/provision-account.ts --target=node --external @tanstack/react-start/server \
     --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/provision-account.mjs
-RUN for script in jobs-doctor jobs-smoke jobs-worker runtime-smoke \
+RUN for script in configure-mailbox jobs-doctor jobs-smoke jobs-worker runtime-smoke \
     webhooks-smoke notifications-smoke email-check email-smoke \
     import-export-crash-worker import-export-unit import-export-operator import-export-fixture \
     stripe-worker-fixture stripe-unit stripe-durable-fixture; do \

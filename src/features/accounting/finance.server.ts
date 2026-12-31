@@ -14,7 +14,7 @@ import {
 	type Actor,
 	can,
 	type JobActor,
-} from "#/features/access/access.server";
+} from "#/features/access/access-sql.server";
 import {
 	appendAuditEvent,
 	createAuditActor,

@@ -1,0 +1,18 @@
+import { db } from "#/db";
+import { type Actor, requireActor } from "../access/access.server";
+import { act, inbox } from "./inbox.server";
+import { saveDraft } from "./outbound.server";
+
+const service = { inbox, act, saveDraft };
+export async function request<T>(
+	headers: Headers,
+	fn: (m: typeof service, database: typeof db, a: Actor) => Promise<T>,
+) {
+	try {
+		return await fn(service, db, await requireActor(headers));
+	} catch {
+		throw new Error(
+			"Mail unavailable. Check permissions or refresh the conversation.",
+		);
+	}
+}

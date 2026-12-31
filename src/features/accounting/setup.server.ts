@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import { db } from "#/db";
 import { association } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
+import { type Actor, can } from "#/features/access/access-sql.server";
 import {
 	appendAuditEvent,
 	createAuditActor,

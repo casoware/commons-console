@@ -16,12 +16,15 @@ import { Route as ApiAssociationLogoRouteImport } from './routes/api/association
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiMailAttachmentRouteImport } from './routes/api/mail-attachment'
+import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppFormsRouteImport } from './routes/app.forms'
+import { Route as AppInboxRouteImport } from './routes/app.inbox'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPropertiesRouteImport } from './routes/app.properties'
 import { Route as AppResidentRouteImport } from './routes/app.resident'
@@ -66,6 +69,16 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMailAttachmentRoute = ApiMailAttachmentRouteImport.update({
+  id: '/api/mail-attachment',
+  path: '/api/mail-attachment',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMailEventsRoute = ApiMailEventsRouteImport.update({
+  id: '/api/mail-events',
+  path: '/api/mail-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStatementsRoute = ApiStatementsRouteImport.update({
   id: '/api/statements',
   path: '/api/statements',
@@ -94,6 +107,11 @@ const AppDocumentsRoute = AppDocumentsRouteImport.update({
 const AppFormsRoute = AppFormsRouteImport.update({
   id: '/forms',
   path: '/forms',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
@@ -145,11 +163,14 @@ export interface FileRoutesByFullPath {
   '/api/documents': typeof ApiDocumentsRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/mail-attachment': typeof ApiMailAttachmentRoute
+  '/api/mail-events': typeof ApiMailEventsRoute
   '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
+  '/app/inbox': typeof AppInboxRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
@@ -167,11 +188,14 @@ export interface FileRoutesByTo {
   '/api/documents': typeof ApiDocumentsRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/mail-attachment': typeof ApiMailAttachmentRoute
+  '/api/mail-events': typeof ApiMailEventsRoute
   '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
+  '/app/inbox': typeof AppInboxRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
@@ -191,11 +215,14 @@ export interface FileRoutesById {
   '/api/documents': typeof ApiDocumentsRoute
   '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/mail-attachment': typeof ApiMailAttachmentRoute
+  '/api/mail-events': typeof ApiMailEventsRoute
   '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
+  '/app/inbox': typeof AppInboxRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
@@ -216,11 +243,14 @@ export interface FileRouteTypes {
     | '/api/documents'
     | '/api/forms'
     | '/api/health'
+    | '/api/mail-attachment'
+    | '/api/mail-events'
     | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
     | '/app/forms'
+    | '/app/inbox'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
@@ -238,11 +268,14 @@ export interface FileRouteTypes {
     | '/api/documents'
     | '/api/forms'
     | '/api/health'
+    | '/api/mail-attachment'
+    | '/api/mail-events'
     | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
     | '/app/forms'
+    | '/app/inbox'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
@@ -261,11 +294,14 @@ export interface FileRouteTypes {
     | '/api/documents'
     | '/api/forms'
     | '/api/health'
+    | '/api/mail-attachment'
+    | '/api/mail-events'
     | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
     | '/app/forms'
+    | '/app/inbox'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
@@ -285,6 +321,8 @@ export interface RootRouteChildren {
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiFormsRoute: typeof ApiFormsRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiMailAttachmentRoute: typeof ApiMailAttachmentRoute
+  ApiMailEventsRoute: typeof ApiMailEventsRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
   FormsIdRoute: typeof FormsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -341,6 +379,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mail-attachment': {
+      id: '/api/mail-attachment'
+      path: '/api/mail-attachment'
+      fullPath: '/api/mail-attachment'
+      preLoaderRoute: typeof ApiMailAttachmentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mail-events': {
+      id: '/api/mail-events'
+      path: '/api/mail-events'
+      fullPath: '/api/mail-events'
+      preLoaderRoute: typeof ApiMailEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/statements': {
       id: '/api/statements'
       path: '/api/statements'
@@ -381,6 +433,13 @@ declare module '@tanstack/react-router' {
       path: '/forms'
       fullPath: '/app/forms'
       preLoaderRoute: typeof AppFormsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/inbox': {
+      id: '/app/inbox'
+      path: '/inbox'
+      fullPath: '/app/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/notifications': {
@@ -447,6 +506,7 @@ interface AppRouteChildren {
   AppAccountingRoute: typeof AppAccountingRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppFormsRoute: typeof AppFormsRoute
+  AppInboxRoute: typeof AppInboxRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPropertiesRoute: typeof AppPropertiesRoute
   AppResidentRoute: typeof AppResidentRoute
@@ -461,6 +521,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountingRoute: AppAccountingRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppFormsRoute: AppFormsRoute,
+  AppInboxRoute: AppInboxRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppPropertiesRoute: AppPropertiesRoute,
   AppResidentRoute: AppResidentRoute,
@@ -480,6 +541,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiFormsRoute: ApiFormsRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiMailAttachmentRoute: ApiMailAttachmentRoute,
+  ApiMailEventsRoute: ApiMailEventsRoute,
   ApiStatementsRoute: ApiStatementsRoute,
   FormsIdRoute: FormsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
@@ -487,13 +550,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

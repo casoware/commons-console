@@ -1,0 +1,26 @@
+import { createServerFn } from "@tanstack/react-start";
+import {
+	getRequestHeaders,
+	setResponseHeader,
+} from "@tanstack/react-start/server";
+import { draft, lookup, operation } from "./input";
+
+export const readInbox = createServerFn({ method: "POST" })
+	.validator(lookup)
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { request } = await import("./request.server");
+		return request(getRequestHeaders(), (m, db, a) => m.inbox(db, a, data));
+	});
+export const saveMail = createServerFn({ method: "POST" })
+	.validator(draft)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request(getRequestHeaders(), (m, db, a) => m.saveDraft(db, a, data));
+	});
+export const updateInbox = createServerFn({ method: "POST" })
+	.validator(operation)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request(getRequestHeaders(), (m, db, a) => m.act(db, a, data));
+	});

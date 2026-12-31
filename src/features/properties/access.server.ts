@@ -1,7 +1,7 @@
 import { and, eq, isNull, type SQLWrapper, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { accessGrants as grants } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
+import { type Actor, can } from "#/features/access/access-sql.server";
 import { invitations, propertyRelationships as links } from "./schema";
 
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;

@@ -1,0 +1,47 @@
+import { type SQLWrapper, sql } from "drizzle-orm";
+import type { db } from "#/db";
+import {
+	type AuditWriter,
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
+import type { Actor, JobActor } from "../access/access-sql.server";
+import { can, canQueued } from "../access/access-sql.server";
+
+export type Database = typeof db;
+export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Permission = "view" | "reply" | "send" | "manage";
+type Box = string | SQLWrapper;
+export const right = (a: Actor, p: Permission, mailboxId: Box) =>
+	can(a, `mailbox.${p}`, { mailboxId });
+export const queued = (a: JobActor, p: Permission, mailboxId: Box) =>
+	canQueued(a, `mailbox.${p}`, { mailboxId });
+export const sendRight = (a: Actor, p: Box, reply: boolean) =>
+	reply
+		? sql<boolean>`(${right(a, "view", p)} and ${right(a, "reply", p)})`
+		: right(a, "send", p);
+export const queuedSend = (a: JobActor, p: Box, reply: boolean) =>
+	reply
+		? sql<boolean>`(${queued(a, "view", p)} and ${queued(a, "reply", p)})`
+		: queued(a, "send", p);
+export function check(condition: unknown): asserts condition {
+	if (!condition) throw new Error("Mail unavailable");
+}
+export function logMail(
+	tx: AuditWriter,
+	a: JobActor,
+	action: string,
+	id: string,
+	subject = "mail",
+) {
+	return appendAuditEvent(tx, {
+		actor: createAuditActor("user", a.userId),
+		subject: createAuditSubject(subject, id),
+		action: `mail.${action}`,
+		metadata: { officeId: a.officeId ?? null },
+	});
+}
+export function attribution(a: JobActor) {
+	return { actorId: a.userId, officeId: a.officeId ?? null };
+}

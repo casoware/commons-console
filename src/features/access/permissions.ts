@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createMailbox } from "../mail/input";
 
 export const roles = [
 	"administrator",
@@ -58,6 +59,7 @@ const interval = { startsAt: date.optional(), endsAt: date };
 const officeId = z.uuid(),
 	userId = id;
 export const change = z.discriminatedUnion("kind", [
+	createMailbox,
 	z.strictObject({
 		kind: z.literal("office"),
 		title: z.string().trim().min(1).max(80),
@@ -78,7 +80,7 @@ export const change = z.discriminatedUnion("kind", [
 		officeId: officeId.optional(),
 		userId: userId.optional(),
 		propertyId: z.uuid().optional(),
-		mailboxId: id.optional(),
+		mailboxId: z.uuid().optional(),
 		startsAt: date.optional(),
 		endsAt: date.optional(),
 	}),
