@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { getAccountSettings } from "#/features/account/account.functions";
+import { RecoveryPanel } from "#/features/account/recovery";
+import { readRecovery } from "#/features/account/recovery.functions";
 import {
 	button,
 	input,
@@ -9,11 +11,16 @@ import {
 } from "#/features/account/security";
 import { authClient } from "#/lib/auth-client";
 export const Route = createFileRoute("/app/security")({
-	loader: () => getAccountSettings(),
+	loader: async () => ({
+		...(await getAccountSettings()),
+		recovery: await readRecovery(),
+	}),
+	gcTime: 0,
+	preload: false,
 	component: Security,
 });
 function Security() {
-	const { providers, otherSessions } = Route.useLoaderData();
+	const { providers, otherSessions, recovery } = Route.useLoaderData();
 	const [codes, setCodes] = useState<string[]>([]);
 	const [other, setOther] = useState(otherSessions);
 	const [message, setMessage] = useState("");
@@ -119,6 +126,7 @@ function Security() {
 				{codes.length > 0 && <RecoveryCodes codes={codes} />}
 			</form>
 			<p role="status">{message}</p>
+			<RecoveryPanel options={recovery} />
 		</section>
 	);
 }

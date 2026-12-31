@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { ThemeSelector } from "#/components/theme-selector";
 import { getSignInState } from "#/features/account/account.functions";
+import { finishRecovery } from "#/features/account/recovery.functions";
 import {
 	button,
 	input,
@@ -45,6 +46,7 @@ function Landing() {
 	const { redirect, error } = Route.useSearch();
 	const destination = safeInternalRedirect(redirect);
 	const [step, setStep] = useState<Step>(initial.phase as Step);
+	const [recovering, setRecovering] = useState(false);
 	const [token, setToken] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState(
@@ -68,7 +70,10 @@ function Landing() {
 		(step === "password" || step === "ready");
 	const [hydrated, setHydrated] = useState(false);
 	useEffect(() => {
-		const reset = new URLSearchParams(location.hash.slice(1)).get("reset");
+		const fragment = new URLSearchParams(location.hash.slice(1));
+		const recover = fragment.get("recover");
+		const reset = recover ?? fragment.get("reset");
+		if (recover) setRecovering(true);
 		if (reset) {
 			setToken(reset);
 			setStep("reset");
@@ -98,10 +103,12 @@ function Landing() {
 					setMessage("Passwords must match.");
 					return;
 				}
-				const result = await authClient.resetPassword({
-					token,
-					newPassword: password,
-				});
+				const result = recovering
+					? { error: !(await finishRecovery({ data: { token, password } })) }
+					: await authClient.resetPassword({
+							token,
+							newPassword: password,
+						});
 				if (result.error) {
 					setMessage(
 						"Could not set your password. Request a fresh link and try again.",
@@ -109,6 +116,7 @@ function Landing() {
 					return;
 				}
 				setToken("");
+				setRecovering(false);
 				next("password");
 				setMessage("Your password is set. Sign in to continue.");
 			} else if (step === "password") {
@@ -192,7 +200,9 @@ function Landing() {
 							id="account-step"
 							className="text-2xl font-semibold tracking-tight"
 						>
-							{titles[step]}
+							{step === "reset" && recovering
+								? "Recover your account"
+								: titles[step]}
 						</h1>
 						<form
 							key={step}
@@ -200,6 +210,12 @@ function Landing() {
 							className="space-y-4 text-sm"
 							onSubmit={submit}
 						>
+							{step === "reset" && recovering && (
+								<p>
+									Replace your password, then sign in and set up a new
+									authenticator. Previous recovery codes will expire.
+								</p>
+							)}
 							{step === "enroll" && (
 								<p>Confirm your password to connect an authenticator app.</p>
 							)}

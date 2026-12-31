@@ -7,9 +7,15 @@ import {
 } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
-import { and, eq, exists, gt, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import { db } from "#/db";
-import { twoFactor as factors, session, user, verification } from "#/db/schema";
+import {
+	twoFactor as factors,
+	recoveries,
+	session,
+	user,
+	verification,
+} from "#/db/schema";
 import { env } from "#/env";
 import { renderPasswordEmail } from "#/integrations/email/password.server";
 import { getApplicationEmail } from "./email.server";
@@ -125,6 +131,16 @@ export const auth = betterAuth({
 					.update(user)
 					.set({ emailVerified: true, updatedAt: new Date() })
 					.where(eq(user.id, recipient.id));
+				await tx
+					.update(recoveries)
+					.set({ cancelledAt: new Date() })
+					.where(
+						and(
+							eq(recoveries.targetId, recipient.id),
+							isNull(recoveries.completedAt),
+							isNull(recoveries.cancelledAt),
+						),
+					);
 				await tx
 					.delete(verification)
 					.where(eq(verification.value, recipient.id));

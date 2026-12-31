@@ -543,6 +543,7 @@ export const documentReleases = pgTable(
 		),
 	],
 );
+export * from "../features/account/recovery-schema";
 export * from "../features/billing/schema";
 export * from "../features/communications/schema";
 export * from "../features/forms/schema";
