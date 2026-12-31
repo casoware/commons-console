@@ -1,0 +1,23 @@
+# Meetings and communications
+
+## Calendar and annual work
+
+In Offices and access, give organizers `meetings.manage` and reviewers `meetings.approve`. Set a location or HTTPS meeting URL, time, audience and agenda. Entry times use the browser's timezone. Published calendars show the association timezone. A schedule change returns the record to draft and invalidates notices linked to the previous schedule. Reapprove the new schedule and issue a new notice if required.
+
+Public events require active visitor access. Restricted calendars require `meetings.view` for the corresponding role. For members, grant it on a specific approved home to an owner or resident. Each download checks that audience again. An optional portal reminder is sent once per revision to eligible calendar grantees. Use Announcements for separately approved email notices.
+
+Check in attendees and record disclosures, recusals and resolutions. Check-in has no voting effect. Approval releases the minutes and resolutions to the calendar audience. Keep private details out of those fields. Only organizers and reviewers can see the attendance and disclosure registers. Download the event as ICS or print the packet as PDF. Supporting files retain their separate document permissions.
+
+Use `checklists.manage` to start an annual cycle, assign offices, set due dates and reassign work during vacancies. Meeting organizers with this grant can also assign follow-ups. Dates start empty. Give an office `checklists.work` so its current holders can record progress, notes and evidence while working in that office. Updates stay attached to the task through a handover.
+
+## Announcements
+
+Use `announcements.manage` for drafting and `announcements.publish` for release or withdrawal. Choose a time window, urgency, audience and optional property section. Private announcements require the Portal channel in Settings and a current approved relationship. Only approved public notices and meetings are available to visitors. The public meeting selector binds a notice to that schedule revision.
+
+An authorized administrator with `announcements.policy` must record the adopted rule before any official release or direct delivery. Retiring the rule stops linked releases. Select the permitted channels in Settings. The application supplies no institutional deadlines and does not determine whether a release satisfies a legal notice requirement.
+
+For direct delivery, choose a [shared mailbox](SHARED-MAIL.md) that receives replies. Enable automatic synchronization and verify a successful sync within the last 15 minutes. The drafter needs mailbox viewing rights. The approver also needs `announcements.send` and the selected mailbox's view and send grants. A scheduled job checks recipients and grants again before sending individually.
+
+- Optional news requires a separate opt-in in My homes. A link in each message lets the recipient stop it. Official consent remains independent.
+- Official email requires consent for the current contact details. Postal preference, missing consent or a known bounce can place a contact in the postal queue when authorized. Inspect the delivery log with `announcements.send` and association-wide `properties.view` to see addresses and record posted letters.
+- Correct failed contacts or grants before retrying. Check uncertain outcomes in the mailbox. Automatic replay is disabled after a handoff, including interrupted or ambiguous delivery.

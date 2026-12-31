@@ -337,7 +337,7 @@ export async function updateHousehold(
 							.limit(1);
 						ensure(previous === (prior?.id ?? 0), stale);
 						ensure(
-							!values.emailNotice || person.email,
+							!(values.emailNotice || values.optionalNews) || person.email,
 							"An email address is required for email notices.",
 						);
 						ensure(

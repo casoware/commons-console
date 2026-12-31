@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as FollowUpRouteImport } from './routes/follow-up'
 import { Route as RecordsRouteImport } from './routes/records'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
@@ -20,16 +21,19 @@ import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMailAttachmentRouteImport } from './routes/api/mail-attachment'
 import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
+import { Route as ApiMeetingRouteImport } from './routes/api/meeting'
 import { Route as ApiPayableEvidenceRouteImport } from './routes/api/payable-evidence'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
+import { Route as AppAnnouncementsRouteImport } from './routes/app.announcements'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppFormsRouteImport } from './routes/app.forms'
 import { Route as AppInboxRouteImport } from './routes/app.inbox'
+import { Route as AppMeetingsRouteImport } from './routes/app.meetings'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPropertiesRouteImport } from './routes/app.properties'
 import { Route as AppResidentRouteImport } from './routes/app.resident'
@@ -58,6 +62,11 @@ const FollowUpRoute = FollowUpRouteImport.update({
 const RecordsRoute = RecordsRouteImport.update({
   id: '/records',
   path: '/records',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnsubscribeRoute = UnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAssociationLogoRoute = ApiAssociationLogoRouteImport.update({
@@ -95,6 +104,11 @@ const ApiMailEventsRoute = ApiMailEventsRouteImport.update({
   path: '/api/mail-events',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMeetingRoute = ApiMeetingRouteImport.update({
+  id: '/api/meeting',
+  path: '/api/meeting',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPayableEvidenceRoute = ApiPayableEvidenceRouteImport.update({
   id: '/api/payable-evidence',
   path: '/api/payable-evidence',
@@ -125,6 +139,11 @@ const AppAccountingRoute = AppAccountingRouteImport.update({
   path: '/accounting',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAnnouncementsRoute = AppAnnouncementsRouteImport.update({
+  id: '/announcements',
+  path: '/announcements',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -143,6 +162,11 @@ const AppFormsRoute = AppFormsRouteImport.update({
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMeetingsRoute = AppMeetingsRouteImport.update({
+  id: '/meetings',
+  path: '/meetings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
@@ -196,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
@@ -203,15 +228,18 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/meeting': typeof ApiMeetingRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
+  '/app/meetings': typeof AppMeetingsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
@@ -227,6 +255,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
@@ -234,15 +263,18 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/meeting': typeof ApiMeetingRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
+  '/app/meetings': typeof AppMeetingsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
@@ -260,6 +292,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/documents': typeof ApiDocumentsRoute
@@ -267,15 +300,18 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/meeting': typeof ApiMeetingRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
+  '/app/meetings': typeof AppMeetingsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
@@ -294,6 +330,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/follow-up'
     | '/records'
+    | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
     | '/api/documents'
@@ -301,15 +338,18 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/meeting'
     | '/api/payable-evidence'
     | '/api/statements'
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
+    | '/app/announcements'
     | '/app/billing'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
+    | '/app/meetings'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
@@ -325,6 +365,7 @@ export interface FileRouteTypes {
     | '/'
     | '/follow-up'
     | '/records'
+    | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
     | '/api/documents'
@@ -332,15 +373,18 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/meeting'
     | '/api/payable-evidence'
     | '/api/statements'
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
+    | '/app/announcements'
     | '/app/billing'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
+    | '/app/meetings'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
@@ -357,6 +401,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/follow-up'
     | '/records'
+    | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
     | '/api/documents'
@@ -364,15 +409,18 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/meeting'
     | '/api/payable-evidence'
     | '/api/statements'
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
+    | '/app/announcements'
     | '/app/billing'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
+    | '/app/meetings'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
@@ -390,6 +438,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   FollowUpRoute: typeof FollowUpRoute
   RecordsRoute: typeof RecordsRoute
+  UnsubscribeRoute: typeof UnsubscribeRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiBillingRoute: typeof ApiBillingRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
@@ -397,6 +446,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMailAttachmentRoute: typeof ApiMailAttachmentRoute
   ApiMailEventsRoute: typeof ApiMailEventsRoute
+  ApiMeetingRoute: typeof ApiMeetingRoute
   ApiPayableEvidenceRoute: typeof ApiPayableEvidenceRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
   ApiSubmissionsRoute: typeof ApiSubmissionsRoute
@@ -432,6 +482,13 @@ declare module '@tanstack/react-router' {
       path: '/records'
       fullPath: '/records'
       preLoaderRoute: typeof RecordsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unsubscribe': {
+      id: '/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof UnsubscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/association-logo': {
@@ -483,6 +540,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMailEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/meeting': {
+      id: '/api/meeting'
+      path: '/api/meeting'
+      fullPath: '/api/meeting'
+      preLoaderRoute: typeof ApiMeetingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/payable-evidence': {
       id: '/api/payable-evidence'
       path: '/api/payable-evidence'
@@ -525,6 +589,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/announcements': {
+      id: '/app/announcements'
+      path: '/announcements'
+      fullPath: '/app/announcements'
+      preLoaderRoute: typeof AppAnnouncementsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/billing': {
       id: '/app/billing'
       path: '/billing'
@@ -551,6 +622,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/app/inbox'
       preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/meetings': {
+      id: '/app/meetings'
+      path: '/meetings'
+      fullPath: '/app/meetings'
+      preLoaderRoute: typeof AppMeetingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/notifications': {
@@ -622,10 +700,12 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAccessRoute: typeof AppAccessRoute
   AppAccountingRoute: typeof AppAccountingRoute
+  AppAnnouncementsRoute: typeof AppAnnouncementsRoute
   AppBillingRoute: typeof AppBillingRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppFormsRoute: typeof AppFormsRoute
   AppInboxRoute: typeof AppInboxRoute
+  AppMeetingsRoute: typeof AppMeetingsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPropertiesRoute: typeof AppPropertiesRoute
   AppResidentRoute: typeof AppResidentRoute
@@ -639,10 +719,12 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAccessRoute: AppAccessRoute,
   AppAccountingRoute: AppAccountingRoute,
+  AppAnnouncementsRoute: AppAnnouncementsRoute,
   AppBillingRoute: AppBillingRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppFormsRoute: AppFormsRoute,
   AppInboxRoute: AppInboxRoute,
+  AppMeetingsRoute: AppMeetingsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppPropertiesRoute: AppPropertiesRoute,
   AppResidentRoute: AppResidentRoute,
@@ -660,6 +742,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   FollowUpRoute: FollowUpRoute,
   RecordsRoute: RecordsRoute,
+  UnsubscribeRoute: UnsubscribeRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiBillingRoute: ApiBillingRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
@@ -667,6 +750,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiMailAttachmentRoute: ApiMailAttachmentRoute,
   ApiMailEventsRoute: ApiMailEventsRoute,
+  ApiMeetingRoute: ApiMeetingRoute,
   ApiPayableEvidenceRoute: ApiPayableEvidenceRoute,
   ApiStatementsRoute: ApiStatementsRoute,
   ApiSubmissionsRoute: ApiSubmissionsRoute,
@@ -676,3 +760,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

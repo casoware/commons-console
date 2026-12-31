@@ -4,6 +4,8 @@ import {
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
+import { feed } from "../communications/notices.server";
+import { calendar } from "../meetings/meetings.server";
 import { published, update, workspace } from "./site.server";
 export function headers() {
 	setResponseHeader("Cache-Control", "private, no-store");
@@ -11,7 +13,11 @@ export function headers() {
 }
 export async function read() {
 	headers();
-	return published(db);
+	return {
+		...(await published(db)),
+		events: await calendar(db, null),
+		notices: await feed(db, null),
+	};
 }
 export async function available() {
 	return published(db, await requireActor(headers()));

@@ -1,0 +1,161 @@
+import { sql } from "drizzle-orm";
+import {
+	boolean,
+	check,
+	date,
+	index,
+	integer,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid,
+} from "drizzle-orm/pg-core";
+import { documentVersions, offices, user } from "#/db/schema";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+const who = (name: string) => text(name).references(() => user.id);
+const evidence = () =>
+	uuid("evidence_id").references(() => documentVersions.id);
+const provenance = () => ({
+	createdBy: who("created_by").notNull(),
+	createdAt: instant("created_at").notNull().defaultNow(),
+});
+export const meetings = pgTable(
+	"meeting",
+	{
+		id: id(),
+		title: text("title").notNull(),
+		kind: text("kind", {
+			enum: ["annual", "special", "board", "committee"],
+		}).notNull(),
+		audience: text("audience", {
+			enum: ["public", "members", "board", "officer", "committee"],
+		}).notNull(),
+		location: text("location").notNull(),
+		remoteUrl: text("remote_url"),
+		startsAt: instant("starts_at").notNull(),
+		endsAt: instant("ends_at").notNull(),
+		remindAt: instant("remind_at"),
+		agenda: text("agenda").notNull(),
+		evidenceId: evidence(),
+		revision: integer("revision").notNull().default(1),
+		approvedAt: instant("approved_at"),
+		approvedBy: who("approved_by"),
+		cancelledAt: instant("cancelled_at"),
+		cancelledBy: who("cancelled_by"),
+		editedBy: who("edited_by"),
+		recordRevision: integer("record_revision").notNull().default(0),
+		minutes: text("minutes"),
+		minutesBy: who("minutes_by"),
+		minutesApprovedBy: who("minutes_approved_by"),
+		minutesApprovedAt: instant("minutes_approved_at"),
+		...provenance(),
+	},
+	(t) => [
+		index("meeting_calendar_idx").on(t.startsAt, t.approvedAt),
+		check(
+			"meeting_window",
+			sql`${t.endsAt}>${t.startsAt} and (${t.remindAt} is null or ${t.remindAt}<${t.startsAt})`,
+		),
+	],
+);
+const meeting = () => uuid("meeting_id").references(() => meetings.id);
+export const meetingReminders = pgTable(
+	"meeting_reminder",
+	{
+		id: id(),
+		meetingId: meeting().notNull(),
+		revision: integer("revision").notNull(),
+		recipientId: who("recipient_id").notNull(),
+		createdAt: instant("created_at").notNull().defaultNow(),
+	},
+	(t) => [
+		uniqueIndex("meeting_reminder_once").on(
+			t.meetingId,
+			t.revision,
+			t.recipientId,
+		),
+	],
+);
+export const meetingAttendance = pgTable(
+	"meeting_attendance",
+	{
+		id: id(),
+		meetingId: meeting().notNull(),
+		name: text("name").notNull(),
+		method: text("method", { enum: ["in person", "remote"] }).notNull(),
+		...provenance(),
+	},
+	(t) => [index("meeting_attendance_idx").on(t.meetingId)],
+);
+export const meetingResolutions = pgTable(
+	"meeting_resolution",
+	{
+		id: id(),
+		meetingId: meeting().notNull(),
+		title: text("title").notNull(),
+		decision: text("decision", {
+			enum: ["adopted", "rejected", "deferred"],
+		}).notNull(),
+		rationale: text("rationale").notNull(),
+		...provenance(),
+	},
+	(t) => [index("meeting_resolution_idx").on(t.meetingId)],
+);
+export const meetingConflicts = pgTable(
+	"meeting_conflict",
+	{
+		id: id(),
+		meetingId: meeting().notNull(),
+		attendanceId: uuid("attendance_id")
+			.notNull()
+			.references(() => meetingAttendance.id),
+		resolutionId: uuid("resolution_id").references(() => meetingResolutions.id),
+		reason: text("reason").notNull(),
+		recused: boolean("recused").notNull(),
+		...provenance(),
+	},
+	(t) => [index("meeting_conflict_idx").on(t.meetingId)],
+);
+export const workItems = pgTable(
+	"office_task",
+	{
+		id: id(),
+		meetingId: meeting(),
+		year: integer("year"),
+		title: text("title").notNull(),
+		officeId: uuid("office_id").references(() => offices.id),
+		dueOn: date("due_on"),
+		status: text("status", {
+			enum: ["open", "in progress", "complete", "blocked"],
+		})
+			.notNull()
+			.default("open"),
+		revision: integer("revision").notNull().default(1),
+		...provenance(),
+	},
+	(t) => [
+		uniqueIndex("cycle_item_once").on(t.year, t.title),
+		index("office_item_idx").on(t.officeId, t.status),
+		index("meeting_item_idx").on(t.meetingId),
+		check("office_task_scope", sql`num_nonnulls(${t.meetingId},${t.year})=1`),
+	],
+);
+export const workUpdates = pgTable(
+	"office_task_update",
+	{
+		id: id(),
+		taskId: uuid("task_id")
+			.notNull()
+			.references(() => workItems.id),
+		status: text("status").notNull(),
+		officeId: uuid("office_id").references(() => offices.id),
+		dueOn: date("due_on"),
+		note: text("note").notNull(),
+		evidenceId: evidence(),
+		...provenance(),
+	},
+	(t) => [index("office_update_task_idx").on(t.taskId, t.createdAt)],
+);

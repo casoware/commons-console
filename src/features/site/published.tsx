@@ -3,6 +3,7 @@ import {
 	textToDocument,
 } from "@formless63/editor-core/model";
 import { RenderDocument } from "@formless63/editor-renderer";
+import { Community } from "../meetings/community";
 import "@formless63/editor-renderer/styles.css";
 import {
 	IconArrowUpRight,
@@ -115,6 +116,7 @@ export function PublicHome({ site }: { site: Site }) {
 		site.entries.some((row) => row.section === section);
 	return (
 		<section className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+			<Community data={site} />
 			{site.entries
 				.filter((row) => row.section === "urgent")
 				.map((row) => (

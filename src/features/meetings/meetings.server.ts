@@ -1,0 +1,375 @@
+import {
+	textToDocument,
+	validateEditorDocument,
+} from "@formless63/editor-core";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	isNull,
+	or,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
+import {
+	documentVersions as files,
+	accessGrants as grants,
+	offices,
+	officeTerms,
+} from "#/db/schema";
+import {
+	type Actor,
+	active,
+	assigned,
+	can,
+	publicSiteEnabled,
+	verified,
+} from "#/features/access/access-sql.server";
+import { visibleVersion } from "#/features/documents/publications.server";
+import {
+	canViewHome,
+	type Database,
+	ensure,
+	zone,
+} from "#/features/properties/access.server";
+import { change, topics } from "./input";
+import {
+	meetingAttendance as attendance,
+	meetingConflicts as conflicts,
+	meetings as m,
+	meetingResolutions as resolutions,
+	workItems as tasks,
+	workUpdates as updates,
+} from "./schema";
+
+const released = sql<boolean>`${m.approvedAt} is not null and ${m.cancelledAt} is null`;
+function readable(a: Actor | null) {
+	const open = sql`(${m.audience}='public' and ${publicSiteEnabled()})`;
+	if (!a) return and(released, open);
+	return and(
+		released,
+		or(
+			open,
+			sql`(${verified(a)} and exists(select 1 from ${grants} where ${assigned(a)} and ${grants.action}='meetings.view' and ${grants.mailboxId} is null and
+ ((${m.audience} in ('committee','officer','board') and ${grants.role}=${m.audience} and ${grants.propertyId} is null)
+ or (${m.audience}='members' and ${grants.role} in ('owner','resident') and ${grants.propertyId} is not null and ${canViewHome(a, sql`${grants.propertyId}::uuid`)}))))`,
+		),
+	);
+}
+const staff = (a: Actor) =>
+	or(can(a, "meetings.manage"), can(a, "meetings.approve"));
+export function resolutionEligible(a: Actor, id: string | SQLWrapper) {
+	return sql<boolean>`exists(select 1 from ${resolutions} join ${m} on meeting.id=meeting_resolution.meeting_id where meeting_resolution.id=${id} and ${resolutions.decision}='adopted' and ${m.minutesApprovedAt} is not null and (${readable(a)} or ${staff(a)}))`;
+}
+const fileName = (a: Actor | null, column: SQLWrapper) =>
+	sql<
+		string | null
+	>`(select ${files.name} from ${files} where ${files.id}=${column} and ${visibleVersion(a)})`;
+function evidence(a: Actor | null, column: SQLWrapper) {
+	return {
+		fileName: fileName(a, column),
+		evidenceId: sql<
+			string | null
+		>`case when ${fileName(a, column)} is not null then ${column} end`,
+	};
+}
+export async function calendar(db: Database, a: Actor | null, id?: string) {
+	return db
+		.select({
+			id: m.id,
+			title: m.title,
+			kind: m.kind,
+			location: m.location,
+			remoteUrl: m.remoteUrl,
+			startsAt: m.startsAt,
+			endsAt: m.endsAt,
+			agenda: m.agenda,
+			revision: m.revision,
+			approvedAt: m.approvedAt,
+			zone: sql<string>`${zone}`,
+			...evidence(a, m.evidenceId),
+			minutes: sql<
+				string | null
+			>`case when ${m.minutesApprovedAt} is not null then ${m.minutes} end`,
+			decisions: sql<
+				{ title: string; decision: string; rationale: string }[]
+			>`coalesce((select json_agg(json_build_object('title',r.title,'decision',r.decision,'rationale',r.rationale) order by r.created_at) from meeting_resolution r where r.meeting_id=meeting.id and ${m.minutesApprovedAt} is not null),'[]')`,
+		})
+		.from(m)
+		.where(and(readable(a), id ? eq(m.id, id) : undefined))
+		.orderBy(asc(m.startsAt));
+}
+const manages = (a: Actor) => can(a, "checklists.manage");
+const works = (a: Actor) =>
+	or(
+		manages(a),
+		a.officeId
+			? and(can(a, "checklists.work"), eq(tasks.officeId, a.officeId))
+			: undefined,
+	);
+export async function workspace(db: Database, a: Actor) {
+	const rows = await db
+		.select({
+			id: m.id,
+			title: m.title,
+			kind: m.kind,
+			audience: m.audience,
+			location: m.location,
+			remoteUrl: m.remoteUrl,
+			startsAt: m.startsAt,
+			endsAt: m.endsAt,
+			remindAt: m.remindAt,
+			agenda: m.agenda,
+			revision: m.revision,
+			approvedAt: m.approvedAt,
+			cancelledAt: m.cancelledAt,
+			minutes: m.minutes,
+			recordRevision: m.recordRevision,
+			minutesApprovedAt: m.minutesApprovedAt,
+			...evidence(a, m.evidenceId),
+		})
+		.from(m)
+		.where(staff(a))
+		.orderBy(desc(m.startsAt));
+	const attendees = await db.select().from(attendance).where(staff(a));
+	const decisions = await db.select().from(resolutions).where(staff(a));
+	const disclosures = await db.select().from(conflicts).where(staff(a));
+	const items = await db
+		.select()
+		.from(tasks)
+		.where(works(a))
+		.orderBy(desc(tasks.year), asc(tasks.dueOn), asc(tasks.title));
+	const history = await db
+		.select({
+			id: updates.id,
+			taskId: updates.taskId,
+			note: updates.note,
+			updatedAt: updates.createdAt,
+			status: updates.status,
+			officeId: updates.officeId,
+			dueOn: updates.dueOn,
+			...evidence(a, updates.evidenceId),
+		})
+		.from(updates)
+		.innerJoin(tasks, eq(tasks.id, updates.taskId))
+		.where(works(a))
+		.orderBy(desc(updates.createdAt));
+	const officesList = await db
+		.select({
+			id: offices.id,
+			title: offices.title,
+			filled: sql<boolean>`exists(select 1 from ${officeTerms} where ${officeTerms.officeId}=${offices.id} and ${active(officeTerms)})`,
+		})
+		.from(offices)
+		.where(or(manages(a), can(a, "checklists.work")));
+	const documents = await db
+		.select({ id: files.id, name: files.name, version: files.version })
+		.from(files)
+		.where(
+			and(
+				visibleVersion(a),
+				or(staff(a), manages(a), can(a, "checklists.work")),
+			),
+		)
+		.orderBy(desc(files.createdAt));
+	return {
+		rows,
+		attendees,
+		decisions,
+		disclosures,
+		items,
+		history,
+		offices: officesList,
+		documents,
+		calendar: await calendar(db, a),
+	};
+}
+export function validateBody(body: string) {
+	ensure(
+		validateEditorDocument(textToDocument(body)).success &&
+			!/rich-(resource|task):/i.test(body),
+	);
+}
+export async function update(db: Database, a: Actor, input: unknown) {
+	const x = change.parse(input);
+	return db.transaction(async (tx) => {
+		const createdBy = a.userId;
+		const auth = async (condition: SQLWrapper | undefined) => {
+			const [allowed] = await tx
+				.select({ ok: sql<boolean>`${condition}` })
+				.from(sql`(values(1)) as permissions`);
+			ensure(allowed.ok);
+		};
+		if ("evidenceId" in x && x.evidenceId)
+			await auth(
+				sql`exists(select 1 from ${files} where ${files.id}=${x.evidenceId} and ${visibleVersion(a)})`,
+			);
+		if (x.action === "cycle") {
+			await auth(manages(a));
+			await tx
+				.insert(tasks)
+				.values(topics.map((title) => ({ createdBy, title, year: x.year })))
+				.onConflictDoNothing();
+			return;
+		}
+		if (x.action === "progress") {
+			if (x.assignment) await auth(manages(a));
+			const [item] = await tx
+				.update(tasks)
+				.set({
+					status: x.status,
+					revision: x.revision + 1,
+					...(x.assignment
+						? {
+								officeId: x.assignment.officeId || null,
+								dueOn: x.assignment.dueOn || null,
+							}
+						: {}),
+				})
+				.where(
+					and(eq(tasks.id, x.id), eq(tasks.revision, x.revision), works(a)),
+				)
+				.returning();
+			ensure(item);
+			await tx.insert(updates).values({
+				taskId: item.id,
+				createdBy,
+				status: item.status,
+				officeId: item.officeId,
+				dueOn: item.dueOn,
+				note: x.note,
+				evidenceId: x.evidenceId || null,
+			});
+			return;
+		}
+		const manage = can(a, "meetings.manage");
+		if (x.action === "schedule") {
+			await auth(manage);
+			validateBody(x.agenda);
+			ensure(x.location || x.remoteUrl);
+			const { action, existing, ...data } = x;
+			const values = {
+				...data,
+				evidenceId: x.evidenceId || null,
+				remoteUrl: x.remoteUrl || null,
+				remindAt: x.remindAt || null,
+			};
+			if (existing) {
+				const [saved] = await tx
+					.update(m)
+					.set({
+						...values,
+						revision: existing.revision + 1,
+						approvedAt: null,
+						approvedBy: null,
+						editedBy: createdBy,
+					})
+					.where(
+						and(
+							eq(m.id, existing.id),
+							eq(m.revision, existing.revision),
+							isNull(m.cancelledAt),
+							isNull(m.minutes),
+							manage,
+							sql`not exists(select 1 from ${attendance} where ${attendance.meetingId}=${m.id}) and not exists(select 1 from ${resolutions} where ${resolutions.meetingId}=${m.id})`,
+						),
+					)
+					.returning({ id: m.id });
+				ensure(saved);
+			} else await tx.insert(m).values({ ...values, createdBy });
+			return;
+		}
+		const approval = x.action === "approve" || x.action === "approveMinutes";
+		const condition = and(
+			eq(m.id, x.id),
+			eq(m.revision, x.revision),
+			isNull(m.cancelledAt),
+			isNull(m.minutesApprovedAt),
+			approval ? can(a, "meetings.approve") : manage,
+		);
+		const [meeting] = await tx.select().from(m).where(condition).for("update");
+		ensure(meeting);
+		const meetingId = x.id;
+		if (x.action === "approve") {
+			ensure(!meeting.approvedAt);
+			await tx
+				.update(m)
+				.set({ approvedAt: new Date(), approvedBy: createdBy })
+				.where(condition);
+			return;
+		}
+		if (x.action === "cancel") {
+			await tx
+				.update(m)
+				.set({ cancelledAt: new Date(), cancelledBy: createdBy })
+				.where(condition);
+			return;
+		}
+		ensure(meeting.approvedAt);
+		switch (x.action) {
+			case "minutes":
+				validateBody(x.minutes);
+				await tx
+					.update(m)
+					.set({
+						minutes: x.minutes,
+						minutesBy: createdBy,
+						recordRevision: meeting.recordRevision + 1,
+					})
+					.where(condition);
+				break;
+			case "approveMinutes":
+				ensure(meeting.minutes && meeting.recordRevision === x.recordRevision);
+				await tx
+					.update(m)
+					.set({ minutesApprovedAt: new Date(), minutesApprovedBy: createdBy })
+					.where(condition);
+				break;
+			case "attend":
+				await tx
+					.insert(attendance)
+					.values({ meetingId, name: x.name, method: x.method, createdBy });
+				break;
+			case "resolve":
+				await tx
+					.update(m)
+					.set({ recordRevision: meeting.recordRevision + 1 })
+					.where(condition);
+				await tx.insert(resolutions).values({
+					meetingId,
+					title: x.title,
+					decision: x.decision,
+					rationale: x.rationale,
+					createdBy,
+				});
+				break;
+			case "conflict":
+				await auth(
+					sql`exists(select 1 from ${attendance} where ${attendance.meetingId}=${meetingId} and ${attendance.id}=${x.attendanceId})`,
+				);
+				if (x.resolutionId)
+					await auth(
+						sql`exists(select 1 from ${resolutions} where ${resolutions.meetingId}=${meetingId} and ${resolutions.id}=${x.resolutionId})`,
+					);
+				await tx.insert(conflicts).values({
+					meetingId,
+					attendanceId: x.attendanceId,
+					resolutionId: x.resolutionId || null,
+					reason: x.reason,
+					recused: x.recused,
+					createdBy,
+				});
+				break;
+			case "task":
+				await auth(manages(a));
+				await tx.insert(tasks).values({
+					meetingId,
+					title: x.title,
+					officeId: x.officeId || null,
+					dueOn: x.dueOn || null,
+					createdBy,
+				});
+		}
+	});
+}

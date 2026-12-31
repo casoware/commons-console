@@ -210,6 +210,15 @@ export function Preferences({
 					/>
 					Consent to electronic notices by email
 				</label>
+				<label className="flex gap-2">
+					<input
+						type="checkbox"
+						name="optionalNews"
+						defaultChecked={current?.optionalNews}
+						disabled={!profile.email}
+					/>
+					Receive optional news by email
+				</label>
 				<h3 className="border-t pt-3 font-semibold">
 					Private resident directory
 				</h3>
@@ -273,6 +282,7 @@ export function Preferences({
 								{new Date(row.createdAt).toLocaleString("en-US")} · Contact
 								revision {row.revision} ·{" "}
 								{row.emailNotice ? "Email notices allowed" : "No email consent"}
+								{row.optionalNews && " · Optional news"}
 								{row.postal && " · Postal preferred"} ·{" "}
 								{row.shareName
 									? `${[

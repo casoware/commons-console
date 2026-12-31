@@ -116,6 +116,7 @@ export const householdInput = z.discriminatedUnion("action", [
 		previous: z.int().nonnegative(),
 		postal: toggle,
 		emailNotice: toggle,
+		optionalNews: toggle,
 		shareName: toggle,
 		sharePhone: toggle,
 		shareEmail: toggle,

@@ -234,9 +234,18 @@ export async function sendDraft(
 	});
 }
 
-async function deliver(
+export async function deliver(
 	c: Credentials,
-	message: Message,
+	message: Pick<
+		Message,
+		| "sender"
+		| "recipients"
+		| "cc"
+		| "subject"
+		| "body"
+		| "headerId"
+		| "references"
+	>,
 	parts: Attachment[],
 ): Promise<Delivery> {
 	const { smtp } = c;

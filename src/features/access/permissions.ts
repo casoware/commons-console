@@ -38,6 +38,15 @@ export const actions = [
 	"documents.export",
 	"documents.correct",
 	"site.publish",
+	"announcements.manage",
+	"announcements.publish",
+	"announcements.send",
+	"announcements.policy",
+	"meetings.manage",
+	"meetings.approve",
+	"meetings.view",
+	"checklists.manage",
+	"checklists.work",
 	"forms.manage",
 	"forms.assign",
 	"forms.review",
@@ -57,6 +66,7 @@ export function allowed(role: Role, action: Action) {
 		return (
 			action === "home.view" ||
 			action === "documents.view" ||
+			action === "meetings.view" ||
 			action === "forms.submit"
 		);
 	if (role === "accountant")

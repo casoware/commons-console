@@ -4,6 +4,7 @@ import {
 	IconBuildingEstate,
 	IconBuildingStore,
 	IconCalculator,
+	IconCalendarEvent,
 	IconFiles,
 	IconForms,
 	IconHome,
@@ -11,6 +12,7 @@ import {
 	IconReceipt,
 	IconSettings,
 	IconShieldLock,
+	IconSpeakerphone,
 	IconUsersGroup,
 	IconWorld,
 } from "@tabler/icons-react";
@@ -20,6 +22,8 @@ import type { associationStatus } from "./association/association.functions";
 type Destination = {
 	to:
 		| "/app/properties"
+		| "/app/meetings"
+		| "/app/announcements"
 		| "/app/accounting"
 		| "/app/billing"
 		| "/app/resident"
@@ -81,6 +85,17 @@ export function navigationFor(
 		});
 	if (access.actions.includes("site.publish"))
 		work.push({ to: "/app/website", label: "Website", icon: IconWorld });
+	work.push({
+		to: "/app/meetings",
+		label: "Meetings",
+		icon: IconCalendarEvent,
+	});
+	if (access.actions.some((k) => k.startsWith("announcements.")))
+		work.push({
+			to: "/app/announcements",
+			label: "Announcements",
+			icon: IconSpeakerphone,
+		});
 	work.push({ to: "/app/forms", label: "Forms", icon: IconForms });
 	const groups: Group[] = [
 		{ title: "Association", items: work },

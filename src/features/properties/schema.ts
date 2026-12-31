@@ -202,6 +202,7 @@ export const contactChoices = pgTable(
 		revision: integer("revision").notNull(),
 		postal: boolean("postal").notNull(),
 		emailNotice: boolean("email_notice").notNull(),
+		optionalNews: boolean("optional_news").notNull().default(false),
 		shareName: boolean("share_name").notNull(),
 		shareEmail: boolean("share_email").notNull(),
 		sharePhone: boolean("share_phone").notNull(),

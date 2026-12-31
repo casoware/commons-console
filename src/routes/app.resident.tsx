@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { HomeBilling } from "#/features/billing/home";
+import { ResidentUpdates } from "#/features/meetings/community";
 import { field, primary } from "#/features/properties/editor";
 import {
 	ActionForm,
@@ -38,6 +39,7 @@ function Resident() {
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
 			<h1 className="text-3xl font-semibold tracking-tight">My homes</h1>
+			<ResidentUpdates scope={user.id} />
 			{data.invitations.length > 0 && (
 				<section className={panel}>
 					<h2 className={heading}>Invitations</h2>

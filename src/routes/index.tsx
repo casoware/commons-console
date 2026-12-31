@@ -57,7 +57,12 @@ function Landing() {
 	);
 	const [backup, setBackup] = useState(false);
 	const showSite =
-		!!(site.name || site.entries.length) &&
+		!!(
+			site.name ||
+			site.entries.length ||
+			site.notices.length ||
+			site.events.length
+		) &&
 		!redirect &&
 		!error &&
 		(step === "password" || step === "ready");

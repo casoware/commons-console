@@ -37,6 +37,7 @@ async function profiles(db: Database, actor: Actor, staff: boolean) {
 			revision: choices.revision,
 			postal: choices.postal,
 			emailNotice: choices.emailNotice,
+			optionalNews: choices.optionalNews,
 			shareName: choices.shareName,
 			shareEmail: choices.shareEmail,
 			sharePhone: choices.sharePhone,
