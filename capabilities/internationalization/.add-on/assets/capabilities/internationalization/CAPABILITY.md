@@ -1,6 +1,6 @@
 # Internationalization
 
-Status: completed and reference-enabled; opt-in with defaultInstalled false. No hard capability dependencies, persistence, infrastructure, environment variables, background processes, or migrations.
+Status: done, disabled in this application; opt-in with defaultInstalled false. No hard capability dependencies, persistence, infrastructure, environment variables, background processes, or migrations.
 
 ## Native contract
 

@@ -3,16 +3,7 @@ import { observabilityMiddleware } from "./integrations/observability/middleware
 
 export const startInstance = createStart(() => ({
 	requestMiddleware: [
-		observabilityMiddleware([
-			"/",
-			"/login",
-			"/app",
-			"/app/api-keys",
-			"/api/health",
-			"/api/v1/projects",
-			"/api/openapi.json",
-			"/docs/api",
-		]),
+		observabilityMiddleware(["/", "/login", "/app", "/api/health"]),
 		createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === "serverFn" }),
 	],
 }));

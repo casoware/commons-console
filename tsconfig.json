@@ -1,6 +1,6 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "capabilities/**/.add-on/assets/**"],
+  "exclude": ["node_modules", "capabilities/**/.add-on/assets/**", "capabilities/organizations/test/**", "capabilities/feature-flags/test/**", "capabilities/markdown-code/test/**", "capabilities/flow-canvas/test/**"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",

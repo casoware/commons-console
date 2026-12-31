@@ -63,7 +63,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://starter:starter@127.0.0.1:5432/starter
-      OPS_ADMIN_USER_IDS: ops-e2e-operator
       BETTER_AUTH_SECRET: ci-only-secret-with-at-least-32-characters
       APP_BASE_URL: http://127.0.0.1:3000
       NODE_ENV: test
@@ -86,22 +85,6 @@ jobs:
       - run: bun run data-table:unit
       - run: bun run rich-text:typecheck
       - run: bun run rich-text:unit
-      - run: bun run file-ui:unit
-      - run: bun run file-ui:protocol
-      - run: bun run file-ui:protocol:node
-      - run: bun run file-ui:compat
-      - run: bun run pwa:unit
-      - run: bun run pwa:packaging
-      - run: bun run internationalization:router
-      - run: bun run internationalization:packaging
-      - run: bun run internationalization:typecheck
-      - run: bun run internationalization:unit
-      - run: bun run markdown-code:typecheck
-      - run: bun run markdown-code:unit
-      - run: bun run markdown-code:dom
-      - run: bun run flow-canvas:typecheck
-      - run: bun run flow-canvas:unit
-      - run: bun run flow-canvas:dom
       - run: bun run theme:check
       - name: Verify provider Compose inheritance
         run: bun scripts/provider-compose-check.mjs
@@ -109,15 +92,14 @@ jobs:
       - run: bun run db:persistence:test
       - run: docker compose up -d --wait postgres
       - run: docker compose run --rm migrate
-      - run: bun run file-ui:database
       - run: docker compose run --rm jobs-migrate
       - run: bun run production:smoke
       - run: docker compose run --rm worker node .output/notifications-smoke.mjs
-      - name: Verify combined Import and Ops on both real storage providers
+      - name: Verify Import and Export on both real storage providers
         run: |
           bun run import-export:unit
           bun run storage:abort
-          IMPORT_EXPORT_FIXTURE_SCRIPT=scripts/import-export-ops-fixture.ts bun run import-export:compat
+          bun run import-export:compat
       - name: Verify Stripe local protocol and migration upgrades
         run: |
           bun run stripe:unit
@@ -128,13 +110,6 @@ jobs:
       - run: bun run typecheck
       - run: bun run add-ons:test:composition
       - run: bun run observability:smoke
-      - name: Verify ephemeral cache on actual Valkey and optional safe telemetry
-        run: |
-          bun run cache:unit
-          bun run cache:telemetry
-          bun build scripts/cache-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=/tmp/cache-smoke.mjs
-          CACHE_COMPAT_NODE_SCRIPT=/tmp/cache-smoke.mjs bun run cache:compat
-          bun run realtime:cache
       - name: Verify Node realtime transports and private notification delivery
         run: |
           bun run realtime:transport
@@ -150,13 +125,7 @@ jobs:
       - name: Provision Chromium before generic reference verification
         run: bunx playwright install --with-deps chromium
       - run: bun test
-      - run: bun run command-system:test
       - run: bun run build
-      - run: bun run file-ui:http
-      - run: bun run file-ui:browser
-      - run: bun run add-ons:verify:reference pwa-offline
-      - run: bun run add-ons:verify:reference internationalization
-      - run: bun run add-ons:verify:reference markdown-code
       - run: bun run test:e2e
       - run: docker compose up -d worker
       - run: docker compose up -d --wait app
@@ -165,8 +134,6 @@ jobs:
       - name: Verify container request correlation
         run: |
           curl --fail --show-error -D - -o /dev/null -H 'X-Request-ID: container-smoke' http://127.0.0.1:3000/api/health | grep -i 'x-request-id: container-smoke'
-      - run: curl --fail --show-error http://127.0.0.1:3000/api/openapi.json | jq -e '.openapi == "3.1.1"'
-      - run: curl --fail --show-error --output /dev/null http://127.0.0.1:3000/docs/api
       - name: Verify production appearance and hydration
         run: E2E_BASE_URL=http://127.0.0.1:3000 bun run test:e2e
       - name: Verify pull-only preview and local magic-link login

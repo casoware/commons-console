@@ -4,7 +4,7 @@ Ready Markdown attachments up to 256 KiB can be previewed on demand through the 
 
 Uses a published package for attachment response headers. Authorization, private caching and the restrictive content security policy are enforced by the application.
 
-Status: done; reference-enabled and opt-in (`defaultInstalled: false`). Sole hard capability dependency: Object Storage.
+Status: done, disabled here and opt-in (`defaultInstalled: false`). Sole hard capability dependency: Object Storage.
 
 ## Bounded v1 contract
 

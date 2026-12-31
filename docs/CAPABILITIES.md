@@ -6,7 +6,7 @@ The application separates its always-present baseline from optional reusable cap
 
 - **Baseline:** framework, TypeScript/Bun/Node tooling, PostgreSQL/Drizzle, passwordless Better Auth, styling/components, containers, and testing.
 - **Capability:** an independently installable feature contract with implementation assets, dependencies, operational impact, verification, and removal guidance.
-- **Reference application:** the root application in this repository. It enables all completed capabilities to keep their integration and deployment paths continuously tested.
+- **Reference application:** the root application in this repository. It enables the subset listed in `referenceApplication.enabledCapabilities` in the catalog.
 - **Generated consumer:** a clean application scaffold. It receives a capability only when the capability is explicitly selected or installed.
 
 The presence of `capabilities/<id>/.add-on` in this repository means the add-on can be authored and tested here. It does not make that capability part of every generated consumer.
@@ -15,36 +15,39 @@ The presence of `capabilities/<id>/.add-on` in this repository means the add-on 
 
 ## Completed capabilities
 
-All twenty-nine completed capabilities are retained, reference-enabled and opt-in for clean consumers.
+The catalog retains all twenty-nine add-ons. Each is opt-in for clean consumers.
 
 | ID | TanStack add-on ID | Status | Reference app | Default installed | Official add-on dependencies | Reusable capability requirements | External | Contract |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ops-admin` | `ops-admin` | Done | Yes | No | `better-auth`, `drizzle` | None | None additional | [Ops / Admin](../capabilities/ops-admin/CAPABILITY.md) |
+| `ops-admin` | `ops-admin` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Ops / Admin](../capabilities/ops-admin/CAPABILITY.md) |
 | `jobs` | `postgres-jobs` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Jobs](../capabilities/jobs/CAPABILITY.md) |
-| `api-platform` | `api-platform` | Done | Enabled | No | `better-auth`, `drizzle` | None | None beyond baseline PostgreSQL | [API Platform](../capabilities/api-platform/CAPABILITY.md) |
+| `api-platform` | `api-platform` | Done | Disabled | No | `better-auth`, `drizzle` | None | None beyond baseline PostgreSQL | [API Platform](../capabilities/api-platform/CAPABILITY.md) |
 | `observability` | `observability` | Done | Enabled | No | None | None | Optional OTLP | [Observability](../capabilities/observability/CAPABILITY.md) |
 | `object-storage` | `object-storage` | Done | Enabled | No | None | None | S3 only when used | [Object Storage](../capabilities/object-storage/CAPABILITY.md) |
-| `command-system` | `command-system` | Done | Enabled | No | None | None | None | [Command System](../capabilities/command-system/CAPABILITY.md) |
-| `markdown-code` | `markdown-code` | Done | Enabled | No | None | None | None | [Markdown / Code Content](../capabilities/markdown-code/CAPABILITY.md) |
-| `flow-canvas` | `flow-canvas` | Done | Enabled | No | None | None | None | [Flow / Canvas](../capabilities/flow-canvas/CAPABILITY.md) |
-| `pwa-offline` | `pwa-offline` | Done | Enabled | No | None | None | None | [PWA / Offline](../capabilities/pwa-offline/CAPABILITY.md) |
-| `internationalization` | `internationalization` | Done | Enabled | No | None | None | None | [Internationalization](../capabilities/internationalization/CAPABILITY.md) |
+| `command-system` | `command-system` | Done | Disabled | No | None | None | None | [Command System](../capabilities/command-system/CAPABILITY.md) |
+| `markdown-code` | `markdown-code` | Done | Disabled | No | None | None | None | [Markdown / Code Content](../capabilities/markdown-code/CAPABILITY.md) |
+| `flow-canvas` | `flow-canvas` | Done | Disabled | No | None | None | None | [Flow / Canvas](../capabilities/flow-canvas/CAPABILITY.md) |
+| `pwa-offline` | `pwa-offline` | Done | Disabled | No | None | None | None | [PWA / Offline](../capabilities/pwa-offline/CAPABILITY.md) |
+| `internationalization` | `internationalization` | Done | Disabled | No | None | None | None | [Internationalization](../capabilities/internationalization/CAPABILITY.md) |
 | `data-table` | `data-table` | Done | Enabled | No | None | None | None | [Data Table](../capabilities/data-table/CAPABILITY.md) |
 | `rich-text` | `rich-text` | Done | Enabled | No | None | None | None | [Rich Text](../capabilities/rich-text/CAPABILITY.md) |
-| `file-ui` | `file-ui` | Done | Enabled | No | `object-storage` | Object Storage | S3 only when used | [File UI](../capabilities/file-ui/CAPABILITY.md) |
+| `file-ui` | `file-ui` | Done | Disabled | No | `object-storage` | Object Storage | S3 only when used | [File UI](../capabilities/file-ui/CAPABILITY.md) |
 | `charts-visualization` | `charts-visualization` | Done | Enabled | No | None | None | None | [Charts / Visualization](../capabilities/charts-visualization/CAPABILITY.md) |
 | `email` | `email` | Done | Enabled | No | None | None | SMTP only when used; optional Mailpit | [Email](../capabilities/email/CAPABILITY.md) |
 | `webhooks` | `webhooks` | Done | Enabled | No | `postgres-jobs` | Jobs | Remote endpoints when used | [Webhooks](../capabilities/webhooks/CAPABILITY.md) |
 | `audit-log` | `audit-log` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Audit Log](../capabilities/audit-log/CAPABILITY.md) |
-| `cache-coordination` | `cache-coordination` | Done | Enabled | No | None | None | Valkey/Redis-compatible service on use | [Cache / Coordination](../capabilities/cache-coordination/CAPABILITY.md) |
-| `ai` | `ai` | Done | Enabled | No | None | None | Model endpoint only on use | [AI](../capabilities/ai/CAPABILITY.md) |
+| `cache-coordination` | `cache-coordination` | Done | Disabled | No | None | None | Valkey/Redis-compatible service on use | [Cache / Coordination](../capabilities/cache-coordination/CAPABILITY.md) |
+| `ai` | `ai` | Done | Disabled | No | None | None | Model endpoint only on use | [AI](../capabilities/ai/CAPABILITY.md) |
 | `search` | `search` | Done | Enabled | No | `drizzle` | None | PostgreSQL only | [Search](../capabilities/search/CAPABILITY.md) |
 | `realtime` | `realtime` | Done | Enabled | No | None | None | Optional Cache backplane | [Realtime](../capabilities/realtime/CAPABILITY.md) |
 | `notifications` | `notifications` | Done | Enabled | No | `postgres-jobs` | Jobs | Optional ntfy; optional Email adapter | [Notifications](../capabilities/notifications/CAPABILITY.md) |
 | `import-export` | `import-export` | Done | Enabled | No | `postgres-jobs`, `object-storage` | Jobs, Object Storage | None additional | [Import / Export](../capabilities/import-export/CAPABILITY.md) |
-| `invoice-ninja` | `invoice-ninja` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Invoice Ninja on use | [Invoice Ninja](../capabilities/invoice-ninja/CAPABILITY.md) |
+| `invoice-ninja` | `invoice-ninja` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Invoice Ninja on use | [Invoice Ninja](../capabilities/invoice-ninja/CAPABILITY.md) |
 | `stripe` | `stripe` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Stripe on use | [Stripe](../capabilities/stripe/CAPABILITY.md) |
-| `medusa` | `medusa` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Medusa 2.21.2 on use | [Medusa](../capabilities/medusa/CAPABILITY.md) |
+| `medusa` | `medusa` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Medusa 2.21.2 on use | [Medusa](../capabilities/medusa/CAPABILITY.md) |
+| `organizations` | `organizations` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Organizations](../capabilities/organizations/CAPABILITY.md) |
+| `authorization` | `authorization` | Done | Enabled | No | `better-auth`, `drizzle` | None | None additional | [Authorization](../capabilities/authorization/CAPABILITY.md) |
+| `feature-flags` | `feature-flags` | Done | Disabled | No | `drizzle` | None | None additional | [Feature Flags](../capabilities/feature-flags/CAPABILITY.md) |
 
 Run `bun run capabilities:status` to render these facts from the catalog and current add-on source.
 
@@ -174,7 +177,7 @@ Verification: `bun run add-ons:test audit-log`, `bun run audit-log:smoke`, and r
 
 Cache / Coordination declares `dependsOn: []`; clean installation needs no database, Auth, Jobs, API, Realtime or Observability add-on. Select `capabilities/cache-coordination/add-on.json` with the same official CLI URL flow above. Backendless build and unit checks run before actual disposable pinned Valkey compatibility and clean removal/rebuild. Its protocol subset is tested on Valkey only; no second Redis implementation is claimed. Optional reference telemetry is application-owned.
 
-Run `bun run add-ons:test cache-coordination`, `bun run cache:unit`, and `bun run cache:compat` for its standalone contract; normal root startup/readiness never requires Cache.
+Run `bun run add-ons:test cache-coordination` to verify Cache in an isolated consumer.
 
 The four SMTP/Webhooks/Audit/Cache v1 contracts fix shared behavioral bounds while retaining native add-on packaging. Email uses combined 1 MiB bodies, subject200, counts-only results and socket10s; Webhooks bounds the complete attempt and reads no response body and does not suppress deliberate enqueues; Audit owns event time/ID and uses from-inclusive/until-exclusive ranges; Cache returns Buffer, expires default writes, uses advisory lease seconds and explicit reconnect/subscription recreation. See each contract for exact validation and ownership rules.
 
@@ -190,29 +193,19 @@ Search requires baseline PostgreSQL/Drizzle and no capability. Jobs, Object Stor
 
 These remain two independent `defaultInstalled: false` add-ons. Realtime has no custom hard dependency; Notifications requires only Jobs (`postgres-jobs` in official add-on metadata). The reference enables both. Realtime uses Node-native Nitro/H3/CrossWS WebSocket and SSE adapters; `REALTIME_TRANSPORTS` defaults to `sse`. Choose SSE, WebSocket or both explicitly, and remove unused route wiring when appropriate. WebSocket v1 has the same server→client event semantics and no generic RPC/client-command protocol.
 
-The reusable Realtime consumer includes reviewed provider-neutral Nitro Vite configuration, both route adapters and a default-deny application authorizer. Adapt the config with existing Vite plugins when installing into a customized app. Supply the existing human cookie session and authorized exact channels before accepting; no arbitrary logged-in subscriptions, query tokens or API keys. The reference shares its process hub between Nitro and Start module runners; restart development after registry changes. Optional `src/lib/realtime-cache.server.ts` provides an alternative single-path Cache backplane; choose it instead of local publication, subscribe explicitly, recreate after failure, and retain no replay claim.
+The reusable Realtime consumer includes reviewed provider-neutral Nitro Vite configuration, both route adapters and a default-deny application authorizer. Adapt the config with existing Vite plugins when installing into a customized app. Supply the existing human cookie session and authorized exact channels before accepting; no arbitrary logged-in subscriptions, query tokens or API keys. The reference shares its process hub between Nitro and Start module runners; restart development after registry changes.
 
 Notifications owns durable records/read state and uses caller DB/transaction executors. Its independent adapter registry starts empty. The reference's Project creation couples domain write, Audit and notification row in one transaction, then emits only `{notificationId}` after commit; Realtime failure cannot undo persistence. The `/app/notifications` view refetches on connection/reconnection and uses recipient-authorized server functions; rendering escapes plain text. Optional Email delegates to existing Email; optional ntfy is resolved at execution. Jobs stores only notification ID/channel. Delivery completion includes a business outcome and is not an external-delivery guarantee.
 
-`0004_tough_mindworm.sql` is the new additive reviewed root migration; previously applied files remain unchanged. Notifications removal retains schema/validation types, table/data, migrations and Jobs; Realtime removal has no database/external-data effect. See the two contracts for exact limits and removal edits. Generic completed-add-on discovery covers both clean fixtures; root verification additionally tests real cookie auth, optional two-process Valkey fanout and Node-worker SMTP/ntfy delivery.
+`0004_tough_mindworm.sql` is the new additive reviewed root migration; previously applied files remain unchanged. Notifications removal retains schema/validation types, table/data, migrations and Jobs; Realtime removal has no database/external-data effect. See the two contracts for exact limits and removal edits. Generic completed-add-on discovery covers both clean fixtures; root verification additionally tests real cookie auth and Node-worker SMTP/ntfy delivery.
 
 The integrated migration journal retains both original additive SQL files and timestamps: Search is entry 4 (`0004_search`) and Notifications entry 5 (`0004_tough_mindworm`). Snapshot 0004 remains Search; snapshot 0005 combines both schemas and links to snapshot 0004. Applied baseline migrations are unchanged. Branch-specific deployed databases must be reviewed against their recorded migration history before upgrade.
 
 Import / Export is completed: [contract](../capabilities/import-export/CAPABILITY.md). It requires Jobs + Object Storage; Notifications/Audit remain optional composition. Clean consumers remain opt-in.
 
-Ops / Admin provides guarded read-only `/admin/ops` and `/api/ops/summary`, privileged server-only `OPS_ADMIN_USER_IDS`, explicit application-owned optional adapters, no persistence. See [capability contract](../capabilities/ops-admin/CAPABILITY.md) for installation/removal and deadline limitations.
-
-## Invoice Ninja
-
-Invoice Ninja v1 is completed and reference-enabled; clean consumers remain opt-in. Its independent add-on includes scoped durable operations/receipts, native routes, approved unsent drafts, exact monetary projections and data-preserving removal. Pinned native-provider, lifecycle, browser and canonical production verification passed. Deployment-specific draft policy and financial certification remain outside this acceptance. See [contract](../capabilities/invoice-ninja/CAPABILITY.md).
-
 ## Stripe
 
 Stripe is an optional authored/compiled add-on (`stripe`, default installed: No), requiring Jobs and Webhooks. It is completed and reference-enabled after full combined lifecycle, browser, canonical container and worker verification. Local SDK/protocol/persistence fixtures establish the supported contract; no sandbox/live payment or financial certification is implied. Use `bun run add-ons:test stripe` for independent install/runtime/remove/rebuild and see the [Stripe contract](../capabilities/stripe/CAPABILITY.md) for authorization, immutable write replay, callback durability and retained-data removal.
-
-## Medusa
-
-Medusa v1 is completed and reference-enabled: optional bound product/order read reconciliation, Jobs + Webhooks required, clean consumers `defaultInstalled: false`. Native reference routes/UI and the pinned disposable Medusa 2.21.2 backend/subscriber bridge passed the generic lifecycle and combined production gates. No checkout/payment workflow or external deployment is certified. See [contract](../capabilities/medusa/CAPABILITY.md). All twenty-nine completed capabilities remain opt-in for clean consumers.
 
 ## Integrated provider migration history
 
@@ -228,32 +221,10 @@ Snapshot links continue from `0007_snapshot.json`, retaining every preceding sch
 
 Rich Text (`rich-text`): completed, reference-enabled, `defaultInstalled: false`, no hard dependencies/services/migrations. Safe JSON/SSR and caller-owned persistence. [Contract](../capabilities/rich-text/CAPABILITY.md).
 
-## File UI (completed, reference-enabled)
+## Disabled integrations
 
-Only Object Storage is required. React UI and atomic workflow adapters are independently installed; root authentication and PostgreSQL persistence are application-owned. The clean fixture uses bounded non-durable synthetic metadata. See [contract](../capabilities/file-ui/CAPABILITY.md) for upload receipts, quarantine, operator recovery and removal. Journal index14 / SQL0016_file_ui / cumulative snapshot0014 preserve all previous migration hashes and entries.
+Removing application routes, configuration, scripts and runtime dependencies leaves the standalone add-on workspaces intact. The catalog and CI matrix still include their clean installation fixtures. Use `bun run add-ons:test <id>` to verify an add-on in a disposable consumer. Test sources that import an uninstalled runtime belong to the consumer and are excluded from the application typecheck.
 
-Markdown / Code Content is completed and reference-enabled with no hard dependency. Its [frozen contract](../capabilities/markdown-code/CAPABILITY.md) separates the server-only parser/highlighter from native React output. Root and clean-consumer proofs cover the installed boundary. Clean consumers remain opt-in.
+The Drizzle schema retains the API key, organization, note, feature flag, file receipt and provider tables. Their migration history and stored data are unchanged. The application uses the personal authorization policy, with owner checks in SQL. It has no organization selector, machine-key plugin or feature flag endpoint.
 
-## Flow / Canvas (completed)
-
-The independent `flow-canvas` add-on pins @xyflow/react 13.1.0. Closed, server-safe graph v1 validation and HTML-safe serialization are separate from the client-only native visual editor. Root `/flow-test` composes two independent editors and application-owned async persistence races. No schema, migration, database, service or environment variable is added. Realtime, Object Storage and Audit Log remain optional application wiring. See [contract](../capabilities/flow-canvas/CAPABILITY.md).
-
-## Internationalization (completed)
-
-No hard capability edges. The reference `/i18n-test` resolves a server locale once and supplies canonical resources and initial formatted values; application routing/document attributes remain application-owned. Opt-in native i18next/react-i18next, no detection, persistence, backend loader or HTML translation. See [contract](../capabilities/internationalization/CAPABILITY.md).
-
-## PWA / Offline (completed)
-
-Independent opt-in native injectManifest capability. Only fixed integrity-checked public HTML/icons; no SSR/API/auth/mutation cache. Consumer fallback paths default empty. Reference `/pwa-test` is enabled. See [contract](../capabilities/pwa-offline/CAPABILITY.md). No hard dependencies, migrations or services.
-
-There are now twenty-nine completed, reference-enabled capabilities; all generated-consumer defaults remain false.
-
-## Identity policy capabilities
-
-| ID | Official prerequisites | Optional application integrations | Canonical contract |
-| --- | --- | --- | --- |
-| organizations | Better Auth, Drizzle; baseline PostgreSQL/Node | Audit, Notifications | [Organizations](../capabilities/organizations/CAPABILITY.md) |
-| authorization | Better Auth, Drizzle; baseline PostgreSQL/Node | Organizations, API Platform, Audit | [Authorization](../capabilities/authorization/CAPABILITY.md) |
-| feature-flags | Drizzle; baseline PostgreSQL/Node | Organizations, Authorization, Audit; baseline Authentication | [Feature Flags](../capabilities/feature-flags/CAPABILITY.md) |
-
-Use `bun run add-ons:test <id>` to verify a selected add-on in a disposable development environment. Shared auth/schema overlays require review when composing customized consumers; the CLI does not provide semantic merges/uninstall transactions. Preserve applied SQL/journals/data on removal. Membership lookup authorizes tenant context; active selection is UX only. Assignment evaluation uses exact scope, explicit resource predicates and credential intersections. Flags never authorize and expose only the fixed root boolean allowlist. See the contracts for precise bounds, errors, transaction ownership and native invitation crash limitations.
+The PWA registration and demo are disabled. Keep the retirement worker at `/pwa-offline-sw.js` for returning clients. It removes only caches owned by the original scope and unregisters when old tabs close.

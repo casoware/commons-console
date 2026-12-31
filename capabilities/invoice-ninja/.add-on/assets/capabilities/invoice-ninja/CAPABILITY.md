@@ -4,7 +4,7 @@ Ordinary read-only reconciliation uses a published read-only Invoice Ninja clien
 
 Endpoint validation uses shared published URL rules while preserving this capability’s deployment and literal loopback restrictions.
 
-Status: done and reference-enabled after complete combined lifecycle, browser, pinned native-provider and canonical production/CI acceptance. Clean consumers remain opt-in. Hard dependencies are Jobs and Webhooks. Organizations, Audit Log and Notifications remain optional application composition.
+Status: done, disabled in this application. Clean consumers remain opt-in. Hard dependencies are Jobs and Webhooks. Organizations, Audit Log and Notifications remain optional application composition.
 
 ## Boundary
 

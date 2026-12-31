@@ -1,6 +1,6 @@
 # Markdown / Code Content v1
 
-Status: done; enabled in the root reference application. Opt-in (`defaultInstalled: false`), no hard capability dependencies.
+Status: done; disabled in this application. Opt-in (`defaultInstalled: false`), no hard capability dependencies.
 
 ## Frozen boundary
 
@@ -26,4 +26,4 @@ Use official TanStack add-on compilation/installation through the catalog. Gener
 
 Application removal: remove component/CSS/server imports and application routes first, then `src/integrations/markdown-code`, module fixture scripts and `markdown-it`/`shiki` packages if unused elsewhere. Delete corresponding package scripts; regenerate routes, typecheck and build. Keep authored `capabilities/markdown-code` source if future reinstallation is desired; it is separate from runtime installation. No stored data is deleted. The generated fixture exercises this sequence, including rebuild.
 
-Reference application: `/markdown-test` uses a server function and the installed boundary, with SSR/hydration/hostile input/copy/theme verification. Catalog reference enablement is added only after proof; completion remains gated on exact-head full CI.
+Use the clean-install fixture to verify the browser integration.

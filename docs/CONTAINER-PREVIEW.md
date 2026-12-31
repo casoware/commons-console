@@ -1,6 +1,6 @@
 # Container preview
 
-Run the same application Dockerfile used by CI, with **all 29 modules enabled**. No local Node/Bun install or app build is needed. This is a private visual preview, not a production deployment recipe.
+Run the same application Dockerfile used by CI. No local Node/Bun install or app build is needed. This is a private visual preview, not a production deployment recipe.
 
 ## Quick start
 
@@ -24,9 +24,7 @@ Compose starts PostgreSQL, runs application and pg-boss migrations/doctor as a o
 
 ## What is available
 
-All routes and capability integrations are included, including identity policy and client/UI examples. External-service features still need their providers: S3 for Storage/File UI/Import-Export, Valkey for Cache, model credentials for AI, and configured Invoice Ninja/Stripe/Medusa/ntfy services for their integrations. No real payments, provider accounts or remote services are provisioned. For these, use the existing provider Compose examples and each [capability contract](CAPABILITIES.md), adding configuration to an explicit local Compose override. “All modules enabled” does not mean every external provider has been configured.
-
-Ops access and privileged organization/policy actions remain intentionally guarded; see their contracts for explicit operator configuration. Flags retain their safe defaults. Preview accounts and data should be synthetic.
+The preview uses the same [enabled capabilities](CAPABILITIES.md) as the application. Use synthetic accounts and data. No payment accounts or remote services are provisioned.
 
 ## Remote Docker hosts
 

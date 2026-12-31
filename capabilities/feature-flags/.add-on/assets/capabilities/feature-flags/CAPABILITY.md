@@ -1,6 +1,6 @@
 # Feature Flags v1
 
-Status: **done**. Independent opt-in (`defaultInstalled: false`) PostgreSQL boolean provider. Root runtime wiring is accepted and reference-enabled.
+Status: **done**. Independent opt-in (`defaultInstalled: false`) PostgreSQL boolean provider. Disabled in this application.
 
 This capability is accepted in `referenceApplication.enabledCapabilities`; generated-consumer defaults remain false.
 

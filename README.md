@@ -21,7 +21,7 @@ Commons Console serves a single association per installation. The association's 
 
 ## What works today
 
-The foundation: passwordless sign-in, PostgreSQL with reviewed migrations, a background worker, and 29 optional [capabilities](docs/CAPABILITIES.md) (jobs, email, file storage, audit log, payments and others) wired into an example application. Many of them will be removed as the real features take shape.
+The application includes sign-in, PostgreSQL migrations, background jobs, email, audit logs, search and payments. The [capability catalog](docs/CAPABILITIES.md) distinguishes active integrations from standalone add-ons.
 
 ## Requirements
 

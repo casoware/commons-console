@@ -4,43 +4,31 @@ import { expect, test } from "vitest";
 import catalog from "../../capabilities/catalog.json";
 import pkg from "../../package.json";
 
-const requiredWave = [
-	"jobs",
-	"api-platform",
-	"observability",
-	"object-storage",
-	"email",
-	"webhooks",
-	"audit-log",
-	"cache-coordination",
-	"ai",
-	"search",
-	"realtime",
-	"notifications",
-];
-
-const completed = catalog.capabilities.filter(
-	({ status }) => status === "done",
-);
-const identityCapabilities = [
-	"organizations",
-	"authorization",
-	"feature-flags",
-];
-
-test("accepted reference enablement matches completed capabilities", () => {
-	// Require this wave while allowing future completed capabilities through discovery.
-	expect(completed.map(({ id }) => id)).toEqual(
-		expect.arrayContaining(requiredWave),
-	);
-	expect([...catalog.referenceApplication.enabledCapabilities].sort()).toEqual(
-		completed.map(({ id }) => id).sort(),
-	);
-	for (const id of requiredWave)
-		expect(
-			completed.find((capability) => capability.id === id)?.defaultInstalled,
-		).toBe(false);
-	expect(completed.length).toBeGreaterThanOrEqual(29);
+test("enabled capabilities are complete, opt-in and include their requirements", () => {
+	const enabled = catalog.referenceApplication.enabledCapabilities;
+	expect([...enabled].sort()).toEqual([
+		"audit-log",
+		"authorization",
+		"charts-visualization",
+		"data-table",
+		"email",
+		"import-export",
+		"jobs",
+		"notifications",
+		"object-storage",
+		"observability",
+		"realtime",
+		"rich-text",
+		"search",
+		"stripe",
+		"webhooks",
+	]);
+	for (const id of enabled) {
+		const capability = catalog.capabilities.find((entry) => entry.id === id);
+		expect(capability?.status).toBe("done");
+		expect(capability?.defaultInstalled).toBe(false);
+		expect(enabled).toEqual(expect.arrayContaining(capability?.requires ?? []));
+	}
 	// Email runtime and awaited auth delivery must survive merges from the older base.
 	expect(pkg.dependencies.nodemailer).toBeTruthy();
 	expect(readFileSync("src/lib/auth.ts", "utf8")).toContain("sendMagicLink");
@@ -49,18 +37,11 @@ test("accepted reference enablement matches completed capabilities", () => {
 	);
 });
 
-test("accepted identity capabilities are reference-enabled and opt-in", () => {
-	for (const id of identityCapabilities) {
-		const candidate = catalog.capabilities.find(
-			(capability) => capability.id === id,
-		);
-		expect(candidate?.status).toBe("done");
-		expect(candidate?.defaultInstalled).toBe(false);
-		expect(catalog.referenceApplication.enabledCapabilities).toContain(id);
-		expect(existsSync(`capabilities/${id}/.add-on/info.json`)).toBe(true);
-		expect(existsSync(`capabilities/${id}/test/clean-install.json`)).toBe(true);
-		expect(existsSync(`src/integrations/${id}`)).toBe(true);
-	}
+test("authorization is installed and enabled", () => {
+	expect(catalog.referenceApplication.enabledCapabilities).toContain(
+		"authorization",
+	);
+	expect(existsSync("src/integrations/authorization")).toBe(true);
 });
 
 test("the generic lifecycle matrix discovers completed and authored in-progress add-ons", () => {

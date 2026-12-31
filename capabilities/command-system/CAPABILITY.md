@@ -1,6 +1,6 @@
 # Command System capability
 
-Status: done. `defaultInstalled: false`; reference integration is separate from clean-consumer installation.
+Status: done. `defaultInstalled: false`; disabled in this application.
 
 This client-only add-on provides `CommandPalette` and the `AppCommand` contract. It uses `@tanstack/react-hotkeys@0.12.1` for cleanup-safe `Mod+K` registration and Base UI Dialog for focus, escape, modal, and portal behavior. Commands are caller-owned: navigation, authorization, search, and side effects stay in the consuming application.
 

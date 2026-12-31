@@ -1,6 +1,6 @@
 # Cache / Coordination capability
 
-Status: done; optional (`defaultInstalled: false`). The reference application enables explicit tooling for continuous verification; normal startup makes no cache connection.
+Status: done; optional (`defaultInstalled: false`). Disabled in this application.
 
 ## Observable v1 contract
 

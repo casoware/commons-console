@@ -1,10 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "#/db";
-import { apikey, user } from "#/db/schema";
-import { createProjectApi } from "#/integrations/api-platform/projects-api.server";
+import { user } from "#/db/schema";
 import { queryAuditEvents } from "#/integrations/audit-log/audit.server";
-import { auth } from "#/lib/auth";
 import {
 	changeProjectForOwner,
 	findProjectsForOwner,
@@ -22,7 +20,6 @@ describe("Projects audit wiring", () => {
 		});
 	});
 	afterAll(async () => {
-		await db.delete(apikey).where(eq(apikey.referenceId, ownerId));
 		await db.delete(user).where(eq(user.id, ownerId));
 	});
 	it("records create, update, and delete with stable user IDs and explicitly chosen context only", async () => {
@@ -90,39 +87,5 @@ describe("Projects audit wiring", () => {
 			metadata: { source: "api" },
 		});
 		await removeProjectForOwner(ownerId, project.id);
-	});
-	it("maps verified API credentials to their safe machine ID and omits the credential/body", async () => {
-		const key = await auth.api.createApiKey({
-			body: {
-				userId: ownerId,
-				name: "audit fixture",
-				permissions: { projects: ["write"] },
-			},
-		});
-		const response = await createProjectApi(
-			new Request("http://localhost/api/v1/projects", {
-				method: "POST",
-				headers: { "x-api-key": key.key, "content-type": "application/json" },
-				body: JSON.stringify({
-					name: "API private body",
-					description: "Do not copy this",
-				}),
-			}),
-		);
-		expect(response.status).toBe(201);
-		const body = await response.json();
-		const { events } = await queryAuditEvents(db, { subjectId: body.data.id });
-		expect(events).toHaveLength(1);
-		expect(events[0]).toMatchObject({
-			actorType: "machine",
-			actorId: key.id,
-			action: "projects.create",
-			outcome: "success",
-			metadata: { source: "api" },
-		});
-		expect(JSON.stringify(events)).not.toContain(key.key);
-		expect(JSON.stringify(events)).not.toContain("API private body");
-		expect(JSON.stringify(events)).not.toContain("Do not copy this");
-		await removeProjectForOwner(ownerId, body.data.id);
 	});
 });

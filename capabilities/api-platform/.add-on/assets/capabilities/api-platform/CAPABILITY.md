@@ -1,6 +1,6 @@
 # API Platform capability
 
-Status: done and optional. The reference application installs it to prove integration; generated consumers opt in.
+Status: done and optional. This application does not install it; generated consumers opt in.
 
 ## Requirements
 

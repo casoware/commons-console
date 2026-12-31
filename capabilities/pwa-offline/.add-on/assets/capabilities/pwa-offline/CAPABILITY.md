@@ -1,6 +1,6 @@
 # PWA / Offline v1
 
-Status: completed and reference-enabled at `/pwa-test`. Independently opt-in (`defaultInstalled: false`), no hard capability dependencies. Notifications and Realtime are optional future integrations, not installed or used by v1.
+Status: done, disabled in this application. Independently opt-in (`defaultInstalled: false`), no hard capability dependencies. Notifications and Realtime are optional future integrations, not installed or used by v1.
 
 ## Scope and threat model
 

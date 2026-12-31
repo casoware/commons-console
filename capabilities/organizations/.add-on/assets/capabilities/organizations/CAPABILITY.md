@@ -1,6 +1,6 @@
 # Organizations / Tenancy
 
-Status: **done**. Root runtime composition is accepted and reference-enabled; clean consumers remain opt-in (`defaultInstalled: false`).
+Status: **done**. Disabled in this application; clean consumers remain opt-in (`defaultInstalled: false`).
 
 This capability is accepted in `referenceApplication.enabledCapabilities`; generated-consumer defaults remain false.
 

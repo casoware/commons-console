@@ -1,6 +1,6 @@
 # Flow / Canvas v1
 
-Status: completed and reference-enabled; defaultInstalled false. No hard capability dependencies. Optional Realtime, Object Storage and Audit Log integration remains application-owned.
+Status: done, disabled in this application. Clean consumers opt in. No hard capability dependencies. Optional Realtime, Object Storage and Audit Log integration remains application-owned.
 
 ## Frozen contract (2026-10-02)
 
@@ -14,7 +14,7 @@ The controlled value is authoritative, including parent rejection. No optimistic
 
 ## Persistence and reference
 
-The public synthetic /flow-test application owns an injected async persistence fixture. Only one save is outstanding. Request identity, document generation and edit revision prevent stale save/load completion from replacing a newer record or edit; failures retain dirty state; cancel/unmount invalidate completions. The module has no persistence API.
+The standalone example uses an injected async persistence fixture. Only one save is outstanding. Request identity, document generation and edit revision prevent stale save/load completion from replacing a newer record or edit; failures retain dirty state; cancel/unmount invalidate completions. The module has no persistence API.
 
 ## Installation, removal and acceptance
 

@@ -2,9 +2,6 @@ import {
 	type AuthorizationContext,
 	defineAuthorization,
 } from "#/integrations/authorization/authorization.server";
-import { AuthorizationError } from "#/integrations/authorization/validation";
-import { resolveTenantContext } from "#/integrations/organizations/organizations.server";
-import { OrganizationError } from "#/integrations/organizations/validation";
 export function personalPolicyContext(userId: string): AuthorizationContext {
 	return Object.freeze({
 		userId,
@@ -46,8 +43,6 @@ export const applicationPolicy = defineAuthorization(
 					(resource as { ownerId?: string } | undefined)?.ownerId ===
 						context.userId,
 			},
-			{ id: "notes.read" },
-			{ id: "notes.write" },
 		],
 		roles: [
 			{
@@ -59,55 +54,14 @@ export const applicationPolicy = defineAuthorization(
 					"projects.delete",
 				],
 			},
-			{ id: "tenant-reader", actions: ["notes.read"] },
-			{ id: "tenant-editor", actions: ["notes.read", "notes.write"] },
-			{ id: "demo-read-only", actions: ["notes.read"] },
 		],
 	},
 	{
-		tenantMembership: async (userId, tenantId, tx) => {
-			try {
-				await resolveTenantContext({ id: userId }, tenantId, tx, {
-					lock: true,
-				});
-				return true;
-			} catch (error) {
-				if (error instanceof OrganizationError && error.code === "not-found")
-					return false;
-				throw new AuthorizationError("unavailable");
-			}
-		},
-		mappedRoles: async (context, tx) => {
-			if (context.scope.kind === "user")
-				return context.scope.id === context.userId ? ["personal-owner"] : [];
-			const membership = await resolveTenantContext(
-				{ id: context.userId as string },
-				context.scope.id,
-				tx,
-				{ lock: true },
-			);
-			return [membership.role === "member" ? "tenant-reader" : "tenant-editor"];
-		},
-		managementGuard: async (actor, target, operation, tx) => {
-			if (target.kind !== "tenant" || !actor.userId) return false;
-			try {
-				const membership = await resolveTenantContext(
-					{ id: actor.userId },
-					target.id,
-					tx,
-					{ lock: true },
-				);
-				return (
-					membership.role === "owner" &&
-					(operation === "grant" ||
-						operation === "revoke" ||
-						operation === "list")
-				);
-			} catch (error) {
-				if (error instanceof OrganizationError && error.code === "not-found")
-					return false;
-				throw new AuthorizationError("unavailable");
-			}
+		mappedRoles(context) {
+			return context.scope.kind === "user" &&
+				context.scope.id === context.userId
+				? ["personal-owner"]
+				: [];
 		},
 	},
 );

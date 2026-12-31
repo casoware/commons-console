@@ -21,30 +21,6 @@ test("public landing and protected return-after-login", async ({ page }) => {
 	}
 });
 
-test("API contract, machine-auth boundary, and interactive docs", async ({
-	page,
-	request,
-}) => {
-	const documentResponse = await request.get("/api/openapi.json");
-	expect(documentResponse.ok()).toBe(true);
-	const document = await documentResponse.json();
-	expect(document.openapi).toBe("3.1.1");
-	expect(Object.keys(document.paths)).toEqual(["/api/v1/projects"]);
-
-	const unauthorizedResponse = await request.get("/api/v1/projects");
-	expect(unauthorizedResponse.status()).toBe(401);
-	expect(unauthorizedResponse.headers()["x-request-id"]).toMatch(/^[a-f0-9-]{36}$/);
-	await expect(unauthorizedResponse.json()).resolves.toMatchObject({
-		error: { code: "unauthorized" },
-	});
-
-	await page.goto("/docs/api");
-	await expect(page.getByText("Commons Console API", { exact: true }).first()).toBeVisible({
-		timeout: 15_000,
-	});
-	await expect(page.getByText("List projects", { exact: true }).first()).toBeVisible();
-});
-
 test("request IDs and safe readiness metadata", async ({ request }) => {
 	for (const id of ["e2e.safe-request", "bad request id", "a".repeat(65)]) {
 		const response = await request.get("/api/health?token=never-log-me", { headers: { "X-Request-ID": id } });

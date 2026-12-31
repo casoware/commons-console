@@ -1,6 +1,6 @@
 # Ops / Admin v1
 
-Status: done. Independent opt-in add-on; defaultInstalled is false. The reference wires explicit adapters. Integration changes require full verification.
+Status: done. Independent opt-in add-on; defaultInstalled is false. This application does not install it. Integration changes require full verification.
 
 ## Access and contract
 

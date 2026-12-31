@@ -73,34 +73,20 @@
   "referenceApplication": {
     "enabledCapabilities": [
       "jobs",
-      "api-platform",
       "observability",
       "object-storage",
       "email",
       "webhooks",
       "audit-log",
-      "cache-coordination",
-      "ai",
       "search",
       "realtime",
       "notifications",
       "import-export",
-      "ops-admin",
-      "invoice-ninja",
       "stripe",
-      "medusa",
       "charts-visualization",
-      "command-system",
       "data-table",
-      "markdown-code",
-      "file-ui",
       "rich-text",
-      "flow-canvas",
-      "internationalization",
-      "pwa-offline",
-      "organizations",
-      "authorization",
-      "feature-flags"
+      "authorization"
     ]
   },
   "frameworkEvaluations": {
@@ -233,7 +219,7 @@
           "name": "JOBS_CONCURRENCY",
           "required": false,
           "default": "4",
-          "description": "Per-queue local worker concurrency; integer 1\u2013100."
+          "description": "Per-queue local worker concurrency; integer 1–100."
         }
       ],
       "migrations": [
@@ -532,7 +518,7 @@
           "name": "STORAGE_PRESIGN_TTL_SECONDS",
           "required": false,
           "default": "600",
-          "description": "Bounded integer 30\u20133600."
+          "description": "Bounded integer 30–3600."
         },
         {
           "name": "STORAGE_KEY_PREFIX",
@@ -616,7 +602,7 @@
         {
           "name": "SMTP_PORT",
           "required": false,
-          "description": "Explicit integer 1\u201365535."
+          "description": "Explicit integer 1–65535."
         },
         {
           "name": "SMTP_SECURITY",
@@ -656,7 +642,7 @@
         {
           "name": "EMAIL_MAX_RECIPIENTS",
           "required": false,
-          "description": "Integer 1\u2013100 across To/Cc/Bcc, default 50.",
+          "description": "Integer 1–100 across To/Cc/Bcc, default 50.",
           "default": "50"
         }
       ],
@@ -824,7 +810,7 @@
         {
           "name": "AI_MODEL",
           "required": false,
-          "description": "Required lazily on operation; 1\u2013128 printable characters, never inferred."
+          "description": "Required lazily on operation; 1–128 printable characters, never inferred."
         },
         {
           "name": "AI_API_KEY",
@@ -840,7 +826,7 @@
           "name": "AI_TIMEOUT_SECONDS",
           "required": false,
           "default": "60",
-          "description": "Complete request deadline; integer seconds 1\u2013300."
+          "description": "Complete request deadline; integer seconds 1–300."
         }
       ],
       "migrations": [],
@@ -897,19 +883,19 @@
         {
           "name": "CACHE_KEY_PREFIX",
           "required": false,
-          "description": "1\u2013128 ASCII alphanumeric/underscore/hyphen, starts alphanumeric.",
+          "description": "1–128 ASCII alphanumeric/underscore/hyphen, starts alphanumeric.",
           "default": "app"
         },
         {
           "name": "CACHE_DEFAULT_TTL_SECONDS",
           "required": false,
-          "description": "Integer 1\u201386400.",
+          "description": "Integer 1–86400.",
           "default": "300"
         },
         {
           "name": "CACHE_MAX_VALUE_BYTES",
           "required": false,
-          "description": "Integer 1\u20131048576; encoded values/messages.",
+          "description": "Integer 1–1048576; encoded values/messages.",
           "default": "1048576"
         }
       ],
@@ -1073,7 +1059,7 @@
         {
           "name": "NTFY_TIMEOUT_SECONDS",
           "default": "10",
-          "description": "Integer 1\u201330 seconds.",
+          "description": "Integer 1–30 seconds.",
           "required": false
         }
       ],
@@ -1133,25 +1119,25 @@
           "name": "IMPORT_EXPORT_MAX_BYTES",
           "required": false,
           "default": "16777216",
-          "description": "Integer1024\u201367108864; bounded input/output bytes."
+          "description": "Integer1024–67108864; bounded input/output bytes."
         },
         {
           "name": "IMPORT_EXPORT_MAX_ROWS",
           "required": false,
           "default": "10000",
-          "description": "Integer1\u2013100000."
+          "description": "Integer1–100000."
         },
         {
           "name": "IMPORT_EXPORT_TIMEOUT_SECONDS",
           "required": false,
           "default": "60",
-          "description": "Integer5\u2013300; entire attempt deadline."
+          "description": "Integer5–300; entire attempt deadline."
         },
         {
           "name": "IMPORT_EXPORT_ARTIFACT_TTL_SECONDS",
           "required": false,
           "default": "86400",
-          "description": "Integer300\u2013604800; expiry denies access without physical deletion."
+          "description": "Integer300–604800; expiry denies access without physical deletion."
         }
       ],
       "tanstackAddOn": {

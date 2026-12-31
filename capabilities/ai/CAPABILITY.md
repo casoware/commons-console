@@ -1,5 +1,7 @@
 # AI
 
+This add-on is disabled in this application.
+
 Optional server-only model-access primitive using OpenAI SDK 7.25.0 behind an OpenAI-compatible Chat Completions adapter.
 
 ## Relationships and scope

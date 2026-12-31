@@ -28,7 +28,6 @@ test('preview uses one published image for app, worker and explicit migrations',
   expect(auth).toContain('PREVIEW_AUTH_SECRET:?')
   expect(compose.services.app.environment.SMTP_HOST).toBe('mailpit')
   expect(catalog.capabilities).toHaveLength(29)
-  expect(catalog.referenceApplication.enabledCapabilities.length).toBe(29)
   expect(catalog.capabilities.every((entry: any) => entry.status === 'done' && entry.defaultInstalled === false)).toBe(true)
 })
 
