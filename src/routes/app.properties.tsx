@@ -22,6 +22,7 @@ import {
 } from "#/features/properties/editor";
 import { Preferences, Problems } from "#/features/properties/preferences";
 import { readRegister } from "#/features/properties/register.functions";
+import { Transfer } from "#/features/properties/transfer-view";
 
 export const Route = createFileRoute("/app/properties")({
 	component: Properties,
@@ -446,6 +447,9 @@ function RegisterPage({
 									<Preferences profile={party} data={data} staff />
 									<Problems profile={party} data={data} />
 								</>
+							)}
+							{lot?.canTransfer && lot.status === "active" && (
+								<Transfer id={lot.id} key={lot.id} />
 							)}
 							{lot && <Household data={data} lot={lot} />}
 							{lot && (

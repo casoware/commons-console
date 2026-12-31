@@ -21,6 +21,7 @@ export const actions = [
 	"properties.correct",
 	"properties.invite",
 	"properties.approve",
+	"properties.transfer",
 	"accounting.view",
 	"accounting.export",
 	"accounting.correct",

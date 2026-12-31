@@ -27,3 +27,21 @@ export const updateHousehold = createServerFn({ method: "POST" })
 		const { request } = await import("./request.server");
 		return request((service, actor) => service.updateHousehold(actor, data));
 	});
+
+import { transfer } from "./transfer";
+export const previewTransfer = createServerFn({ method: "POST" })
+	.validator(z.uuid())
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		const { previewSale } = await import("./transfer.server");
+		const { db } = await import("#/db");
+		return request((_, a) => previewSale(db, a, data));
+	});
+export const confirmTransfer = createServerFn({ method: "POST" })
+	.validator(transfer)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		const { confirmSale } = await import("./transfer.server");
+		const { db } = await import("#/db");
+		return request((_, a) => confirmSale(db, a, data));
+	});

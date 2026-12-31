@@ -32,6 +32,7 @@ import {
 	properties,
 	propertyRecords as records,
 } from "./schema";
+import { mayTransfer } from "./transfer.server";
 
 type Link = typeof links.$inferSelect;
 type Interval = Pick<Link, "startsOn" | "endsOn">;
@@ -154,6 +155,7 @@ export function createRegister(db: Database) {
 				status: properties.status,
 				revision: properties.revision,
 				canEdit: edit(actor, properties.id),
+				canTransfer: mayTransfer(actor, properties.id),
 				canInvite: can(actor, "properties.invite", {
 					propertyId: properties.id,
 				}),

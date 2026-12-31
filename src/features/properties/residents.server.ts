@@ -29,8 +29,20 @@ import {
 	properties,
 } from "./schema";
 
-type Invitation = { email: string; setup: boolean; expiresOn: string };
-export async function sendInvitation({ email, setup, expiresOn }: Invitation) {
+type Invitation = {
+	welcome?: string;
+	documents?: string[];
+	email: string;
+	setup: boolean;
+	expiresOn: string;
+};
+export async function sendInvitation({
+	email,
+	setup,
+	expiresOn,
+	welcome,
+	documents,
+}: Invitation) {
 	const { env } = await import("#/env");
 	const { getApplicationEmail } = await import("#/lib/email.server");
 	if (setup) {
@@ -46,6 +58,10 @@ export async function sendInvitation({ email, setup, expiresOn }: Invitation) {
 				? "Follow your separate account setup email to create a password."
 				: "Sign in with your existing account.",
 			`Open ${link.href} and claim your invitation before ${expiresOn}. Access requires approval.`,
+			...(welcome ? [welcome] : []),
+			...(documents ?? []).map(
+				(id) => new URL(`/api/documents?version=${id}`, env.APP_BASE_URL).href,
+			),
 			"If you did not expect this invitation, ignore this message.",
 		].join("\n\n"),
 	});

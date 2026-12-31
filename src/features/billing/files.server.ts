@@ -66,7 +66,12 @@ export async function billingPdf(
 				const permitted = or(
 					staff,
 					and(
-						homeBilling(actor, receipts.propertyId, receipts.receivedOn),
+						homeBilling(
+							actor,
+							receipts.propertyId,
+							receipts.receivedOn,
+							receipts.createdAt,
+						),
 						ownsProfile(actor, receipts.payerId),
 					),
 				);

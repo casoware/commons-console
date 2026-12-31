@@ -42,6 +42,7 @@ export function homeBilling(
 	actor: Actor,
 	property: SQLWrapper,
 	issue: SQLWrapper,
+	recorded: SQLWrapper = invoices.createdAt,
 ) {
 	return sql<boolean>`${canViewHome(actor, property)} and exists(
  select 1 from home_invitation consent
@@ -51,6 +52,7 @@ export function homeBilling(
  and permission.user_id=consent.user_id and permission.action='home.view' and permission.revoked_at is null
  and permission.starts_at<=statement_timestamp() and (permission.ends_at is null or permission.ends_at>statement_timestamp())
  and holder.role in ('owner','representative') and holder.property_id=${property}
+ and not exists(select 1 from title_participant t join title_change sale on sale.id=t.transfer_id where t.relationship_id=holder.id and t.role='incoming' and sale.created_at>${recorded})
  and holder.starts_on<=${issue} and holder.starts_on<=${today} and (holder.ends_on is null or holder.ends_on>${today}))`;
 }
 
@@ -78,7 +80,12 @@ export async function residentBilling(actor: Actor) {
 				.from(receipts)
 				.where(
 					and(
-						homeBilling(actor, receipts.propertyId, receipts.receivedOn),
+						homeBilling(
+							actor,
+							receipts.propertyId,
+							receipts.receivedOn,
+							receipts.createdAt,
+						),
 						ownsProfile(actor, receipts.payerId),
 						isNull(receipts.reversalId),
 					),
