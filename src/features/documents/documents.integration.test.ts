@@ -11,6 +11,7 @@ import * as schema from "#/db/schema";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
+import { recordDue } from "./expiry.server";
 
 const name = `documents_${randomUUID().replaceAll("-", "")}`;
 const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
@@ -144,6 +145,136 @@ describe("private document access", () => {
 		expect(
 			(await library.list(owner, { page: 0, documentId })).rows,
 		).toHaveLength(1);
+	});
+	it("requires approval and publication for each version and audience", async () => {
+		const grant = async (
+			action: string,
+			role: string,
+			userId?: string,
+			propertyId?: string,
+		) => {
+			const [result] = await database
+				.insert(schema.accessGrants)
+				.values({ action, role, userId, propertyId })
+				.returning({ id: schema.accessGrants.id });
+			return result.id;
+		};
+		await grant("documents.publish", "board", owner.userId);
+		await grant("documents.export", "board", other.userId);
+		const request = upload("sample");
+		request.headers.set("X-File-Name", "annual%20minutes.txt");
+		request.headers.set(
+			"X-File-Details",
+			encodeURIComponent(
+				JSON.stringify({
+					category: "minutes",
+					folder: "Meetings",
+					effectiveOn: "2000-01-01",
+					expiresOn: "2099-01-01",
+					remindOn: "2001-01-01",
+				}),
+			),
+		);
+		const response = await library.handle(owner, request);
+		expect(response.status).toBe(201);
+		const { documentId, versionId } = (await response.json()) as {
+			documentId: string;
+			versionId: string;
+		};
+		const search = { page: 0, query: "minutes" };
+		const approve = (audience: string, email = "") =>
+			library.release(owner, { action: "approve", versionId, audience, email });
+		const publish = (releaseId: string) =>
+			library.release(owner, { action: "publish", releaseId, versionId });
+		const withdraw = (releaseId: string) =>
+			library.release(owner, { action: "withdraw", releaseId, versionId });
+		expect((await library.list(other, search, true)).total).toBe(0);
+		const board = await approve("board");
+		await grant("documents.view", "board", other.userId);
+		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		await publish(board);
+		expect((await library.list(other, search, true)).total).toBe(1);
+		expect((await library.handle(other, download(versionId))).status).toBe(200);
+		expect((await library.handle(null, download(versionId))).status).toBe(401);
+		await save(owner, "private revision", documentId);
+		const exposed = await library.list(other, { page: 0, documentId });
+		expect(exposed.total).toBe(1);
+		expect(exposed.rows[0].versionId).toBe(versionId);
+		expect(exposed.rows[0].history[0].approver).toBeNull();
+		await withdraw(board);
+		expect((await library.list(other, search, true)).total).toBe(0);
+		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		const publicRelease = await approve("public");
+		await publish(publicRelease);
+		expect((await library.list(null, search)).total).toBe(0);
+		await grant("site.view", "visitor");
+		expect((await library.list(null, search)).total).toBe(1);
+		expect((await library.handle(null, download(versionId))).status).toBe(200);
+		await withdraw(publicRelease);
+		expect((await library.list(null, search)).total).toBe(0);
+		const recipient = await approve(
+			"individual",
+			`${other.userId}@example.test`,
+		);
+		await publish(recipient);
+		expect((await library.handle(other, download(versionId))).status).toBe(200);
+		await withdraw(recipient);
+		const member = await approve("member");
+		await publish(member);
+		const createdBy = owner.userId;
+		const [propertyId, personId, relationshipId] = [
+			randomUUID(),
+			randomUUID(),
+			randomUUID(),
+		];
+		await database.insert(schema.properties).values({
+			id: propertyId,
+			streetAddress: "Sample",
+			lotId: "Test",
+			status: "active",
+			createdBy,
+		});
+		await database
+			.insert(schema.people)
+			.values({ id: personId, name: "Sample", kind: "individual", createdBy });
+		await database.insert(schema.propertyRelationships).values({
+			id: relationshipId,
+			propertyId,
+			personId,
+			startsOn: "2000-01-01",
+			role: "owner",
+			residence: "resident",
+			createdBy,
+		});
+		const grantId = await grant("home.view", "owner", other.userId, propertyId);
+		await database.insert(schema.invitations).values({
+			relationshipId,
+			grantId,
+			createdBy,
+			email: `${other.userId}@example.test`,
+			userId: other.userId,
+			claimedAt: new Date(),
+			approvedAt: new Date(),
+			approvedBy: createdBy,
+			expiresOn: "2099-01-01",
+		});
+		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		await grant("documents.view", "owner", other.userId, propertyId);
+		expect((await library.handle(other, download(versionId))).status).toBe(200);
+		await database
+			.update(schema.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(eq(schema.accessGrants.id, grantId));
+		expect((await library.list(other, search)).total).toBe(0);
+		expect((await recordDue(database)).recorded).toBe(1);
+		expect((await recordDue(database)).recorded).toBe(0);
+		expect((await library.list(other, { page: 0, due: true })).total).toBe(0);
+		expect((await library.list(owner, { page: 0, due: true })).total).toBe(1);
+		expect(
+			(await library.list(owner, { page: 0, documentId })).rows.find(
+				(row) => row.versionId === versionId,
+			)?.history,
+		).toHaveLength(4);
 	});
 	it("rejects oversize input and unverified sessions before publishing", async () => {
 		const tooLarge = upload(new Uint8Array(16 * 1024 * 1024 + 1));

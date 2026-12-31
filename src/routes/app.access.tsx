@@ -58,6 +58,7 @@ function AccessPage() {
 	const office = (id: string | null) =>
 		positions.find((o) => o.id === id)?.title;
 	const available = positions.filter((o) => o.kind === role);
+	const requiresProperty = role === "resident" || role === "owner";
 	const isOffice = role === "committee" || role === "officer";
 	const person = (
 		<label className={label}>
@@ -312,14 +313,14 @@ function AccessPage() {
 							<input className={input} name="mailboxId" required />
 						</label>
 					)}
-					{(action.startsWith("properties.") || action === "home.view") && (
+					{(action.startsWith("properties.") || requiresProperty) && (
 						<label className={label}>
 							Property ID
-							{action !== "home.view" && " · blank for all properties"}
+							{!requiresProperty && " · blank for all properties"}
 							<input
 								className={input}
 								name="propertyId"
-								required={action === "home.view"}
+								required={requiresProperty}
 							/>
 						</label>
 					)}

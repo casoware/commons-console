@@ -1,4 +1,6 @@
+import type { PgBoss } from "pg-boss";
 import type { z } from "zod";
+import { documentExpiry } from "../../features/documents/expiry.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 
 import { referenceNotificationJobs } from "../../lib/notifications.server";
@@ -8,6 +10,7 @@ import { handleStarterEcho, starterEchoPayload } from "./tasks/starter-echo";
 import { defineJob } from "./types";
 
 export const jobRegistry = {
+	"documents.expiry": documentExpiry,
 	...referenceStripeJobs,
 
 	...referenceTransferJobs,
@@ -41,5 +44,30 @@ export function parseJobPayload<TName extends JobName>(
 
 // Other registered jobs are consumed only by the standalone integration fixtures.
 export const applicationQueues = [
+	"documents.expiry",
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
+
+// Register only application queues. pg-boss coordinates multiple replicas.
+type ScheduledJob = {
+	[K in (typeof applicationQueues)[number]]: {
+		name: K;
+		cron: string;
+		payload: JobPayload<K>;
+	};
+}[(typeof applicationQueues)[number]];
+export const applicationSchedules: readonly ScheduledJob[] = [
+	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
+];
+export async function scheduleApplicationJobs(worker: PgBoss) {
+	try {
+		for (const { name, cron, payload } of applicationSchedules) {
+			await worker.schedule(name, cron, parseJobPayload(name, payload), {
+				tz: "UTC",
+			});
+		}
+	} catch {
+		await worker.stop({ graceful: true, timeout: 10000 });
+		throw new Error("Could not schedule application jobs");
+	}
+}

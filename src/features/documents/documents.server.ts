@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { bareContentType, fileDelivery } from "@formless63/file-delivery";
-import { and, desc, eq, exists, gt, sql } from "drizzle-orm";
+import { and, eq, exists, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import {
@@ -9,13 +9,18 @@ import {
 	documents,
 	documentVersions,
 	session,
-	user,
 } from "#/db/schema";
+import {
+	type Actor as DocumentActor,
+	verified,
+} from "#/features/access/access.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { details, type LibraryInput } from "./input";
+import { listLibrary, release, visibleVersion } from "./publications.server";
 
-export type DocumentActor = { userId: string; sessionId: string };
+export type { DocumentActor };
+
 type Database = NodePgDatabase<typeof import("#/db/schema")>;
-const pageSize = 20;
 const maxBytes = 16 * 1024 * 1024;
 const sha256 = (bytes: Uint8Array) =>
 	createHash("sha256").update(bytes).digest("hex");
@@ -77,17 +82,7 @@ export function createDocuments(
 		db
 			.select({ id: session.id })
 			.from(session)
-			.innerJoin(user, eq(user.id, session.userId))
-			.where(
-				and(
-					eq(session.id, actor.sessionId),
-					eq(session.userId, actor.userId),
-					eq(session.factorVerified, true),
-					gt(session.expiresAt, sql`now()`),
-					eq(user.emailVerified, true),
-					eq(user.twoFactorEnabled, true),
-				),
-			);
+			.where(and(eq(session.id, actor.sessionId), verified(actor)));
 	const visible = (actor: DocumentActor) =>
 		and(eq(documentAccess.userId, actor.userId), exists(current(actor)));
 	const writable = (actor: DocumentActor, id: string) =>
@@ -97,49 +92,13 @@ export function createDocuments(
 			eq(documentAccess.canAppend, true),
 		);
 
-	async function list(
-		actor: DocumentActor,
-		input: { page: number; documentId?: string },
+	function list(
+		actor: DocumentActor | null,
+		input: LibraryInput,
+		exporting = false,
 	) {
-		const rows = await db
-			.select({
-				documentId: documents.id,
-				versionId: documentVersions.id,
-				version: documentVersions.version,
-				name: documentVersions.name,
-				byteCount: documentVersions.byteCount,
-				createdAt: documentVersions.createdAt,
-				canAppend: documentAccess.canAppend,
-			})
-			.from(documentAccess)
-			.innerJoin(documents, eq(documentAccess.documentId, documents.id))
-			.innerJoin(
-				documentVersions,
-				eq(documents.id, documentVersions.documentId),
-			)
-			.where(
-				and(
-					visible(actor),
-					input.documentId
-						? eq(documents.id, input.documentId)
-						: eq(documentVersions.version, documents.currentVersion),
-				),
-			)
-			.orderBy(
-				desc(documents.updatedAt),
-				desc(documents.id),
-				desc(documentVersions.version),
-			)
-			.limit(pageSize + 1)
-			.offset(input.page * pageSize);
-		return {
-			rows: rows
-				.slice(0, pageSize)
-				.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
-			hasMore: rows.length > pageSize,
-		};
+		return listLibrary(db, actor, input, exporting);
 	}
-
 	async function upload(
 		actor: DocumentActor,
 		request: Request,
@@ -148,6 +107,15 @@ export function createDocuments(
 		const target = request.headers.get("X-Document-Id");
 		if (target !== null && !z.uuid().safeParse(target).success)
 			throw new DocumentError(400);
+		let metadata: z.output<typeof details> | undefined;
+		const raw = request.headers.get("X-File-Details");
+		if (raw !== null) {
+			try {
+				metadata = details.parse(JSON.parse(decodeURIComponent(raw)));
+			} catch {
+				throw new DocumentError(400);
+			}
+		}
 		const name = filename(request.headers.get("X-File-Name"));
 		const contentType =
 			bareContentType(request.headers.get("Content-Type")) ??
@@ -210,6 +178,7 @@ export function createDocuments(
 				const versionId = randomUUID();
 				await tx.insert(documentVersions).values({
 					id: versionId,
+					...metadata,
 					documentId: id,
 					version,
 					createdBy: actor.userId,
@@ -231,7 +200,7 @@ export function createDocuments(
 	}
 
 	async function download(
-		actor: DocumentActor,
+		actor: DocumentActor | null,
 		request: Request,
 		signal: AbortSignal,
 	) {
@@ -247,13 +216,9 @@ export function createDocuments(
 					name: documentVersions.name,
 				})
 				.from(documentVersions)
-				.innerJoin(
-					documentAccess,
-					eq(documentVersions.documentId, documentAccess.documentId),
-				)
-				.where(and(eq(documentVersions.id, id), visible(actor)));
+				.where(and(eq(documentVersions.id, id), visibleVersion(actor)));
 		const [version] = await authorized();
-		if (!version) throw new DocumentError(404);
+		if (!version) throw new DocumentError(actor ? 404 : 401);
 		const { body } = await files.getObject(version.key, { signal });
 		const bytes = await readBytes(body, signal, maxBytes);
 		if (version.byteCount !== bytes.length || version.sha256 !== sha256(bytes))
@@ -276,13 +241,14 @@ export function createDocuments(
 		});
 	}
 
-	async function handle(actor: DocumentActor, request: Request) {
+	async function handle(actor: DocumentActor | null, request: Request) {
 		const signal = AbortSignal.any([
 			request.signal,
 			AbortSignal.timeout(60_000),
 		]);
 		try {
-			return request.method === "POST"
+			if (request.method === "POST" && !actor) throw new DocumentError(401);
+			return request.method === "POST" && actor
 				? await upload(actor, request, signal)
 				: await download(actor, request, signal);
 		} catch (error) {
@@ -292,5 +258,9 @@ export function createDocuments(
 			});
 		}
 	}
-	return { list, handle };
+	return {
+		list,
+		handle,
+		release: (actor: DocumentActor, raw: unknown) => release(db, actor, raw),
+	};
 }

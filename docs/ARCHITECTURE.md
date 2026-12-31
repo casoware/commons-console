@@ -37,13 +37,29 @@ An application write and the job it triggers can commit in the same transaction,
 
 `src/start.ts` registers telemetry before CSRF protection. Request bodies, URLs and payloads are not logged.
 
-## Private documents
+## Document access
 
-The Documents page calls a server function for paginated listings and version history. The application checks the exact second-factor session and the document grant in SQL before returning filenames or other metadata.
+The Documents page calls a server function for paginated listings and version history. SQL checks the exact second-factor session and direct document permission or a matching active release before returning filenames, search counts, checklist entries, previews or downloads.
 
 `POST /api/documents` requires the configured origin and an authenticated session. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata and may specify a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author and timestamp. New documents grant the uploader read and append access. The transaction checks append permission again before assigning the next version number. Prior versions remain available.
 
 `GET /api/documents?version=<id>` checks read access to the requested version's document, verifies the stored length and SHA-256 digest, and rechecks access before delivering the attachment. The response disables caching and content sniffing. The browser never receives a filesystem path.
+
+### Release controls
+
+Each upload freezes the category, folder, dates and original file. Search uses a PostgreSQL full-text index over filename, category and folder. The latest visible version is selected before filtering. **Versions** shows all accessible revisions. PDF previews render locally in a canvas. Text previews show up to 128 KiB. Exporting the visible page index as JSON also requires `documents.export`.
+
+Approval and publication are separate actions. Both require append permission and `documents.publish`. Each approval records the exact version, approver, audience and dates. Withdrawal retains the history for editors. Publishing a new version leaves older releases available until their own expiry or withdrawal. The start date is inclusive and the expiration date exclusive in the association timezone. An hourly queue job records due reminders once. Only current editors see reminders.
+
+| Audience | Additional condition for released versions |
+|---|---|
+| Public | Active visitor `site.view` grant. The public listing is at `/records`. |
+| Member | An owner or resident `documents.view` grant for a specific property and a current approved home relationship and grant for the same property |
+| Board | Active association-wide board `documents.view` grant |
+| Committee or officer | Matching effective office with an active association-wide `documents.view` grant and current term or delegation |
+| Individual | The verified personal account selected at approval |
+
+A linked evidence version still requires direct document permission and property access. Releasing a document does not release associated correspondence.
 
 ## Capabilities
 

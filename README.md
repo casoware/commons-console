@@ -14,7 +14,6 @@ A self-hosted application for one homeowners association. It is meant to run the
 - Shared mail
 - Forms
 - Meetings and voting
-- Document categories, publication and audience controls
 - Public site and resident portal
 
 Commons Console serves a single association per installation. The association's name, address and other particulars are settings and data entered at install time, not part of the code.
@@ -23,11 +22,13 @@ Commons Console serves a single association per installation. The association's 
 
 Sign in with a password and a second factor. The overview shows the records and actions available in your current role. Switch to your personal account for resident invitations and home details. The application uses private local files, PostgreSQL migrations, background jobs, email and audit logs. Integration examples run in a separate browser fixture. The [capability catalog](docs/CAPABILITIES.md) distinguishes active integrations from standalone add-ons.
 
-### Private documents
+### Document library
 
-After sign-in, open **Documents** and select a nonempty file up to 16 MiB. Choose **Upload** to create a private document. Open **Versions** to add a revision or download any earlier version. Uploading the same filename from the main list creates a separate document.
+After sign-in, open **Documents** and select one or more files up to 16 MiB each. Choose a category and optional folder, dates and reminder. Files start private. Open **Versions** to add a revision. Reusing a filename on the main list creates a separate document.
 
-Only the uploader receives access when a document is created. The application has no sharing or publication controls yet. Keep the private files and database together when backing up or restoring the installation.
+A publisher with append permission can approve a version for an audience, then publish or withdraw it. A new draft leaves the previous release available. **Public records** lists effective public releases while visitor access is enabled. **Only due reminders** shows reminders for versions you can update. The checklist tracks current releases by category.
+
+See [Document access](docs/ARCHITECTURE.md#document-access) for publishing permissions, search, previews and exports. Back up the private files and database together.
 
 ## Requirements
 

@@ -312,8 +312,26 @@ export const documentVersions = pgTable(
 		contentType: text("content_type").notNull(),
 		byteCount: integer("byte_count").notNull(),
 		sha256: text("sha256").notNull(),
+		category: text("category").notNull().default("other"),
+		folder: text("folder").notNull().default(""),
+		effectiveOn: date("effective_on"),
+		expiresOn: date("expires_on"),
+		remindOn: date("remind_on"),
+		remindedAt: timestamp("reminded_at", { withTimezone: true }),
+		searchVector: tsvector("search_vector").generatedAlwaysAs(
+			weightedSearchVector(sql`"name"`, sql`"category" || ' ' || "folder"`),
+		),
 	},
 	(t) => [
+		index("document_version_search_idx").using("gin", t.searchVector),
+		index("document_version_remind_idx")
+			.on(t.remindOn)
+			.where(sql`${t.remindedAt} is null`),
+		check(
+			"document_version_dates",
+			sql`(${t.expiresOn} is null or ${t.effectiveOn} is null or ${t.expiresOn}>${t.effectiveOn}) and
+ (${t.remindOn} is null or (${t.expiresOn} is not null and ${t.remindOn}<${t.expiresOn}))`,
+		),
 		uniqueIndex("document_version_number_idx").on(t.documentId, t.version),
 		uniqueIndex("document_version_key_idx").on(t.storageKey),
 		index("document_version_creator_idx").on(t.createdBy),
@@ -479,3 +497,40 @@ export const delegations = pgTable(
 	],
 );
 export * from "../features/properties/schema";
+
+export const documentReleases = pgTable(
+	"document_release",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		versionId: uuid("version_id")
+			.notNull()
+			.references(() => documentVersions.id),
+		audience: text("audience", {
+			enum: ["public", "member", "board", "committee", "officer", "individual"],
+		}).notNull(),
+		recipientId: text("recipient_id").references(() => user.id),
+		approvedAt: timestamp("approved_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		approvedBy: text("approved_by")
+			.notNull()
+			.references(() => user.id),
+		publishedAt: timestamp("published_at", { withTimezone: true }),
+		publishedBy: text("published_by").references(() => user.id),
+		withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+		withdrawnBy: text("withdrawn_by").references(() => user.id),
+	},
+	(t) => [
+		index("release_version_idx").on(t.versionId, t.audience),
+		index("release_recipient_idx").on(t.recipientId),
+		check(
+			"release_scope",
+			sql`${t.audience} in ('public','member','board','committee','officer','individual')
+ and (${t.audience}='individual')=(${t.recipientId} is not null)`,
+		),
+		check(
+			"release_state",
+			sql`(${t.publishedBy} is null)=(${t.publishedAt} is null) and (${t.withdrawnBy} is null)=(${t.withdrawnAt} is null)`,
+		),
+	],
+);

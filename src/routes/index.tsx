@@ -1,5 +1,5 @@
 import { IconBuildingCommunity } from "@tabler/icons-react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { ThemeSelector } from "#/components/theme-selector";
@@ -150,7 +150,12 @@ function Landing() {
 				<div className="flex items-center gap-2 font-semibold">
 					<IconBuildingCommunity size={23} aria-hidden /> Commons Console
 				</div>
-				<ThemeSelector />
+				<div className="flex items-center gap-3">
+					<Link to="/records" className="text-sm font-medium hover:underline">
+						Public records
+					</Link>
+					<ThemeSelector />
+				</div>
 			</header>
 			<section className="mx-auto max-w-md px-4 py-6 sm:py-12">
 				{/* Wait for event handlers and reset-link processing before accepting input. */}

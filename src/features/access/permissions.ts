@@ -39,7 +39,8 @@ export type Action = (typeof actions)[number];
 
 export function allowed(role: Role, action: Action) {
 	if (role === "visitor") return action === "site.view";
-	if (role === "owner" || role === "resident") return action === "home.view";
+	if (role === "owner" || role === "resident")
+		return action === "home.view" || action === "documents.view";
 	if (role === "accountant")
 		return action === "accounting.view" || action === "accounting.export";
 	if (action === "access.manage") return role === "administrator";
@@ -88,8 +89,9 @@ export function grantError(input: Extract<Change, { kind: "grant" }>) {
 	const office = role === "officer" || role === "committee";
 	if (office !== !!officeId || (!office && role !== "visitor") !== !!userId)
 		return "Choose a matching account or office.";
-	if (action === "home.view" && !propertyId) return "Select a property.";
-	if (propertyId && !action.startsWith("properties.") && action !== "home.view")
+	const scoped = role === "owner" || role === "resident";
+	if (scoped && !propertyId) return "Select a property.";
+	if (propertyId && !action.startsWith("properties.") && !scoped)
 		return "This action cannot be limited to a property.";
 	if (!!mailboxId !== action.startsWith("mailbox."))
 		return "Mailbox actions require one mailbox ID.";

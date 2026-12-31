@@ -169,6 +169,13 @@
       "when": 1798744206212,
       "tag": "0023_accounting",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798744648822,
+      "tag": "0024_document_releases",
+      "breakpoints": true
     }
   ]
 }
