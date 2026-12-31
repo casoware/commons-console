@@ -9,6 +9,7 @@ import {
 	billingSchedule,
 	paymentEvent,
 } from "../../features/payments/jobs.server";
+import { vendorReminder } from "../../features/vendors/reminders.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 
 import { referenceNotificationJobs } from "../../lib/notifications.server";
@@ -25,6 +26,7 @@ export const jobRegistry = {
 	...mailJobs,
 	"bank.refresh": feedSync,
 	"documents.expiry": documentExpiry,
+	"vendors.remind": vendorReminder,
 	...referenceStripeJobs,
 
 	...referenceTransferJobs,
@@ -68,6 +70,7 @@ export const applicationQueues = [
 	"mail.deliver",
 	"bank.refresh",
 	"documents.expiry",
+	"vendors.remind",
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
 
@@ -86,6 +89,7 @@ export const applicationSchedules: readonly ScheduledJob[] = [
 	{ name: "mail.poll", cron: "*/5 * * * *", payload: {} },
 	{ name: "bank.refresh", cron: "15 10 * * *", payload: {} },
 	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
+	{ name: "vendors.remind", cron: "0 * * * *", payload: {} },
 ];
 export async function scheduleApplicationJobs(worker: PgBoss) {
 	try {

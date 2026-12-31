@@ -3,9 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { button, primary } from "#/features/accounting/style";
+import { Contracts } from "#/features/vendors/contracts";
 import { Authority, Directory } from "#/features/vendors/directory";
 import { command } from "#/features/vendors/input";
-import { Payables } from "#/features/vendors/payables";
+import { Payables, Record } from "#/features/vendors/payables";
 import {
 	applyChange,
 	readDirectory,
@@ -13,38 +14,47 @@ import {
 import { row, type Save } from "#/features/vendors/view";
 
 export const Route = createFileRoute("/app/vendors")({
-	validateSearch: z.object({ message: z.uuid().optional() }),
+	validateSearch: z.object({
+		payable: z.uuid().optional(),
+		message: z.uuid().optional(),
+	}),
 	gcTime: 0,
 	preload: false,
 	component: VendorsPage,
 });
 function VendorsPage() {
 	const { user, access } = Route.useRouteContext();
-	const { message } = Route.useSearch();
+	const { message, payable } = Route.useSearch();
 	return (
 		<Workspace
-			key={[user.id, access.officeId, message].join("/")}
+			key={[user.id, access.officeId, message, payable].join("/")}
 			actor={user.id}
+			payable={payable}
 			office={access.officeId}
 			message={message}
 		/>
 	);
 }
 function Workspace({
+	payable,
 	actor,
 	office,
 	message,
 }: {
+	payable?: string;
 	actor: string;
 	office: string | null;
 	message?: string;
 }) {
-	const [tab, setTab] = useState(message ? "Payables" : "Directory");
+	const [tab, setTab] = useState(
+		payable ? "Selected payable" : message ? "Payables" : "Directory",
+	);
 	const [privateId, setPrivate] = useState<string>();
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
 	const mail = tab === "Payables" || tab === "Reimbursements";
 	const selection = {
+		contracts: tab === "Contracts",
 		vendorId: privateId,
 		private: !!privateId,
 		mail,
@@ -83,8 +93,11 @@ function Workspace({
 	};
 	if (query.isError) return <p>Vendor register unavailable.</p>;
 	if (!data) return <p>Loading vendors…</p>;
+	const selected = data.bills.find((b) => b.id === payable);
 	const tabs = [
 		"Directory",
+		"Contracts",
+		...(payable && data.access.bills ? ["Selected payable"] : []),
 		...(data.access.bills ? ["Payables", "Reimbursements"] : []),
 		...(data.access.manage ? ["Authority"] : []),
 	];
@@ -121,6 +134,18 @@ function Workspace({
 				</p>
 			)}
 			<fieldset disabled={busy} className="grid min-w-0 gap-4">
+				{tab === "Selected payable" &&
+					(selected ? (
+						<Record
+							key={selected.id + selected.revision}
+							b={selected}
+							data={data}
+							save={save}
+						/>
+					) : (
+						<p>Payable unavailable.</p>
+					))}
+				{tab === "Contracts" && <Contracts data={data} save={save} />}
 				{tab === "Directory" && (
 					<Directory
 						data={data}

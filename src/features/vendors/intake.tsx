@@ -16,7 +16,7 @@ import {
 	split,
 } from "./view";
 
-function encode(file: File) {
+export function encode(file: File) {
 	return new Promise<string>((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onload = () => resolve(String(reader.result).split(",")[1]);

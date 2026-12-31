@@ -253,6 +253,13 @@
       "when": 1798747181628,
       "tag": "0035_recorded_voting",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798747325490,
+      "tag": "0036_vendor_contracts",
+      "breakpoints": true
     }
   ]
 }

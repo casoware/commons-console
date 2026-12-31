@@ -17,6 +17,7 @@ import {
 import { type Actor, assigned } from "../access/access-sql.server";
 import { postEntry } from "../accounting/journal.server";
 import { resolvePostingSetup } from "../accounting/setup.server";
+import { contractChange } from "./contracts.server";
 import { directory } from "./directory.server";
 import { duplicates, store } from "./evidence.server";
 import type { Command } from "./input";
@@ -260,6 +261,10 @@ export async function changeVendor(
 	const access = rights(a);
 	return files.transaction(database, async (tx, pending) => {
 		switch (input.action) {
+			case "bid":
+			case "award":
+			case "record":
+				return contractChange(tx, a, input, files, pending);
 			case "profile":
 			case "archive":
 			case "private":

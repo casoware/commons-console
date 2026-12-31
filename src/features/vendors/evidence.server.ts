@@ -3,9 +3,11 @@ import { buffer } from "node:stream/consumers";
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import {
+	vendorRecordFiles as attachments,
 	payableEvidence as evidence,
 	mailMessages as messages,
 	payables,
+	vendorRecords,
 } from "#/db/schema";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { type Actor, can } from "../access/access-sql.server";
@@ -27,7 +29,7 @@ export const visibleMail = (a: Actor) =>
 		eq(messages.status, "received"),
 	);
 export function evidenceStore(root?: string) {
-	const files = createPrivateFiles(["payable"], root);
+	const files = createPrivateFiles(["payable", "contract"], root);
 	async function transaction<T>(
 		database: Database,
 		fn: (tx: Tx, pending: string[]) => Promise<T>,
@@ -72,21 +74,53 @@ export function evidenceStore(root?: string) {
 			await tx.insert(evidence).values({ ...base, messageId: mail.id });
 			return;
 		}
+		await tx
+			.insert(evidence)
+			.values({ ...base, ...(await upload(source, pending, "payable")) });
+	}
+	async function upload(
+		source: { name: string; body: string },
+		pending: string[],
+		kind: "payable" | "contract",
+	) {
 		const bytes = Buffer.from(source.body, "base64");
 		ensure(
 			bytes.length && bytes.length <= limit,
 			"Choose a file up to 4.5 MB.",
 		);
-		const storageKey = files.createKey("payable");
+		const storageKey = files.createKey(kind);
 		await files.putObject(storageKey, bytes);
 		pending.push(storageKey);
-		await tx.insert(evidence).values({
-			...base,
+		return {
 			storageKey,
 			digest: digest(bytes),
 			bytes: bytes.length,
 			name: source.name.replace(/[\\/]/g, "_"),
-		});
+		};
+	}
+	async function attach(
+		tx: Tx,
+		a: Actor,
+		recordId: string,
+		file: { name: string; body: string },
+		pending: string[],
+	) {
+		const [item] = await tx
+			.select({ id: vendorRecords.id })
+			.from(vendorRecords)
+			.where(and(rights(a).changePrivate, eq(vendorRecords.id, recordId)));
+		ensure(item);
+		await tx
+			.insert(attachments)
+			.values({ recordId, ...(await upload(file, pending, "contract")) });
+	}
+	async function downloadRecord(database: Database, a: Actor, id: string) {
+		return deliver(() =>
+			database
+				.select()
+				.from(attachments)
+				.where(and(rights(a).private, eq(attachments.id, id))),
+		);
 	}
 	async function download(database: Database, a: Actor, id: string) {
 		const access = rights(a).bills;
@@ -97,6 +131,18 @@ export function evidenceStore(root?: string) {
 				.where(
 					and(access, eq(evidence.id, id), sql`${evidence.messageId} is null`),
 				);
+		return deliver(lookup);
+	}
+	async function deliver(
+		lookup: () => Promise<
+			{
+				storageKey: string | null;
+				name: string | null;
+				bytes: number | null;
+				digest: string | null;
+			}[]
+		>,
+	) {
 		const [row] = await lookup();
 		ensure(row?.storageKey && row.name && row.bytes && row.bytes <= limit);
 		const { contentLength, body } = await files.getObject(row.storageKey);
@@ -119,7 +165,7 @@ export function evidenceStore(root?: string) {
 			headers: { ...delivery.headers, "Cache-Control": "private, no-store" },
 		});
 	}
-	return { transaction, add, download };
+	return { transaction, add, download, attach, downloadRecord };
 }
 export const store = evidenceStore();
 

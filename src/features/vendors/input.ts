@@ -57,6 +57,51 @@ const coding = {
 };
 export const command = z.discriminatedUnion("action", [
 	z.strictObject({
+		action: z.literal("bid"),
+		vendorId: id,
+		project: line,
+		scope: required,
+		basis: line,
+		cents: amount,
+		received: day,
+	}),
+	z.strictObject({
+		action: z.literal("award"),
+		bidId: id,
+		resolutionId: id,
+		rationale: required,
+		starts: day,
+		ends: day.nullable(),
+		expiresReminder: day.nullable(),
+		renewOpens: day.nullable(),
+		renewBy: day.nullable(),
+		renewReminder: day.nullable(),
+		cancelOpens: day.nullable(),
+		cancelBy: day.nullable(),
+		cancelReminder: day.nullable(),
+	}),
+	z.strictObject({
+		action: z.literal("record"),
+		vendorId: id,
+		bidId: id.nullable(),
+		kind: z.enum(["insurance", "license", "tax", "agreement", "service"]),
+		label: line,
+		details: required,
+		effective: day,
+		expires: day.nullable(),
+		remind: day.nullable(),
+		replaces: id.nullable(),
+		file: z
+			.strictObject({
+				name: line,
+				body: z
+					.base64()
+					.min(4)
+					.max(6 * 1024 * 1024),
+			})
+			.optional(),
+	}),
+	z.strictObject({
 		action: z.literal("profile"),
 		record: z.strictObject(version).optional(),
 		profile,
@@ -137,6 +182,7 @@ export const command = z.discriminatedUnion("action", [
 ]);
 export type Command = z.infer<typeof command>;
 export const selection = z.strictObject({
+	contracts: z.boolean().optional(),
 	vendorId: id.optional(),
 	private: z.boolean().optional(),
 	mail: z.boolean().optional(),

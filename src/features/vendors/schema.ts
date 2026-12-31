@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	type AnyPgColumn,
 	bigint,
 	boolean,
 	check,
@@ -19,6 +20,7 @@ import {
 	journalEntries,
 	ledgerAccounts,
 	mailMessages,
+	meetingResolutions,
 	offices,
 	user,
 } from "#/db/schema";
@@ -255,6 +257,126 @@ export const payablePayments = pgTable(
 		check(
 			"payable_payment_amount",
 			sql`${t.currency}='USD' and ${t.cents} between 1 and 9007199254740991 and ${t.method} in ('check','external')`,
+		),
+	],
+);
+
+export const vendorBids = pgTable(
+	"vendor_bid",
+	{
+		id: id(),
+		vendorId: vendor().notNull(),
+		project: text("project").notNull(),
+		scope: text("scope").notNull(),
+		basis: text("basis").notNull(),
+		...money(),
+		received: date("received").notNull(),
+		...author(),
+	},
+	(t) => [
+		index("bid_project").on(t.project),
+		index("bid_vendor").on(t.vendorId),
+		check(
+			"bid_amount",
+			sql`${t.currency}='USD' and ${t.cents} between 1 and 9007199254740991`,
+		),
+	],
+);
+const bid = () => uuid("bid_id").references(() => vendorBids.id);
+export const vendorContracts = pgTable(
+	"vendor_contract",
+	{
+		id: id(),
+		bidId: bid().notNull().unique(),
+		project: text("project").notNull().unique(),
+		resolutionId: uuid("resolution_id")
+			.notNull()
+			.references(() => meetingResolutions.id),
+		rationale: text("rationale").notNull(),
+		starts: date("starts").notNull(),
+		ends: date("ends"),
+		expiresReminder: date("expires_reminder"),
+		renewOpens: date("renew_opens"),
+		renewBy: date("renew_by"),
+		renewReminder: date("renew_reminder"),
+		cancelOpens: date("cancel_opens"),
+		cancelBy: date("cancel_by"),
+		cancelReminder: date("cancel_reminder"),
+		...author(),
+	},
+	(t) => [
+		index("contract_resolution").on(t.resolutionId),
+		check(
+			"contract_dates",
+			sql`
+ (${t.ends} is null or ${t.ends}>=${t.starts}) and (${t.expiresReminder} is null or (${t.ends} is not null and ${t.expiresReminder}<${t.ends}))
+ and (${t.renewOpens} is null or (${t.renewBy} is not null and ${t.renewOpens}<=${t.renewBy})) and (${t.renewReminder} is null or (${t.renewBy} is not null and ${t.renewReminder}<${t.renewBy}))
+ and (${t.cancelOpens} is null or (${t.cancelBy} is not null and ${t.cancelOpens}<=${t.cancelBy})) and (${t.cancelReminder} is null or (${t.cancelBy} is not null and ${t.cancelReminder}<${t.cancelBy}))`,
+		),
+	],
+);
+export const vendorRecords = pgTable(
+	"vendor_record",
+	{
+		id: id(),
+		vendorId: vendor().notNull(),
+		bidId: bid(),
+		kind: text("kind", {
+			enum: ["insurance", "license", "tax", "agreement", "service"],
+		}).notNull(),
+		label: text("label").notNull(),
+		details: text("details").notNull(),
+		effective: date("effective").notNull(),
+		expires: date("expires"),
+		remind: date("remind"),
+		replaces: uuid("replaces")
+			.references((): AnyPgColumn => vendorRecords.id)
+			.unique(),
+		...author(),
+	},
+	(t) => [
+		index("vendor_record_vendor").on(t.vendorId, t.effective),
+		index("vendor_record_bid").on(t.bidId),
+		check(
+			"vendor_record_dates",
+			sql`
+ (${t.expires} is null or ${t.expires}>=${t.effective}) and (${t.remind} is null or (${t.expires} is not null and ${t.remind}<${t.expires})) and (${t.kind}<>'service' or ${t.expires} is null)`,
+		),
+	],
+);
+export const vendorRecordFiles = pgTable("vendor_record_file", {
+	id: id(),
+	recordId: uuid("record_id")
+		.notNull()
+		.unique()
+		.references(() => vendorRecords.id),
+	storageKey: text("storage_key").notNull().unique(),
+	digest: text("digest").notNull(),
+	bytes: integer("bytes").notNull(),
+	name: text("name").notNull(),
+});
+export const vendorReminders = pgTable(
+	"vendor_reminder",
+	{
+		id: id(),
+		contractId: uuid("contract_id").references(() => vendorContracts.id),
+		recordId: uuid("record_id").references(() => vendorRecords.id),
+		kind: text("kind").notNull(),
+		recipientId: text("recipient_id")
+			.notNull()
+			.references(() => user.id),
+		createdAt: created(),
+	},
+	(t) => [
+		uniqueIndex("vendor_contract_reminder").on(
+			t.contractId,
+			t.kind,
+			t.recipientId,
+		),
+		uniqueIndex("vendor_record_reminder").on(t.recordId, t.kind, t.recipientId),
+		check(
+			"vendor_due_item",
+			sql`num_nonnulls(${t.contractId},${t.recordId})=1`,
 		),
 	],
 );

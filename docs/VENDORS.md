@@ -14,7 +14,7 @@ Start with **Offices and access**. Assign actions to a person or to an office wi
 | Approve and post | Review authority and `accounting.post` |
 | Record a completed bank payment | Payable access, `payables.pay` and `accounting.post` |
 
-No approval grant applies until an administrator enables it in **Vendors → Authority**. Set a maximum per obligation or explicitly select no amount limit. Choose whether preparers may review and register conflicted reviewers. A current delegate exercises the same grant and limit while the underlying term and delegation are active. A claimant cannot review their own reimbursement.
+No payable approval grant applies until an administrator enables it in **Vendors → Authority**. Set a maximum per obligation or explicitly select no amount limit. Choose whether preparers may review and register conflicted reviewers. A current delegate exercises the same grant and limit while the underlying term and delegation are active. A claimant cannot review their own reimbursement.
 
 Configure an open fiscal period, fund, expense account, payables control mapping and bank register in Accounting. Add a vendor with its service categories and responsible office. Keep tax details, payment instructions and remittance information in the restricted record. Protect the application secret used to encrypt those fields.
 
@@ -27,3 +27,13 @@ Configure an open fiscal period, fund, expense account, payables control mapping
 5. Record a completed check or external payment with its reference, bank account, payment date and accounting date. The application records partial or full settlement against the original control account. Match the bank line in Accounting.
 
 Retire a vendor to remove it from new intake. Existing records, references, payments and balances remain available.
+
+## Contracts and services
+
+In **Contracts**, use directory edit access to record each proposal. Reuse the exact project name for competing bids. Compare prices alongside their basis and service scope. Give each new selection round a distinct project name.
+
+Recording a selection requires directory access, `vendors.approve`, no registered conflict with the selected vendor and access to an adopted board resolution in approved minutes. Check the actual resolution against the proposal. Save the selection rationale and contract dates. Other directory users can see the selection. Meeting details remain subject to meeting access. Selecting a bid closes the project and creates no accounting entry.
+
+Record service history with directory edit access. Use restricted records to attach proposals, signed agreements, insurance certificates, coverage details, licenses and tax status. These records and every uploaded file also require `vendors.private`. Choose a previous record to retain its history when replacing it. File downloads recheck access and file integrity.
+
+To enable a reminder, enter both a deadline and an earlier reminder date. Assign the vendor to an officer position with directory access and add restricted access for document reminders. Hourly checks send a generic in-app notification once per applicable deadline to each current verified officeholder while the reminder is due. Unconfigured reminders, expired deadlines, retired vendors, superseded records and vacant positions produce no alerts.

@@ -196,7 +196,7 @@ function Review({
 	);
 }
 
-function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
+export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 	const account = data.accounts.find((a) => a.id === b.accountId);
 	const fund = data.funds.find((f) => f.id === b.fundId);
 	const attention = data.attention.includes(b.id);

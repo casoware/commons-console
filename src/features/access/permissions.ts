@@ -27,6 +27,7 @@ export const actions = [
 	"accounting.send",
 	"vendors.view",
 	"vendors.correct",
+	"vendors.approve",
 	"vendors.private",
 	"payables.view",
 	"payables.draft",

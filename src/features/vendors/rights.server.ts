@@ -33,6 +33,7 @@ export function rights(a: Actor) {
 	return {
 		view,
 		edit: scoped("vendors.correct"),
+		award: scoped("vendors.approve"),
 		private: scoped("vendors.private"),
 		changePrivate: scoped("vendors.private", "vendors.correct"),
 		manage: scoped("access.manage"),

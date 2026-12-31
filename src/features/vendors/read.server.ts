@@ -21,6 +21,7 @@ import {
 	vendors,
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
+import { contractData } from "./contracts.server";
 import { readPrivate } from "./directory.server";
 import { duplicates, visibleMail } from "./evidence.server";
 import type { Selection } from "./input";
@@ -190,6 +191,16 @@ export async function readVendors(
 					.limit(100)
 			: [];
 		return {
+			contracts: input.contracts
+				? await contractData(tx, a)
+				: {
+						contracts: [],
+						history: [],
+						attachments: [],
+						proposals: [],
+						resolutions: [],
+						today: "",
+					},
 			access,
 			list,
 			positions,
