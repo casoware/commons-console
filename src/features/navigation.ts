@@ -4,10 +4,12 @@ import {
 	IconBuildingEstate,
 	IconCalculator,
 	IconFiles,
+	IconForms,
 	IconHome,
 	IconSettings,
 	IconShieldLock,
 	IconUsersGroup,
+	IconWorld,
 } from "@tabler/icons-react";
 import type { accessContext } from "./access/access.functions";
 import type { associationStatus } from "./association/association.functions";
@@ -20,6 +22,8 @@ type Destination = {
 		| "/app/security"
 		| "/app/notifications"
 		| "/app/documents"
+		| "/app/forms"
+		| "/app/website"
 		| "/app/access"
 		| "/app/settings";
 	label: string;
@@ -59,6 +63,9 @@ export function navigationFor(
 				administration === "pending" ? "Accept administration" : "Settings",
 			icon: IconSettings,
 		});
+	if (access.actions.includes("site.publish"))
+		work.push({ to: "/app/website", label: "Website", icon: IconWorld });
+	work.push({ to: "/app/forms", label: "Forms", icon: IconForms });
 	const groups: Group[] = [
 		{ title: "Association", items: work },
 		{

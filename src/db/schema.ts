@@ -543,3 +543,5 @@ export const documentReleases = pgTable(
 		),
 	],
 );
+export * from "../features/forms/schema";
+export * from "../features/site/schema";

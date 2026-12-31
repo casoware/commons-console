@@ -30,6 +30,8 @@ export const actions = [
 	"documents.export",
 	"documents.correct",
 	"site.publish",
+	"forms.manage",
+	"forms.submit",
 	"site.view",
 	"home.view",
 ] as const;
@@ -40,7 +42,11 @@ export type Action = (typeof actions)[number];
 export function allowed(role: Role, action: Action) {
 	if (role === "visitor") return action === "site.view";
 	if (role === "owner" || role === "resident")
-		return action === "home.view" || action === "documents.view";
+		return (
+			action === "home.view" ||
+			action === "documents.view" ||
+			action === "forms.submit"
+		);
 	if (role === "accountant")
 		return action === "accounting.view" || action === "accounting.export";
 	if (action === "access.manage") return role === "administrator";

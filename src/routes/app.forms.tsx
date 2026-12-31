@@ -1,0 +1,35 @@
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { FormsList, heading, panel } from "#/features/site/published";
+import { availableForms } from "#/features/site/site.functions";
+import { Workspace } from "#/features/site/workspace";
+export const Route = createFileRoute("/app/forms")({ component: Forms });
+function Forms() {
+	const { user, access } = Route.useRouteContext();
+	const scope = access.officeId ?? user.id;
+	const query = useQuery({
+		queryKey: ["available-forms", scope],
+		queryFn: () => availableForms(),
+		gcTime: 0,
+		retry: false,
+	});
+	return (
+		<div className="min-w-0 space-y-4">
+			<section className={panel}>
+				<h1 className={heading}>Forms</h1>
+				{query.isPending ? (
+					"Loading forms…"
+				) : query.isError ? (
+					"Forms unavailable."
+				) : query.data.entries.length ? (
+					<FormsList entries={query.data.entries} />
+				) : (
+					"No open forms."
+				)}
+			</section>
+			{access.actions.includes("forms.manage") && (
+				<Workspace forms scope={scope} />
+			)}
+		</div>
+	);
+}

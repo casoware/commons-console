@@ -1,0 +1,267 @@
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { openForm } from "#/features/forms/forms.functions";
+import { visible } from "#/features/site/input";
+import {
+	Body,
+	button,
+	field,
+	heading,
+	panel,
+	primary,
+} from "#/features/site/published";
+export const Route = createFileRoute("/forms/$id")({ component: FormView });
+type Form = NonNullable<Awaited<ReturnType<typeof openForm>>>;
+function FormView() {
+	const { id } = Route.useParams();
+	const page = useQuery({
+		queryKey: ["intake", id],
+		queryFn: () => openForm({ data: id }),
+		staleTime: Infinity,
+		retry: false,
+		gcTime: 0,
+	});
+	return (
+		<main className="mx-auto max-w-2xl space-y-4 p-4 [overflow-wrap:anywhere]">
+			<div className="flex flex-wrap gap-4 text-sm font-medium">
+				<Link to="/">Home</Link>
+				<Link to="/app/forms">My forms</Link>
+			</div>
+			{page.isPending ? (
+				<p role="status">Loading…</p>
+			) : !page.data ? (
+				<p role="alert">Form unavailable. Sign in to check restricted forms.</p>
+			) : (
+				<Questionnaire key={page.data.id} form={page.data} />
+			)}
+		</main>
+	);
+}
+const result = z.discriminatedUnion("ok", [
+	z.object({
+		ok: z.literal(true),
+		receipt: z.object({ id: z.uuid(), createdAt: z.iso.datetime() }),
+	}),
+	z.object({ ok: z.literal(false), message: z.string() }),
+]);
+function Questionnaire({ form }: { form: Form }) {
+	const [answers, setAnswers] = useState<Record<string, string>>({});
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [receipt, setReceipt] = useState<{ id: string; createdAt: string }>();
+	const state = new Map<string, string>();
+	const questions = form.fields.filter((f) => {
+		if (!visible(f, state)) return false;
+		state.set(f.id, answers[f.id] ?? (f.type === "checkbox" ? "No" : ""));
+		return true;
+	});
+	async function submit(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		const data = new FormData(event.currentTarget);
+		data.set("signature", form.signature);
+		data.set("payload", form.payload);
+		setBusy(true);
+		setError("");
+		try {
+			const response = await fetch("/api/forms", {
+				method: "POST",
+				body: data,
+			});
+			const outcome = result.parse(await response.json());
+			if (outcome.ok) setReceipt(outcome.receipt);
+			else setError(outcome.message);
+		} catch {
+			setError(
+				"Submission unconfirmed. Retry from this page to keep the same reference.",
+			);
+		} finally {
+			setBusy(false);
+		}
+	}
+	if (receipt)
+		return (
+			<section className={panel}>
+				<h1 className={heading}>Submission received</h1>
+				<p>
+					{form.title} · Version {form.revision}
+				</p>
+				<p>{new Date(receipt.createdAt).toLocaleString("en-US")}</p>
+				<p>Reference · {receipt.id}</p>
+				<button
+					className={button}
+					type="button"
+					onClick={() =>
+						navigator.clipboard.writeText(receipt.id).then(
+							() => toast.success("Copied"),
+							() => toast.error("Copy failed"),
+						)
+					}
+				>
+					Copy reference
+				</button>
+			</section>
+		);
+	return (
+		<form className={panel} method="post" onSubmit={submit}>
+			<h1 className={heading}>{form.title}</h1>
+			<p className="text-muted-foreground">
+				Version {form.revision}
+				{form.endsAt &&
+					` · Closes ${new Date(form.endsAt).toLocaleString("en-US")}`}
+			</p>
+			<Body text={form.body} />
+			<fieldset className="grid min-w-0 gap-4" disabled={busy}>
+				{questions.map((f) => {
+					const props = { id: f.id, name: f.id, required: f.required };
+					const prompt = (
+						<>
+							{f.label}
+							{f.required && (
+								<span className="font-normal text-muted-foreground">
+									{" "}
+									· Required
+								</span>
+							)}
+						</>
+					);
+					const set = (value: string) =>
+						setAnswers({ ...answers, [f.id]: value });
+					if (f.type === "section")
+						return (
+							<h2
+								className="mt-2 border-t pt-3 text-lg font-semibold"
+								key={f.id}
+							>
+								{f.label}
+							</h2>
+						);
+					if (f.type === "instruction")
+						return (
+							<p className="whitespace-pre-line" key={f.id}>
+								{f.label}
+							</p>
+						);
+					if (f.type === "acknowledge" || f.type === "checkbox")
+						return (
+							<label className="flex items-start gap-2" key={f.id}>
+								<input
+									className="mt-1"
+									type="checkbox"
+									value="Yes"
+									checked={answers[f.id] === "Yes"}
+									onChange={(e) => set(e.target.checked ? "Yes" : "No")}
+									{...props}
+								/>
+								<span>{prompt}</span>
+							</label>
+						);
+					return (
+						<label key={f.id} htmlFor={f.id} className="min-w-0 font-medium">
+							{prompt}
+							{f.type === "select" ? (
+								<select
+									className={field}
+									{...props}
+									value={answers[f.id] ?? ""}
+									onChange={(e) => set(e.target.value)}
+								>
+									<option value="">Choose…</option>
+									{f.choices.map((choice) => (
+										<option key={choice}>{choice}</option>
+									))}
+								</select>
+							) : f.type === "property" ? (
+								<select className={field} {...props}>
+									<option value="">
+										{form.homes.length
+											? "Choose an approved home"
+											: "No approved homes available"}
+									</option>
+									{form.homes.map((h) => (
+										<option value={h.id} key={h.id}>
+											Lot {h.lotId} · {h.streetAddress}
+										</option>
+									))}
+								</select>
+							) : f.type === "paragraph" ? (
+								<textarea
+									rows={4}
+									maxLength={8000}
+									className={field}
+									{...props}
+								/>
+							) : f.type === "file" ? (
+								<>
+									<input
+										className={field}
+										type="file"
+										accept=".pdf,.jpg,.jpeg,.png"
+										{...props}
+									/>
+									<span className="text-xs">
+										PDF, JPEG or PNG · 8 MiB each · 16 MiB total including
+										answers
+									</span>
+								</>
+							) : (
+								<input
+									{...props}
+									className={field}
+									type={
+										f.type === "phone"
+											? "tel"
+											: f.type === "email"
+												? "email"
+												: f.type === "date"
+													? "date"
+													: "text"
+									}
+									inputMode={
+										f.type === "number" || f.type === "money"
+											? "decimal"
+											: undefined
+									}
+									maxLength={f.type === "signature" ? 180 : 500}
+									placeholder={
+										f.type === "signature"
+											? "Type your full name"
+											: f.type === "money"
+												? "0.00"
+												: undefined
+									}
+								/>
+							)}
+						</label>
+					);
+				})}
+				<label hidden>
+					Website
+					<input tabIndex={-1} autoComplete="off" name="website" />
+				</label>
+				{form.question && (
+					<label>
+						{form.question}
+						<input
+							type="text"
+							inputMode="numeric"
+							className={field}
+							name="check"
+							required
+						/>
+					</label>
+				)}
+			</fieldset>
+			{error && (
+				<p role="alert" className="text-destructive">
+					{error}
+				</p>
+			)}
+			<button type="submit" className={primary} disabled={busy}>
+				{busy ? "Submitting…" : "Submit form"}
+			</button>
+		</form>
+	);
+}

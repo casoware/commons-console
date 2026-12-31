@@ -28,6 +28,7 @@ const config = defineConfig({
 			optimizeDeps: {
 				noDiscovery: true,
 				include: [
+					"@formless63/editor-core/model",
 					"@formless63/editor-react",
 					"@formless63/editor-renderer",
 					"recharts",

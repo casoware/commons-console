@@ -80,3 +80,11 @@ Register new actions in `src/features/access/permissions.ts` and cover their exa
 ## Browser fixtures
 
 The product route tree contains only application pages and endpoints. `bun run test:e2e` exercises that tree. With migrated disposable PostgreSQL and a test authentication secret, run `bun run test:fixtures` to test the integration examples separately. The fixture starts a temporary Vite project under `.tanstack` on loopback port 3011. It combines a copy of the application with the examples under `fixtures/browser/overlay` and removes the copy on shutdown. The overlay is excluded from container builds. No runtime flag mounts the sample routes.
+
+## Website and forms
+
+Editors use `site.publish` for the fixed website sections and `forms.manage` for form definitions. Every save creates a revision. Review and publication are separate operations. A scheduled revision replaces the preceding version at its opening time. Closing or withdrawing a replacement leaves the earlier revision in history. Public content requires visitor access. Only a published contact entry can supply a public contact address.
+
+Open forms can target visitors, signed-in accounts or a role with an explicit `forms.submit` grant. Owner and resident roles require a grant for a currently approved home. The server resolves property labels again when accepting the response. It checks conditional fields against earlier answers, rejects hidden or duplicate answers and stores the response against the immutable revision. A typed signature records evidence of what was entered.
+
+The intake endpoint accepts one bounded multipart submission. Each upload is limited to 8 MiB and the complete request to 16 MiB. PDF, JPEG and PNG checks cover extension, declared type and file markers. Keep uploads private and treat them as untrusted. Each submission has a time-limited challenge. Retrying the same challenge yields the same receipt while the form remains available.

@@ -14,17 +14,21 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as RecordsRouteImport } from './routes/records'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
+import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
+import { Route as AppFormsRouteImport } from './routes/app.forms'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPropertiesRouteImport } from './routes/app.properties'
 import { Route as AppResidentRouteImport } from './routes/app.resident'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
+import { Route as AppWebsiteRouteImport } from './routes/app.website'
+import { Route as FormsIdRouteImport } from './routes/forms.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -50,6 +54,11 @@ const ApiAssociationLogoRoute = ApiAssociationLogoRouteImport.update({
 const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
   id: '/api/documents',
   path: '/api/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFormsRoute = ApiFormsRouteImport.update({
+  id: '/api/forms',
+  path: '/api/forms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -82,6 +91,11 @@ const AppDocumentsRoute = AppDocumentsRouteImport.update({
   path: '/documents',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFormsRoute = AppFormsRouteImport.update({
+  id: '/forms',
+  path: '/forms',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
@@ -107,6 +121,16 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWebsiteRoute = AppWebsiteRouteImport.update({
+  id: '/website',
+  path: '/website',
+  getParentRoute: () => AppRoute,
+} as any)
+const FormsIdRoute = FormsIdRouteImport.update({
+  id: '/forms/$id',
+  path: '/forms/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -119,16 +143,20 @@ export interface FileRoutesByFullPath {
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
+  '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
+  '/app/forms': typeof AppFormsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/website': typeof AppWebsiteRoute
+  '/forms/$id': typeof FormsIdRoute
   '/app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -137,16 +165,20 @@ export interface FileRoutesByTo {
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
+  '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
+  '/app/forms': typeof AppFormsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/website': typeof AppWebsiteRoute
+  '/forms/$id': typeof FormsIdRoute
   '/app': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -157,16 +189,20 @@ export interface FileRoutesById {
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
+  '/api/forms': typeof ApiFormsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/statements': typeof ApiStatementsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
+  '/app/forms': typeof AppFormsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/website': typeof AppWebsiteRoute
+  '/forms/$id': typeof FormsIdRoute
   '/app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -178,16 +214,20 @@ export interface FileRouteTypes {
     | '/records'
     | '/api/association-logo'
     | '/api/documents'
+    | '/api/forms'
     | '/api/health'
     | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
+    | '/app/forms'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
+    | '/app/website'
+    | '/forms/$id'
     | '/app/'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
@@ -196,16 +236,20 @@ export interface FileRouteTypes {
     | '/records'
     | '/api/association-logo'
     | '/api/documents'
+    | '/api/forms'
     | '/api/health'
     | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
+    | '/app/forms'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
+    | '/app/website'
+    | '/forms/$id'
     | '/app'
     | '/api/auth/$'
   id:
@@ -215,16 +259,20 @@ export interface FileRouteTypes {
     | '/records'
     | '/api/association-logo'
     | '/api/documents'
+    | '/api/forms'
     | '/api/health'
     | '/api/statements'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
+    | '/app/forms'
     | '/app/notifications'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
+    | '/app/website'
+    | '/forms/$id'
     | '/app/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -235,8 +283,10 @@ export interface RootRouteChildren {
   RecordsRoute: typeof RecordsRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
+  ApiFormsRoute: typeof ApiFormsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
+  FormsIdRoute: typeof FormsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -275,6 +325,13 @@ declare module '@tanstack/react-router' {
       path: '/api/documents'
       fullPath: '/api/documents'
       preLoaderRoute: typeof ApiDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/forms': {
+      id: '/api/forms'
+      path: '/api/forms'
+      fullPath: '/api/forms'
+      preLoaderRoute: typeof ApiFormsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/health': {
@@ -319,6 +376,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDocumentsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/forms': {
+      id: '/app/forms'
+      path: '/forms'
+      fullPath: '/app/forms'
+      preLoaderRoute: typeof AppFormsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/notifications': {
       id: '/app/notifications'
       path: '/notifications'
@@ -354,6 +418,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/website': {
+      id: '/app/website'
+      path: '/website'
+      fullPath: '/app/website'
+      preLoaderRoute: typeof AppWebsiteRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/forms/$id': {
+      id: '/forms/$id'
+      path: '/forms/$id'
+      fullPath: '/forms/$id'
+      preLoaderRoute: typeof FormsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -368,11 +446,13 @@ interface AppRouteChildren {
   AppAccessRoute: typeof AppAccessRoute
   AppAccountingRoute: typeof AppAccountingRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
+  AppFormsRoute: typeof AppFormsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPropertiesRoute: typeof AppPropertiesRoute
   AppResidentRoute: typeof AppResidentRoute
   AppSecurityRoute: typeof AppSecurityRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppWebsiteRoute: typeof AppWebsiteRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
@@ -380,11 +460,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccessRoute: AppAccessRoute,
   AppAccountingRoute: AppAccountingRoute,
   AppDocumentsRoute: AppDocumentsRoute,
+  AppFormsRoute: AppFormsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppPropertiesRoute: AppPropertiesRoute,
   AppResidentRoute: AppResidentRoute,
   AppSecurityRoute: AppSecurityRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppWebsiteRoute: AppWebsiteRoute,
   AppIndexRoute: AppIndexRoute,
 }
 
@@ -396,8 +478,10 @@ const rootRouteChildren: RootRouteChildren = {
   RecordsRoute: RecordsRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
+  ApiFormsRoute: ApiFormsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiStatementsRoute: ApiStatementsRoute,
+  FormsIdRoute: FormsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
