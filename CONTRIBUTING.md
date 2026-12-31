@@ -1,6 +1,6 @@
 # Contributing to Commons Console
 
-Bug reports and pull requests are welcome. The project is at an early stage, so open an issue before a larger change and agree on the approach first.
+Bug reports and pull requests are welcome. Open an issue before a larger change and agree on the approach first.
 
 ## Stack
 
@@ -8,37 +8,40 @@ TanStack Start and React, strict TypeScript, Bun for tooling, Node for the produ
 
 ## Setup
 
-Use the Bun and Node versions in [mise.toml](mise.toml), then follow "Run it locally" in the [README](README.md).
+Use the Bun and Node versions in [mise.toml](mise.toml), then follow [local setup](README.md#run-it-locally). Run the development worker alongside Vite for scheduled tasks and queued delivery. Use local mail capture for account setup.
 
 ## Checks
 
 | Command | What it does |
 | --- | --- |
 | `bun run typecheck` | TypeScript |
-| `bun run lint` | Biome; `bun run format` fixes formatting |
-| `bun test` | Unit and integration tests; the integration tests need a migrated PostgreSQL |
+| `bun run lint` | Biome checks. `bun run format` fixes formatting |
+| `bun test` | Unit and integration tests with disposable PostgreSQL. Some fixtures create temporary databases. |
 | `bun run capabilities:check` | Capability catalog, contracts and add-on metadata agree |
 | `bun run theme:check` | Generated theme files match their source |
-| `bun run test:e2e` | Playwright against a running application |
+| `bun run test:e2e` | Playwright against the product through Vite or `E2E_BASE_URL` |
+| `bun run test:fixtures` | Playwright against the isolated integration examples |
 | `bun run check` | Catalog, theme, lint, types, tests and build in one go |
 
-Run the checks that apply to your change; CI runs all of them. Never point tests or fixtures at a database, directory or mail server that holds real data.
+Run checks appropriate to your change. For a focused test, pass a path such as `bun test src/features/access/access.integration.test.ts`. Never point tests or fixtures at a database, directory or mail server that holds real data.
 
 ## Rules
 
-- Authorize on the server. Every query and mutation enforces ownership in SQL; a protected route is not authorization.
+- Authorize reads and writes in SQL. Check the [current session, action, scope and effective office](docs/ARCHITECTURE.md#dated-authority) and any record-specific permissions. Check both sides of a link. Recheck authority for downloads and queued actions.
 - `src/db` and `src/lib/auth` are server-only. Browser code never imports them.
 - Browser features use TanStack server functions. Use native server routes for callbacks and authenticated file delivery.
-- Change the schema in `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it. Never edit an applied migration or use schema push. Keep the production startup lock around application and queue migrations.
-- Secrets stay in the ignored `.env.local`. Only `VITE_`-prefixed settings reach the browser. Never log credentials, request bodies, message contents or sign-in links.
-- Do not edit generated files by hand: `src/routeTree.gen.ts`, `src/theme.css`, `src/appearance-policy.ts`, `capabilities/*/add-on.json`.
-- Support light and dark mode, keyboard use and visible focus.
+- Export schema changes through `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it with the generated metadata. Never edit an applied migration or use schema push. Keep foreign keys, indexes and timezone-aware timestamps. Keep the production startup lock around application and queue migrations.
+- Keep installation secrets in the ignored `.env.local` and use the [private installer](docs/SHARED-MAIL.md#connect-the-provider) for shared mailbox credentials. Treat `VITE_` variables as public. Keep credentials, request bodies, mail, ballots and sign-in links out of logs.
+- Use the generators for `src/routeTree.gen.ts`, `src/theme.css`, `src/appearance-policy.ts` and `capabilities/*/add-on.json`.
+- Keep money in integer USD cents. Use the [journal service](docs/ACCOUNTING.md#integration) to post balanced entries in the source transaction and correct them with linked reversals.
+- Store restricted files outside the web root. Preserve record history and audit the acting person and office separately.
+- Support light and dark mode, keyboard use, visible focus and phone layouts.
 - No real people, addresses, associations or account data in code, tests, fixtures, screenshots or issues. Use invented data.
 - Add a dependency only when the platform or an existing one does not do the job, and pin new ones exactly.
 
 ## Capabilities
 
-A capability is an optional feature with its own contract. [docs/CAPABILITIES.md](docs/CAPABILITIES.md) explains the model.
+A capability is a reusable integration with its own contract. Domain services and application-specific jobs belong in the application. [docs/CAPABILITIES.md](docs/CAPABILITIES.md) explains the model.
 
 - `capabilities/catalog.json` lists them all. `capabilities/<id>/CAPABILITY.md` is the contract.
 - `capabilities/<id>/.add-on/` is the installable source, and `capabilities/<id>/add-on.json` is compiled from it with `bun run add-ons:compile <id>`.
