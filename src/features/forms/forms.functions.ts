@@ -45,3 +45,21 @@ export const externalFollowup = createServerFn({ method: "POST" })
 		const { followup } = await import("./request.server");
 		return followup(data);
 	});
+
+import { processing } from "./processing";
+export const loadProcessing = createServerFn({ method: "POST" })
+	.validator(z.uuid())
+	.handler(async ({ data }) => {
+		const { withReview } = await import("./request.server");
+		const { desk } = await import("./processing.server");
+		const { db } = await import("#/db");
+		return withReview((_, a) => desk(db, a, data));
+	});
+export const updateProcessing = createServerFn({ method: "POST" })
+	.validator(processing)
+	.handler(async ({ data }) => {
+		const { withReview } = await import("./request.server");
+		const { processRequest } = await import("./processing.server");
+		const { db } = await import("#/db");
+		return withReview((_, a) => processRequest(db, a, data));
+	});

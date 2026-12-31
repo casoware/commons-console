@@ -16,6 +16,7 @@ import { Route as RecordsRouteImport } from './routes/records'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
+import { Route as ApiClosingStatementRouteImport } from './routes/api/closing-statement'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiFinancialRouteImport } from './routes/api/financial'
 import { Route as ApiFormsRouteImport } from './routes/api/forms'
@@ -86,6 +87,11 @@ const ApiAssociationLogoRoute = ApiAssociationLogoRouteImport.update({
 const ApiBillingRoute = ApiBillingRouteImport.update({
   id: '/api/billing',
   path: '/api/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiClosingStatementRoute = ApiClosingStatementRouteImport.update({
+  id: '/api/closing-statement',
+  path: '/api/closing-statement',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
@@ -277,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
+  '/api/closing-statement': typeof ApiClosingStatementRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
@@ -321,6 +328,7 @@ export interface FileRoutesByTo {
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
+  '/api/closing-statement': typeof ApiClosingStatementRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
@@ -367,6 +375,7 @@ export interface FileRoutesById {
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
+  '/api/closing-statement': typeof ApiClosingStatementRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
@@ -414,6 +423,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
+    | '/api/closing-statement'
     | '/api/documents'
     | '/api/financial'
     | '/api/forms'
@@ -458,6 +468,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
+    | '/api/closing-statement'
     | '/api/documents'
     | '/api/financial'
     | '/api/forms'
@@ -503,6 +514,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
+    | '/api/closing-statement'
     | '/api/documents'
     | '/api/financial'
     | '/api/forms'
@@ -549,6 +561,7 @@ export interface RootRouteChildren {
   UnsubscribeRoute: typeof UnsubscribeRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiBillingRoute: typeof ApiBillingRoute
+  ApiClosingStatementRoute: typeof ApiClosingStatementRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiFinancialRoute: typeof ApiFinancialRoute
   ApiFormsRoute: typeof ApiFormsRoute
@@ -617,6 +630,13 @@ declare module '@tanstack/react-router' {
       path: '/api/billing'
       fullPath: '/api/billing'
       preLoaderRoute: typeof ApiBillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/closing-statement': {
+      id: '/api/closing-statement'
+      path: '/api/closing-statement'
+      fullPath: '/api/closing-statement'
+      preLoaderRoute: typeof ApiClosingStatementRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/documents': {
@@ -928,6 +948,7 @@ const rootRouteChildren: RootRouteChildren = {
   UnsubscribeRoute: UnsubscribeRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiBillingRoute: ApiBillingRoute,
+  ApiClosingStatementRoute: ApiClosingStatementRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiFinancialRoute: ApiFinancialRoute,
   ApiFormsRoute: ApiFormsRoute,
@@ -949,13 +970,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

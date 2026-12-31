@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { FeeText } from "#/features/forms/fee-editor";
 import { openForm } from "#/features/forms/forms.functions";
 import { visible } from "#/features/site/input";
 import {
@@ -113,6 +114,7 @@ function Questionnaire({ form }: { form: Form }) {
 					` · Closes ${new Date(form.endsAt).toLocaleString("en-US")}`}
 			</p>
 			<Body text={form.body} />
+			<FeeText {...form} />
 			<fieldset className="grid min-w-0 gap-4" disabled={busy}>
 				{questions.map((f) => {
 					const props = { id: f.id, name: f.id, required: f.required };

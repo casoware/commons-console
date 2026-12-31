@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { externalFollowup } from "#/features/forms/forms.functions";
+import { Packet } from "#/features/forms/packet";
 import { field, heading, panel, primary } from "#/features/site/published";
 export const Route = createFileRoute("/follow-up")({ component: Followup });
 function Followup() {
@@ -37,6 +38,7 @@ function Followup() {
 						<p className="capitalize">
 							{row.status} · {row.createdAt.toLocaleDateString("en-US")}
 						</p>
+						{row.packet && <Packet token={token.current} packet={row.packet} />}
 						{row.request && (
 							<form
 								className="space-y-3"

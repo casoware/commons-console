@@ -10,7 +10,14 @@ import {
 	timestamp,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { mailboxes, offices, user } from "#/db/schema";
+import {
+	invoices,
+	mailboxes,
+	offices,
+	people,
+	properties,
+	user,
+} from "#/db/schema";
 import { publications } from "../site/schema";
 export type Answer = {
 	field: string;
@@ -115,4 +122,75 @@ export const formNotices = pgTable(
 		expiresAt: instant("expires_at"),
 	},
 	(t) => [index("form_notice_submission_idx").on(t.submissionId, t.createdAt)],
+);
+
+export const submissionInvoices = pgTable("submission_invoice", {
+	submissionId: submitted().primaryKey(),
+	invoiceId: uuid("invoice_id")
+		.notNull()
+		.unique()
+		.references(() => invoices.id),
+});
+const actor = () => ({
+	actorId: text("actor_id")
+		.notNull()
+		.references(() => user.id),
+	officeId: uuid("office_id").references(() => offices.id),
+	createdAt: instant("created_at").notNull().defaultNow(),
+});
+export const closingChecks = pgTable(
+	"closing_check",
+	{
+		submissionId: submitted().primaryKey(),
+		propertyId: uuid("property_id")
+			.notNull()
+			.references(() => properties.id),
+		payerId: uuid("payer_id")
+			.notNull()
+			.references(() => people.id),
+		authority: text("authority").notNull(),
+		evidenceId: uuid("evidence_id")
+			.notNull()
+			.references(() => submissionFiles.id),
+		...actor(),
+		revokedAt: instant("revoked_at"),
+		revokedBy: text("revoked_by").references(() => user.id),
+		reason: text("reason"),
+	},
+	(t) => [
+		index("closing_check_property").on(t.propertyId),
+		index("closing_check_payer").on(t.payerId),
+	],
+);
+export type Statement = {
+	lot: string;
+	street: string;
+	association: string;
+	open: { ref: string; date: string; remaining: string }[];
+	receivables: string;
+	unapplied: string;
+	notes: string;
+	documents: { id: string; name: string; hash: string }[];
+};
+export const statements = pgTable(
+	"closing_statement",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		submissionId: uuid("submission_id")
+			.notNull()
+			.references(() => closingChecks.submissionId),
+		asOf: date("as_of").notNull(),
+		snapshot: jsonb("snapshot").$type<Statement>().notNull(),
+		...actor(),
+		releasedAt: instant("released_at"),
+		releasedBy: text("released_by").references(() => user.id),
+		releasedOfficeId: uuid("released_office_id").references(() => offices.id),
+	},
+	(t) => [
+		index("closing_statement_history").on(t.submissionId, t.createdAt),
+		check(
+			"closing_release",
+			sql`(${t.releasedAt} is null)=(${t.releasedBy} is null)`,
+		),
+	],
 );

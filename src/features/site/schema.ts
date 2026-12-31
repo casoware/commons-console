@@ -11,6 +11,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 import { mailboxes, user } from "#/db/schema";
+import type { Fee } from "../forms/fee";
 import type { Audience, Field, Section } from "./input";
 
 const time = (key: string) => timestamp(key, { withTimezone: true });
@@ -30,6 +31,7 @@ export const publications = pgTable(
 		reviewerId: account("reviewer_id"),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
 		template: text("template"),
+		fee: jsonb("fee").$type<Fee>(),
 		fields: jsonb("fields").$type<Field[]>().notNull(),
 		startsAt: time("starts_at"),
 		endsAt: time("ends_at"),

@@ -3,7 +3,8 @@ import { Readable } from "node:stream";
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { type Actor, can, verified } from "#/features/access/access.server";
+import { association } from "#/db/schema";
+import { type Actor, can } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -12,34 +13,21 @@ import {
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { publications as p } from "../site/schema";
 import type { Database } from "../site/site.server";
-import { digest, notify, type Queue } from "./notice.server";
+import { feeState, mayApprove } from "./fees.server";
+import { notify, type Queue } from "./notice.server";
+import { delivered } from "./processing.server";
 import { followup, reviewInput } from "./review-input";
 import { resolveRoute } from "./routing.server";
 import {
 	formEvents as events,
 	submissionFiles as files,
-	formNotices as notices,
 	submissions as s,
 } from "./schema";
+import { link, personal, reviewer, visible } from "./visibility.server";
 
-const personal = (actor: Actor) =>
-	actor.officeId
-		? sql`(${s.userId}=${actor.userId} and ${s.originOfficeId}=${actor.officeId} and ${can(actor, "forms.submit")})`
-		: sql`(${s.userId}=${actor.userId} and ${s.originOfficeId} is null and ${verified(actor)})`;
-export const reviewer = (
-	actor: Actor,
-) => sql<boolean>`(${can(actor, "forms.review")} and (
- (${s.reviewerId}=${actor.userId} and ${!actor.officeId}) or
- (${s.mailboxId} is not null and ${can(actor, "mailbox.view", { mailboxId: s.mailboxId })})))`;
-const visible = (actor: Actor) =>
-	sql`(${personal(actor)} or ${reviewer(actor)})`;
 const assigned = (actor: Actor) => can(actor, "forms.assign");
 const closed = sql`${s.status} in ('approved','denied')`;
-const now = sql<Date>`statement_timestamp()`;
-const link = (
-	token: string,
-) => sql`(${s.userId} is null and exists(select 1 from ${notices} where ${notices.followupDigest}=${digest(token)}
- and ${notices.submissionId}=${s.id} and ${notices.version}=${s.version} and ${notices.expiresAt}>${now}))`;
+
 function requireValue(ok: unknown): asserts ok {
 	if (!ok) throw new Error("Request unavailable");
 }
@@ -90,6 +78,10 @@ export function createReview(
 				body: p.body,
 				revision: p.revision,
 				fields: p.fields,
+				fee: p.fee,
+				template: p.template,
+				settlement: feeState,
+				mayApprove: mayApprove,
 				answers: s.answers,
 				reviewer: sql<boolean>`coalesce(${reviewer(actor)},false)`,
 				decide: sql<boolean>`coalesce(${reviewer(actor)} and ${can(actor, "forms.decide")} and ${s.userId} is distinct from ${actor.userId},false)`,
@@ -122,7 +114,15 @@ export function createReview(
 			.innerJoin(s, eq(s.id, events.submissionId))
 			.where(and(read, sql`${events.kind} not in ('assign','resend')`))
 			.orderBy(events.createdAt);
-		return { ...row, attachments, history };
+		return {
+			...row,
+			attachments,
+			history,
+			packet:
+				!exporting && row.template === "closing"
+					? await delivered(db, sql`(${personal(actor)} and ${s.id}=${id})`)
+					: null,
+		};
 	}
 	async function external(raw: unknown) {
 		const { token, message } = followup.parse(raw);
@@ -139,18 +139,24 @@ export function createReview(
 			.from(s)
 			.where(link(token));
 		requireValue(row);
-		if (!message) return row;
+		if (!message) return { ...row, packet: await delivered(db, link(token)) };
 		await apply(
 			null,
 			{ action: "reply", id: row.id, version: row.version, message },
 			token,
 		);
-		return { ...row, status: "answered" as const, request: null };
+		return { ...row, status: "answered" as const, request: null, packet: null };
 	}
 	async function apply(actor: Actor | null, input: unknown, token?: string) {
 		const change = reviewInput.parse(input);
 		await db.transaction(async (tx) => {
 			const action = change.action;
+			if (action === "approve" && actor)
+				await tx
+					.select({ id: association.singleton })
+					.from(association)
+					.where(can(actor, "forms.decide"))
+					.for("update");
 			const access = actor
 				? action === "assign"
 					? assigned(actor)
@@ -166,6 +172,7 @@ export function createReview(
 				eq(s.id, change.id),
 				eq(s.version, change.version),
 				access,
+				action === "approve" ? mayApprove : undefined,
 				action === "resend" ? undefined : sql`not (${closed})`,
 				action === "reply" ? eq(s.status, "requested") : undefined,
 			);

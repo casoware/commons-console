@@ -77,6 +77,7 @@ export async function workspace(db: Database, actor: Actor, forms: boolean) {
 		.select({
 			...projection,
 			fields: p.fields,
+			fee: p.fee,
 			template: p.template,
 			route: sql<string>`coalesce('person:'||${p.reviewerId},'mailbox:'||${p.mailboxId}::text,'')`,
 			reviewedAt: p.reviewedAt,

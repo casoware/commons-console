@@ -25,6 +25,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { quote } from "./fee";
 import { notify, type Queue } from "./notice.server";
 import { type Answer, submissionFiles, submissions } from "./schema";
 
@@ -103,6 +104,7 @@ async function read(db: Database, actor: Actor | null, id: string) {
 			body: p.body,
 			revision: p.revision,
 			fields: p.fields,
+			fee: p.fee,
 			endsAt: p.endsAt,
 			audience: p.audience,
 		})
@@ -343,6 +345,7 @@ export function createIntake(
 				const [current] = await tx
 					.select({
 						id: p.id,
+						fee: p.fee,
 						reviewerId: p.reviewerId,
 						mailboxId: p.mailboxId,
 					})
@@ -352,6 +355,10 @@ export function createIntake(
 					)
 					.for("share");
 				ensure(current);
+				ensure(
+					!current.fee || quote(current.fee, answers),
+					"The fee requires a positive whole quantity up to one million.",
+				);
 				const [existing] = await tx
 					.select({ id: submissions.id, createdAt: submissions.createdAt })
 					.from(submissions)

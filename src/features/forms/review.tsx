@@ -10,7 +10,10 @@ import {
 	primary,
 } from "../site/published";
 import { Destination } from "./destination";
+import { FeeText } from "./fee-editor";
 import { listRequests, readRequest, updateRequest } from "./forms.functions";
+import { Packet } from "./packet";
+import { ProcessingPanel } from "./processing-panel";
 import type { ReviewChange } from "./review-input";
 
 type Row = Awaited<ReturnType<typeof listRequests>>[number];
@@ -167,6 +170,13 @@ function Submission({
 				Form version {data.revision} · {data.createdAt.toLocaleString("en-US")}
 			</p>
 			<Body text={data.body} />
+			{data.packet && <Packet packet={data.packet} />}
+			{data.fee && (
+				<>
+					<FeeText {...data} />
+					<p>Fee · {data.settlement ?? "Awaiting invoice"}</p>
+				</>
+			)}
 			{data.fields.map((f) => {
 				const a = data.answers.find((a) => a.field === f.id);
 				const file = data.attachments.find((item) => item.field === f.id);
@@ -192,6 +202,9 @@ function Submission({
 					</div>
 				);
 			})}
+			{data.reviewer && (data.fee || data.template === "closing") && (
+				<ProcessingPanel data={data} scope={scope} />
+			)}
 			<div className="flex flex-wrap gap-2">
 				<a className={button} href={url} download>
 					Download PDF
@@ -233,7 +246,9 @@ function Submission({
 							)}
 							{data.decide && (
 								<>
-									<option value="approve">Approve</option>
+									<option value="approve" disabled={!data.mayApprove}>
+										{data.mayApprove ? "Approve" : "Approval requires payment"}
+									</option>
 									<option value="deny">Deny</option>
 								</>
 							)}

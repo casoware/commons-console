@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { feePolicy } from "../forms/fee";
 import { route } from "../forms/review-input";
 
 export const sections = {
@@ -80,6 +81,7 @@ export const content = z
 		startsAt: minute,
 		endsAt: minute,
 		email: z.union([z.email().max(254), z.literal("")]),
+		fee: feePolicy.nullable().optional(),
 		fields: z.array(field).max(80),
 		route: route.optional(),
 		template: z
@@ -113,13 +115,31 @@ export const content = z
 		if (value.email && value.section !== "contact")
 			error("Only board contacts may include a public email.");
 		if (value.section !== "form") {
-			if (value.template || value.route) error("Invalid form configuration.");
+			if (value.template || value.route || value.fee)
+				error("Invalid form configuration.");
 			if (value.fields.length || value.audience !== "public" || !value.body)
 				error("Provide public page content.");
 			return;
 		}
 		if (!value.fields.some((f) => !structural(f.type)))
 			error("Add at least one response field.");
+		if (
+			value.fee?.units &&
+			!value.fields.some(
+				(f) =>
+					f.required &&
+					!f.when &&
+					f.type === "number" &&
+					f.id === value.fee?.units,
+			)
+		)
+			error("Choose a required number field for the fee.");
+		if (
+			value.fee &&
+			value.template !== "closing" &&
+			["delivery", "both"].includes(value.fee.unlock)
+		)
+			error("Delivery is available for closing requests only.");
 		const prior = new Map<string, Field>();
 		for (const f of value.fields) {
 			if (prior.has(f.id)) error("Duplicate field.");

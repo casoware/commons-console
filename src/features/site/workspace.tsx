@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { parseAmount } from "../accounting/journal";
 import { Destination } from "../forms/destination";
 import { FieldEditor } from "../forms/editor";
+import { FeeEditor, FeeText } from "../forms/fee-editor";
 import { templateFields, templates } from "../forms/templates";
 import {
 	type Audience,
@@ -143,6 +145,7 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 							</summary>
 							<div className="my-3 space-y-2 rounded-lg border p-3">
 								<Body text={row.body} />
+								<FeeText {...row} />
 								{row.email && <p>{row.email}</p>}
 								{row.fields.map((f) => (
 									<div key={f.id}>
@@ -244,6 +247,16 @@ function Editor({
 				const time = (key: string) =>
 					value(key) ? new Date(value(key)).toISOString() : "";
 				const input = content.safeParse({
+					fee:
+						forms && value("charge")
+							? {
+									rate: parseAmount(value("rate")),
+									units: value("units") || null,
+									due: value("due"),
+									payer: value("payer"),
+									unlock: value("unlock"),
+								}
+							: null,
 					section,
 					fields,
 					title: value("title"),
@@ -373,6 +386,13 @@ function Editor({
 						Advisory survey only. Responses are identified submissions, never
 						election ballots.
 					</p>
+				)}
+				{forms && (
+					<FeeEditor
+						fields={fields}
+						closing={templateKey === "closing"}
+						fee={previous?.fee}
+					/>
 				)}
 				{forms && <FieldEditor items={fields} set={setFields} />}
 			</fieldset>
