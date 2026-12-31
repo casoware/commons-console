@@ -65,7 +65,7 @@ The transaction enqueue API uses `fromDrizzle(tx, sql)`, so an application datab
 
 ### Compose/infrastructure
 
-The production Compose services are `app` and `postgres`. The app coordinates both migrations, checks pg-boss for drift and starts the registered worker before listening for requests. Shutdown drains jobs and HTTP requests before releasing the clients. Independent add-on consumers supply their own orchestration.
+The production Compose services are `app` and `postgres`. The app coordinates both migrations, checks pg-boss for drift and starts the registered worker before listening for requests. The application and server bundles share one production enqueue client per process. Shutdown drains jobs and HTTP requests before releasing the producer and database pool. Independent add-on consumers supply their own orchestration.
 
 ## Application API
 

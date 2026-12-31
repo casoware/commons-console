@@ -181,7 +181,7 @@
           "description": "Durable queue storage and advisory-lock coordination."
         }
       ],
-      "summary": "Typed PostgreSQL-backed jobs with routing-safe transactional enqueue, native attempt context, coordinated startup migrations and an in-process production worker restricted to application queues.",
+      "summary": "Typed PostgreSQL-backed jobs with routing-safe transactional enqueue, native attempt context, coordinated startup migrations, a shared production producer and an in-process worker restricted to application queues.",
       "scripts": [
         "jobs:worker",
         "jobs:migrate",

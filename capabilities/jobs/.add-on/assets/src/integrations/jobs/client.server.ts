@@ -16,10 +16,17 @@ export async function ensureJobQueues(
 		queues.map((name) => boss.createQueue(name, jobRegistry[name].queue)),
 	);
 }
-const lifecycle = createJobsLifecycle(
-	() => createJobsBoss("producer"),
-	ensureJobQueues,
-);
+// A production server can load this module through separate application
+// and server bundles. The shutdown hook must own the same producer used by
+// request handlers, including the timers created by the first enqueue.
+const createProducer = () =>
+	createJobsLifecycle(() => createJobsBoss("producer"), ensureJobQueues);
+const state = globalThis as typeof globalThis & {
+	__commonsConsoleProducer?: ReturnType<typeof createProducer>;
+};
+const lifecycle = state.__commonsConsoleProducer ?? createProducer();
+if (process.env.NODE_ENV === "production")
+	state.__commonsConsoleProducer = lifecycle;
 export const getJobsClient = lifecycle.get;
 export const stopJobsClient = lifecycle.stop;
 

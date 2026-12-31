@@ -21,3 +21,5 @@ The app and PostgreSQL keep data in separate named volumes. The app migrates bot
 The manual CI workflow on the default branch publishes the preview image after checks pass. Until an image is published and accessible, build the application from source. Set `PREVIEW_IMAGE` to a published digest to use a specific build.
 
 Before updating, stop the app with `preview_compose stop app`, then repeat the pull and start commands. Inspect `preview_compose logs app` for migration failures. Use `preview_compose down` to stop the preview and retain both volumes. Add `--volumes` only to discard all preview data.
+
+The automated preview runs against a new disposable database with mail capture. After sign-in it submits a form through the running app, stops the app and requires a clean process exit. It then restarts the same image with the retained volumes and checks that the queued form receipt reached the local mailbox.

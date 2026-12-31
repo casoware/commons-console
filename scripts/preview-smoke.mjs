@@ -5,7 +5,7 @@ import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { chromium } from "@playwright/test";
 import { freePort, waitForMailpit } from "./email-dev.ts";
-import { captured } from "./email-mailpit.ts";
+import { api, captured } from "./email-mailpit.ts";
 
 const project = `preview-smoke-${randomUUID()}`;
 const port = await freePort();
@@ -21,7 +21,7 @@ const env = {
 if (!env.PREVIEW_IMAGE)
 	throw new Error("Set PREVIEW_IMAGE to the locally built CI image");
 
-function compose(command, input) {
+function compose(command, input, capture = false) {
 	const result = spawnSync(
 		"docker",
 		[
@@ -34,10 +34,11 @@ function compose(command, input) {
 			"compose.email.yaml",
 			...command,
 		],
-		{ env, input, stdio: input ? "pipe" : "inherit" },
+		{ env, input, stdio: input || capture ? "pipe" : "inherit" },
 	);
 	if (result.status !== 0)
 		throw new Error(`Preview command failed: ${command[0]}`);
+	return result.stdout?.toString().trim();
 }
 
 async function verifyDocuments(page) {
@@ -86,6 +87,70 @@ async function verifyDocuments(page) {
 		(await denied.arrayBuffer()).byteLength !== 0
 	)
 		throw new Error("Anonymous document access must be denied");
+}
+
+// Exercise the producer loaded by Start, separate from the runtime worker.
+// Only the disposable preview database receives this signed-in form.
+async function submitForm(page) {
+	const id = randomUUID();
+	const field = {
+		id: randomUUID(),
+		type: "text",
+		label: "Request",
+		required: true,
+		choices: [],
+		when: null,
+	};
+	compose(
+		[
+			"exec",
+			"-T",
+			"postgres",
+			"psql",
+			"-X",
+			"-v",
+			"ON_ERROR_STOP=1",
+			"-U",
+			"preview",
+			"-d",
+			"preview",
+		],
+		`INSERT INTO publication
+ (id,family_id,revision,section,title,body,email,audience,fields,created_by,reviewed_by,reviewed_at,published_by,published_at)
+ SELECT '${id}', '${id}', 1, 'form', 'Preview request', '', '', 'signed', '${JSON.stringify([field])}', id, id, now(), id, now()
+ FROM "user" WHERE email = 'preview-smoke@example.test';`,
+	);
+	await page.goto(`${env.PREVIEW_BASE_URL}/forms/${id}`);
+	await page.getByLabel(/Request/).fill("Preview");
+	await page.getByRole("button", { name: "Submit form" }).click();
+	await page.getByRole("heading", { name: "Submission received" }).waitFor();
+}
+
+async function verifyRestart(up) {
+	compose(["stop", "app"]);
+	const code = compose(
+		["ps", "--all", "--format", "{{.ExitCode}}", "app"],
+		undefined,
+		true,
+	);
+	if (code !== "0")
+		throw new Error("Application did not drain and exit cleanly");
+	compose(up);
+	const inbox = `http://127.0.0.1:${env.MAILPIT_UI_PORT}`;
+	const deadline = Date.now() + 20_000;
+	do {
+		const response = await api(inbox, "messages");
+		const { messages } = await response.json();
+		const receipts = messages.filter(
+			(item) =>
+				item.Subject === "Commons Console submission receipt" &&
+				item.To.some((to) => to.Address === "preview-smoke@example.test"),
+		);
+		if (receipts.length === 1) return;
+		if (receipts.length > 1) throw new Error("Duplicate form receipt");
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	} while (Date.now() < deadline);
+	throw new Error("Queued form receipt missing after restart");
 }
 
 async function verifyAccount() {
@@ -148,6 +213,7 @@ async function verifyAccount() {
 		if (session?.user?.email !== email || !session.user.twoFactorEnabled)
 			throw new Error("Second-factor sign-in failed");
 		await verifyDocuments(page);
+		await submitForm(page);
 	} finally {
 		await browser.close();
 	}
@@ -175,10 +241,11 @@ try {
 	compose(["exec", "-T", "app", "test", "-f", "/app/private/marker"]);
 	compose(["exec", "-T", "app", "node", ".output/runtime-smoke.mjs"]);
 	await verifyAccount().catch(() => {
-		throw new Error("Preview account or document verification failed");
+		throw new Error("Preview account, document or form verification failed");
 	});
+	await verifyRestart(up);
 	console.info(
-		"Preview startup, jobs, second-factor sign-in and private document versions passed.",
+		"Preview startup, jobs, second-factor sign-in, private documents and clean restart after form submission passed.",
 	);
 } finally {
 	compose(["down", "--volumes", "--remove-orphans"]);
