@@ -134,6 +134,13 @@
       "when": 1798735243353,
       "tag": "0018_account_security",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798735387891,
+      "tag": "0019_private_documents",
+      "breakpoints": true
     }
   ]
 }

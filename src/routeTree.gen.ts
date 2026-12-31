@@ -13,9 +13,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as ChartsTestRouteImport } from './routes/charts-test'
 import { Route as RichTextTestRouteImport } from './routes/rich-text-test'
+import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTransfersDownloadRouteImport } from './routes/api/transfers-download'
 import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-stage'
+import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
@@ -45,6 +47,11 @@ const RichTextTestRoute = RichTextTestRouteImport.update({
   path: '/rich-text-test',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
+  id: '/api/documents',
+  path: '/api/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -59,6 +66,11 @@ const ApiTransfersStageRoute = ApiTransfersStageRouteImport.update({
   id: '/api/transfers-stage',
   path: '/api/transfers-stage',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppDocumentsRoute = AppDocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
   id: '/notifications',
@@ -108,9 +120,11 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
+  '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
+  '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
@@ -125,9 +139,11 @@ export interface FileRoutesByTo {
   '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
+  '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
+  '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
@@ -143,9 +159,11 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
+  '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
+  '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
@@ -162,9 +180,11 @@ export interface FileRouteTypes {
     | '/app'
     | '/charts-test'
     | '/rich-text-test'
+    | '/api/documents'
     | '/api/health'
     | '/api/transfers-download'
     | '/api/transfers-stage'
+    | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
@@ -179,9 +199,11 @@ export interface FileRouteTypes {
     | '/app'
     | '/charts-test'
     | '/rich-text-test'
+    | '/api/documents'
     | '/api/health'
     | '/api/transfers-download'
     | '/api/transfers-stage'
+    | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
@@ -196,9 +218,11 @@ export interface FileRouteTypes {
     | '/app'
     | '/charts-test'
     | '/rich-text-test'
+    | '/api/documents'
     | '/api/health'
     | '/api/transfers-download'
     | '/api/transfers-stage'
+    | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
@@ -214,6 +238,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   ChartsTestRoute: typeof ChartsTestRoute
   RichTextTestRoute: typeof RichTextTestRoute
+  ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiTransfersDownloadRoute: typeof ApiTransfersDownloadRoute
   ApiTransfersStageRoute: typeof ApiTransfersStageRoute
@@ -252,6 +277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RichTextTestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/documents': {
+      id: '/api/documents'
+      path: '/api/documents'
+      fullPath: '/api/documents'
+      preLoaderRoute: typeof ApiDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -272,6 +304,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/transfers-stage'
       preLoaderRoute: typeof ApiTransfersStageRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/app/documents': {
+      id: '/app/documents'
+      path: '/documents'
+      fullPath: '/app/documents'
+      preLoaderRoute: typeof AppDocumentsRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/notifications': {
       id: '/app/notifications'
@@ -333,6 +372,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppDocumentsRoute: typeof AppDocumentsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppProjectsRoute: typeof AppProjectsRoute
@@ -341,6 +381,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppDocumentsRoute: AppDocumentsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppPaymentsRoute: AppPaymentsRoute,
   AppProjectsRoute: AppProjectsRoute,
@@ -355,6 +396,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   ChartsTestRoute: ChartsTestRoute,
   RichTextTestRoute: RichTextTestRoute,
+  ApiDocumentsRoute: ApiDocumentsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiTransfersDownloadRoute: ApiTransfersDownloadRoute,
   ApiTransfersStageRoute: ApiTransfersStageRoute,
@@ -366,13 +408,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

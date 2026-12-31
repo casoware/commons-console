@@ -37,6 +37,14 @@ An application write and the job it triggers can commit in the same transaction,
 
 `src/start.ts` registers telemetry before CSRF protection. Request bodies, URLs and payloads are not logged.
 
+## Private documents
+
+The Documents page calls a server function for paginated listings and version history. The application checks the exact second-factor session and the document grant in SQL before returning filenames or other metadata.
+
+`POST /api/documents` requires the configured origin and an authenticated session. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata and may specify a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author and timestamp. New documents grant the uploader read and append access. The transaction checks append permission again before assigning the next version number. Prior versions remain available.
+
+`GET /api/documents?version=<id>` checks read access to the requested version's document, verifies the stored length and SHA-256 digest, and rechecks access before delivering the attachment. The response disables caching and content sniffing. The browser never receives a filesystem path.
+
 ## Capabilities
 
 The application enables 14 of the 29 reusable [capabilities](CAPABILITIES.md). The catalog keeps the others available for independent installation. Each add-on has a contract in `capabilities/<id>/CAPABILITY.md`.

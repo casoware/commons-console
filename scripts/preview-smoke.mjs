@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { chromium } from "@playwright/test";
@@ -37,6 +38,54 @@ function compose(command, input) {
 	);
 	if (result.status !== 0)
 		throw new Error(`Preview command failed: ${command[0]}`);
+}
+
+async function verifyDocuments(page) {
+	await page.goto(`${env.PREVIEW_BASE_URL}/app/documents`);
+	const name = "test-minutes.txt";
+	const versions = ["original minutes", "corrected minutes"];
+	for (const [index, content] of versions.entries()) {
+		if (index)
+			await page.getByRole("button", { name: `Versions of ${name}` }).click();
+		const button = page.getByRole("button", {
+			name: index ? "Save version" : "Upload",
+			exact: true,
+		});
+		await button.waitFor();
+		await page.locator('input[type="file"]').setInputFiles({
+			name,
+			mimeType: "text/plain",
+			buffer: Buffer.from(content),
+		});
+		await button.click();
+		await page
+			.getByRole("link", { name: `Download ${name}, version ${index + 1}` })
+			.waitFor();
+	}
+	let versionUrl;
+	for (const [index, content] of versions.entries()) {
+		const link = page.getByRole("link", {
+			name: `Download ${name}, version ${index + 1}`,
+		});
+		versionUrl = await link.getAttribute("href");
+		const [download] = await Promise.all([
+			page.waitForEvent("download"),
+			link.click(),
+		]);
+		if (
+			download.suggestedFilename() !== name ||
+			(await readFile(await download.path(), "utf8")) !== content
+		)
+			throw new Error("Document version mismatch");
+	}
+	if (!versionUrl) throw new Error("Missing document URL");
+	const denied = await fetch(new URL(versionUrl, env.PREVIEW_BASE_URL));
+	if (
+		denied.status !== 401 ||
+		denied.headers.has("content-disposition") ||
+		(await denied.arrayBuffer()).byteLength !== 0
+	)
+		throw new Error("Anonymous document access must be denied");
 }
 
 async function verifyAccount() {
@@ -98,6 +147,7 @@ async function verifyAccount() {
 		const session = await auth("get-session");
 		if (session?.user?.email !== email || !session.user.twoFactorEnabled)
 			throw new Error("Second-factor sign-in failed");
+		await verifyDocuments(page);
 	} finally {
 		await browser.close();
 	}
@@ -125,10 +175,10 @@ try {
 	compose(["exec", "-T", "app", "test", "-f", "/app/private/marker"]);
 	compose(["exec", "-T", "app", "node", ".output/runtime-smoke.mjs"]);
 	await verifyAccount().catch(() => {
-		throw new Error("Preview account provisioning or sign-in failed");
+		throw new Error("Preview account or document verification failed");
 	});
 	console.info(
-		"Preview startup, jobs, persistent files and second-factor sign-in passed.",
+		"Preview startup, jobs, second-factor sign-in and private document versions passed.",
 	);
 } finally {
 	compose(["down", "--volumes", "--remove-orphans"]);

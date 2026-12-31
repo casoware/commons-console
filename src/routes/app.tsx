@@ -1,5 +1,6 @@
 import {
 	IconBell,
+	IconFiles,
 	IconFolder,
 	IconLogout,
 	IconSparkles,
@@ -66,6 +67,13 @@ function AppShell() {
 			<div className="mx-auto grid max-w-6xl md:grid-cols-[190px_1fr]">
 				<aside className="border-r p-4 max-md:border-b">
 					<nav className="space-y-1">
+						<Link
+							to="/app/documents"
+							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
+							activeProps={{ className: "bg-accent" }}
+						>
+							<IconFiles size={18} aria-hidden /> Documents
+						</Link>
 						<Link
 							to="/app/payments"
 							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"

@@ -1,12 +1,14 @@
 import { sql } from "drizzle-orm";
 import {
 	boolean,
+	check,
 	index,
 	integer,
 	pgTable,
 	text,
 	timestamp,
 	uniqueIndex,
+	uuid,
 } from "drizzle-orm/pg-core";
 import { tsvector, weightedSearchVector } from "../integrations/search/schema";
 
@@ -236,3 +238,76 @@ export {
 } from "../integrations/stripe/schema";
 
 export { fileUiFiles } from "./file-ui-schema";
+
+export const documents = pgTable(
+	"document",
+	{
+		id: uuid("id").primaryKey(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => user.id),
+		createdAt: timestamp("created_at", { withTimezone: true, precision: 3 })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 })
+			.defaultNow()
+			.notNull(),
+		currentVersion: integer("current_version").notNull(),
+	},
+	(t) => [
+		index("document_updated_idx").on(t.updatedAt, t.id),
+		index("document_creator_idx").on(t.createdBy),
+		check("document_current_version_positive", sql`${t.currentVersion} > 0`),
+	],
+);
+
+// Each row grants read access to this document. Writing another version
+// requires the separate append permission. A creator gets both on upload.
+export const documentAccess = pgTable(
+	"document_access",
+	{
+		documentId: uuid("document_id")
+			.notNull()
+			.references(() => documents.id),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id),
+		canAppend: boolean("can_append").default(false).notNull(),
+		grantedAt: timestamp("granted_at", { withTimezone: true, precision: 3 })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		uniqueIndex("document_access_user_idx").on(t.userId, t.documentId),
+		index("document_access_document_idx").on(t.documentId),
+	],
+);
+
+export const documentVersions = pgTable(
+	"document_version",
+	{
+		id: uuid("id").primaryKey(),
+		documentId: uuid("document_id")
+			.notNull()
+			.references(() => documents.id),
+		version: integer("version").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => user.id),
+		createdAt: timestamp("created_at", { withTimezone: true, precision: 3 })
+			.defaultNow()
+			.notNull(),
+		storageKey: text("storage_key").notNull(),
+		name: text("name").notNull(),
+		contentType: text("content_type").notNull(),
+		byteCount: integer("byte_count").notNull(),
+		sha256: text("sha256").notNull(),
+	},
+	(t) => [
+		uniqueIndex("document_version_number_idx").on(t.documentId, t.version),
+		uniqueIndex("document_version_key_idx").on(t.storageKey),
+		index("document_version_creator_idx").on(t.createdBy),
+		check("document_version_positive", sql`${t.version} > 0`),
+		check("document_version_bytes_positive", sql`${t.byteCount} > 0`),
+	],
+);
