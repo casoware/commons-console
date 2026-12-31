@@ -23,7 +23,7 @@ The catalog retains all twenty-nine add-ons. Each is opt-in for clean consumers.
 | `jobs` | `postgres-jobs` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Jobs](../capabilities/jobs/CAPABILITY.md) |
 | `api-platform` | `api-platform` | Done | Disabled | No | `better-auth`, `drizzle` | None | None beyond baseline PostgreSQL | [API Platform](../capabilities/api-platform/CAPABILITY.md) |
 | `observability` | `observability` | Done | Enabled | No | None | None | Optional OTLP | [Observability](../capabilities/observability/CAPABILITY.md) |
-| `object-storage` | `object-storage` | Done | Enabled | No | None | None | S3 only when used | [Object Storage](../capabilities/object-storage/CAPABILITY.md) |
+| `object-storage` | `object-storage` | Done | Disabled | No | None | None | S3 only when used | [Object Storage](../capabilities/object-storage/CAPABILITY.md) |
 | `command-system` | `command-system` | Done | Disabled | No | None | None | None | [Command System](../capabilities/command-system/CAPABILITY.md) |
 | `markdown-code` | `markdown-code` | Done | Disabled | No | None | None | None | [Markdown / Code Content](../capabilities/markdown-code/CAPABILITY.md) |
 | `flow-canvas` | `flow-canvas` | Done | Disabled | No | None | None | None | [Flow / Canvas](../capabilities/flow-canvas/CAPABILITY.md) |
@@ -201,7 +201,7 @@ Notifications owns durable records/read state and uses caller DB/transaction exe
 
 The integrated migration journal retains both original additive SQL files and timestamps: Search is entry 4 (`0004_search`) and Notifications entry 5 (`0004_tough_mindworm`). Snapshot 0004 remains Search; snapshot 0005 combines both schemas and links to snapshot 0004. Applied baseline migrations are unchanged. Branch-specific deployed databases must be reviewed against their recorded migration history before upgrade.
 
-Import / Export is completed: [contract](../capabilities/import-export/CAPABILITY.md). It requires Jobs and a writable private directory shared by the app and worker. Notifications and Audit remain optional. Clean consumers remain opt-in.
+Import / Export is completed: [contract](../capabilities/import-export/CAPABILITY.md). It requires Jobs and a writable private directory. Notifications and Audit remain optional. Clean consumers remain opt-in.
 
 ## Stripe
 

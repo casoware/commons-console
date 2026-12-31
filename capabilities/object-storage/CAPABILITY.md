@@ -2,7 +2,7 @@
 
 Private object operations use a published S3 package. Raw SDK access is reserved for provisioning and provider fixture commands. Operations make a single attempt.
 
-Status: done; optional (`defaultInstalled: false`). Enabled in the reference application for continuous verification. Root application enablement is separate from consumer defaults.
+Status: done; optional (`defaultInstalled: false`). This application uses private local files and does not install this add-on.
 
 ## Requirements
 

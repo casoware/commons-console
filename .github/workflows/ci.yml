@@ -95,10 +95,9 @@ jobs:
       - run: docker compose run --rm jobs-migrate
       - run: bun run production:smoke
       - run: docker compose run --rm worker node .output/notifications-smoke.mjs
-      - name: Verify Import and Export on both real storage providers
+      - name: Verify CSV transfers with private local files
         run: |
           bun run import-export:unit
-          bun run storage:abort
           bun run import-export:compat
       - name: Verify Stripe local protocol and migration upgrades
         run: |
@@ -117,8 +116,6 @@ jobs:
           bun run notifications:smoke
           bun run notifications:compat
           bun run notifications:delivery
-      - name: Verify both storage providers, optional reference telemetry and Garage UI
-        run: STORAGE_SMOKE_IMAGE=commons-console:local STORAGE_SMOKE_SCRIPT=scripts/storage-reference-smoke.ts bun run storage:compat --garage-ui
       - name: Verify SMTP, Chaos, Better Auth and production magic-link delivery
         run: bun run email:compat --reference --production
       # Generic capability tests also invoke installed real-browser reference fixtures.

@@ -12,13 +12,10 @@ RUN bun run build \
   && bun build scripts/jobs-worker.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/jobs-worker.mjs \
   && bun build scripts/webhooks-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/webhooks-smoke.mjs \
   && bun build scripts/notifications-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/notifications-smoke.mjs \
-  && bun build scripts/storage-check.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/storage-check.mjs \
-  && bun build scripts/storage-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/storage-smoke.mjs \
   && bun build scripts/email-check.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/email-check.mjs \
   && bun build scripts/email-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/email-smoke.mjs \
   && bun build scripts/import-export-crash-worker.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-crash-worker.mjs \
   && bun build scripts/import-export-unit.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-unit.mjs \
-  && bun build scripts/storage-abort-fixture.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/storage-abort-fixture.mjs \
   && bun build scripts/import-export-operator.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-operator.mjs \
   && bun build scripts/import-export-fixture.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-fixture.mjs \
   && bun build scripts/stripe-worker-fixture.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/stripe-worker-fixture.mjs \

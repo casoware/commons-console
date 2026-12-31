@@ -22,7 +22,6 @@ Authentication ends at `/api/auth/$`. Better Auth keeps users, accounts and sess
 | `appearance` | Source of the theme; `src/theme.css` is generated from it |
 | `capabilities` | Catalog, contracts and installable source of the optional capabilities |
 | `scripts` | Operational tools, fixtures and smoke tests; the application does not import them |
-| `infrastructure` | Configuration for local development services |
 | `e2e` | Playwright tests |
 | `fixtures` | Test data |
 
@@ -36,4 +35,6 @@ An application write and the job it triggers can commit in the same transaction,
 
 ## Capabilities
 
-The 29 capabilities are optional features that are all enabled in this repository at the moment. Each has a contract in `capabilities/<id>/CAPABILITY.md`; see [Capabilities](CAPABILITIES.md) for the model, dependencies and removal rules. Optional services (S3, SMTP, Valkey, payment and commerce providers) are contacted only when they are configured and used.
+The application enables 14 of the 29 reusable [capabilities](CAPABILITIES.md). The catalog keeps the others available for independent installation. Each add-on has a contract in `capabilities/<id>/CAPABILITY.md`.
+
+Import and export files live in `private/`, outside the web root. Only an authenticated, authorized request can download an export. File paths never come from the browser. Back up this directory with the database.
