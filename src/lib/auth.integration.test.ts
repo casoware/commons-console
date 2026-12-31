@@ -1,144 +1,178 @@
-import { createHash, randomBytes } from "node:crypto";
-import { type BetterAuthOptions, betterAuth } from "better-auth";
-import { magicLink } from "better-auth/plugins/magic-link";
-import { eq, like } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
+import { betterAuth } from "better-auth";
+import { eq } from "drizzle-orm";
+import { expect, it } from "vitest";
 import { db } from "#/db";
-import { session, user, verification } from "#/db/schema";
-import { auth } from "./auth";
+import { user, verification } from "#/db/schema";
+import { auth, verifiedSession } from "./auth";
 
-const address = `auth-regression-${crypto.randomUUID()}@example.test`;
-let deliveredUrl = "";
-// Reuse the reference configuration/adapter with an in-process test transport.
-// No real provider or SMTP credentials are added.
-const testAuth = betterAuth({
-	...auth.options,
-	plugins: [
-		...auth.options.plugins.filter(
-			(plugin) => !["magic-link", "tanstack-start-cookies"].includes(plugin.id),
-		),
-		magicLink({
-			storeToken: "hashed",
-			async sendMagicLink({ url }) {
-				deliveredUrl = url;
+it("requires verified email and a per-session factor, including after a password reset", async () => {
+	const email = `security-${randomUUID()}@example.test`;
+	const id = randomUUID(),
+		password = randomUUID();
+	let reset = "";
+	const instance = betterAuth({
+		...auth.options,
+		emailAndPassword: {
+			...auth.options.emailAndPassword,
+			async sendResetPassword({ token }) {
+				reset = token;
 			},
-		}),
-	],
-});
-const base = auth.options.baseURL as string;
-const verificationPrefix = `auth-state:regression-${crypto.randomUUID()}-`;
-
-afterAll(async () => {
-	await db.delete(user).where(eq(user.email, address));
-	await db
-		.delete(verification)
-		.where(like(verification.identifier, `${verificationPrefix}%`));
-	await db.delete(verification).where(like(verification.value, `%${address}%`));
-});
-
-describe("Better Auth passwordless regression", () => {
-	it("keeps global identifier hashing unset and passwords disabled", () => {
-		const options: BetterAuthOptions = auth.options;
-		expect(options.verification?.storeIdentifier).toBeUndefined();
-		expect(auth.options.emailAndPassword?.enabled).toBe(false);
+		},
 	});
-	it("stores a purpose-prefixed token hash, creates a human session and rejects replay", async () => {
-		const response = await testAuth.handler(
-			new Request(`${base}/api/auth/sign-in/magic-link`, {
-				method: "POST",
-				headers: { "content-type": "application/json", origin: base },
-				body: JSON.stringify({ email: address, callbackURL: "/app" }),
-			}),
-		);
-		expect(response.status).toBe(200);
-		const token = new URL(deliveredUrl).searchParams.get("token");
-		if (!token) throw new Error("Missing test token");
-		const rows = await db.select().from(verification);
-		const stored = rows.find((row) => row.value.includes(address));
-		expect(stored?.identifier.startsWith("magic-link:")).toBe(true);
-		expect(stored?.identifier.includes(token)).toBe(false);
-		const verified = await testAuth.handler(new Request(deliveredUrl));
-		expect(verified.status).toBe(302);
-		expect(new URL(verified.headers.get("location") || "", base).pathname).toBe(
-			"/app",
-		);
-		const cookie = verified.headers.get("set-cookie") || "";
-		expect(cookie).toContain("session_token");
-		const restored = await testAuth.api.getSession({
-			headers: new Headers({ cookie }),
-		});
-		expect(restored?.user.email).toBe(address);
-		expect(restored?.user.emailVerified).toBe(true);
-		const replay = await testAuth.handler(new Request(deliveredUrl));
-		expect(replay.headers.get("set-cookie") || "").not.toContain(
-			"session_token",
-		);
-		expect(replay.headers.get("location")).toContain("error=");
-	});
-	it("rejects auth-state identifiers as Magic Links without consuming their rows", async () => {
-		const token = randomBytes(32).toString("base64url");
-		const context = await testAuth.$context;
-		// Use the native auth-state prefix and a Magic-Link-shaped value deliberately:
-		// even a compatible JSON shape must not cross verification purposes.
-		const identifier = `${verificationPrefix}${token}`;
-		await context.internalAdapter.createVerificationValue({
-			identifier,
-			value: JSON.stringify({ email: address, name: "Regression" }),
-			expiresAt: new Date(Date.now() + 60_000),
-		});
-		const [owner] = await db.select().from(user).where(eq(user.email, address));
-		if (!owner) throw new Error("Missing fixture owner");
-		const ownedSessions = () =>
-			db.select().from(session).where(eq(session.userId, owner.id));
-		const before = await ownedSessions();
-		const response = await testAuth.handler(
-			new Request(
-				`${base}/api/auth/magic-link/verify?token=${encodeURIComponent(identifier.slice("auth-state:".length))}&callbackURL=/app`,
-			),
-		);
-		expect(response.headers.get("set-cookie") || "").not.toContain(
-			"session_token",
-		);
-		expect(response.headers.get("location")).toContain("error=");
+	const base = auth.options.baseURL;
+	function browser() {
+		const jar = new Map<string, string>();
+		function headers() {
+			return new Headers({
+				"content-type": "application/json",
+				origin: base,
+				cookie: [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
+			});
+		}
+		return {
+			async post(path: string, body: object) {
+				const response = await instance.handler(
+					new Request(`${base}/api/auth/${path}`, {
+						method: "POST",
+						headers: headers(),
+						body: JSON.stringify(body),
+					}),
+				);
+				for (const cookie of response.headers.getSetCookie()) {
+					const [name, value] = cookie.split(";")[0].split("=");
+					if (value) jar.set(name, value);
+					else jar.delete(name);
+				}
+				return response;
+			},
+			async verified() {
+				return !!(await verifiedSession(headers()));
+			},
+		};
+	}
+	const first = browser(),
+		other = browser();
+	try {
 		expect(
-			await context.internalAdapter.findVerificationValue(identifier),
-		).toBeTruthy();
-		expect(await ownedSessions()).toHaveLength(before.length);
-	});
-	it("rejects expired links and pre-upgrade unprefixed verification identifiers", async () => {
-		const token = randomBytes(32).toString("base64url");
-		const digest = createHash("sha256").update(token).digest("base64url");
-		const context = await testAuth.$context;
-		await context.internalAdapter.createVerificationValue({
-			identifier: digest,
-			value: JSON.stringify({ email: address }),
-			expiresAt: new Date(Date.now() + 60_000),
-		});
-		const legacy = await testAuth.handler(
-			new Request(
-				`${base}/api/auth/magic-link/verify?token=${token}&callbackURL=/app`,
-			),
-		);
-		expect(legacy.headers.get("set-cookie") || "").not.toContain(
-			"session_token",
-		);
-		expect(legacy.headers.get("location")).toContain("error=");
+			(await first.post("sign-up/email", { name: "Example", email, password }))
+				.ok,
+		).toBe(false);
+		await db.insert(user).values({ id, email, name: "Fixture" });
+		await first.post("request-password-reset", { email });
+		expect(!!reset).toBe(true);
+		const stored = await db
+			.select()
+			.from(verification)
+			.where(eq(verification.value, id));
+		expect(stored.some((row) => row.identifier.includes(reset))).toBe(false);
 		expect(
-			await context.internalAdapter.findVerificationValue(digest),
-		).toBeTruthy();
-		await context.internalAdapter.createVerificationValue({
-			identifier: `magic-link:${digest}`,
-			value: JSON.stringify({ email: address }),
-			expiresAt: new Date(Date.now() - 60_000),
-		});
-		const expired = await testAuth.handler(
-			new Request(
-				`${base}/api/auth/magic-link/verify?token=${token}&callbackURL=/app`,
-			),
+			(
+				await first.post("reset-password", {
+					token: reset,
+					newPassword: password,
+				})
+			).ok,
+		).toBe(true);
+		expect(
+			(
+				await first.post("reset-password", {
+					token: reset,
+					newPassword: password,
+				})
+			).ok,
+		).toBe(false);
+		expect((await first.post("sign-in/email", { email, password })).ok).toBe(
+			true,
 		);
-		expect(expired.headers.get("set-cookie") || "").not.toContain(
-			"session_token",
+		expect(await first.verified()).toBe(false);
+		expect((await other.post("sign-in/email", { email, password })).ok).toBe(
+			true,
 		);
-		expect(expired.headers.get("location")).toContain("error=");
-	});
-});
+		const setup = await first.post("two-factor/enable", { password });
+		expect(setup.status).toBe(200);
+		const { totpURI, backupCodes } = await setup.json();
+		const key = new URL(totpURI).searchParams.get("secret") ?? "";
+		const otp = createOTP(base32.decode(key));
+		expect(
+			(await first.post("two-factor/verify-totp", { code: await otp.totp() }))
+				.status,
+		).toBe(200);
+		expect(await first.verified()).toBe(true);
+		// Also covers the pending session shape used by social callbacks.
+		expect(await other.verified()).toBe(false);
+		expect(
+			(
+				await other.post("link-social", {
+					provider: "google",
+					callbackURL: "/app/security",
+				})
+			).status,
+		).toBe(403);
+		expect(
+			(await other.post("two-factor/verify-totp", { code: "invalid" })).ok,
+		).toBe(false);
+		expect(await other.verified()).toBe(false);
+		expect(
+			(await other.post("two-factor/generate-backup-codes", { password })).ok,
+		).toBe(false);
+		expect((await other.post("two-factor/enable", { password })).ok).toBe(
+			false,
+		);
+		expect((await other.post("two-factor/disable", { password })).ok).toBe(
+			false,
+		);
+		expect(
+			(await other.post("two-factor/verify-totp", { code: await otp.totp() }))
+				.ok,
+		).toBe(true);
+		expect(await other.verified()).toBe(true);
+		const next = browser();
+		const challenge = await next.post("sign-in/email", { email, password });
+		expect((await challenge.json()).twoFactorRedirect).toBe(true);
+		expect(await next.verified()).toBe(false);
+		expect(
+			(
+				await next.post("two-factor/verify-backup-code", {
+					code: backupCodes[0],
+				})
+			).status,
+		).toBe(200);
+		expect(await next.verified()).toBe(true);
+		const replay = browser();
+		await replay.post("sign-in/email", { email, password });
+		expect(
+			(
+				await replay.post("two-factor/verify-backup-code", {
+					code: backupCodes[0],
+				})
+			).ok,
+		).toBe(false);
+		expect(await replay.verified()).toBe(false);
+		expect(
+			(await replay.post("two-factor/verify-totp", { code: await otp.totp() }))
+				.status,
+		).toBe(200);
+		expect(await replay.verified()).toBe(true);
+		expect((await replay.post("revoke-other-sessions", {})).ok).toBe(true);
+		expect(await first.verified()).toBe(false);
+		await replay.post("request-password-reset", { email });
+		const newPassword = randomUUID();
+		expect(
+			(await replay.post("reset-password", { token: reset, newPassword })).ok,
+		).toBe(true);
+		expect(await replay.verified()).toBe(false);
+		expect(
+			(
+				await (
+					await replay.post("sign-in/email", { email, password: newPassword })
+				).json()
+			).twoFactorRedirect,
+		).toBe(true);
+	} finally {
+		await db.delete(verification).where(eq(verification.value, id));
+		await db.delete(user).where(eq(user.id, id));
+	}
+}, 30000);

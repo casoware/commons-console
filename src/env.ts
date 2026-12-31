@@ -6,10 +6,6 @@ const DEVELOPMENT_DATABASE_URL =
 const DEVELOPMENT_AUTH_SECRET = "development-only-secret-change-me-now";
 const DEVELOPMENT_APP_URL = "http://localhost:3000";
 
-const optionalUrl = z.preprocess(
-	(value) => (value === "" ? undefined : value),
-	z.url().optional(),
-);
 const optionalString = z.preprocess(
 	(value) => (value === "" ? undefined : value),
 	z.string().min(1).optional(),
@@ -41,12 +37,10 @@ export function serverSchemaFor(nodeEnv: string | undefined) {
 						message: "APP_BASE_URL must not use localhost in production",
 					})
 			: z.url().default(DEVELOPMENT_APP_URL),
-		GITHUB_CLIENT_ID: optionalString,
-		GITHUB_CLIENT_SECRET: optionalString,
-		OIDC_DISCOVERY_URL: optionalUrl,
-		OIDC_CLIENT_ID: optionalString,
-		OIDC_CLIENT_SECRET: optionalString,
-		MAGIC_LINK_ENABLED: z.enum(["true", "false"]).default("false"),
+		GOOGLE_CLIENT_ID: optionalString,
+		GOOGLE_CLIENT_SECRET: optionalString,
+		FACEBOOK_CLIENT_ID: optionalString,
+		FACEBOOK_CLIENT_SECRET: optionalString,
 		NODE_ENV: z
 			.enum(["development", "test", "production"])
 			.default("development"),

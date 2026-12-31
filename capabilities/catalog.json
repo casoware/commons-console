@@ -30,19 +30,11 @@
       },
       {
         "id": "authentication",
-        "displayName": "Better Auth without passwords"
+        "displayName": "Better Auth with verified email, password and a second factor"
       },
       {
-        "id": "github-oauth",
-        "displayName": "GitHub OAuth"
-      },
-      {
-        "id": "generic-oidc",
-        "displayName": "Generic OIDC"
-      },
-      {
-        "id": "pocket-id-provisioning",
-        "displayName": "Pocket ID development provisioning"
+        "id": "linked-sign-in",
+        "displayName": "Optional linked Google and Facebook sign-in"
       },
       {
         "id": "tailwind",
@@ -583,7 +575,7 @@
           "description": "Recommended local-development SMTP capture service."
         }
       ],
-      "summary": "SMTP-first transactional email and Better Auth magic-link delivery.",
+      "summary": "Transactional SMTP delivery and password setup messages.",
       "scripts": [
         "email:check",
         "email:smoke",

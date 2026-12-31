@@ -14,6 +14,7 @@ export const user = pgTable("user", {
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
 	email: text("email").notNull().unique(),
+	twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 	emailVerified: boolean("email_verified").default(false).notNull(),
 	image: text("image"),
 	createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
@@ -39,6 +40,7 @@ export const session = pgTable(
 		updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
 			.defaultNow()
 			.notNull(),
+		factorVerified: boolean("factor_verified").default(false).notNull(),
 		activeOrganizationId: text("active_organization_id"),
 		ipAddress: text("ip_address"),
 		userAgent: text("user_agent"),
@@ -47,6 +49,27 @@ export const session = pgTable(
 			.references(() => user.id, { onDelete: "cascade" }),
 	},
 	(table) => [index("session_user_idx").on(table.userId)],
+);
+
+export const twoFactor = pgTable(
+	"two_factor",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		secret: text("secret").notNull(),
+		backupCodes: text("backup_codes").notNull(),
+		verified: boolean("verified").notNull().default(false),
+		failedVerificationCount: integer("failed_verification_count")
+			.notNull()
+			.default(0),
+		lockedUntil: timestamp("locked_until", { withTimezone: true }),
+	},
+	(table) => [
+		uniqueIndex("two_factor_user_idx").on(table.userId),
+		index("two_factor_secret_idx").on(table.secret),
+	],
 );
 
 export const account = pgTable(

@@ -28,9 +28,11 @@ test("enabled capabilities are complete, opt-in and include their requirements",
 		expect(capability?.defaultInstalled).toBe(false);
 		expect(enabled).toEqual(expect.arrayContaining(capability?.requires ?? []));
 	}
-	// Email runtime and awaited auth delivery must survive merges from the older base.
+	// Password setup must await email delivery.
 	expect(pkg.dependencies.nodemailer).toBeTruthy();
-	expect(readFileSync("src/lib/auth.ts", "utf8")).toContain("sendMagicLink");
+	expect(readFileSync("src/lib/auth.ts", "utf8")).toContain(
+		"sendResetPassword",
+	);
 	expect(readFileSync("src/lib/auth.ts", "utf8")).toContain(
 		"await getApplicationEmail().sendEmail",
 	);

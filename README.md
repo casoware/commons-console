@@ -33,7 +33,7 @@ The application includes sign-in, PostgreSQL migrations, background jobs, email,
 ```bash
 cp .env.example .env.local
 bun install --frozen-lockfile
-docker compose up -d postgres
+docker compose --env-file .env.local -p commons-console-dev up -d --wait postgres
 bun run db:migrate
 bun run jobs:migrate
 bun run dev
@@ -41,13 +41,23 @@ bun run dev
 
 Open <http://localhost:3000>. The database defaults in `.env.example` match `compose.yaml`.
 
-There is no password login. Configure at least one way to sign in, in `.env.local`:
+### Sign-in and recovery
 
-| Method | Settings |
-| --- | --- |
-| Link by email | `MAGIC_LINK_ENABLED=true` and the SMTP settings. `bun run email:dev:mailpit` starts a local inbox that never forwards mail. |
-| OpenID Connect | `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`. Callback: `http://localhost:3000/api/auth/callback/oidc` |
-| GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`. Callback: `http://localhost:3000/api/auth/callback/github` |
+Public registration is closed. Provision each named account from the server. Set up SMTP in `.env.local` before provisioning. For local development, run `bun run email:dev:mailpit`, set `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURITY=opportunistic` and `EMAIL_FROM_ADDRESS=sender@example.test`, then restart the development server.
+
+Supply a name and email on standard input. For example, to create a development account, run
+
+```bash
+printf '%s\n' '{"name":"Sample Member","email":"member@example.test"}' | bun run auth:provision
+```
+
+In a running application container use `docker compose exec -T app node .output/provision-account.mjs` with the same input. Repeating the command sends a new setup email without changing the existing name or granting any role.
+
+Open the email in [local Mailpit](http://127.0.0.1:8025) or the configured mailbox. The link expires in 30 minutes. Setting a password confirms access to that address. Sign in with the new password, enter the setup key into a time-based authenticator app, save the single-use recovery codes separately and verify a six-digit code.
+
+**Forgot password?** sends a fresh setup link. Resetting the password revokes existing sessions and keeps the authenticator requirement. Select your email in the application header to sign out other devices or replace recovery codes. Keep the installation’s authentication secret safe and stable. It protects the stored authenticator data.
+
+Google and Facebook are optional sign-in methods. Set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or both `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET`. Register the callback URL formed from `APP_BASE_URL` plus `/api/auth/callback/google` or `/api/auth/callback/facebook`. Sign in with a password and a second factor first, then link a matching provider account under Account security. Social sign-in still requires a second factor.
 
 A production start fails unless `DATABASE_URL`, a `BETTER_AUTH_SECRET` of at least 32 characters and a non-localhost `APP_BASE_URL` are set.
 

@@ -14,7 +14,7 @@ Nodemailer **11.1.0** is the pinned provider-neutral SMTP transport; it ships it
 
 ## Configuration
 
-Configuration is lazy: import/build/start works without SMTP while unused. `resolveEmailConfig()` and `validateEmailConfig()` validate structure without networking. Enabled reference magic links validate structure at auth initialization; SMTP availability never gates startup or `/api/health`.
+Configuration is lazy: import/build/start works without SMTP while unused. `resolveEmailConfig()` and `validateEmailConfig()` validate structure without networking. Password setup and reset require SMTP.
 
 | Variable | Contract |
 | --- | --- |
@@ -30,7 +30,7 @@ Certificate validation cannot be disabled through v1 config. Connection/greeting
 
 ## Server API and safety
 
-`src/integrations/email/*.server.ts` exports `createEmail(config?, operationHook?)`, `getEmail()`, `closeEmail()`, `sendEmail()`, `verifyEmailTransport()`, configuration helpers, `EmailError` and `renderMagicLinkEmail()` from their corresponding modules. Never import these into browser code.
+`src/integrations/email/*.server.ts` exports `createEmail(config?, operationHook?)`, `getEmail()`, `closeEmail()`, `sendEmail()`, `verifyEmailTransport()`, configuration helpers, `EmailError` and `renderPasswordEmail()` from their corresponding modules. Never import these into browser code.
 
 ```ts
 import { getEmail } from './src/integrations/email/email.server'
@@ -70,7 +70,7 @@ Host-app ports above are not container addresses. An app on the same Docker netw
 
 ## Application integrations
 
-Reference `src/lib/auth.ts` retains Better Auth `storeToken: 'hashed'` and existing OAuth/OIDC. When `MAGIC_LINK_ENABLED=true`, the awaited sender uses Email and validates the generated URL against `APP_BASE_URL` origin. Both text and escaped accessible HTML are delivered; there are no external resources. Browser failures are static 503 messages. The old console-link fallback is removed; inspect Mailpit instead. Disabled magic links need no SMTP configuration.
+The application awaits delivery of password setup and reset links, uses a canonical origin and stores hashed verification identifiers. A reset never creates a session or removes a second factor.
 
 `src/lib/email.server.ts` is optional application-owned Observability wiring, absent from reusable assets. It records `app.email.*` send/verify, finite outcome/security, duration and recipient-count measurements; never addresses/subject/body/token/Message-ID/SMTP host/user/raw responses. Remove the wrapper and call `getEmail()` directly to keep Email without telemetry.
 
@@ -82,6 +82,6 @@ An application-owned Jobs handler may call Email and consult safe `EmailError.re
 
 ## Lifecycle and verification
 
-To remove it from the application: remove runtime/scripts/packages/env/Compose and optional wrapper, disable/remove magic links or explicitly choose another sender, remove reference enablement. Never restore console-link logging. No DB schema, provider account, DNS or remote credentials are removed. Reusable authoring pruning is a separate decision.
+To remove it from the application: remove runtime/scripts/packages/env/Compose and optional wrapper, provide another sender for password setup and reset, remove reference enablement. Never restore console-link logging. No DB schema, provider account, DNS or remote credentials are removed. Reusable authoring pruning is a separate decision.
 
 Clean fixture proves backendless install/types/build without SMTP, unit and real Mailpit/Chaos tests, runtime/package removal and types/build afterward. Root `email:compat --reference` proves real Better Auth delivery, persisted hashed token, canonical escaped link, no telemetry leak and verification/session. `--production` additionally probes the actual Node production image. Run ordinary governance/lint/types/tests/build/E2E, all add-on fixtures and full container CI.

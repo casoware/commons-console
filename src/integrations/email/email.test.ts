@@ -12,7 +12,7 @@ import {
 	validateMessage,
 } from "./email.server";
 import { EmailError, emailError } from "./errors.server";
-import { renderMagicLinkEmail } from "./magic-link.server";
+import { renderPasswordEmail } from "./password.server";
 
 const env = {
 	SMTP_HOST: "localhost",
@@ -199,7 +199,7 @@ describe("Email configuration and safety", () => {
 			);
 	});
 });
-describe("Email errors and magic-link rendering", () => {
+describe("Email errors and password email rendering", () => {
 	it("classifies failures conservatively and serializes only safe data", () => {
 		for (const [input, code, retryable] of [
 			[{ responseCode: 451 }, "temporary-rejection", true],
@@ -229,9 +229,8 @@ describe("Email errors and magic-link rendering", () => {
 		}
 	});
 	it("escapes HTML, keeps plain text and accepts only canonical HTTP origins", () => {
-		const url =
-			"https://app.example.test/api/auth/magic-link/verify?token=opaque&callbackURL=%2F";
-		const rendered = renderMagicLinkEmail({
+		const url = "https://app.example.test/#reset=opaque&callbackURL=%2F";
+		const rendered = renderPasswordEmail({
 			appName: "<Starter> & Friends",
 			url,
 			appBaseUrl: "https://app.example.test",
@@ -247,7 +246,7 @@ describe("Email errors and magic-link rendering", () => {
 		])
 			assert.throws(
 				() =>
-					renderMagicLinkEmail({
+					renderPasswordEmail({
 						appName: "Starter",
 						url: unsafe,
 						appBaseUrl: "https://app.example.test",

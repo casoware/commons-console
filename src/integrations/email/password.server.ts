@@ -9,7 +9,7 @@ const escapeHtml = (value: string) =>
 				char
 			] ?? char,
 	);
-export function renderMagicLinkEmail(input: {
+export function renderPasswordEmail(input: {
 	appName: string;
 	url: string;
 	appBaseUrl: string;
@@ -34,8 +34,8 @@ export function renderMagicLinkEmail(input: {
 	const name = escapeHtml(input.appName),
 		href = escapeHtml(link.href);
 	return {
-		subject: `Sign in to ${input.appName}`,
-		text: `Sign in to ${input.appName}\n\n${link.href}\n\nIf you did not request this link, ignore this message.`,
-		html: `<!doctype html><html lang="en"><body><h1>Sign in to ${name}</h1><p><a href="${href}">Sign in to ${name}</a></p><p>If you did not request this link, ignore this message.</p></body></html>`,
+		subject: `Set your password for ${input.appName}`,
+		text: `Set your password for ${input.appName}\n\n${link.href}\n\nThis link expires in 30 minutes. If you did not request this link, ignore this message.`,
+		html: `<!doctype html><html lang="en"><body><h1>Set your password for ${name}</h1><p><a href="${href}">Set your password for ${name}</a></p><p>This link expires in 30 minutes. If you did not request this link, ignore this message.</p></body></html>`,
 	};
 }

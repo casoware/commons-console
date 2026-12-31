@@ -7,7 +7,7 @@ import {
 	operationDeadline,
 	readBounded,
 } from "#/integrations/stripe/transport.server";
-import { auth } from "#/lib/auth";
+import { verifiedSession } from "#/lib/auth";
 import { referenceStripe } from "#/lib/stripe.server";
 export const Route = createFileRoute("/api/integrations/stripe/$action")({
 	server: {
@@ -16,9 +16,7 @@ export const Route = createFileRoute("/api/integrations/stripe/$action")({
 				const deadline = operationDeadline(request.signal);
 				const headers = { "cache-control": "no-store" };
 				try {
-					const session = await auth.api.getSession({
-						headers: request.headers,
-					});
+					const session = await verifiedSession(request.headers);
 					if (!session) throw new StripeCapabilityError("unauthenticated");
 					if (
 						request.headers.get("origin") !==

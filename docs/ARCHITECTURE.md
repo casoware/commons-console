@@ -6,7 +6,9 @@
 
 The application uses native server routes for callbacks and service endpoints. It has no machine credentials or public project API.
 
-Authentication ends at `/api/auth/$`. Better Auth keeps users, accounts and sessions in PostgreSQL. `/app` restores the user in `beforeLoad` and redirects anonymous visitors. That redirect is a convenience: each query still includes the authenticated owner.
+Better Auth handles `/api/auth/$`. An operator provisions a named account. The emailed setup link proves control of its address before password sign-in. Only authenticated users who verified their second factor can explicitly link Google or Facebook.
+
+The application checks `verifiedSession` for every protected server function, payment endpoint, transfer and realtime connection. PostgreSQL records second-factor verification on each session separately. Signing in through a social provider or finishing enrollment on another device cannot grant access. Protected operations still check resource ownership in SQL.
 
 ## Directories
 

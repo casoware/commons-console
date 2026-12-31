@@ -42,9 +42,13 @@ function AppShell() {
 					</Link>
 					<div className="flex items-center gap-3">
 						<ThemeSelector />
-						<span className="hidden text-sm text-muted-foreground sm:block">
-							{user.email}
-						</span>
+						<Link
+							to="/app/security"
+							className="text-sm font-medium hover:underline"
+						>
+							<span className="sm:hidden">Account</span>
+							<span className="hidden sm:inline">{user.email}</span>
+						</Link>
 						<button
 							type="button"
 							aria-label="Sign out"

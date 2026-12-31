@@ -25,7 +25,7 @@ import {
 	applicationPolicy,
 	personalPolicyContext,
 } from "#/lib/application-policy.server";
-import { auth } from "#/lib/auth";
+import { verifiedSession } from "#/lib/auth";
 import { createNotificationInTransaction } from "../../integrations/notifications/transaction.server";
 import {
 	applicationRealtime,
@@ -44,12 +44,12 @@ const projectFields = {
 };
 
 export async function requireUser() {
-	const session = await auth.api.getSession({ headers: getRequestHeaders() });
+	const session = await verifiedSession(getRequestHeaders());
 	if (!session?.user) throw new Error("UNAUTHORIZED");
 	return session.user;
 }
 export async function currentUser() {
-	const session = await auth.api.getSession({ headers: getRequestHeaders() });
+	const session = await verifiedSession(getRequestHeaders());
 	return session?.user ?? null;
 }
 export async function findProjectsForOwner(

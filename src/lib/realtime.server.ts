@@ -31,8 +31,8 @@ export async function authorizeRealtime(
 				new URL(process.env.APP_BASE_URL ?? "http://localhost:3000").origin
 		)
 			throw new RealtimeError("unauthorized");
-		const { auth } = await import("./auth");
-		const session = await auth.api.getSession({ headers: request.headers });
+		const { verifiedSession } = await import("./auth");
+		const session = await verifiedSession(request.headers);
 		if (!session?.user) throw new RealtimeError("unauthorized");
 		const channel = recipientChannel(session.user.id);
 		return [channel];

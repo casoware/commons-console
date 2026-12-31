@@ -19,6 +19,7 @@ import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-st
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
+import { Route as AppSecurityRouteImport } from './routes/app.security'
 import { Route as AppTransfersRouteImport } from './routes/app.transfers'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiIntegrationsStripeActionRouteImport } from './routes/api/integrations/stripe/$action'
@@ -74,6 +75,11 @@ const AppProjectsRoute = AppProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSecurityRoute = AppSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTransfersRoute = AppTransfersRouteImport.update({
   id: '/transfers',
   path: '/transfers',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/security': typeof AppSecurityRoute
   '/app/transfers': typeof AppTransfersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/security': typeof AppSecurityRoute
   '/app/transfers': typeof AppTransfersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/security': typeof AppSecurityRoute
   '/app/transfers': typeof AppTransfersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
+    | '/app/security'
     | '/app/transfers'
     | '/api/auth/$'
     | '/api/integrations/stripe/$action'
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
+    | '/app/security'
     | '/app/transfers'
     | '/api/auth/$'
     | '/api/integrations/stripe/$action'
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/app/notifications'
     | '/app/payments'
     | '/app/projects'
+    | '/app/security'
     | '/app/transfers'
     | '/api/auth/$'
     | '/api/integrations/stripe/$action'
@@ -282,6 +294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/security': {
+      id: '/app/security'
+      path: '/security'
+      fullPath: '/app/security'
+      preLoaderRoute: typeof AppSecurityRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/transfers': {
       id: '/app/transfers'
       path: '/transfers'
@@ -317,6 +336,7 @@ interface AppRouteChildren {
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppProjectsRoute: typeof AppProjectsRoute
+  AppSecurityRoute: typeof AppSecurityRoute
   AppTransfersRoute: typeof AppTransfersRoute
 }
 
@@ -324,6 +344,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNotificationsRoute: AppNotificationsRoute,
   AppPaymentsRoute: AppPaymentsRoute,
   AppProjectsRoute: AppProjectsRoute,
+  AppSecurityRoute: AppSecurityRoute,
   AppTransfersRoute: AppTransfersRoute,
 }
 
@@ -345,3 +366,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

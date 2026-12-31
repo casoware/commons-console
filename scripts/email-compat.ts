@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { connect, createServer } from "node:net";
 import { createEmail, resolveEmailConfig, EmailError, type EmailMessage } from "../src/integrations/email/email.server";
-import { renderMagicLinkEmail } from "../src/integrations/email/magic-link.server";
+import { renderPasswordEmail } from "../src/integrations/email/password.server";
 import { docker, fixtureEnvironment, freePort, waitForMailpit } from "./email-dev";
 import { api, captured } from "./email-mailpit";
 
@@ -37,7 +37,7 @@ try {
 	for (const mode of ["text", "html", "multipart"] as const) {
 		const id = randomUUID();
 		const subject = `SMTP ${mode} 世界 ${id}`;
-		const content = renderMagicLinkEmail({ appName: "<Starter> & Friends", url: "https://app.example.test/sign-in?token=fixture&next=%2F", appBaseUrl: "https://app.example.test" });
+		const content = renderPasswordEmail({ appName: "<Starter> & Friends", url: "https://app.example.test/sign-in?token=fixture&next=%2F", appBaseUrl: "https://app.example.test" });
 		const result = await email.sendEmail({ to: [{ address: `${id}@example.test` }], cc: [{ address: `cc-${id}@example.test` }], bcc: [{ address: `bcc-${id}@example.test` }], subject, ...(mode !== "html" ? { text: `Unicode ☕ ${content.text}` } : {}), ...(mode !== "text" ? { html: content.html } : {}) });
 		assert.equal(typeof result.accepted, "number"); assert.equal(typeof result.rejected, "number");
 		assert.equal(result.outcome, "accepted"); assert.equal(result.accepted, 3); assert.ok(result.messageId);
@@ -81,7 +81,7 @@ try {
 	const unavailable = createEmail({ ...config, port: await freePort() });
 	try { await assert.rejects(unavailable.verifyEmailTransport(), error => error instanceof EmailError && error.code === "connection"); } finally { unavailable.close(); }
 	if (process.argv.includes("--reference")) {
-		const child = spawnSync(process.execPath, ["scripts/email-auth-smoke.ts"], { env: { ...process.env, ...environment, MAGIC_LINK_ENABLED: "true" }, stdio: "inherit" });
+		const child = spawnSync(process.execPath, ["scripts/email-auth-smoke.ts"], { env: { ...process.env, ...environment }, stdio: "inherit" });
 		assert.equal(child.status, 0, "Real Better Auth SMTP fixture failed");
 	}
 	if (process.argv.includes("--production")) {

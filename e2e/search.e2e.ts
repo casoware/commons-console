@@ -17,11 +17,11 @@ test("authenticated native Search preserves ownership and safe errors", async ({
 	const marker = `opaque${randomUUID().replaceAll("-", "")}`;
 	try {
 		await pool.query(
-			"INSERT INTO \"user\" (id,name,email) VALUES ($1,$1,$1 || '@example.test'),($2,$2,$2 || '@example.test')",
+			"INSERT INTO \"user\" (id,name,email_verified,two_factor_enabled,email) VALUES ($1,$1,true,true,$1 || '@example.test'),($2,$2,true,true,$2 || '@example.test')",
 			[owner, other],
 		);
 		await pool.query(
-			"INSERT INTO session (id,token,user_id,expires_at) VALUES ($1,$2,$3,now() + interval '1 hour')",
+			"INSERT INTO session (factor_verified,id,token,user_id,expires_at) VALUES (true,$1,$2,$3,now() + interval '1 hour')",
 			[randomUUID(), sessionToken, owner],
 		);
 		await pool.query(

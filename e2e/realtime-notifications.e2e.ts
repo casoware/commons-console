@@ -9,8 +9,8 @@ test("human cookie authorization and committed notification hint over SSE and We
   const secret = process.env.BETTER_AUTH_SECRET ?? "development-only-secret-change-me-now";
   try {
     expect((await request.get("/api/realtime/sse")).status()).toBe(401);
-    await pool.query('INSERT INTO "user" (id,name,email,email_verified,created_at,updated_at) VALUES ($1,$2,$3,true,now(),now())', [userId, "Realtime fixture", `${userId}@example.test`]);
-    await pool.query('INSERT INTO "session" (id,user_id,token,expires_at,created_at,updated_at) VALUES ($1,$2,$3,now()+interval \'1 hour\',now(),now())', [randomUUID(), userId, token]);
+    await pool.query('INSERT INTO "user" (id,name,email,email_verified,two_factor_enabled,created_at,updated_at) VALUES ($1,$2,$3,true,true,now(),now())', [userId, "Realtime fixture", `${userId}@example.test`]);
+    await pool.query('INSERT INTO "session" (factor_verified,id,user_id,token,expires_at,created_at,updated_at) VALUES (true,$1,$2,$3,now()+interval \'1 hour\',now(),now())', [randomUUID(), userId, token]);
     const cookie = encodeURIComponent(`${token}.${createHmac("sha256", secret).update(token).digest("base64")}`);
     await context.addCookies([
       { name: "better-auth.session_token", value: cookie, domain: new URL(baseURL as string).hostname, path: "/", httpOnly: true, sameSite: "Lax" },

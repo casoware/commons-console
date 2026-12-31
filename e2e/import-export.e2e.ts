@@ -5,8 +5,8 @@ test('personal transfer UI enforces session ownership and safe expired/cancel ou
  const pool=new pg.Pool({connectionString:process.env.E2E_DATABASE_URL??process.env.DATABASE_URL});const owner=`transfer-e2e-${randomUUID()}`;const other=`transfer-e2e-${randomUUID()}`;const token=randomUUID();const ids=[randomUUID(),randomUUID(),randomUUID()];
  try {
   expect((await request.post('/api/transfers-stage',{data:'private-csv-cell'})).status()).toBe(401);
-  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$1,$1||\'@example.test\'),($2,$2,$2||\'@example.test\')',[owner,other]);
-  await pool.query('INSERT INTO session(id,user_id,token,expires_at) VALUES($1,$2,$3,now()+interval \'1 hour\')',[randomUUID(),owner,token]);
+  await pool.query('INSERT INTO "user"(id,name,email_verified,two_factor_enabled,email) VALUES($1,$1,true,true,$1||\'@example.test\'),($2,$2,true,true,$2||\'@example.test\')',[owner,other]);
+  await pool.query('INSERT INTO session(factor_verified,id,user_id,token,expires_at) VALUES(true,$1,$2,$3,now()+interval \'1 hour\')',[randomUUID(),owner,token]);
   for(let i=0;i<ids.length;i++)await pool.query("INSERT INTO import_export_transfer(id,requester_id,scope_kind,scope_id,definition,version,direction,status,created_at,updated_at,artifact_expires_at,source_key) VALUES($1,$2,'user',$2,'projects','1','import','staged',now(),now(),now()-interval '1 day','private-object-pointer')",[ids[i],i===2?other:owner]);
   const signature=createHmac('sha256',process.env.BETTER_AUTH_SECRET??'development-only-secret-change-me-now').update(token).digest('base64');
   for(const name of ['better-auth.session_token','__Secure-better-auth.session_token'])await context.addCookies([{name,value:encodeURIComponent(`${token}.${signature}`),domain:new URL(baseURL!).hostname,path:'/',httpOnly:true,sameSite:'Lax',secure:name.startsWith('__Secure-')}]);
