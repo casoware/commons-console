@@ -21,7 +21,7 @@ Commons Console serves a single association per installation. The association's 
 
 ## What works today
 
-The application includes password sign-in with a second factor, private local file storage, PostgreSQL migrations, background jobs, email, audit logs, search and payment integrations. The [capability catalog](docs/CAPABILITIES.md) distinguishes active integrations from standalone add-ons.
+Sign in with a password and a second factor. The overview shows the records and actions available in your current role. Switch to your personal account for resident invitations and home details. The application uses private local files, PostgreSQL migrations, background jobs, email and audit logs. Integration examples run in a separate browser fixture. The [capability catalog](docs/CAPABILITIES.md) distinguishes active integrations from standalone add-ons.
 
 ### Private documents
 

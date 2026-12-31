@@ -22,7 +22,7 @@ export function OfficeSelector({
 						if (
 							await selectOffice({ data: event.currentTarget.value || null })
 						) {
-							window.location.assign("/app/projects");
+							window.location.assign("/app");
 							return;
 						}
 					} catch {}

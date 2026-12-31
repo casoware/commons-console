@@ -10,3 +10,4 @@ private/
 .output
 .nitro
 .tanstack
+fixtures/browser/

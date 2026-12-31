@@ -1,9 +1,10 @@
+import {applicationQueues} from "../src/integrations/jobs/registry";
 import { startJobsWorker } from "../src/integrations/jobs/worker.server";
 import { observeJob } from "../src/integrations/observability/http.server";
 import { getLogger, initObservability, shutdownObservability } from "../src/integrations/observability/runtime.server";
 
 initObservability({ registerSignals: false });
-const boss = await startJobsWorker({ execute: observeJob });
+const boss = await startJobsWorker({ execute: observeJob,queues: process.argv.includes("--application")?applicationQueues:undefined });
 let stopping = false;
 
 async function stop(signal: NodeJS.Signals) {

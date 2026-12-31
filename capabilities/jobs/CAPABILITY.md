@@ -69,7 +69,7 @@ The production Compose services are `app` and `postgres`. The app coordinates bo
 
 ## Application API
 
-`src/integrations/jobs/registry.ts` is the source of truth for names, Zod payloads, retry/expiry settings, and handlers.
+`src/integrations/jobs/registry.ts` is the source of truth for names, Zod payloads, retry/expiry settings, and handlers. Pass a typed `queues` list to `startJobsWorker` to restrict consumption to selected queues. The application worker and `jobs:worker` select `applicationQueues`. Standalone integration fixtures exercise the full registry including sample operations.
 
 - `sendJob(name, payload)` validates and persists a typed job.
 - `sendJobInTransaction(tx, name, payload)` atomically couples enqueueing to an existing Drizzle transaction.

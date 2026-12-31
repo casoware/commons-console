@@ -2,7 +2,7 @@ const LOCAL_ORIGIN = "http://local.invalid";
 
 export function safeInternalRedirect(
 	value: string | undefined,
-	fallback = "/app/projects",
+	fallback = "/app",
 ) {
 	if (!value?.startsWith("/") || value.startsWith("//")) return fallback;
 

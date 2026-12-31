@@ -38,3 +38,8 @@ export function parseJobPayload<TName extends JobName>(
 		(typeof jobRegistry)[TName]["handler"]
 	>[0];
 }
+
+// Other registered jobs are consumed only by the standalone integration fixtures.
+export const applicationQueues = [
+	"notifications.deliver",
+] as const satisfies readonly JobName[];

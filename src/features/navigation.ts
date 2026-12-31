@@ -1,0 +1,82 @@
+import {
+	type Icon,
+	IconBell,
+	IconBuildingEstate,
+	IconCalculator,
+	IconFiles,
+	IconHome,
+	IconSettings,
+	IconShieldLock,
+	IconUsersGroup,
+} from "@tabler/icons-react";
+import type { accessContext } from "./access/access.functions";
+import type { associationStatus } from "./association/association.functions";
+
+type Destination = {
+	to:
+		| "/app/properties"
+		| "/app/accounting"
+		| "/app/resident"
+		| "/app/security"
+		| "/app/notifications"
+		| "/app/documents"
+		| "/app/access"
+		| "/app/settings";
+	label: string;
+	icon: Icon;
+};
+type Group = { title: string; items: Destination[] };
+export function navigationFor(
+	access: Awaited<ReturnType<typeof accessContext>>,
+	administration: Awaited<ReturnType<typeof associationStatus>>,
+) {
+	const work: Destination[] = [];
+	const personal: Destination[] = [];
+	if (!access.officeId)
+		personal.push({ to: "/app/resident", label: "My homes", icon: IconHome });
+	if (access.actions.includes("properties.view"))
+		work.push({
+			to: "/app/properties",
+			label: "Properties",
+			icon: IconBuildingEstate,
+		});
+	if (access.actions.includes("accounting.view"))
+		work.push({
+			to: "/app/accounting",
+			label: "Accounting",
+			icon: IconCalculator,
+		});
+	if (access.actions.includes("access.manage"))
+		work.push({
+			to: "/app/access",
+			label: "Offices and access",
+			icon: IconUsersGroup,
+		});
+	if (administration !== "none")
+		work.push({
+			to: "/app/settings",
+			label:
+				administration === "pending" ? "Accept administration" : "Settings",
+			icon: IconSettings,
+		});
+	const groups: Group[] = [
+		{ title: "Association", items: work },
+		{
+			title: "Records",
+			items: [{ to: "/app/documents", label: "Documents", icon: IconFiles }],
+		},
+		{
+			title: "Personal",
+			items: [
+				...personal,
+				{ to: "/app/notifications", label: "Notifications", icon: IconBell },
+				{
+					to: "/app/security",
+					label: "Account security",
+					icon: IconShieldLock,
+				},
+			],
+		},
+	];
+	return groups.filter((g) => g.items.length);
+}

@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm";
 import type { db } from "#/db";
 import {
+	association,
 	delegations,
 	accessGrants as grants,
 	offices,
@@ -41,7 +42,7 @@ const manage = (actor: Actor) => can(actor, "access.manage");
 
 export function createRegister(database: typeof db) {
 	async function context(actor: Actor) {
-		const [choices, available] = await Promise.all([
+		const [choices, available, [identity]] = await Promise.all([
 			database
 				.select({ id: offices.id, title: offices.title })
 				.from(offices)
@@ -50,10 +51,16 @@ export function createRegister(database: typeof db) {
 			database
 				.selectDistinct({ action: grants.action })
 				.from(grants)
-				.where(and(verified(actor), assigned(actor))),
+				.where(and(verified(actor), assigned(actor)))
+				.orderBy(asc(grants.action)),
+			database
+				.select({ name: association.displayName })
+				.from(association)
+				.where(verified(actor)),
 		]);
 		return {
 			officeId: actor.officeId ?? null,
+			displayName: identity?.name ?? null,
 			choices,
 			actions: available.map((row) => row.action),
 		};

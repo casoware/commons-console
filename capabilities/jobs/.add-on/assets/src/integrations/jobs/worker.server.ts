@@ -4,6 +4,7 @@ import { ensureJobQueues } from "./client.server";
 import { type JobName, jobRegistry, parseJobPayload } from "./registry";
 
 export interface WorkerOptions {
+	queues?: readonly JobName[];
 	execute?: (
 		job: { name: JobName; id: string },
 		handler: () => Promise<unknown>,
@@ -17,9 +18,10 @@ export async function startJobsWorker(
 	const boss = createJobsBoss("worker");
 	try {
 		await boss.start();
-		await ensureJobQueues(boss);
+		const queues = options.queues ?? (Object.keys(jobRegistry) as JobName[]);
+		await ensureJobQueues(boss, queues);
 
-		for (const name of Object.keys(jobRegistry) as JobName[]) {
+		for (const name of queues) {
 			await boss.work(
 				name,
 				{
@@ -72,7 +74,7 @@ export async function startJobsWorker(
 		console.info(
 			JSON.stringify({
 				event: "worker.ready",
-				queues: Object.keys(jobRegistry),
+				queues,
 			}),
 		);
 		return boss;

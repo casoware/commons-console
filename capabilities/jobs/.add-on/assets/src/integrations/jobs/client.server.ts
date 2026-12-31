@@ -8,11 +8,12 @@ type AppTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 import { createJobsLifecycle } from "./lifecycle.server";
 
-export async function ensureJobQueues(boss: PgBoss) {
+export async function ensureJobQueues(
+	boss: PgBoss,
+	queues: readonly JobName[] = Object.keys(jobRegistry) as JobName[],
+) {
 	await Promise.all(
-		(Object.keys(jobRegistry) as JobName[]).map((name) =>
-			boss.createQueue(name, jobRegistry[name].queue),
-		),
+		queues.map((name) => boss.createQueue(name, jobRegistry[name].queue)),
 	);
 }
 const lifecycle = createJobsLifecycle(

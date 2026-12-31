@@ -125,6 +125,7 @@ jobs:
       - run: bun test
       - run: bun run build
       - run: bun run test:e2e
+      - run: bun run test:fixtures
       - run: docker compose up -d --wait app
       - run: docker compose exec -T app node .output/runtime-smoke.mjs
       - run: curl --fail --show-error http://127.0.0.1:3000/api/health | jq -e '.status == "ok" and .environment == "production" and .checks.database == "ok"'

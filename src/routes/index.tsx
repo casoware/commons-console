@@ -146,7 +146,7 @@ function Landing() {
 	}
 	return (
 		<main className="min-h-screen bg-muted/30 text-foreground">
-			<header className="mx-auto flex max-w-5xl items-center justify-between p-5">
+			<header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 p-5">
 				<div className="flex items-center gap-2 font-semibold">
 					<IconBuildingCommunity size={23} aria-hidden /> Commons Console
 				</div>

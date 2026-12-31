@@ -1,0 +1,46 @@
+import { IconChevronRight } from "@tabler/icons-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { navigationFor } from "#/features/navigation";
+
+export const Route = createFileRoute("/app/")({ component: Overview });
+function Overview() {
+	const { access, administration } = Route.useRouteContext();
+	const groups = navigationFor(access, administration);
+	const office = access.choices.find((o) => o.id === access.officeId);
+	return (
+		<div className="space-y-7">
+			<header>
+				<p className="mb-1 text-sm font-medium text-muted-foreground">
+					{access.officeId
+						? (office?.title ?? "Office access ended")
+						: "Personal account"}
+				</p>
+				<h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
+			</header>
+			{groups.map((group) => (
+				<section key={group.title}>
+					<h2 className="mb-2 text-sm font-semibold">{group.title}</h2>
+					<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+						{group.items.map(({ to, label, icon: Icon }) => (
+							<Link
+								to={to}
+								key={to}
+								className="flex items-center gap-3 rounded-xl border bg-card px-4 py-4 text-sm font-medium hover:bg-accent"
+							>
+								<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
+									<Icon size={20} aria-hidden />
+								</span>
+								{label}
+								<IconChevronRight
+									className="ml-auto shrink-0 text-primary"
+									size={17}
+									aria-hidden
+								/>
+							</Link>
+						))}
+					</div>
+				</section>
+			))}
+		</div>
+	);
+}

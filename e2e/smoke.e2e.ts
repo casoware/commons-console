@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 test("public landing and protected return-after-login", async ({ page }) => {
-	await page.goto("/app/projects?view=recent");
+	await page.goto("/app/security?view=recent");
 	await expect(page).toHaveURL(
-		"/?redirect=%2Fapp%2Fprojects%3Fview%3Drecent",
+		"/?redirect=%2Fapp%2Fsecurity%3Fview%3Drecent",
 	);
 	await expect(page.getByRole("heading", {name:"Sign in"})).toBeVisible();
  await expect(page.getByLabel("Email address")).toBeVisible();
@@ -27,3 +27,14 @@ test("request IDs and safe readiness metadata", async ({ request }) => {
 		expect(JSON.stringify(body)).not.toMatch(/postgresql|password|"stack"\s*:|never-log-me/);
 	}
 });
+
+test("sample pages and integration endpoints are absent from the application", async ({request})=>{
+ for(const path of ["/app/projects","/app/payments","/app/transfers","/rich-text-test","/charts-test","/api/transfers-download"]){
+  const response=await request.get(path,{maxRedirects:0})
+  expect(response.status(),path).toBe(404)
+ }
+ for(const path of ["/api/transfers-stage","/api/integrations/stripe/listPayments"]){
+  const response=await request.post(path,{maxRedirects:0})
+  expect([404,405],path).toContain(response.status())
+ }
+})

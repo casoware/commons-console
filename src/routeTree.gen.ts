@@ -11,27 +11,19 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
-import { Route as ChartsTestRouteImport } from './routes/charts-test'
-import { Route as RichTextTestRouteImport } from './routes/rich-text-test'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
-import { Route as ApiTransfersDownloadRouteImport } from './routes/api/transfers-download'
-import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-stage'
+import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
-import { Route as AppPaymentsRouteImport } from './routes/app.payments'
-import { Route as AppProjectsRouteImport } from './routes/app.projects'
 import { Route as AppPropertiesRouteImport } from './routes/app.properties'
 import { Route as AppResidentRouteImport } from './routes/app.resident'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
-import { Route as AppTransfersRouteImport } from './routes/app.transfers'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiIntegrationsStripeActionRouteImport } from './routes/api/integrations/stripe/$action'
-import { Route as ApiIntegrationsStripeWebhooksConnectionIdRouteImport } from './routes/api/integrations/stripe/webhooks/$connectionId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,16 +33,6 @@ const IndexRoute = IndexRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChartsTestRoute = ChartsTestRouteImport.update({
-  id: '/charts-test',
-  path: '/charts-test',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RichTextTestRoute = RichTextTestRouteImport.update({
-  id: '/rich-text-test',
-  path: '/rich-text-test',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAssociationLogoRoute = ApiAssociationLogoRouteImport.update({
@@ -68,15 +50,10 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiTransfersDownloadRoute = ApiTransfersDownloadRouteImport.update({
-  id: '/api/transfers-download',
-  path: '/api/transfers-download',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTransfersStageRoute = ApiTransfersStageRouteImport.update({
-  id: '/api/transfers-stage',
-  path: '/api/transfers-stage',
-  getParentRoute: () => rootRouteImport,
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAccessRoute = AppAccessRouteImport.update({
   id: '/access',
@@ -96,16 +73,6 @@ const AppDocumentsRoute = AppDocumentsRouteImport.update({
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppPaymentsRoute = AppPaymentsRouteImport.update({
-  id: '/payments',
-  path: '/payments',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppProjectsRoute = AppProjectsRouteImport.update({
-  id: '/projects',
-  path: '/projects',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPropertiesRoute = AppPropertiesRouteImport.update({
@@ -128,196 +95,123 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const AppTransfersRoute = AppTransfersRouteImport.update({
-  id: '/transfers',
-  path: '/transfers',
-  getParentRoute: () => AppRoute,
-} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiIntegrationsStripeActionRoute =
-  ApiIntegrationsStripeActionRouteImport.update({
-    id: '/api/integrations/stripe/$action',
-    path: '/api/integrations/stripe/$action',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsStripeWebhooksConnectionIdRoute =
-  ApiIntegrationsStripeWebhooksConnectionIdRouteImport.update({
-    id: '/api/integrations/stripe/webhooks/$connectionId',
-    path: '/api/integrations/stripe/webhooks/$connectionId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
-  '/charts-test': typeof ChartsTestRoute
-  '/rich-text-test': typeof RichTextTestRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/transfers-download': typeof ApiTransfersDownloadRoute
-  '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
-  '/app/payments': typeof AppPaymentsRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/transfers': typeof AppTransfersRoute
+  '/app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
-  '/api/integrations/stripe/webhooks/$connectionId': typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/app': typeof AppRouteWithChildren
-  '/charts-test': typeof ChartsTestRoute
-  '/rich-text-test': typeof RichTextTestRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/transfers-download': typeof ApiTransfersDownloadRoute
-  '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
-  '/app/payments': typeof AppPaymentsRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/transfers': typeof AppTransfersRoute
+  '/app': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
-  '/api/integrations/stripe/webhooks/$connectionId': typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
-  '/charts-test': typeof ChartsTestRoute
-  '/rich-text-test': typeof RichTextTestRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/transfers-download': typeof ApiTransfersDownloadRoute
-  '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
-  '/app/payments': typeof AppPaymentsRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/transfers': typeof AppTransfersRoute
+  '/app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
-  '/api/integrations/stripe/webhooks/$connectionId': typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/app'
-    | '/charts-test'
-    | '/rich-text-test'
     | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
-    | '/api/transfers-download'
-    | '/api/transfers-stage'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
     | '/app/notifications'
-    | '/app/payments'
-    | '/app/projects'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
-    | '/app/transfers'
+    | '/app/'
     | '/api/auth/$'
-    | '/api/integrations/stripe/$action'
-    | '/api/integrations/stripe/webhooks/$connectionId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/app'
-    | '/charts-test'
-    | '/rich-text-test'
     | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
-    | '/api/transfers-download'
-    | '/api/transfers-stage'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
     | '/app/notifications'
-    | '/app/payments'
-    | '/app/projects'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
-    | '/app/transfers'
+    | '/app'
     | '/api/auth/$'
-    | '/api/integrations/stripe/$action'
-    | '/api/integrations/stripe/webhooks/$connectionId'
   id:
     | '__root__'
     | '/'
     | '/app'
-    | '/charts-test'
-    | '/rich-text-test'
     | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
-    | '/api/transfers-download'
-    | '/api/transfers-stage'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
     | '/app/notifications'
-    | '/app/payments'
-    | '/app/projects'
     | '/app/properties'
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
-    | '/app/transfers'
+    | '/app/'
     | '/api/auth/$'
-    | '/api/integrations/stripe/$action'
-    | '/api/integrations/stripe/webhooks/$connectionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
-  ChartsTestRoute: typeof ChartsTestRoute
-  RichTextTestRoute: typeof RichTextTestRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiHealthRoute: typeof ApiHealthRoute
-  ApiTransfersDownloadRoute: typeof ApiTransfersDownloadRoute
-  ApiTransfersStageRoute: typeof ApiTransfersStageRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiIntegrationsStripeActionRoute: typeof ApiIntegrationsStripeActionRoute
-  ApiIntegrationsStripeWebhooksConnectionIdRoute: typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -334,20 +228,6 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/charts-test': {
-      id: '/charts-test'
-      path: '/charts-test'
-      fullPath: '/charts-test'
-      preLoaderRoute: typeof ChartsTestRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/rich-text-test': {
-      id: '/rich-text-test'
-      path: '/rich-text-test'
-      fullPath: '/rich-text-test'
-      preLoaderRoute: typeof RichTextTestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/association-logo': {
@@ -371,19 +251,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/transfers-download': {
-      id: '/api/transfers-download'
-      path: '/api/transfers-download'
-      fullPath: '/api/transfers-download'
-      preLoaderRoute: typeof ApiTransfersDownloadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/transfers-stage': {
-      id: '/api/transfers-stage'
-      path: '/api/transfers-stage'
-      fullPath: '/api/transfers-stage'
-      preLoaderRoute: typeof ApiTransfersStageRouteImport
-      parentRoute: typeof rootRouteImport
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/access': {
       id: '/app/access'
@@ -411,20 +284,6 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/app/notifications'
       preLoaderRoute: typeof AppNotificationsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/payments': {
-      id: '/app/payments'
-      path: '/payments'
-      fullPath: '/app/payments'
-      preLoaderRoute: typeof AppPaymentsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/projects': {
-      id: '/app/projects'
-      path: '/projects'
-      fullPath: '/app/projects'
-      preLoaderRoute: typeof AppProjectsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/properties': {
@@ -455,32 +314,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/transfers': {
-      id: '/app/transfers'
-      path: '/transfers'
-      fullPath: '/app/transfers'
-      preLoaderRoute: typeof AppTransfersRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/stripe/$action': {
-      id: '/api/integrations/stripe/$action'
-      path: '/api/integrations/stripe/$action'
-      fullPath: '/api/integrations/stripe/$action'
-      preLoaderRoute: typeof ApiIntegrationsStripeActionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/stripe/webhooks/$connectionId': {
-      id: '/api/integrations/stripe/webhooks/$connectionId'
-      path: '/api/integrations/stripe/webhooks/$connectionId'
-      fullPath: '/api/integrations/stripe/webhooks/$connectionId'
-      preLoaderRoute: typeof ApiIntegrationsStripeWebhooksConnectionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -491,13 +329,11 @@ interface AppRouteChildren {
   AppAccountingRoute: typeof AppAccountingRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
-  AppPaymentsRoute: typeof AppPaymentsRoute
-  AppProjectsRoute: typeof AppProjectsRoute
   AppPropertiesRoute: typeof AppPropertiesRoute
   AppResidentRoute: typeof AppResidentRoute
   AppSecurityRoute: typeof AppSecurityRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppTransfersRoute: typeof AppTransfersRoute
+  AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -505,13 +341,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountingRoute: AppAccountingRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
-  AppPaymentsRoute: AppPaymentsRoute,
-  AppProjectsRoute: AppProjectsRoute,
   AppPropertiesRoute: AppPropertiesRoute,
   AppResidentRoute: AppResidentRoute,
   AppSecurityRoute: AppSecurityRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppTransfersRoute: AppTransfersRoute,
+  AppIndexRoute: AppIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -519,17 +353,10 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
-  ChartsTestRoute: ChartsTestRoute,
-  RichTextTestRoute: RichTextTestRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiHealthRoute: ApiHealthRoute,
-  ApiTransfersDownloadRoute: ApiTransfersDownloadRoute,
-  ApiTransfersStageRoute: ApiTransfersStageRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiIntegrationsStripeActionRoute: ApiIntegrationsStripeActionRoute,
-  ApiIntegrationsStripeWebhooksConnectionIdRoute:
-    ApiIntegrationsStripeWebhooksConnectionIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

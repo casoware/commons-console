@@ -6,15 +6,16 @@ import { createJobsBoss } from "../src/integrations/jobs/boss.server";
 const client = createJobsBoss();
 try {
 	await client.start();
-	const message = crypto.randomUUID();
-	const id = await client.send("starter.echo", { message });
+	// A missing notification completes locally without delivery to a provider.
+ const notificationId = crypto.randomUUID();
+	const id = await client.send("notifications.deliver", { notificationId, channel:"email" });
 	assert.ok(id);
 	const deadline = Date.now() + 20_000;
 	while (true) {
-		const job = await client.getJobById("starter.echo", id);
+		const job = await client.getJobById("notifications.deliver", id);
 		assert.notEqual(job?.state, "failed");
 		if (job?.state === "completed") {
-			assert.deepEqual(job.output, { echoed: message });
+			assert.deepEqual(job.output, { outcome:"permanent", category:"not-found" });
 			break;
 		}
 		assert.ok(

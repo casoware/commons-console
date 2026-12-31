@@ -1,22 +1,17 @@
-import {
-	IconBell,
-	IconFiles,
-	IconFolder,
-	IconLogout,
-	IconSettings,
-	IconSparkles,
-} from "@tabler/icons-react";
+import { IconBuildingCommunity, IconLogout } from "@tabler/icons-react";
 import {
 	createFileRoute,
 	Link,
 	Outlet,
 	redirect,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { ThemeSelector } from "#/components/theme-selector";
 import { accessContext } from "#/features/access/access.functions";
 import { OfficeSelector } from "#/features/access/selector";
+import { getCurrentUser } from "#/features/account/account.functions";
 import { associationStatus } from "#/features/association/association.functions";
-import { getCurrentUser } from "#/features/projects/projects.functions";
+import { navigationFor } from "#/features/navigation";
 import { authClient } from "#/lib/auth-client";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
 
@@ -39,100 +34,107 @@ export const Route = createFileRoute("/app")({
 
 function AppShell() {
 	const { user, administration, access } = Route.useRouteContext();
+	const groups = navigationFor(access, administration);
+	// Refresh the entire view when authority changes. Discard cached records
+	// even when a replacement office still has some of the same actions.
+	useEffect(() => {
+		let active = true;
+		const refresh = async () => {
+			if (document.visibilityState !== "visible") return;
+			try {
+				const current = await accessContext();
+				if (active && JSON.stringify(access) !== JSON.stringify(current))
+					window.location.replace("/app");
+			} catch {
+				if (active && navigator.onLine) window.location.reload();
+			}
+		};
+		const timer = window.setInterval(refresh, 30000);
+		document.addEventListener("visibilitychange", refresh);
+		return () => {
+			active = false;
+			window.clearInterval(timer);
+			document.removeEventListener("visibilitychange", refresh);
+		};
+	}, [access]);
 	return (
-		<div className="min-h-screen bg-muted/30 text-foreground">
-			<header className="border-b bg-background">
-				<div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+		<div className="min-h-screen text-foreground">
+			<a
+				href="#main"
+				className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-20 focus:rounded-lg focus:bg-card focus:p-3"
+			>
+				Skip to content
+			</a>
+			<header className="border-b bg-card">
+				<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
 					<Link
-						to="/app/projects"
-						className="flex items-center gap-2 font-semibold"
+						to="/app"
+						className="inline-flex min-w-0 items-center gap-2.5 font-semibold text-sidebar-foreground"
 					>
-						<IconSparkles size={20} /> Commons Console
+						<span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+							<IconBuildingCommunity size={22} aria-hidden />
+						</span>
+						<span className="[overflow-wrap:anywhere]">
+							{access.displayName || "Commons Console"}
+						</span>
 					</Link>
 					<OfficeSelector access={access} />
-					<div className="flex items-center gap-3">
+					<div className="flex min-w-0 items-center gap-3">
 						<ThemeSelector />
 						<Link
 							to="/app/security"
-							className="min-w-0 break-all text-sm font-medium hover:underline"
+							className="max-w-52 truncate text-sm font-medium text-primary hover:underline"
 						>
 							<span className="sm:hidden">Account</span>
-							<span className="hidden sm:inline">{user.email}</span>
+							<span className="hidden sm:inline">{user.name}</span>
 						</Link>
 						<button
+							className="rounded-lg border p-2.5 hover:bg-muted"
 							type="button"
 							aria-label="Sign out"
-							className="rounded-lg border p-2"
 							onClick={async () => {
 								await authClient.signOut();
-								window.location.href = "/";
+								window.location.replace("/");
 							}}
 						>
-							<IconLogout size={18} />
+							<IconLogout size={18} aria-hidden />
 						</button>
 					</div>
 				</div>
 			</header>
-			<div className="mx-auto grid max-w-6xl grid-cols-1 md:grid-cols-[190px_minmax(0,1fr)]">
-				<aside className="border-r p-4 max-md:border-b">
-					<nav className="space-y-1">
-						{access.actions.includes("access.manage") && (
-							<Link
-								to="/app/access"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-								activeProps={{ className: "bg-accent" }}
-							>
-								Offices and access
-							</Link>
-						)}
-						{administration !== "none" && (
-							<Link
-								to="/app/settings"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-								activeProps={{ className: "bg-accent" }}
-							>
-								<IconSettings size={18} aria-hidden />
-								{administration === "pending"
-									? "Accept administration"
-									: "Settings"}
-							</Link>
-						)}
+			<div className="mx-auto grid max-w-7xl grid-cols-1 md:grid-cols-[224px_minmax(0,1fr)]">
+				<aside className="border-b p-3 md:min-h-[calc(100vh-5rem)] md:border-r md:border-b-0 md:p-4">
+					<nav
+						aria-label="Workspace"
+						className="flex flex-wrap gap-1 md:block md:space-y-5"
+					>
 						<Link
-							to="/app/documents"
-							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							activeProps={{ className: "bg-accent" }}
+							to="/app"
+							activeOptions={{ exact: true }}
+							className="workspace-link"
 						>
-							<IconFiles size={18} aria-hidden /> Documents
+							<span>Overview</span>
 						</Link>
-						<Link
-							to="/app/payments"
-							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-						>
-							Payments
-						</Link>
-						<Link
-							to="/app/transfers"
-							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-						>
-							Import / Export
-						</Link>
-						<Link
-							to="/app/notifications"
-							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							activeProps={{ className: "bg-accent" }}
-						>
-							<IconBell size={18} /> Notifications
-						</Link>
-						<Link
-							to="/app/projects"
-							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							activeProps={{ className: "bg-accent" }}
-						>
-							<IconFolder size={18} /> Projects
-						</Link>
+						{groups.map((group) => (
+							<section className="contents md:block" key={group.title}>
+								<h2 className="sr-only px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground md:not-sr-only">
+									{group.title}
+								</h2>
+								{group.items.map(({ to, label, icon: Icon }) => (
+									<Link key={to} to={to} className="workspace-link">
+										<Icon size={17} aria-hidden />
+										{label}
+									</Link>
+								))}
+							</section>
+						))}
 					</nav>
 				</aside>
-				<main className="min-w-0 p-5 md:p-8">
+				<main
+					id="main"
+					tabIndex={-1}
+					className="min-w-0 px-4 py-6 focus:outline-none md:p-8"
+				>
 					<Outlet />
 				</main>
 			</div>

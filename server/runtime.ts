@@ -1,3 +1,4 @@
+import {applicationQueues} from "../src/integrations/jobs/registry";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "../src/db";
@@ -43,7 +44,7 @@ async function migrateSchemas() {
 export async function startRuntime() {
 	await migrateSchemas();
 	initObservability({ registerSignals: false });
-	const worker = await startJobsWorker({ execute: observeJob });
+	const worker = await startJobsWorker({ execute: observeJob,queues: applicationQueues });
 	return {
 		drain: () => worker.stop({ graceful: true, timeout: 30_000 }),
 		async close() {

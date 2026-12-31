@@ -3,8 +3,8 @@ import { safeInternalRedirect } from "./safe-redirect";
 
 describe("safeInternalRedirect", () => {
 	it("preserves internal paths including query strings and fragments", () => {
-		expect(safeInternalRedirect("/app/projects?view=recent#saved")).toBe(
-			"/app/projects?view=recent#saved",
+		expect(safeInternalRedirect("/app?view=recent#saved")).toBe(
+			"/app?view=recent#saved",
 		);
 	});
 
@@ -14,6 +14,6 @@ describe("safeInternalRedirect", () => {
 		"/\\example.com/steal",
 		undefined,
 	])("rejects an off-site or absent target: %s", (target) => {
-		expect(safeInternalRedirect(target)).toBe("/app/projects");
+		expect(safeInternalRedirect(target)).toBe("/app");
 	});
 });

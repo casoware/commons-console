@@ -39,3 +39,13 @@ export const getAccountSettings = createServerFn({ method: "GET" }).handler(
 		};
 	},
 );
+
+export const getCurrentUser = createServerFn({ method: "GET" }).handler(
+	async () => {
+		const { verifiedSession } = await import("#/lib/auth");
+		const current = await verifiedSession(getRequestHeaders());
+		if (!current) return null;
+		const { id, name, email } = current.user;
+		return { id, name, email };
+	},
+);

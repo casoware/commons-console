@@ -1,6 +1,6 @@
 # Appearance
 
-Appearance is baseline tooling: one named semantic design theme, complete light/dark token maps, and a configurable color-mode policy. No appearance catalog ID, runtime TweakCN service or new UI/state dependency is added. The application keeps its blue palette and defaults to selectable Light/Dark/System with system preference.
+Appearance is baseline tooling: one named semantic design theme, complete light/dark token maps, and a configurable color-mode policy. No appearance catalog ID, runtime TweakCN service or new UI/state dependency is added. The application uses a warm background, evergreen headings and blue actions with system fonts and defaults to selectable Light/Dark/System with system preference.
 
 ## Sources and application
 

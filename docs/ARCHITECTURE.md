@@ -8,7 +8,7 @@ The application uses native server routes for callbacks and service endpoints. I
 
 Better Auth handles `/api/auth/$`. An operator provisions a named account. The emailed setup link proves control of its address before password sign-in. Only authenticated users who verified their second factor can explicitly link Google or Facebook.
 
-The application checks `verifiedSession` for every protected server function, payment endpoint, transfer and realtime connection. PostgreSQL records second-factor verification on each session separately. Signing in through a social provider or finishing enrollment on another device cannot grant access. Protected operations still check resource ownership in SQL.
+The application checks `verifiedSession` for every protected server function, document delivery and realtime connection. PostgreSQL records second-factor verification on each session separately. Signing in through a social provider or finishing enrollment on another device cannot grant access. Protected operations still check resource ownership in SQL.
 
 ## Directories
 
@@ -29,7 +29,7 @@ The application checks `verifiedSession` for every protected server function, pa
 
 ## Processes
 
-Production Compose runs the Node application and PostgreSQL. At startup, `server/plugins/runtime.ts` waits for `server/runtime.ts` to acquire a PostgreSQL advisory lock, migrate both Drizzle and pg-boss schemas, verify the queue schema and start the worker. HTTP requests are accepted only after these steps succeed. Shutdown drains the worker and active HTTP requests before closing database clients and telemetry. Development uses the explicit migration and worker commands.
+Production Compose runs the Node application and PostgreSQL. At startup, `server/plugins/runtime.ts` waits for `server/runtime.ts` to acquire a PostgreSQL advisory lock, migrate both Drizzle and pg-boss schemas, verify the queue schema and start the worker. HTTP requests are accepted only after these steps succeed. Shutdown drains the worker and active HTTP requests before closing database clients and telemetry. Development uses the explicit migration and worker commands. Both application workers consume only `applicationQueues`. The standalone test worker also handles the integration examples.
 
 The application keeps private files on a dedicated volume. See [Deployment](DEPLOYMENT.md) for startup, backup and restore instructions.
 
@@ -60,3 +60,7 @@ Include `can(actor, "properties.view", { propertyId: properties.id })` or the co
 Only trusted queue handlers use `canQueued({userId, officeId}, action, scope)` with the original actor and office persisted by the authorized enqueue operation. Apply it again at execution and before delivery. Never accept a job actor from a public request. For visitors, `publicSiteEnabled()` only enables site access. Public content still requires an approved release.
 
 Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights.
+
+## Browser fixtures
+
+The product route tree contains only application pages and endpoints. `bun run test:e2e` exercises that tree. With migrated disposable PostgreSQL and a test authentication secret, run `bun run test:fixtures` to test the integration examples separately. The fixture starts a temporary Vite project under `.tanstack` on loopback port 3011. It combines a copy of the application with the examples under `fixtures/browser/overlay` and removes the copy on shutdown. The overlay is excluded from container builds. No runtime flag mounts the sample routes.

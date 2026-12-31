@@ -13,6 +13,8 @@
         "@formless63/messy-table": "0.1.0",
         "@formless63/provider-http": "0.2.2",
         "@formless63/smtp-email": "0.1.0",
+        "@formless63/viewer-core": "0.1.0",
+        "@formless63/viewer-pdf": "0.1.0",
         "@opentelemetry/api": "1.10.0",
         "@opentelemetry/context-async-hooks": "3.2.0",
         "@opentelemetry/core": "3.2.0",
@@ -43,6 +45,7 @@
         "mermaid": "12.4.1",
         "nitro": "3.0.26122300",
         "nodemailer": "11.1.0",
+        "ofx-js": "1.1.2",
         "pg": "^8.23.1",
         "pg-boss": "12.43.0",
         "pino": "10.4.0",
@@ -1611,6 +1614,8 @@
     "obug": ["obug@3.0.0", "", {}, "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw=="],
 
     "ocache": ["ocache@0.3.3", "", {}, "sha512-FvttiASZtEWuRBKMcue1N1bOPzgBmlZ3Y1ZWgqKg+gEyYuiRQQe4Sf81G86dXCp+wNHFd9iVeWvhZn4iv8McOw=="],
+
+    "ofx-js": ["ofx-js@1.1.2", "", {}, "sha512-aKGgu+/vF70vvPpjSuAiTy+jroSb2JVtKDf72U9ZgCf8/zZk/lOuzRbOc73Fn9xdecolBOBW5i1c6uVkj0r1zw=="],
 
     "on-exit-leak-free": ["on-exit-leak-free@2.1.2", "", {}, "sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA=="],
 
