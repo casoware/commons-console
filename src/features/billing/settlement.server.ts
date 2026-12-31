@@ -292,6 +292,7 @@ export async function deposit(
 			rows.every(
 				(row) =>
 					["check", "cash", "external"].includes(row.kind) &&
+					!row.imported &&
 					!row.depositId &&
 					!row.reversalId &&
 					row.receivedOn <= input.depositedOn,

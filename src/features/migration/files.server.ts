@@ -126,7 +126,11 @@ export function sourceStore(root?: string) {
 			if (!committed) await files.deleteObject(storageKey);
 		}
 	}
-	async function read(database: Database, a: Actor, id: string) {
+	async function read(
+		database: Pick<Database, "select">,
+		a: Actor,
+		id: string,
+	) {
 		const find = () =>
 			database
 				.select()

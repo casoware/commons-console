@@ -64,10 +64,11 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 					.map((i) => i.kind),
 			);
 			const match = (scope: string) => allRules.find((r) => r.scope === scope);
-			const selected =
-				match(row.id) ??
-				(kinds.size === 1 ? match([...kinds][0]) : undefined) ??
-				match("association");
+			const selected = row.imported
+				? undefined
+				: (match(row.id) ??
+					(kinds.size === 1 ? match([...kinds][0]) : undefined) ??
+					match("association"));
 			const rule = selected?.rule;
 			const log = history.filter((e) => e.invoiceId === row.id);
 			const hold = log.find((e) =>
@@ -88,13 +89,15 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 				};
 			});
 			const age = parts.find((p) => p.remaining)?.age ?? 0;
-			const excluded = status.pending
-				? "Payment processing"
-				: status.disputed
-					? "Processor dispute"
-					: hold && hold.kind !== "release"
-						? hold.kind
-						: null;
+			const excluded = row.imported
+				? "Historical balance"
+				: status.pending
+					? "Payment processing"
+					: status.disputed
+						? "Processor dispute"
+						: hold && hold.kind !== "release"
+							? hold.kind
+							: null;
 			const penalties = log.filter(
 				(e) =>
 					e.kind === "penalty" &&
@@ -289,7 +292,8 @@ export async function changeCollections(actor: Actor, input: CollectionAction) {
 			requireBilling(bill?.entryId);
 			if (input.action === "repeat") {
 				requireBilling(
-					!bill.runId &&
+					!bill.imported &&
+						!bill.runId &&
 						!bill.items.some((i) => i.kind === "penalty") &&
 						input.next > day &&
 						input.through >= input.next &&
@@ -340,7 +344,7 @@ export async function changeCollections(actor: Actor, input: CollectionAction) {
 					items: [
 						{
 							kind: "penalty",
-							description: "Late charge · " + impact.number,
+							description: `Late charge · ${impact.number}`,
 							quantity: 1000,
 							unitCents: impact.fee,
 							accountId: rule.accountId,
@@ -402,7 +406,12 @@ export async function runRecurrence(id: string) {
 					isNull(invoices.voidEntryId),
 				),
 			);
-		if (!bill?.entryId || !(await currentOwner(tx, allowed, bill))) return;
+		if (
+			!bill?.entryId ||
+			bill.imported ||
+			!(await currentOwner(tx, allowed, bill))
+		)
+			return;
 		const chargeId = randomUUID();
 		await createDraft(tx, actor, chargeId, {
 			payerId: bill.payerId,
@@ -449,7 +458,7 @@ export async function runCollections() {
 	const seen = new Set<string>();
 	for (const rule of selected) {
 		const actor = actorOf(rule);
-		const key = actor.userId + "/" + actor.officeId;
+		const key = `${actor.userId}/${actor.officeId}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		const list = await db

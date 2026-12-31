@@ -41,6 +41,7 @@ type Destination = {
 		| "/app/inbox"
 		| "/app/access"
 		| "/app/migration"
+		| "/app/custody"
 		| "/app/settings";
 	label: string;
 	icon: Icon;
@@ -82,8 +83,14 @@ export function navigationFor(
 	)
 		work.push({
 			to: "/app/migration",
-			label: "Migration previews",
+			label: "Migration",
 			icon: IconFileImport,
+		});
+	if (access.actions.some((k) => k.startsWith("custody.")))
+		work.push({
+			to: "/app/custody",
+			label: "Records custody",
+			icon: IconFiles,
 		});
 	if (access.actions.some((k) => k.startsWith("operations.")))
 		work.push({

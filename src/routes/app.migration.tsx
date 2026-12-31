@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
+import { History } from "#/features/migration/history";
 import {
 	type Edit,
 	edit,
@@ -99,7 +100,7 @@ function Migration() {
 	const plan = data.plans.find((p) => p.id === preview);
 	return (
 		<section className="grid min-w-0 gap-4 text-sm">
-			<h1 className="text-2xl font-semibold">Migration previews</h1>
+			<h1 className="text-2xl font-semibold">Migration</h1>
 			<p>
 				Check source records before import. Confirming a preview preserves your
 				decisions. It creates no roster entries, logins, charges or notices.
@@ -125,8 +126,8 @@ function Migration() {
 								<option value="" disabled>
 									Choose
 								</option>
-								<option value="csv">Roster CSV</option>
-								<option value="xlsx">Roster XLSX</option>
+								<option value="csv">CSV</option>
+								<option value="xlsx">XLSX</option>
 								<option value="reference">Supporting PDF or file</option>
 							</select>
 						</label>
@@ -158,6 +159,13 @@ function Migration() {
 						))}
 					</select>
 				</label>
+				<History
+					key={source ?? "none"}
+					data={data}
+					source={source}
+					viewer={JSON.stringify([user.id, access.officeId])}
+					refresh={() => void query.refetch()}
+				/>
 				{current && (
 					<article className={card}>
 						<h2 className="text-lg font-semibold">{current.label}</h2>

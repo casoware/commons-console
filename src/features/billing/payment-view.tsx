@@ -248,7 +248,8 @@ export function Payments({ books, save, deliver }: Screen) {
 							? "Reversed"
 							: row.depositId
 								? "Deposited"
-								: ["check", "cash", "external"].includes(row.kind)
+								: !row.imported &&
+										["check", "cash", "external"].includes(row.kind)
 									? "Undeposited"
 									: "Posted"}
 					</p>
@@ -298,6 +299,7 @@ export function Deposits({ books, save }: Screen) {
 		(row) =>
 			!row.depositId &&
 			!row.reversalId &&
+			!row.imported &&
 			["check", "cash", "external"].includes(row.kind),
 	);
 	return (

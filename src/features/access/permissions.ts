@@ -18,6 +18,9 @@ export const actions = [
 	"operations.manage",
 	"properties.view",
 	"migration.manage",
+	"custody.export",
+	"custody.manage",
+	"mailbox.export",
 	"properties.correct",
 	"properties.invite",
 	"properties.approve",
@@ -94,9 +97,12 @@ export function allowed(role: Role, action: Action) {
 		return (
 			action === "accounting.view" ||
 			action === "accounting.export" ||
+			action === "custody.export" ||
 			action === "vendors.view" ||
 			action === "payables.view"
 		);
+	if (action === "custody.manage")
+		return role === "board" || role === "administrator";
 	if (action === "account.recover" || action.startsWith("operations."))
 		return role === "administrator" || role === "board";
 	if (action === "voting.board") return role === "board";

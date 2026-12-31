@@ -24,3 +24,19 @@ export const editPreview = createServerFn({ method: "POST" })
 		const { save } = await import("./request.server");
 		return save(getRequestHeaders(), data);
 	});
+
+import { historyAction } from "./history-model";
+export const loadArchive = createServerFn({ method: "POST" })
+	.validator(z.string().trim().max(120))
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { readArchive } = await import("./request.server");
+		return readArchive(getRequestHeaders(), data);
+	});
+export const runHistory = createServerFn({ method: "POST" })
+	.validator(historyAction)
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { runHistory } = await import("./request.server");
+		return runHistory(getRequestHeaders(), data);
+	});

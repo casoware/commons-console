@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
+	bigint,
+	boolean,
 	check,
+	date,
 	index,
 	integer,
 	jsonb,
@@ -78,5 +81,70 @@ export const rosterDecisions = pgTable(
 	(t) => [
 		uniqueIndex("roster_decision_revision").on(t.previewId, t.revision),
 		index("roster_decision_actor").on(t.actorId),
+	],
+);
+
+import {
+	invoices,
+	journalEntries,
+	people,
+	properties,
+	receipts,
+	vendors,
+} from "#/db/schema";
+import type { Options, Totals } from "./history-model";
+export const migrationRuns = pgTable(
+	"migration_run",
+	{
+		id: id(),
+		...author(),
+		options: jsonb("options").$type<Options>().notNull(),
+		sourceId: uuid("source_id")
+			.notNull()
+			.references(() => migrationSources.id),
+		segment: text("segment").notNull(),
+		financial: boolean("financial").notNull(),
+		snapshot: text("snapshot").notNull().unique(),
+		totals: jsonb("totals").$type<Totals>().notNull(),
+	},
+	(t) => [
+		uniqueIndex("migration_segment").on(t.sourceId, t.segment),
+		uniqueIndex("migration_financial")
+			.on(t.financial)
+			.where(sql`${t.financial}`),
+	],
+);
+export const archiveRecords = pgTable(
+	"archive_record",
+	{
+		id: id(),
+		runId: uuid("run_id")
+			.notNull()
+			.references(() => migrationRuns.id),
+		row: integer("row").notNull(),
+		category: text("category").notNull(),
+		external: text("external").notNull(),
+		day: date("day").notNull(),
+		label: text("label").notNull(),
+		details: text("details").notNull(),
+		attachmentId: uuid("attachment_id").references(() => migrationSources.id),
+		cents: bigint("cents", { mode: "number" }),
+		lot: text("lot"),
+		person: text("person"),
+		propertyId: uuid("property_id").references(() => properties.id),
+		personId: uuid("person_id").references(() => people.id),
+		vendorId: uuid("vendor_id").references(() => vendors.id),
+		entryId: uuid("entry_id").references(() => journalEntries.id),
+		invoiceId: uuid("invoice_id").references(() => invoices.id),
+		receiptId: uuid("receipt_id").references(() => receipts.id),
+		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+		resolvedBy: text("resolved_by").references(() => user.id),
+		resolution: text("resolution"),
+	},
+	(t) => [
+		uniqueIndex("archive_identity").on(t.category, t.external),
+		index("archive_person").on(t.person),
+		index("archive_run").on(t.runId),
+		index("archive_attachment").on(t.attachmentId),
 	],
 );

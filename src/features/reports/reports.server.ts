@@ -532,6 +532,7 @@ export async function buildReport(
 	}
 	for (const r of valid.filter(
 		(r) =>
+			!r.imported &&
 			["external", "check", "cash"].includes(r.kind) &&
 			!batches.some((b) => b.id === r.depositId && known(b.entryId)),
 	))

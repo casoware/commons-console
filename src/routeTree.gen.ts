@@ -17,6 +17,7 @@ import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiClosingStatementRouteImport } from './routes/api/closing-statement'
+import { Route as ApiCustodyRouteImport } from './routes/api/custody'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiFinancialRouteImport } from './routes/api/financial'
 import { Route as ApiFormsRouteImport } from './routes/api/forms'
@@ -37,6 +38,7 @@ import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
 import { Route as AppAnnouncementsRouteImport } from './routes/app.announcements'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
+import { Route as AppCustodyRouteImport } from './routes/app.custody'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppFormsRouteImport } from './routes/app.forms'
 import { Route as AppInboxRouteImport } from './routes/app.inbox'
@@ -92,6 +94,11 @@ const ApiBillingRoute = ApiBillingRouteImport.update({
 const ApiClosingStatementRoute = ApiClosingStatementRouteImport.update({
   id: '/api/closing-statement',
   path: '/api/closing-statement',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCustodyRoute = ApiCustodyRouteImport.update({
+  id: '/api/custody',
+  path: '/api/custody',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
@@ -194,6 +201,11 @@ const AppBillingRoute = AppBillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCustodyRoute = AppCustodyRouteImport.update({
+  id: '/custody',
+  path: '/custody',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDocumentsRoute = AppDocumentsRouteImport.update({
   id: '/documents',
   path: '/documents',
@@ -284,6 +296,7 @@ export interface FileRoutesByFullPath {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/closing-statement': typeof ApiClosingStatementRoute
+  '/api/custody': typeof ApiCustodyRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
@@ -303,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/app/accounting': typeof AppAccountingRoute
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
+  '/app/custody': typeof AppCustodyRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
@@ -329,6 +343,7 @@ export interface FileRoutesByTo {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/closing-statement': typeof ApiClosingStatementRoute
+  '/api/custody': typeof ApiCustodyRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
@@ -348,6 +363,7 @@ export interface FileRoutesByTo {
   '/app/accounting': typeof AppAccountingRoute
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
+  '/app/custody': typeof AppCustodyRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
@@ -376,6 +392,7 @@ export interface FileRoutesById {
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
   '/api/closing-statement': typeof ApiClosingStatementRoute
+  '/api/custody': typeof ApiCustodyRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/financial': typeof ApiFinancialRoute
   '/api/forms': typeof ApiFormsRoute
@@ -395,6 +412,7 @@ export interface FileRoutesById {
   '/app/accounting': typeof AppAccountingRoute
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
+  '/app/custody': typeof AppCustodyRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
@@ -424,6 +442,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/billing'
     | '/api/closing-statement'
+    | '/api/custody'
     | '/api/documents'
     | '/api/financial'
     | '/api/forms'
@@ -443,6 +462,7 @@ export interface FileRouteTypes {
     | '/app/accounting'
     | '/app/announcements'
     | '/app/billing'
+    | '/app/custody'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
@@ -469,6 +489,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/billing'
     | '/api/closing-statement'
+    | '/api/custody'
     | '/api/documents'
     | '/api/financial'
     | '/api/forms'
@@ -488,6 +509,7 @@ export interface FileRouteTypes {
     | '/app/accounting'
     | '/app/announcements'
     | '/app/billing'
+    | '/app/custody'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
@@ -515,6 +537,7 @@ export interface FileRouteTypes {
     | '/api/association-logo'
     | '/api/billing'
     | '/api/closing-statement'
+    | '/api/custody'
     | '/api/documents'
     | '/api/financial'
     | '/api/forms'
@@ -534,6 +557,7 @@ export interface FileRouteTypes {
     | '/app/accounting'
     | '/app/announcements'
     | '/app/billing'
+    | '/app/custody'
     | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
@@ -562,6 +586,7 @@ export interface RootRouteChildren {
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiBillingRoute: typeof ApiBillingRoute
   ApiClosingStatementRoute: typeof ApiClosingStatementRoute
+  ApiCustodyRoute: typeof ApiCustodyRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiFinancialRoute: typeof ApiFinancialRoute
   ApiFormsRoute: typeof ApiFormsRoute
@@ -637,6 +662,13 @@ declare module '@tanstack/react-router' {
       path: '/api/closing-statement'
       fullPath: '/api/closing-statement'
       preLoaderRoute: typeof ApiClosingStatementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/custody': {
+      id: '/api/custody'
+      path: '/api/custody'
+      fullPath: '/api/custody'
+      preLoaderRoute: typeof ApiCustodyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/documents': {
@@ -779,6 +811,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/custody': {
+      id: '/app/custody'
+      path: '/custody'
+      fullPath: '/app/custody'
+      preLoaderRoute: typeof AppCustodyRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/documents': {
       id: '/app/documents'
       path: '/documents'
@@ -899,6 +938,7 @@ interface AppRouteChildren {
   AppAccountingRoute: typeof AppAccountingRoute
   AppAnnouncementsRoute: typeof AppAnnouncementsRoute
   AppBillingRoute: typeof AppBillingRoute
+  AppCustodyRoute: typeof AppCustodyRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppFormsRoute: typeof AppFormsRoute
   AppInboxRoute: typeof AppInboxRoute
@@ -921,6 +961,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountingRoute: AppAccountingRoute,
   AppAnnouncementsRoute: AppAnnouncementsRoute,
   AppBillingRoute: AppBillingRoute,
+  AppCustodyRoute: AppCustodyRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppFormsRoute: AppFormsRoute,
   AppInboxRoute: AppInboxRoute,
@@ -949,6 +990,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiBillingRoute: ApiBillingRoute,
   ApiClosingStatementRoute: ApiClosingStatementRoute,
+  ApiCustodyRoute: ApiCustodyRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiFinancialRoute: ApiFinancialRoute,
   ApiFormsRoute: ApiFormsRoute,
@@ -970,3 +1012,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

@@ -150,7 +150,8 @@ export async function checkout(
 		if (input.terms) {
 			const terms = input.terms;
 			requireBilling(
-				settings.settings.autopay &&
+				!bill.imported &&
+					settings.settings.autopay &&
 					!price.fee &&
 					input.amount ===
 						bill.installments.find((i) => i.remaining)?.remaining &&

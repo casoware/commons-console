@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
 	bigint,
+	boolean,
 	check,
 	date,
 	index,
@@ -77,6 +78,7 @@ export const invoices = pgTable(
 		id: uuid("id").primaryKey(),
 		...actor(),
 		...dimensions(),
+		imported: boolean("imported").notNull().default(false),
 		number: serial("number").notNull().unique(),
 		runId: uuid("run_id").references(() => assessmentRuns.id),
 		annualYear: integer("annual_year"),
@@ -134,6 +136,7 @@ export const receipts = pgTable(
 		id: uuid("id").primaryKey(),
 		...actor(),
 		...dimensions(),
+		imported: boolean("imported").notNull().default(false),
 		kind: text("kind").$type<PaymentInput["kind"]>().notNull(),
 		reference: text("reference").notNull(),
 		receivedOn: date("received_on").notNull(),

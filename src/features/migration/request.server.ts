@@ -53,3 +53,29 @@ export async function migrationRequest({ request }: { request: Request }) {
 		});
 	}
 }
+
+import { archiveData, migrateHistory } from "./history.server";
+import type { HistoryAction } from "./history-model";
+export async function readArchive(headers: Headers, query: string) {
+	try {
+		return await archiveData(db, await requireActor(headers), query);
+	} catch {
+		throw new Error("Archive unavailable.");
+	}
+}
+export async function runHistory(headers: Headers, input: HistoryAction) {
+	try {
+		return {
+			result: await migrateHistory(db, await requireActor(headers), input),
+			error: null,
+		};
+	} catch (error) {
+		return {
+			result: null,
+			error:
+				error instanceof MigrationError
+					? error.message
+					: "Check authority, setup and source data. No changes applied.",
+		};
+	}
+}

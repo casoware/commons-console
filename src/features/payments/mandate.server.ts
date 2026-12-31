@@ -76,6 +76,7 @@ export async function runMandate(
 		const [bill] = await balances(tx, allowed, [m.invoiceId]);
 		if (
 			!bill ||
+			bill.imported ||
 			bill.propertyId !== m.propertyId ||
 			!bill.remaining ||
 			bill.voidEntryId

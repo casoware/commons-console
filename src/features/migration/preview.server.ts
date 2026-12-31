@@ -84,7 +84,7 @@ function mapped(data: Grid, layout: Layout, choices: Map<number, Decision>) {
 	check(rows.length, "Select at least one data row.");
 	return rows;
 }
-async function evaluate(
+export async function evaluate(
 	tx: Tx,
 	a: Actor,
 	preview: typeof previews.$inferSelect,
