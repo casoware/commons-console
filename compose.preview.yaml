@@ -1,20 +1,4 @@
-# Full reference app; external provider-backed modules stay lazy until configured.
-# Private preview only: anyone who can read Mailpit can use its sign-in links.
-name: tanstack-preview
-
-x-preview-environment: &preview-environment
-  NODE_ENV: production
-  DATABASE_URL: postgresql://preview:${PREVIEW_DB_PASSWORD:?Set PREVIEW_DB_PASSWORD in .env.preview}@postgres:5432/preview
-  BETTER_AUTH_SECRET: ${PREVIEW_AUTH_SECRET:?Set PREVIEW_AUTH_SECRET in .env.preview}
-  APP_BASE_URL: ${PREVIEW_BASE_URL:-http://127.0.0.1:3000}
-  MAGIC_LINK_ENABLED: "true"
-  SMTP_HOST: mailpit
-  SMTP_PORT: "1025"
-  SMTP_SECURITY: opportunistic
-  EMAIL_FROM_ADDRESS: preview@example.test
-  EMAIL_FROM_NAME: Commons Console Preview
-  OTEL_SDK_DISABLED: "true"
-  REALTIME_TRANSPORTS: sse,websocket
+name: commons-console-preview
 
 services:
   postgres:
@@ -22,38 +6,35 @@ services:
     environment:
       POSTGRES_DB: preview
       POSTGRES_USER: preview
-      POSTGRES_PASSWORD: ${PREVIEW_DB_PASSWORD:?Set PREVIEW_DB_PASSWORD in .env.preview}
+      POSTGRES_PASSWORD: ${PREVIEW_DB_PASSWORD:?Set PREVIEW_DB_PASSWORD in .env.preview.local}
     volumes: ["postgres-data:/var/lib/postgresql"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U preview -d preview"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U preview -d preview"]
       interval: 2s
       timeout: 3s
       retries: 30
     restart: unless-stopped
 
-  mailpit:
-    image: axllent/mailpit:v1.35.1
-    ports: ["${PREVIEW_BIND:-127.0.0.1}:${PREVIEW_MAIL_PORT:-8025}:8025"]
-    restart: unless-stopped
-
-  migrate:
+  app:
     image: ${PREVIEW_IMAGE:-ghcr.io/casoware/commons-console:latest}
-    environment: *preview-environment
-    command: ["sh", "-c", "node .output/migrate.mjs && node .output/jobs-migrate.mjs && node .output/jobs-doctor.mjs"]
+    init: true
+    stop_grace_period: 55s
+    volumes: ["private-files:/app/private"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://preview:${PREVIEW_DB_PASSWORD:?Set PREVIEW_DB_PASSWORD in .env.preview.local}@postgres:5432/preview
+      BETTER_AUTH_SECRET: ${PREVIEW_AUTH_SECRET:?Set PREVIEW_AUTH_SECRET in .env.preview.local}
+      APP_BASE_URL: ${PREVIEW_BASE_URL:-http://127.0.0.1:3000}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: opportunistic
+      EMAIL_FROM_ADDRESS: preview@example.test
+      OTEL_SDK_DISABLED: "true"
+      REALTIME_TRANSPORTS: sse,websocket
+    ports: ["127.0.0.1:${PREVIEW_PORT:-3000}:3000"]
     depends_on:
       postgres:
         condition: service_healthy
-    restart: "no"
-
-  app:
-    image: ${PREVIEW_IMAGE:-ghcr.io/casoware/commons-console:latest}
-    environment: *preview-environment
-    ports: ["${PREVIEW_BIND:-127.0.0.1}:${PREVIEW_PORT:-3000}:3000"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 5s
@@ -62,14 +43,6 @@ services:
       start_period: 15s
     restart: unless-stopped
 
-  worker:
-    image: ${PREVIEW_IMAGE:-ghcr.io/casoware/commons-console:latest}
-    environment: *preview-environment
-    command: ["node", ".output/jobs-worker.mjs"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    restart: unless-stopped
-
 volumes:
   postgres-data:
+  private-files:

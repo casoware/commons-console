@@ -4,7 +4,7 @@ Bug reports and pull requests are welcome. The project is at an early stage, so 
 
 ## Stack
 
-TanStack Start and React, strict TypeScript, Bun for tooling, Node for the production server, PostgreSQL with Drizzle, Better Auth without passwords, Tailwind CSS 4, shadcn-style components on Base UI, Tabler Icons, Docker Compose. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the parts fit together.
+TanStack Start and React, strict TypeScript, Bun for tooling, Node for the production server, PostgreSQL with Drizzle, Better Auth with password and second-factor verification, Tailwind CSS 4, shadcn-style components on Base UI, Tabler Icons, Docker Compose. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the parts fit together.
 
 ## Setup
 
@@ -22,14 +22,14 @@ Use the Bun and Node versions in [mise.toml](mise.toml), then follow "Run it loc
 | `bun run test:e2e` | Playwright against a running application |
 | `bun run check` | Catalog, theme, lint, types, tests and build in one go |
 
-Run the checks that apply to your change; CI runs all of them. Never point tests or fixtures at a database, bucket or mail server that holds real data.
+Run the checks that apply to your change; CI runs all of them. Never point tests or fixtures at a database, directory or mail server that holds real data.
 
 ## Rules
 
 - Authorize on the server. Every query and mutation enforces ownership in SQL; a protected route is not authorization.
 - `src/db` and `src/lib/auth` are server-only. Browser code never imports them.
-- Browser features use TanStack server functions. External machine clients use the versioned routes under `/api/v1`, which share their Zod schemas with the OpenAPI document.
-- Change the schema in `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it. Never edit a migration that has been applied, never use schema push, and never migrate during application start.
+- Browser features use TanStack server functions. Use native server routes for callbacks and authenticated file delivery.
+- Change the schema in `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it. Never edit an applied migration or use schema push. Keep the production startup lock around application and queue migrations.
 - Secrets stay in the ignored `.env.local`. Only `VITE_`-prefixed settings reach the browser. Never log credentials, request bodies, message contents or sign-in links.
 - Do not edit generated files by hand: `src/routeTree.gen.ts`, `src/theme.css`, `src/appearance-policy.ts`, `capabilities/*/add-on.json`.
 - Support light and dark mode, keyboard use and visible focus.

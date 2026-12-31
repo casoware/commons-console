@@ -52,20 +52,20 @@ The Jobs directory is independent of future `capabilities/<id>` add-ons. Its dis
 
 ### Database/migrations
 
-Normal application and worker instances set `migrate: false`. `jobs:migrate` is the only supported schema mutation path. pg-boss currently installs schema version 43 in the configurable dedicated schema. Queue registration is idempotent runtime data setup and is separate from schema migration.
+Producer and worker instances set `migrate: false`. The application startup hook uses a dedicated migration role under a PostgreSQL advisory lock. Independent installations and development use `jobs:migrate` explicitly. pg-boss installs its versioned tables in the configured queue schema. Queue registration is idempotent runtime data setup and is separate from schema migration.
 
 The transaction enqueue API uses `fromDrizzle(tx, sql)`, so an application database write and job insert commit or roll back in the same PostgreSQL transaction.
 
 ### Runtime processes
 
 - The application may enqueue through the lazy jobs client.
-- `jobs:worker` is a separately deployable long-lived process.
+- The production app runs the worker in process. Development and independent installations can use `jobs:worker` separately.
 - `jobs:migrate` and `jobs:doctor` are one-shot operator processes.
 - `jobs:smoke` is a finite verification process that owns its temporary worker.
 
 ### Compose/infrastructure
 
-`compose.yaml` adds `jobs-migrate` and `worker`. They use the same `${APP_IMAGE}` revision as `migrate` and `app`, connect to the `postgres` service rather than localhost, contain no development bind mounts, and run under the image's non-root `node` user. The worker starts only after healthy PostgreSQL and has `restart: unless-stopped`. A failed jobs migration blocks the documented release flow; long-lived startup never migrates automatically.
+The production Compose services are `app` and `postgres`. The app coordinates both migrations, checks pg-boss for drift and starts the registered worker before listening for requests. Shutdown drains jobs and HTTP requests before releasing the clients. Independent add-on consumers supply their own orchestration.
 
 ## Application API
 
@@ -87,7 +87,7 @@ After package installation:
 1. Configure `DATABASE_URL` or `PGBOSS_DATABASE_URL`.
 2. Run `bun run jobs:migrate`.
 3. Run `bun run jobs:doctor` and `bun run jobs:smoke`.
-4. Add the bundled scripts and `jobs-migrate`/`worker` services to the production artifact path when applying outside this repository.
+4. Include the migration and worker entrypoints in the production artifact when installing independently.
 5. Start the worker only after both application and jobs migrations succeed.
 
 ## Removal
@@ -96,7 +96,7 @@ To remove it from the application:
 
 1. Stop every worker and prevent new producers from enqueueing.
 2. Decide how retained jobs must be drained or archived.
-3. Remove Jobs API usage, registry tasks, operational scripts, tests, Docker bundles, and the `jobs-migrate`/`worker` Compose services.
+3. Remove Jobs API usage, registry tasks, operational scripts, tests, Docker bundles and the production startup and shutdown hooks.
 4. Remove `pg-boss` only when no other code uses it; retain baseline Drizzle and Zod dependencies.
 5. Remove `jobs` from `referenceApplication.enabledCapabilities`. Keep the catalog entry and add-on authoring workspace when the repository should still distribute Jobs; pruning that reusable source is a separate governance action.
 6. Keep the `pgboss` schema and applied database history by default. Drop the dedicated schema only through an explicit destructive operation after backup and retention review.
@@ -106,7 +106,7 @@ The TanStack CLI does not provide a general automatic uninstall transaction for 
 ## Upgrade considerations
 
 - Review pg-boss release notes and Node/PostgreSQL support before changing the pinned version.
-- Build one image revision and run its `jobs:migrate` before starting that revision's application or worker.
+- Keep schema migration and drift checks ahead of worker startup. Independent installations run `jobs:migrate` before starting the worker.
 - Run `jobs:doctor` after migration and treat drift or version failure as a blocked release.
 - Preserve `migrate: false` for every long-lived runtime instance.
 - Re-test Drizzle transaction adapter compatibility and both commit/rollback behavior.
@@ -126,7 +126,7 @@ bun test src/integrations/jobs
 bun run jobs:smoke
 ```
 
-The clean-install test invokes the official TanStack CLI against a disposable blank Start scaffold, proves that `dependsOn` resolves the official PostgreSQL Drizzle integration, verifies installed files/packages/scripts, and builds the generated application. The integration suite covers atomic commit, atomic rollback, and invalid payload failure. CI also runs migrations, doctor, and smoke from the production image, starts the long-lived worker, verifies application health, and tears the stack down.
+The clean-install test invokes the official TanStack CLI against a disposable blank Start scaffold, proves that `dependsOn` resolves the official PostgreSQL Drizzle integration, verifies installed files/packages/scripts, and builds the generated application. The integration suite covers atomic commit, atomic rollback, and invalid payload failure. CI also runs migrations, doctor, and smoke from the production image, checks job consumption by the application, verifies application health, and tears the stack down.
 
 ## Maintenance guidance
 
@@ -138,9 +138,9 @@ Jobs custom assets run in the CLI example phase, after official Drizzle assets, 
 
 ## Architecture checkpoint corrections
 
-Enqueue-only clients disable pg-boss scheduling/supervision; the standalone worker owns those roles. Failed initialization cleans up and resets, concurrent calls share startup, and stop/restart is serialized. Empty optional environment values use documented defaults, integers/booleans/schema lengths are validated before resources open.
+Enqueue-only clients disable pg-boss scheduling/supervision; the worker owns those roles. Failed initialization cleans up and resets, concurrent calls share startup, and stop/restart is serialized. Empty optional environment values use documented defaults, integers/booleans/schema lengths are validated before resources open.
 
-Transactional enqueue requires DATABASE_URL and PGBOSS_DATABASE_URL to declare an explicit host/database and use the same canonical host, port and database (credentials may differ; omitted port means 5432). PostgreSQL routing query overrides `host`, `hostaddr`, `port`, `dbname` and `service` are conservatively rejected in either URL, including empty, encoded or case-varied keys. Ordinary `sslmode`/`application_name` options remain supported. Host comparison is case-insensitive; database decoding matches the locked pg-connection-string parser, so escaped separators cannot disguise a different database. Alternate DNS aliases must be normalized in configuration; there is no DNS alias resolution. Isolated Jobs databases support non-atomic sends only. No cross-database atomicity/outbox is supplied. App and worker Compose receive the same Jobs settings.
+Transactional enqueue requires DATABASE_URL and PGBOSS_DATABASE_URL to declare an explicit host/database and use the same canonical host, port and database (credentials may differ; omitted port means 5432). PostgreSQL routing query overrides `host`, `hostaddr`, `port`, `dbname` and `service` are conservatively rejected in either URL, including empty, encoded or case-varied keys. Ordinary `sslmode`/`application_name` options remain supported. Host comparison is case-insensitive; database decoding matches the locked pg-connection-string parser, so escaped separators cannot disguise a different database. Alternate DNS aliases must be normalized in configuration; there is no DNS alias resolution. Isolated Jobs databases support non-atomic sends only. No cross-database atomicity/outbox is supplied. The production app and its worker use the same database settings.
 
 The clean Jobs fixture now explicitly typechecks, migrates/diagnoses/smokes and removes runtime packages/files, then typechecks/builds while retaining database schema/history.
 
@@ -148,6 +148,6 @@ The clean Jobs fixture now explicitly typechecks, migrates/diagnoses/smokes and 
 
 `defineJob` accepts existing payload-only handlers and an optional second argument `context?: JobHandlerContext` containing `{ id, signal, retryCount, retryLimit? }`. Workers request `includeMetadata: true` in pg-boss 12.43.0 and forward these native fields unchanged. `retryLimit` is the persisted per-job policy, including send-time overrides, not a value inferred from the registry. A signal can abort on expiration, shutdown, lost claim or ordinary completion; it alone does not imply a terminal failure. Handlers can pass it to cancellable work and must retain native retry settlement.
 
-`createJobsBoss` selects an explicit role: `producer` (default) and `admin` disable scheduling/supervision/migration; `worker` enables scheduling/supervision with migration disabled; `migration` enables migration only. `JOBS_CONCURRENCY` defaults to 4 and accepts integers 1–100. Long-lived startup rejects missing/version-mismatched schemas but does not promise to detect all manual structural drift. Run `jobs:migrate` followed by `jobs:doctor` as release gates; doctor exits nonzero on drift. A current-version migration does not automatically repair manual drift. Apply a reviewed repair before continuing release.
+`createJobsBoss` selects an explicit role: `producer` (default) and `admin` disable scheduling/supervision/migration; `worker` enables scheduling/supervision with migration disabled; `migration` enables migration only. `JOBS_CONCURRENCY` defaults to 4 and accepts integers 1–100. The worker rejects missing or version-mismatched schemas. The production startup hook checks structural drift before starting the worker. Run `jobs:migrate` followed by `jobs:doctor` as release gates; doctor exits nonzero on drift. A current-version migration does not automatically repair manual drift. Apply a reviewed repair before continuing release.
 
 The transaction database guard still requires the same canonical host, port and database as the caller's domain transaction. Regression coverage includes commit/rollback, native retry overrides, payload-only compatibility, expiration/shutdown cancellation with retry, close/replacement, and disposable missing/version/drift release gates. Sources: [12.43.0 constructor](https://github.com/timgit/pg-boss/blob/12.43.0/docs/api/constructor.md), [workers](https://github.com/timgit/pg-boss/blob/12.43.0/docs/api/workers.md), and the locked `Job`/`JobWithMetadata` types.

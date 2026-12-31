@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 function yaml(path: string) {
@@ -8,27 +7,19 @@ function yaml(path: string) {
 
 const compose = yaml('compose.preview.yaml') as any
 const workflow = yaml('.github/workflows/ci.yml') as any
-const catalog = JSON.parse(readFileSync('capabilities/catalog.json', 'utf8'))
 
-test('preview uses one published image for app, worker and explicit migrations', () => {
-  for (const service of ['app', 'worker', 'migrate']) {
-    expect(compose.services[service].image).toBe(compose.services.app.image)
-    expect(compose.services[service].build).toBeUndefined()
-    expect(compose.services[service].environment.DATABASE_URL).toContain('PREVIEW_DB_PASSWORD:?')
-  }
-  for (const service of ['app', 'worker']) {
-    expect(compose.services[service].depends_on.migrate.condition).toBe('service_completed_successfully')
-  }
-  expect(compose.services.migrate.command.join(' ')).toContain('&&')
-  expect(compose.services.postgres.volumes).toContain('postgres-data:/var/lib/postgresql')
-  expect(compose.services.postgres.ports).toBeUndefined()
-  for (const service of ['app', 'mailpit']) expect(compose.services[service].ports[0]).toContain('PREVIEW_BIND:-127.0.0.1')
-  expect(compose.services.mailpit.ports).toHaveLength(1)
-  const auth = compose.services.app.environment.BETTER_AUTH_SECRET ?? compose.services.app.environment.NUXT_AUTH_SECRET
-  expect(auth).toContain('PREVIEW_AUTH_SECRET:?')
-  expect(compose.services.app.environment.SMTP_HOST).toBe('mailpit')
-  expect(catalog.capabilities).toHaveLength(29)
-  expect(catalog.capabilities.every((entry: any) => entry.status === 'done' && entry.defaultInstalled === false)).toBe(true)
+test('preview uses one published app image and a durable private volume', () => {
+  expect(Object.keys(compose.services).sort()).toEqual(['app', 'postgres'])
+  const { app, postgres } = compose.services
+  expect(app.image).toContain('PREVIEW_IMAGE')
+  expect(app.build).toBeUndefined()
+  expect(app.environment.DATABASE_URL).toContain('PREVIEW_DB_PASSWORD:?')
+  expect(app.environment.BETTER_AUTH_SECRET).toContain('PREVIEW_AUTH_SECRET:?')
+  expect(app.depends_on.postgres.condition).toBe('service_healthy')
+  expect(postgres.volumes).toContain('postgres-data:/var/lib/postgresql')
+  expect(postgres.ports).toBeUndefined()
+  expect(app.volumes).toContain('private-files:/app/private')
+  expect(app.ports[0]).toMatch(/^127\.0\.0\.1:/)
 })
 
 test('GHCR publishing requires a manual run on reference main and waits for every existing acceptance job', () => {

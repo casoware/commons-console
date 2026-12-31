@@ -1,3 +1,6 @@
+process.env.NODE_ENV = "production";
+process.env.SERVER_SHUTDOWN_TIMEOUT = "45";
+
 const developmentSecret = "development-only-secret-change-me-now";
 const errors = [];
 
@@ -10,10 +13,10 @@ if (!process.env.DATABASE_URL) {
 			errors.push("DATABASE_URL must use PostgreSQL");
 		}
 		if (
-			process.env.DATABASE_URL ===
-			"postgresql://starter:starter@localhost:5432/starter"
+			!database.password ||
+			decodeURIComponent(database.password) === "starter"
 		) {
-			errors.push("DATABASE_URL must not use the development default");
+			errors.push("DATABASE_URL must include a non-default password");
 		}
 	} catch {
 		errors.push("DATABASE_URL must be a valid URL");
@@ -23,7 +26,9 @@ if (!process.env.BETTER_AUTH_SECRET) {
 	errors.push("BETTER_AUTH_SECRET is required");
 } else if (
 	process.env.BETTER_AUTH_SECRET.length < 32 ||
-	process.env.BETTER_AUTH_SECRET === developmentSecret
+	process.env.BETTER_AUTH_SECRET === developmentSecret ||
+	process.env.BETTER_AUTH_SECRET ===
+		"replace-with-at-least-32-random-characters"
 ) {
 	errors.push("BETTER_AUTH_SECRET must be 32+ characters and non-default");
 }

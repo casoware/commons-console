@@ -1,61 +1,135 @@
-import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { spawnSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
+import { chromium } from "@playwright/test";
+import { freePort, waitForMailpit } from "./email-dev.ts";
+import { captured } from "./email-mailpit.ts";
 
-const project = `preview-smoke-${process.pid}`;
-const env = { ...process.env,
-  PREVIEW_AUTH_SECRET: randomBytes(32).toString('hex'),
-  PREVIEW_DB_PASSWORD: randomBytes(32).toString('hex'),
-  PREVIEW_BIND: '127.0.0.1', PREVIEW_PORT: '3199', PREVIEW_MAIL_PORT: '8199',
-  PREVIEW_BASE_URL: 'http://127.0.0.1:3199',
+const project = `preview-smoke-${randomUUID()}`;
+const port = await freePort();
+const env = {
+	...process.env,
+	PREVIEW_AUTH_SECRET: randomBytes(32).toString("hex"),
+	PREVIEW_DB_PASSWORD: randomBytes(32).toString("hex"),
+	PREVIEW_PORT: String(port),
+	PREVIEW_BASE_URL: `http://127.0.0.1:${port}`,
+	MAILPIT_UI_PORT: String(await freePort()),
+	MAILPIT_SMTP_PORT: String(await freePort()),
 };
-if (!env.PREVIEW_IMAGE) throw new Error('Set PREVIEW_IMAGE to the locally built CI image');
-const args = ['compose', '-p', project, '-f', 'compose.preview.yaml'];
-function compose(...command) {
-  const result = spawnSync('docker', [...args, ...command], { env, stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`Preview command failed: ${command[0]}`);
+if (!env.PREVIEW_IMAGE)
+	throw new Error("Set PREVIEW_IMAGE to the locally built CI image");
+
+function compose(command, input) {
+	const result = spawnSync(
+		"docker",
+		[
+			"compose",
+			"-p",
+			project,
+			"-f",
+			"compose.preview.yaml",
+			"-f",
+			"compose.email.yaml",
+			...command,
+		],
+		{ env, input, stdio: input ? "pipe" : "inherit" },
+	);
+	if (result.status !== 0)
+		throw new Error(`Preview command failed: ${command[0]}`);
 }
-async function request(path, init) {
-  const response = await fetch(`http://127.0.0.1:3199${path}`, { ...init, signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`Preview HTTP ${response.status} at ${path.split('?')[0]}`);
-  return response;
+
+async function verifyAccount() {
+	const email = "preview-smoke@example.test";
+	const inbox = `http://127.0.0.1:${env.MAILPIT_UI_PORT}`;
+	await waitForMailpit(inbox);
+	compose(
+		["exec", "-T", "app", "node", ".output/provision-account.mjs"],
+		JSON.stringify({ name: "Test account", email }),
+	);
+	const mail = await captured(inbox, (item) =>
+		item.To.some((to) => to.Address === email),
+	);
+	const link = mail.Text.match(/https?:\/\/[^\s<>"']+/)?.[0];
+	if (!link || !link.startsWith(`${env.PREVIEW_BASE_URL}/#reset=`))
+		throw new Error("Expected a local account setup link");
+	const token = new URLSearchParams(new URL(link).hash.slice(1)).get("reset");
+	const password = randomBytes(24).toString("hex");
+	const browser = await chromium.launch();
+	try {
+		const page = await browser.newPage();
+		await page.goto(`${env.PREVIEW_BASE_URL}/api/health`);
+		// Use the browser's cookie jar without putting setup URLs or secrets in logs.
+		const auth = (path, body) =>
+			page.evaluate(
+				async ({ path, body }) => {
+					const response = await fetch(
+						`/api/auth/${path}`,
+						body && {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify(body),
+						},
+					);
+					if (!response.ok)
+						throw new Error(`Auth ${path} failed (${response.status})`);
+					return response.json();
+				},
+				{ path, body },
+			);
+		await auth("reset-password", { token, newPassword: password });
+		await auth("sign-in/email", { email, password });
+		if ((await auth("get-session"))?.user?.twoFactorEnabled !== false)
+			throw new Error("Expected pending enrollment");
+		const { totpURI, backupCodes } = await auth("two-factor/enable", {
+			password,
+		});
+		const secret = base32.decode(new URL(totpURI).searchParams.get("secret"));
+		await auth("two-factor/verify-totp", {
+			code: await createOTP(secret).totp(),
+		});
+		await auth("sign-out", {});
+		const challenge = await auth("sign-in/email", { email, password });
+		if (!challenge.twoFactorRedirect || (await auth("get-session"))?.user)
+			throw new Error(
+				"Expected a second-factor challenge before session creation",
+			);
+		await auth("two-factor/verify-backup-code", { code: backupCodes[0] });
+		const session = await auth("get-session");
+		if (session?.user?.email !== email || !session.user.twoFactorEnabled)
+			throw new Error("Second-factor sign-in failed");
+	} finally {
+		await browser.close();
+	}
 }
+
 try {
-  compose('pull', 'postgres', 'mailpit');
-  compose('up', '-d', '--wait', '--wait-timeout', '180');
-  const health = await (await request('/api/health')).json();
-  if (health.status !== 'ok') throw new Error('Preview database health failed');
-  await request('/');
-  await request('/api/auth/sign-in/magic-link', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: env.PREVIEW_BASE_URL },
-    body: JSON.stringify({ email: 'preview-smoke@example.test', callbackURL: '/' }),
-  });
-  let message;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const response = await fetch('http://127.0.0.1:8199/api/v1/messages', { signal: AbortSignal.timeout(5000) });
-    const inbox = await response.json();
-    if (inbox.messages?.length) { message = inbox.messages[0]; break; }
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  if (!message) throw new Error('Preview magic link did not reach Mailpit');
-  const mail = await (await fetch(`http://127.0.0.1:8199/api/v1/message/${message.ID}`, { signal: AbortSignal.timeout(5000) })).json();
-  const urls = `${mail.Text || ''} ${mail.HTML || ''}`.match(/http[^\s<>"']+/g) || [];
-  const link = urls.map(value => value.replaceAll('&amp;', '&')).find(value => value.includes('/api/auth/magic-link/verify?'));
-  if (!link || new URL(link).origin !== env.PREVIEW_BASE_URL) throw new Error('Preview sign-in URL missing or wrong origin');
-  // Use a real browser so cookie security and redirects match the preview UX.
-  const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage();
-    await page.goto(link, { waitUntil: 'load', timeout: 60000 });
-    const session = await page.evaluate(async () => {
-      const response = await fetch('/api/auth/get-session');
-      return response.json();
-    });
-    if (session?.user?.email !== 'preview-smoke@example.test') throw new Error('Preview browser session was not authenticated');
-  } finally { await browser.close(); }
-  const worker = spawnSync('docker', [...args, 'ps', '--status', 'running', '--services', 'worker'], { env, encoding: 'utf8' });
-  if (worker.status !== 0 || worker.stdout.trim() !== 'worker') throw new Error('Preview worker is not running');
-  console.log('Preview image: migrations, health, worker and real Mailpit magic-link session passed.');
+	const up = ["up", "-d", "--wait", "--wait-timeout", "180"];
+	compose(up);
+	const response = await fetch(`${env.PREVIEW_BASE_URL}/api/health`, {
+		signal: AbortSignal.timeout(5000),
+	});
+	if (!response.ok || (await response.json()).checks.database !== "ok")
+		throw new Error("Preview database health failed");
+	compose(["exec", "-T", "app", "node", ".output/runtime-smoke.mjs"]);
+	compose([
+		"exec",
+		"-T",
+		"app",
+		"sh",
+		"-ec",
+		"test $(id -u) != 0 && touch /app/private/marker",
+	]);
+	compose(["down"]);
+	compose(up);
+	compose(["exec", "-T", "app", "test", "-f", "/app/private/marker"]);
+	compose(["exec", "-T", "app", "node", ".output/runtime-smoke.mjs"]);
+	await verifyAccount().catch(() => {
+		throw new Error("Preview account provisioning or sign-in failed");
+	});
+	console.info(
+		"Preview startup, jobs, persistent files and second-factor sign-in passed.",
+	);
 } finally {
-  compose('down', '--volumes', '--remove-orphans');
+	compose(["down", "--volumes", "--remove-orphans"]);
 }

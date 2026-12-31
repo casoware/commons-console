@@ -29,7 +29,9 @@ The application checks `verifiedSession` for every protected server function, pa
 
 ## Processes
 
-One image runs three roles: the Node web server, the pg-boss worker, and one-shot migration commands. Migrations run explicitly before a release starts; neither the server nor the worker changes the schema. The worker uses the same PostgreSQL database in its own schema by default.
+Production Compose runs the Node application and PostgreSQL. At startup, `server/plugins/runtime.ts` waits for `server/runtime.ts` to acquire a PostgreSQL advisory lock, migrate both Drizzle and pg-boss schemas, verify the queue schema and start the worker. HTTP requests are accepted only after these steps succeed. Shutdown drains the worker and active HTTP requests before closing database clients and telemetry. Development uses the explicit migration and worker commands.
+
+The application keeps private files on a dedicated volume. See [Deployment](DEPLOYMENT.md) for startup, backup and restore instructions.
 
 An application write and the job it triggers can commit in the same transaction, and so can an audit record. Realtime messages are sent after commit and only tell a client to fetch again.
 

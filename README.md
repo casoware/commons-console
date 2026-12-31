@@ -21,7 +21,7 @@ Commons Console serves a single association per installation. The association's 
 
 ## What works today
 
-The application includes sign-in, PostgreSQL migrations, background jobs, email, audit logs, search and payments. The [capability catalog](docs/CAPABILITIES.md) distinguishes active integrations from standalone add-ons.
+The application includes password sign-in with a second factor, private local file storage, PostgreSQL migrations, background jobs, email, audit logs, search and payment integrations. The [capability catalog](docs/CAPABILITIES.md) distinguishes active integrations from standalone add-ons.
 
 ## Requirements
 
@@ -51,7 +51,7 @@ Supply a name and email on standard input. For example, to create a development 
 printf '%s\n' '{"name":"Sample Member","email":"member@example.test"}' | bun run auth:provision
 ```
 
-In a running application container use `docker compose exec -T app node .output/provision-account.mjs` with the same input. Repeating the command sends a new setup email without changing the existing name or granting any role.
+In a running application container use `docker compose --env-file .env.local exec -T app node .output/provision-account.mjs` with the same input. Repeating the command sends a new setup email without changing the existing name or granting any role.
 
 Open the email in [local Mailpit](http://127.0.0.1:8025) or the configured mailbox. The link expires in 30 minutes. Setting a password confirms access to that address. Sign in with the new password, enter the setup key into a time-based authenticator app, save the single-use recovery codes separately and verify a six-digit code.
 
@@ -59,7 +59,9 @@ Open the email in [local Mailpit](http://127.0.0.1:8025) or the configured mailb
 
 Google and Facebook are optional sign-in methods. Set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or both `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET`. Register the callback URL formed from `APP_BASE_URL` plus `/api/auth/callback/google` or `/api/auth/callback/facebook`. Sign in with a password and a second factor first, then link a matching provider account under Account security. Social sign-in still requires a second factor.
 
-A production start fails unless `DATABASE_URL`, a `BETTER_AUTH_SECRET` of at least 32 characters and a non-localhost `APP_BASE_URL` are set.
+## Running in production
+
+Production Compose runs the application and PostgreSQL. The app migrates the database and starts its job handlers before accepting requests. Set a new random hexadecimal `POSTGRES_PASSWORD`, a separate `BETTER_AUTH_SECRET` of at least 32 characters, an HTTPS `APP_BASE_URL` and SMTP settings. Compose builds `DATABASE_URL` from the PostgreSQL settings. Keep both named volumes and follow the [deployment and recovery instructions](docs/DEPLOYMENT.md).
 
 ## Documentation
 

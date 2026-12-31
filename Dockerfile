@@ -4,23 +4,18 @@ ENV NITRO_PRESET=node-server
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
-RUN bun run build \
-  && bun build scripts/migrate.mjs --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/migrate.mjs \
-  && bun build scripts/jobs-migrate.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/jobs-migrate.mjs \
-  && bun build scripts/jobs-doctor.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/jobs-doctor.mjs \
-  && bun build scripts/jobs-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/jobs-smoke.mjs \
-  && bun build scripts/jobs-worker.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/jobs-worker.mjs \
-  && bun build scripts/webhooks-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/webhooks-smoke.mjs \
-  && bun build scripts/notifications-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/notifications-smoke.mjs \
-  && bun build scripts/email-check.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/email-check.mjs \
-  && bun build scripts/email-smoke.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/email-smoke.mjs \
-  && bun build scripts/import-export-crash-worker.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-crash-worker.mjs \
-  && bun build scripts/import-export-unit.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-unit.mjs \
-  && bun build scripts/import-export-operator.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-operator.mjs \
-  && bun build scripts/import-export-fixture.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/import-export-fixture.mjs \
-  && bun build scripts/stripe-worker-fixture.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/stripe-worker-fixture.mjs \
-  && bun build scripts/stripe-unit.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/stripe-unit.mjs \
-  && bun build scripts/stripe-durable-fixture.ts --target=node --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/stripe-durable-fixture.mjs
+RUN bun run build
+# Provisioning only sends mail. Better Auth's dynamic HTTP cookie integration
+# needs the Start virtual modules, which only the web build provides.
+RUN bun build scripts/provision-account.ts --target=node --external @tanstack/react-start/server \
+    --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/provision-account.mjs
+RUN for script in jobs-doctor jobs-smoke jobs-worker runtime-smoke \
+    webhooks-smoke notifications-smoke email-check email-smoke \
+    import-export-crash-worker import-export-unit import-export-operator import-export-fixture \
+    stripe-worker-fixture stripe-unit stripe-durable-fixture; do \
+      bun build "scripts/$script.ts" --target=node --define process.env.NODE_ENV=process.env.NODE_ENV \
+        --outfile=".output/$script.mjs" || exit 1; \
+    done
 
 FROM node:26.15.1-alpine AS runtime
 WORKDIR /app
@@ -28,6 +23,7 @@ ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
 COPY --from=build --chown=node:node /app/.output ./.output
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
 COPY --chown=node:node scripts/start.mjs ./scripts/start.mjs
+RUN mkdir -m 700 private && chown node:node private
 USER node
 EXPOSE 3000
 CMD ["node", "scripts/start.mjs"]

@@ -181,7 +181,7 @@
           "description": "Durable queue storage and advisory-lock coordination."
         }
       ],
-      "summary": "Typed PostgreSQL-backed jobs with routing-safe transactional enqueue, native attempt context, explicit process roles/schema migration, and a standalone worker.",
+      "summary": "Typed PostgreSQL-backed jobs with routing-safe transactional enqueue, native attempt context, coordinated startup migrations and an in-process production worker.",
       "scripts": [
         "jobs:worker",
         "jobs:migrate",
@@ -230,10 +230,10 @@
           "description": "Explicit pg-boss schema installation and upgrade gate."
         },
         {
-          "id": "compose-worker",
+          "id": "compose-app",
           "type": "compose-service",
-          "command": "docker compose up -d worker",
-          "description": "Production worker using the application image revision."
+          "command": "docker compose up -d app",
+          "description": "Application with startup migrations and a built-in job consumer."
         }
       ],
       "documentationPath": "capabilities/jobs/CAPABILITY.md",
