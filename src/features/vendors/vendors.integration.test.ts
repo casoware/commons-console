@@ -10,6 +10,8 @@ import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { env } from "#/env";
 import type { Actor } from "../access/access.server";
+import { calculate, isBalanced } from "../reports/model";
+import { buildReport } from "../reports/reports.server";
 import { evidenceStore } from "./evidence.server";
 import { type Command, command } from "./input";
 import { changeVendor } from "./payables.server";
@@ -386,7 +388,114 @@ it("isolates vendor details, enforces approval limits, and ties advances, credit
 				.map((l) => l.cents)
 				.sort(),
 		).toEqual([300, 500]);
+		const bankId = bank.id;
+		const [source] = await db
+			.insert(s.statementImports)
+			.values({
+				bankId,
+				actorId: adminUser.userId,
+				format: "csv",
+				storageKey: randomUUID(),
+				digest: randomUUID(),
+				byteCount: 1,
+				rowCount: 1,
+				totalCents: -800,
+			})
+			.returning();
+		const [transaction] = await db
+			.insert(s.bankTransactions)
+			.values({
+				bankId,
+				occurredOn: day,
+				cents: -800,
+				description: "Combined payment",
+				pending: false,
+			})
+			.returning();
+		const both = hidden.paid.filter((p) => p.payment.payableId === id);
+		const statement = {
+			bankId,
+			importId: source.id,
+			startsOn: day,
+			endsOn: day,
+			opening: 0,
+			closing: -800,
+			matches: [
+				{ transactionId: transaction.id, lineIds: both.map((p) => p.lineId) },
+			],
+		};
+		const snapshot = calculate(
+			statement,
+			[
+				{
+					id: transaction.id,
+					day,
+					description: "Combined payment",
+					amount: -800,
+				},
+			],
+			hidden.paid.map((p) => ({
+				id: p.lineId,
+				day,
+				entryId: p.payment.entryId,
+				amount: -p.payment.cents,
+				reference: "Payment",
+				type: "source",
+				party: "",
+			})),
+			0,
+			0,
+		);
+		if (!snapshot || !isBalanced(snapshot))
+			throw new Error("Unbalanced test data");
+		const [match] = await db
+			.insert(s.reconciliations)
+			.values({
+				id: randomUUID(),
+				actorId: adminUser.userId,
+				digest: randomUUID(),
+				statement,
+				snapshot,
+				bankId,
+				importId: source.id,
+				startsOn: day,
+				endsOn: day,
+			})
+			.returning();
+		const activity = async () =>
+			(await readVendors(db, adminUser, { contracts: true })).timeline;
+		const before = await activity();
+		expect(before.matches.map((row) => row.line).sort()).toEqual(
+			both.map((p) => p.lineId).sort(),
+		);
+		expect(
+			before.matches.every((row) => row.transaction === transaction.id),
+		).toBe(true);
+		const report = await db.transaction((tx) =>
+			buildReport(tx, adminUser, { from: "2025-01-01", to: "2025-12-31" }),
+		);
+		expect(before.years[0].cents).toBe("800");
+		expect(report.reports.vendors[0].amount).toBe(
+			Number(before.years[0].cents),
+		);
+		expect(
+			(
+				await readVendors(db, await person(["vendors.view"]), {
+					contracts: true,
+				})
+			).timeline.years,
+		).toHaveLength(0);
 		await save({ action: "archive", id: vendorId, active: false, revision: 2 });
+		expect(await activity()).toEqual(before);
+		await db
+			.update(s.reconciliations)
+			.set({
+				reopenedAt: new Date(),
+				reopenedBy: adminUser.userId,
+				reason: "Review",
+			})
+			.where(eq(s.reconciliations.id, match.id));
+		expect((await activity()).matches).toHaveLength(0);
 		await expect(save(input)).rejects.toThrow();
 		expect((await readVendors(db, adminUser, {})).paid).toHaveLength(3);
 		expect(

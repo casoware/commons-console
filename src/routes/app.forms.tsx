@@ -1,10 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { Requests } from "#/features/forms/review";
 import { FormsList, heading, panel } from "#/features/site/published";
 import { availableForms } from "#/features/site/site.functions";
 import { Workspace } from "#/features/site/workspace";
-export const Route = createFileRoute("/app/forms")({ component: Forms });
+export const Route = createFileRoute("/app/forms")({
+	validateSearch: z.object({ submission: z.uuid().optional() }),
+	component: Forms,
+});
 function Forms() {
 	const { user, access } = Route.useRouteContext();
 	const scope = access.officeId ?? user.id;
@@ -28,7 +32,11 @@ function Forms() {
 					"No open forms."
 				)}
 			</section>
-			<Requests key={scope} scope={scope} />
+			<Requests
+				key={scope}
+				scope={scope}
+				initial={Route.useSearch().submission}
+			/>
 			{access.actions.includes("forms.manage") && (
 				<Workspace forms scope={scope} />
 			)}

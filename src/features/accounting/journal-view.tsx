@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Correspondence } from "#/features/correspondence/panel";
 import {
 	balanceError,
 	entryKinds,
@@ -507,6 +508,7 @@ function Posted({
 			<p className="text-xs text-muted-foreground">
 				Source · {entry.sourceType} / {entry.sourceId}
 			</p>
+			<Correspondence kind="entry" id={entry.id} />
 			<div className="flex flex-wrap items-center gap-2 text-xs">
 				<span>Entry {entry.id}</span>
 				<button

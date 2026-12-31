@@ -26,6 +26,7 @@ import { readPrivate } from "./directory.server";
 import { duplicates, visibleMail } from "./evidence.server";
 import type { Selection } from "./input";
 import { type Database, ensure, rights } from "./rights.server";
+import { timeline } from "./timeline.server";
 
 export async function readVendors(
 	database: Database,
@@ -191,6 +192,10 @@ export async function readVendors(
 					.limit(100)
 			: [];
 		return {
+			timeline:
+				input.contracts && access.bills
+					? await timeline(tx, a)
+					: { years: [], matches: [] },
 			contracts: input.contracts
 				? await contractData(tx, a)
 				: {

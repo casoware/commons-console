@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
+import { Correspondence } from "#/features/correspondence/panel";
 import {
 	Assignment,
 	Checklist,
@@ -18,7 +20,10 @@ import { readEvents } from "#/features/meetings/events.functions";
 import { Body, field, heading, panel } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
 
-export const Route = createFileRoute("/app/meetings")({ component: Meetings });
+export const Route = createFileRoute("/app/meetings")({
+	validateSearch: z.object({ resolution: z.uuid().optional() }),
+	component: Meetings,
+});
 type Row = Workspace["rows"][number];
 function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	return (
@@ -131,6 +136,7 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	);
 }
 function Meetings() {
+	const { resolution } = Route.useSearch();
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
 		queryKey: ["events", user.id, access.officeId],
@@ -180,7 +186,11 @@ function Meetings() {
 				);
 				const active = !row.cancelledAt && !row.minutesApprovedAt;
 				return (
-					<details key={row.id} className={panel}>
+					<details
+						key={row.id}
+						className={panel}
+						open={decisions.some((d) => d.id === resolution) || undefined}
+					>
 						<summary className="cursor-pointer">
 							<strong className={heading}>{row.title}</strong> · {row.audience}{" "}
 							·{" "}
@@ -260,9 +270,14 @@ function Meetings() {
 								)}
 								<h2 className={heading}>Resolutions</h2>
 								{decisions.map((r) => (
-									<p key={r.id}>
-										{r.title} · {r.decision} · {r.rationale}
-									</p>
+									<div key={r.id}>
+										<p>
+											{r.title} · {r.decision} · {r.rationale}
+										</p>
+										{row.kind === "board" && row.minutesApprovedAt && (
+											<Correspondence kind="resolution" id={r.id} />
+										)}
+									</div>
 								))}
 								{manage && active && (
 									<Save

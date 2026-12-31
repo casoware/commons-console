@@ -33,3 +33,11 @@ Select a mailbox to compose. Check the saved preview, sender, recipients and att
 Check **Review delivery** after an interruption. A missing acknowledgement can mean the provider already accepted the message. Inspect the provider record before confirming delivery, cancelling or returning a message to drafts. Partial delivery requires a separate message to any missing recipients. Held messages can indicate expired access, a changed conversation or missing configuration. Delivery jobs never retry an uncertain submission automatically.
 
 Use **Follow-up due** to see reminders. During turnover, open **Mailbox settings and handoff** to review unresolved assignments and their next dates. Transfer them to a current reader or return them to the unassigned queue. Update office terms and revoke any separate grants in **Offices and access**. Authorize coverage explicitly during a vacancy. Have the new manager save automatic sync settings under their own authority. Delivery and sync jobs recheck authority when they run.
+
+## Linked records
+
+Use **Linked records** in a thread or **Correspondence** on a property, person, vendor, payable, invoice, journal entry, submitted form, closing request or approved board meeting record. Choose a category and search by label or ID. Use the source record to log telephone and postal interactions, direction, contact, date and optional document evidence.
+
+A reader needs `correspondence.view`, access to the record and, for email, current access to the specific mailbox. Recording or withdrawing an interaction additionally requires `correspondence.manage`. Linking or withdrawing a thread requires mailbox reply permission. Withdraw with a reason to retain a history. A link never copies an attachment or gives another party document access. A submission requires its current reviewer, including mailbox authorization for a shared queue. A person visible through a property grant requires a current relationship on an authorized property.
+
+Journal entries can lead to the originating bill or invoice, subject to access. Review original email and attachments in the mailbox. The corresponding record link disappears from view when either permission ends.

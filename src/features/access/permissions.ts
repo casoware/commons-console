@@ -40,6 +40,8 @@ export const actions = [
 	"payables.draft",
 	"payables.pay",
 	"mailbox.view",
+	"correspondence.view",
+	"correspondence.manage",
 	"mailbox.reply",
 	"mailbox.send",
 	"mailbox.manage",

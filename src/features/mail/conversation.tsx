@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { button, input, secondary } from "#/features/account/security";
+import { Correspondence } from "#/features/correspondence/panel";
 import type { Editing } from "./compose";
 import { addresses } from "./input";
 import {
@@ -45,6 +46,7 @@ export function Conversation({
 				<p className={minor}>{box.title}</p>
 				<h2 className="text-lg font-semibold">{thread.subject}</h2>
 			</header>
+			{box.view && <Correspondence kind="thread" id={thread.id} />}
 			{box.view && (
 				<details className={panel}>
 					<summary className="cursor-pointer">

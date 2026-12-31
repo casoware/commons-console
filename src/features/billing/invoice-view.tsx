@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
+import { Correspondence } from "#/features/correspondence/panel";
 import {
 	Account,
 	amount,
@@ -84,6 +85,7 @@ export function Invoices({ books, save, deliver }: Screen) {
 							{snapshot.recipient.name} ·{" "}
 							{snapshot.property ?? "External recipient"} · {row.issueDate}
 						</p>
+						<Correspondence kind="invoice" id={row.id} />
 						<details>
 							<summary className="cursor-pointer">
 								Items and installments · {formatAmount(row.totalCents)}

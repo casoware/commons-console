@@ -15,6 +15,7 @@ import { row, type Save } from "#/features/vendors/view";
 
 export const Route = createFileRoute("/app/vendors")({
 	validateSearch: z.object({
+		vendor: z.uuid().optional(),
 		payable: z.uuid().optional(),
 		message: z.uuid().optional(),
 	}),

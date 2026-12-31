@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Correspondence } from "#/features/correspondence/panel";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { Intake } from "./intake";
@@ -219,6 +220,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 				</div>
 			</header>
 			<p>{b.description}</p>
+			<Correspondence kind="payable" id={b.id} />
 			<p>
 				Service {b.serviceDate} {b.dueDate ? ` · Due ${b.dueDate}` : ""}
 			</p>

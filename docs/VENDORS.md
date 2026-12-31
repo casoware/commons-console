@@ -37,3 +37,9 @@ Recording a selection requires directory access, `vendors.approve`, no registere
 Record service history with directory edit access. Use restricted records to attach proposals, signed agreements, insurance certificates, coverage details, licenses and tax status. These records and every uploaded file also require `vendors.private`. Choose a previous record to retain its history when replacing it. File downloads recheck access and file integrity.
 
 To enable a reminder, enter both a deadline and an earlier reminder date. Assign the vendor to an officer position with directory access and add restricted access for document reminders. Hourly checks send a generic in-app notification once per applicable deadline to each current verified officeholder while the reminder is due. Unconfigured reminders, expired deadlines, retired vendors, superseded records and vacant positions produce no alerts.
+
+## Activity and obligations
+
+Expand a vendor's activity to review bids, decisions, contract dates, service records, restricted uploads, bills, credits and disbursements. Correspondence has separate access checks. Open a payable to follow the evidence and review history. For payments, open the posted journal entry or bank register and follow the active statement match. Reopening a statement removes its match until completion.
+
+Fiscal-year spend totals use the posted bank credit on vendor payments. Credits applied against a bill reduce the amount owed without creating spend. Reimbursements to individual claimants are separate. The totals link to vendor reports for the selected fiscal period with accounting export access. Retiring a vendor preserves this history.

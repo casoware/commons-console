@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Correspondence } from "#/features/correspondence/panel";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
+import { Activity } from "./timeline";
 import {
 	Amount,
 	card,
@@ -223,14 +225,20 @@ export function Directory({
 	select: (value?: string) => void;
 }) {
 	const [service, setService] = useState("");
-	const [name, setName] = useState("");
-	const [active, setActive] = useState(true);
+	const target =
+		typeof window === "undefined"
+			? null
+			: new URLSearchParams(window.location.search).get("vendor");
+	const [name, setName] = useState(target ?? "");
+	const [active, setActive] = useState(
+		data.list.find((row) => row.id === target)?.active ?? true,
+	);
 	const services = [...new Set(data.list.flatMap((v) => v.categories))].sort();
 	const rows = data.list.filter(
 		(v) =>
 			v.active === active &&
 			(!service || v.categories.includes(service)) &&
-			[v.displayName, v.legalName].some((s) =>
+			[v.id, v.displayName, v.legalName].some((s) =>
 				s.toLowerCase().includes(name.toLowerCase()),
 			),
 	);
@@ -307,6 +315,8 @@ export function Directory({
 							{data.positions.find((o) => o.id === v.responsibleOfficeId)
 								?.title ?? "Unassigned"}
 						</p>
+						<Correspondence kind="vendor" id={v.id} />
+						<Activity id={v.id} />
 						<details>
 							<summary className="cursor-pointer">Contacts and work</summary>
 							<dl className="mt-2 grid grid-cols-[30%_1fr] gap-2 whitespace-pre-wrap">

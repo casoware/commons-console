@@ -8,6 +8,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
+import { Correspondence } from "#/features/correspondence/panel";
 import { DeliveryList, Household } from "#/features/properties/delivery";
 import {
 	type Action,
@@ -25,6 +27,10 @@ import { readRegister } from "#/features/properties/register.functions";
 import { Transfer } from "#/features/properties/transfer-view";
 
 export const Route = createFileRoute("/app/properties")({
+	validateSearch: z.object({
+		person: z.uuid().optional(),
+		property: z.uuid().optional(),
+	}),
 	component: Properties,
 });
 type Selection = { tab: "Properties" | "People" | "Delivery"; id?: string };
@@ -53,7 +59,12 @@ function displayDate(value: string) {
 }
 function Properties() {
 	const { user, access } = Route.useRouteContext();
-	const [selection, select] = useState<Selection>({ tab: "Properties" });
+	const initial = Route.useSearch();
+	const [selection, select] = useState<Selection>(
+		initial.person
+			? { tab: "People", id: initial.person }
+			: { tab: "Properties", id: initial.property },
+	);
 	const propertyId = selection.tab === "Properties" ? selection.id : undefined;
 	const query = useQuery({
 		queryKey: ["property-register", user.id, access.officeId, propertyId],
@@ -387,6 +398,11 @@ function RegisterPage({
 									data.manageAll &&
 									edit("editContact", "Edit contact details")}
 							</div>
+							{lot ? (
+								<Correspondence kind="property" id={lot.id} />
+							) : party ? (
+								<Correspondence kind="person" id={party.id} />
+							) : null}
 							<div className={`${panel} grid gap-4 text-sm sm:grid-cols-2`}>
 								{lot ? (
 									<div>

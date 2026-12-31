@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { Correspondence } from "#/features/correspondence/panel";
 import {
 	Body,
 	button,
@@ -18,8 +19,14 @@ import type { ReviewChange } from "./review-input";
 
 type Row = Awaited<ReturnType<typeof listRequests>>[number];
 type Action = (data: ReviewChange) => Promise<void>;
-export function Requests({ scope }: { scope: string }) {
-	const [selected, setSelected] = useState("");
+export function Requests({
+	scope,
+	initial,
+}: {
+	scope: string;
+	initial?: string;
+}) {
+	const [selected, setSelected] = useState(initial ?? "");
 	const [busy, setBusy] = useState(false);
 	const client = useQueryClient();
 	const query = useQuery({
@@ -170,6 +177,7 @@ function Submission({
 				Form version {data.revision} · {data.createdAt.toLocaleString("en-US")}
 			</p>
 			<Body text={data.body} />
+			{data.reviewer && <Correspondence kind="submission" id={data.id} />}
 			{data.packet && <Packet packet={data.packet} />}
 			{data.fee && (
 				<>
