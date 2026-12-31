@@ -10,7 +10,10 @@ test('personal transfer UI enforces session ownership and safe expired/cancel ou
   for(let i=0;i<ids.length;i++)await pool.query("INSERT INTO import_export_transfer(id,requester_id,scope_kind,scope_id,definition,version,direction,status,created_at,updated_at,artifact_expires_at,source_key) VALUES($1,$2,'user',$2,'projects','1','import','staged',now(),now(),now()-interval '1 day','private-object-pointer')",[ids[i],i===2?other:owner]);
   const signature=createHmac('sha256',process.env.BETTER_AUTH_SECRET??'development-only-secret-change-me-now').update(token).digest('base64');
   for(const name of ['better-auth.session_token','__Secure-better-auth.session_token'])await context.addCookies([{name,value:encodeURIComponent(`${token}.${signature}`),domain:new URL(baseURL!).hostname,path:'/',httpOnly:true,sameSite:'Lax',secure:name.startsWith('__Secure-')}]);
-  await page.goto('/app/transfers');await expect(page.getByRole('heading',{name:'Import / Export Projects'})).toBeVisible();await expect(page.getByRole('button',{name:'Start import'})).toHaveCount(2);
+  await page.goto('/app/transfers');await expect(page.getByRole('heading',{name:'Import / Export Projects'})).toBeVisible();
+  // The shell renders on the server. Transfer queries start after hydration.
+  await expect(page.getByRole('combobox', { name: 'Color mode' })).toBeEnabled({ timeout: 15000 });
+  await expect(page.getByRole('button',{name:'Start import'})).toHaveCount(2);
   await expect(page.getByText('private-object-pointer')).toHaveCount(0);
   await page.getByRole('button',{name:'Start import'}).first().click();await expect(page.getByRole('status')).toContainText('Transfer artifact has expired');
   await page.getByRole('button',{name:'Cancel transfer'}).first().click();await expect(page.getByRole('button',{name:'Cancel transfer'})).toHaveCount(1);

@@ -50,6 +50,7 @@ function Landing() {
 		null,
 	);
 	const [backup, setBackup] = useState(false);
+	const [hydrated, setHydrated] = useState(false);
 	useEffect(() => {
 		const reset = new URLSearchParams(location.hash.slice(1)).get("reset");
 		if (reset) {
@@ -57,6 +58,7 @@ function Landing() {
 			setStep("reset");
 			window.history.replaceState(window.history.state, "", location.pathname);
 		}
+		setHydrated(true);
 	}, []);
 	function next(phase: Step) {
 		setMessage("");
@@ -151,11 +153,24 @@ function Landing() {
 				<ThemeSelector />
 			</header>
 			<section className="mx-auto max-w-md px-4 py-6 sm:py-12">
-				<div className="space-y-5 rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
-					<h1 className="text-2xl font-semibold tracking-tight">
+				{/* Wait for event handlers and reset-link processing before accepting input. */}
+				<fieldset
+					disabled={!hydrated}
+					aria-labelledby="account-step"
+					className="min-w-0 space-y-5 rounded-2xl border bg-card p-6 shadow-sm sm:p-8"
+				>
+					<h1
+						id="account-step"
+						className="text-2xl font-semibold tracking-tight"
+					>
 						{titles[step]}
 					</h1>
-					<form key={step} className="space-y-4 text-sm" onSubmit={submit}>
+					<form
+						key={step}
+						method="post"
+						className="space-y-4 text-sm"
+						onSubmit={submit}
+					>
 						{step === "enroll" && (
 							<p>Confirm your password to connect an authenticator app.</p>
 						)}
@@ -319,7 +334,7 @@ function Landing() {
 							{step === "ready" ? "Sign out" : "Back to sign in"}
 						</button>
 					)}
-				</div>
+				</fieldset>
 			</section>
 		</main>
 	);
