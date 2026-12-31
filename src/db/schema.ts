@@ -13,6 +13,15 @@ import {
 } from "drizzle-orm/pg-core";
 import { tsvector, weightedSearchVector } from "../integrations/search/schema";
 
+export {
+	fiscalPeriods,
+	funds,
+	journalEntries,
+	journalLines,
+	ledgerAccounts,
+	postingMappings,
+} from "../features/accounting/schema";
+
 export const user = pgTable("user", {
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),

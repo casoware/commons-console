@@ -162,6 +162,13 @@
       "when": 1798744154935,
       "tag": "0022_property_register",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798744206212,
+      "tag": "0023_accounting",
+      "breakpoints": true
     }
   ]
 }

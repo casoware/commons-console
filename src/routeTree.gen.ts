@@ -19,6 +19,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTransfersDownloadRouteImport } from './routes/api/transfers-download'
 import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-stage'
 import { Route as AppAccessRouteImport } from './routes/app.access'
+import { Route as AppAccountingRouteImport } from './routes/app.accounting'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
@@ -80,6 +81,11 @@ const ApiTransfersStageRoute = ApiTransfersStageRouteImport.update({
 const AppAccessRoute = AppAccessRouteImport.update({
   id: '/access',
   path: '/access',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccountingRoute = AppAccountingRouteImport.update({
+  id: '/accounting',
+  path: '/accounting',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDocumentsRoute = AppDocumentsRouteImport.update({
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/access': typeof AppAccessRoute
+  '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/access': typeof AppAccessRoute
+  '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
   '/api/transfers-stage': typeof ApiTransfersStageRoute
   '/app/access': typeof AppAccessRoute
+  '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -231,6 +240,7 @@ export interface FileRouteTypes {
     | '/api/transfers-download'
     | '/api/transfers-stage'
     | '/app/access'
+    | '/app/accounting'
     | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/api/transfers-download'
     | '/api/transfers-stage'
     | '/app/access'
+    | '/app/accounting'
     | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | '/api/transfers-download'
     | '/api/transfers-stage'
     | '/app/access'
+    | '/app/accounting'
     | '/app/documents'
     | '/app/notifications'
     | '/app/payments'
@@ -380,6 +392,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccessRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/accounting': {
+      id: '/app/accounting'
+      path: '/accounting'
+      fullPath: '/app/accounting'
+      preLoaderRoute: typeof AppAccountingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/documents': {
       id: '/app/documents'
       path: '/documents'
@@ -469,6 +488,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAccessRoute: typeof AppAccessRoute
+  AppAccountingRoute: typeof AppAccountingRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
@@ -482,6 +502,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAccessRoute: AppAccessRoute,
+  AppAccountingRoute: AppAccountingRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppPaymentsRoute: AppPaymentsRoute,
