@@ -1,0 +1,55 @@
+import { z } from "zod";
+import { db } from "#/db";
+import { env } from "#/env";
+import { requireActor } from "../access/access.server";
+import { MigrationError, store } from "./files.server";
+import type { Edit } from "./input";
+import { loadMigration, updateMigration } from "./preview.server";
+
+export async function read(
+	headers: Headers,
+	input: { source?: string; preview?: string },
+) {
+	try {
+		return await loadMigration(db, await requireActor(headers), input);
+	} catch {
+		throw new Error("Source unavailable");
+	}
+}
+export async function save(headers: Headers, input: Edit) {
+	try {
+		return {
+			id: await updateMigration(db, await requireActor(headers), input),
+			error: null,
+		};
+	} catch (error) {
+		return {
+			id: null,
+			error:
+				error instanceof MigrationError
+					? error.message
+					: "Preview unavailable.",
+		};
+	}
+}
+export async function migrationRequest({ request }: { request: Request }) {
+	const headers = { "Cache-Control": "private, no-store" };
+	try {
+		const actor = await requireActor(request.headers);
+		if (request.method === "GET")
+			return await store.download(
+				db,
+				actor,
+				z.uuid().parse(new URL(request.url).searchParams.get("id")),
+			);
+		if (request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin)
+			return new Response(null, { status: 403, headers });
+		const id = await store.stage(db, actor, request);
+		return Response.json({ id }, { headers });
+	} catch {
+		return new Response(null, {
+			status: request.method === "GET" ? 404 : 400,
+			headers,
+		});
+	}
+}

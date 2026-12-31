@@ -549,6 +549,7 @@ export * from "../features/communications/schema";
 export * from "../features/forms/schema";
 export * from "../features/mail/schema";
 export * from "../features/meetings/schema";
+export * from "../features/migration/schema";
 export * from "../features/payments/schema";
 export * from "../features/site/schema";
 export * from "../features/vendors/schema";

@@ -5,6 +5,7 @@ import {
 	IconBuildingStore,
 	IconCalculator,
 	IconCalendarEvent,
+	IconFileImport,
 	IconFiles,
 	IconForms,
 	IconHome,
@@ -35,6 +36,7 @@ type Destination = {
 		| "/app/vendors"
 		| "/app/inbox"
 		| "/app/access"
+		| "/app/migration"
 		| "/app/settings";
 	label: string;
 	icon: Icon;
@@ -70,6 +72,15 @@ export function navigationFor(
 		});
 	if (access.actions.some((k) => k.startsWith("mailbox.")))
 		work.push({ to: "/app/inbox", label: "Inbox", icon: IconMail });
+	if (
+		access.actions.includes("migration.manage") &&
+		access.actions.includes("properties.view")
+	)
+		work.push({
+			to: "/app/migration",
+			label: "Migration previews",
+			icon: IconFileImport,
+		});
 	if (access.actions.includes("access.manage"))
 		work.push({
 			to: "/app/access",

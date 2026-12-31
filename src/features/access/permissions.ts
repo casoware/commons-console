@@ -15,6 +15,7 @@ export const actions = [
 	"access.manage",
 	"account.recover",
 	"properties.view",
+	"migration.manage",
 	"properties.correct",
 	"properties.invite",
 	"properties.approve",
