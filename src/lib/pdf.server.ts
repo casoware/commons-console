@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import PDFDocument from "pdfkit";
 
 interface Paper {
 	title: string;
@@ -11,12 +10,7 @@ interface Paper {
 
 let cached: Promise<Buffer> | undefined;
 async function loadFont() {
-	if (import.meta.env?.SSR) {
-		const font = await import(
-			"@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf?inline"
-		);
-		return Buffer.from(font.default.split(",")[1], "base64");
-	}
+	// Vite and standalone Node workers resolve the same installed font file.
 	return readFile(
 		createRequire(import.meta.url).resolve(
 			"@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf",
@@ -34,6 +28,7 @@ export async function renderPdfPack(
 	if (!papers.length) throw new Error("No documents to print.");
 	cached ??= loadFont();
 	const font = await cached;
+	const { default: PDFDocument } = await import("pdfkit");
 	const doc = new PDFDocument({
 		size: "LETTER",
 		margin: 50,

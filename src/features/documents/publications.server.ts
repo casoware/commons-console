@@ -21,7 +21,7 @@ import {
 	can,
 	publicSiteEnabled,
 	verified,
-} from "#/features/access/access.server";
+} from "#/features/access/access-sql.server";
 import { canViewHome, today } from "#/features/properties/access.server";
 import {
 	appendAuditEvent,
