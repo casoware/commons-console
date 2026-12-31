@@ -19,6 +19,7 @@ import {
 	people,
 	properties,
 	user,
+	vendors,
 } from "../../db/schema";
 import type { EntryInput, EntryKind, LineInput } from "./journal";
 import {
@@ -187,7 +188,7 @@ export const journalLines = pgTable(
 		cents: bigint("cents", { mode: "number" }).notNull(),
 		propertyId: uuid("property_id").references(() => properties.id),
 		payerId: uuid("payer_id").references(() => people.id),
-		vendorId: uuid("vendor_id"),
+		vendorId: uuid("vendor_id").references(() => vendors.id),
 		memo: text("memo"),
 	},
 	(t) => [

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import { button, input, secondary } from "#/features/account/security";
 import { Compose, type Editing } from "#/features/mail/compose";
 import { Conversation } from "#/features/mail/conversation";
@@ -22,6 +23,7 @@ import {
 } from "#/features/mail/view";
 
 export const Route = createFileRoute("/app/inbox")({
+	validateSearch: z.object({ threadId: z.uuid().optional() }),
 	component: InboxPage,
 	gcTime: 0,
 	preload: false,
@@ -42,7 +44,8 @@ const initial: Lookup = { page: 0, q: "", view: "open" };
 
 function InboxPage() {
 	const { user, access } = Route.useRouteContext();
-	const [filter, setFilter] = useState(initial);
+	const { threadId } = Route.useSearch();
+	const [filter, setFilter] = useState({ ...initial, threadId } as Lookup);
 	const [editor, setEditor] = useState<Editing>();
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -315,6 +318,12 @@ function InboxPage() {
 							)}
 							{detail && active ? (
 								<Conversation
+									canDraftPayable={[
+										"vendors.view",
+										"accounting.view",
+										"payables.view",
+										"payables.draft",
+									].every((k) => access.actions.includes(k))}
 									key={detail.thread.id}
 									detail={detail}
 									people={data.people}

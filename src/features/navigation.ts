@@ -2,6 +2,7 @@ import {
 	type Icon,
 	IconBell,
 	IconBuildingEstate,
+	IconBuildingStore,
 	IconCalculator,
 	IconFiles,
 	IconForms,
@@ -27,6 +28,7 @@ type Destination = {
 		| "/app/documents"
 		| "/app/forms"
 		| "/app/website"
+		| "/app/vendors"
 		| "/app/inbox"
 		| "/app/access"
 		| "/app/settings";
@@ -56,6 +58,12 @@ export function navigationFor(
 		});
 	if (access.actions.includes("accounting.view"))
 		work.push({ to: "/app/billing", label: "Billing", icon: IconReceipt });
+	if (access.actions.includes("vendors.view"))
+		work.push({
+			to: "/app/vendors",
+			label: "Vendors",
+			icon: IconBuildingStore,
+		});
 	if (access.actions.some((k) => k.startsWith("mailbox.")))
 		work.push({ to: "/app/inbox", label: "Inbox", icon: IconMail });
 	if (access.actions.includes("access.manage"))

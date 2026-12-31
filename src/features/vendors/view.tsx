@@ -1,0 +1,76 @@
+import type { FormEvent } from "react";
+import { parseAmount } from "../accounting/journal";
+import { input } from "../accounting/style";
+import type { Command } from "./input";
+import type { readDirectory } from "./vendors.functions";
+
+export type Data = Awaited<ReturnType<typeof readDirectory>>;
+export type Vendor = Data["list"][number];
+export type Bill = Data["bills"][number];
+export type Save = (command: Command) => Promise<boolean>;
+export const card =
+	"grid min-w-0 gap-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]";
+export const split = "grid min-w-0 gap-3 sm:grid-cols-2";
+export const row = "flex min-w-0 flex-wrap items-center gap-3";
+export const hint = "text-xs text-muted-foreground";
+export function form(event: FormEvent<HTMLFormElement>) {
+	event.preventDefault();
+	return new FormData(event.currentTarget);
+}
+export const field = (d: FormData, name: string) =>
+	String(d.get(name) ?? "").trim();
+export const dollars = (d: FormData, name = "amount") =>
+	parseAmount(field(d, name)) ?? 0;
+export function Amount({
+	label = "Amount",
+	value,
+	required = true,
+}: {
+	label?: string;
+	value?: number | null;
+	required?: boolean;
+}) {
+	return (
+		<label>
+			{label} (USD)
+			<input
+				className={`${input} tabular-nums`}
+				name="amount"
+				type="text"
+				inputMode="decimal"
+				pattern="[0-9]+([.][0-9]{1,2})?"
+				required={required}
+				defaultValue={
+					value
+						? `${Math.floor(value / 100)}.${String(value % 100).padStart(2, "0")}`
+						: ""
+				}
+			/>
+		</label>
+	);
+}
+export function Person({
+	data,
+	label = "Person",
+	name = "userId",
+}: {
+	data: Data;
+	label?: string;
+	name?: string;
+}) {
+	return (
+		<label>
+			{label}
+			<select className={input} name={name} defaultValue="" required>
+				<option disabled value="">
+					Choose a person
+				</option>
+				{data.people.map((p) => (
+					<option key={p.id} value={p.id}>
+						{p.name} · {p.id.slice(0, 8)}
+					</option>
+				))}
+			</select>
+		</label>
+	);
+}

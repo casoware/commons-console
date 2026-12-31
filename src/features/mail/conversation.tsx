@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { button, input, secondary } from "#/features/account/security";
 import type { Editing } from "./compose";
 import { addresses } from "./input";
@@ -16,6 +17,7 @@ import {
 } from "./view";
 
 export function Conversation({
+	canDraftPayable,
 	detail,
 	box,
 	people,
@@ -24,6 +26,7 @@ export function Conversation({
 	update,
 	edit,
 }: {
+	canDraftPayable: boolean;
 	detail: Detail;
 	box: Box;
 	people: Inbox["people"];
@@ -184,6 +187,15 @@ export function Conversation({
 									· {f.bytes.toLocaleString()} bytes
 								</div>
 							))}
+						{m.status === "received" && canDraftPayable && (
+							<Link
+								className={secondary}
+								to="/app/vendors"
+								search={{ message: m.id }}
+							>
+								Draft payable from message
+							</Link>
+						)}
 						{history
 							.filter((h) => h.messageId === m.id)
 							.map((h) => (

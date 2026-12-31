@@ -20,6 +20,7 @@ import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMailAttachmentRouteImport } from './routes/api/mail-attachment'
 import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
+import { Route as ApiPayableEvidenceRouteImport } from './routes/api/payable-evidence'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
 import { Route as AppIndexRouteImport } from './routes/app.index'
@@ -34,6 +35,7 @@ import { Route as AppPropertiesRouteImport } from './routes/app.properties'
 import { Route as AppResidentRouteImport } from './routes/app.resident'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
+import { Route as AppVendorsRouteImport } from './routes/app.vendors'
 import { Route as AppWebsiteRouteImport } from './routes/app.website'
 import { Route as FormsIdRouteImport } from './routes/forms.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -91,6 +93,11 @@ const ApiMailAttachmentRoute = ApiMailAttachmentRouteImport.update({
 const ApiMailEventsRoute = ApiMailEventsRouteImport.update({
   id: '/api/mail-events',
   path: '/api/mail-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPayableEvidenceRoute = ApiPayableEvidenceRouteImport.update({
+  id: '/api/payable-evidence',
+  path: '/api/payable-evidence',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStatementsRoute = ApiStatementsRouteImport.update({
@@ -163,6 +170,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppVendorsRoute = AppVendorsRouteImport.update({
+  id: '/vendors',
+  path: '/vendors',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppWebsiteRoute = AppWebsiteRouteImport.update({
   id: '/website',
   path: '/website',
@@ -191,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
@@ -204,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/vendors': typeof AppVendorsRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
   '/app/': typeof AppIndexRoute
@@ -220,6 +234,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
@@ -233,6 +248,7 @@ export interface FileRoutesByTo {
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/vendors': typeof AppVendorsRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
   '/app': typeof AppIndexRoute
@@ -251,6 +267,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
@@ -264,6 +281,7 @@ export interface FileRoutesById {
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/vendors': typeof AppVendorsRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
   '/app/': typeof AppIndexRoute
@@ -283,6 +301,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/payable-evidence'
     | '/api/statements'
     | '/api/submissions'
     | '/app/access'
@@ -296,6 +315,7 @@ export interface FileRouteTypes {
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
+    | '/app/vendors'
     | '/app/website'
     | '/forms/$id'
     | '/app/'
@@ -312,6 +332,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/payable-evidence'
     | '/api/statements'
     | '/api/submissions'
     | '/app/access'
@@ -325,6 +346,7 @@ export interface FileRouteTypes {
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
+    | '/app/vendors'
     | '/app/website'
     | '/forms/$id'
     | '/app'
@@ -342,6 +364,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/payable-evidence'
     | '/api/statements'
     | '/api/submissions'
     | '/app/access'
@@ -355,6 +378,7 @@ export interface FileRouteTypes {
     | '/app/resident'
     | '/app/security'
     | '/app/settings'
+    | '/app/vendors'
     | '/app/website'
     | '/forms/$id'
     | '/app/'
@@ -373,6 +397,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMailAttachmentRoute: typeof ApiMailAttachmentRoute
   ApiMailEventsRoute: typeof ApiMailEventsRoute
+  ApiPayableEvidenceRoute: typeof ApiPayableEvidenceRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
   ApiSubmissionsRoute: typeof ApiSubmissionsRoute
   FormsIdRoute: typeof FormsIdRoute
@@ -456,6 +481,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mail-events'
       fullPath: '/api/mail-events'
       preLoaderRoute: typeof ApiMailEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/payable-evidence': {
+      id: '/api/payable-evidence'
+      path: '/api/payable-evidence'
+      fullPath: '/api/payable-evidence'
+      preLoaderRoute: typeof ApiPayableEvidenceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/statements': {
@@ -556,6 +588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/vendors': {
+      id: '/app/vendors'
+      path: '/vendors'
+      fullPath: '/app/vendors'
+      preLoaderRoute: typeof AppVendorsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/website': {
       id: '/app/website'
       path: '/website'
@@ -592,6 +631,7 @@ interface AppRouteChildren {
   AppResidentRoute: typeof AppResidentRoute
   AppSecurityRoute: typeof AppSecurityRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppVendorsRoute: typeof AppVendorsRoute
   AppWebsiteRoute: typeof AppWebsiteRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -608,6 +648,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppResidentRoute: AppResidentRoute,
   AppSecurityRoute: AppSecurityRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppVendorsRoute: AppVendorsRoute,
   AppWebsiteRoute: AppWebsiteRoute,
   AppIndexRoute: AppIndexRoute,
 }
@@ -626,6 +667,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiMailAttachmentRoute: ApiMailAttachmentRoute,
   ApiMailEventsRoute: ApiMailEventsRoute,
+  ApiPayableEvidenceRoute: ApiPayableEvidenceRoute,
   ApiStatementsRoute: ApiStatementsRoute,
   ApiSubmissionsRoute: ApiSubmissionsRoute,
   FormsIdRoute: FormsIdRoute,
@@ -634,13 +676,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

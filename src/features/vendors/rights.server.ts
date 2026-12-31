@@ -1,0 +1,69 @@
+import { and, eq, type SQL, sql } from "drizzle-orm";
+import type { db } from "#/db";
+import { association } from "#/db/schema";
+import {
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
+import { type Actor, can } from "../access/access-sql.server";
+import type { LedgerTransaction } from "../accounting/setup.server";
+
+export type Database = typeof db;
+export type Tx = LedgerTransaction;
+export class VendorError extends Error {}
+export function ensure(
+	value: unknown,
+	message = "Access denied or record changed. Refresh and check permissions.",
+): asserts value {
+	if (!value) throw new VendorError(message);
+}
+export const author = (a: Actor) => ({
+	actorId: a.userId,
+	officeId: a.officeId ?? null,
+});
+export function rights(a: Actor) {
+	const view = can(a, "vendors.view");
+	const scoped = (...actions: string[]) =>
+		sql<boolean>`(${view} and ${sql.join(
+			actions.map((k) => can(a, k)),
+			sql` and `,
+		)})`;
+	const records = ["accounting.view", "payables.view"];
+	return {
+		view,
+		edit: scoped("vendors.correct"),
+		private: scoped("vendors.private"),
+		changePrivate: scoped("vendors.private", "vendors.correct"),
+		manage: scoped("access.manage"),
+		bills: scoped(...records),
+		draft: scoped(...records, "payables.draft"),
+		review: scoped(...records, "accounting.approve"),
+		approve: scoped(...records, "accounting.approve", "accounting.post"),
+		pay: scoped(...records, "payables.pay", "accounting.post"),
+	};
+}
+export async function lock(tx: Tx, access: SQL<boolean>) {
+	// Serialize duplicate detection, authority changes and credits against payments.
+	const [known] = await tx
+		.select({ id: association.singleton })
+		.from(association)
+		.where(and(eq(association.singleton, true), access))
+		.for("update");
+	ensure(known);
+}
+export async function audit(
+	tx: Tx,
+	a: Actor,
+	action: string,
+	id: string,
+	subject = "vendor",
+	metadata: Record<string, unknown> = {},
+) {
+	await appendAuditEvent(tx, {
+		actor: createAuditActor("user", a.userId),
+		subject: createAuditSubject(subject, id),
+		action: `vendor.${action}`,
+		metadata: { officeId: a.officeId ?? null, ...metadata },
+	});
+}

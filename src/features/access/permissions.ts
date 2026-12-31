@@ -23,6 +23,12 @@ export const actions = [
 	"accounting.post",
 	"accounting.approve",
 	"accounting.send",
+	"vendors.view",
+	"vendors.correct",
+	"vendors.private",
+	"payables.view",
+	"payables.draft",
+	"payables.pay",
 	"mailbox.view",
 	"mailbox.reply",
 	"mailbox.send",
@@ -54,7 +60,12 @@ export function allowed(role: Role, action: Action) {
 			action === "forms.submit"
 		);
 	if (role === "accountant")
-		return action === "accounting.view" || action === "accounting.export";
+		return (
+			action === "accounting.view" ||
+			action === "accounting.export" ||
+			action === "vendors.view" ||
+			action === "payables.view"
+		);
 	if (action === "access.manage") return role === "administrator";
 	return action !== "site.view" && action !== "home.view";
 }

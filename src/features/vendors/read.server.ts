@@ -1,0 +1,213 @@
+import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import {
+	accessGrants,
+	association,
+	bankAccounts,
+	clearanceEvents,
+	payableEvidence as evidence,
+	funds,
+	payableHistory as history,
+	journalEntries,
+	journalLines,
+	ledgerAccounts,
+	payableAuthority as limits,
+	mailMessages as messages,
+	offices,
+	payableCredits,
+	payables,
+	payablePayments as payments,
+	user,
+	vendorConflicts,
+	vendors,
+} from "#/db/schema";
+import type { Actor } from "../access/access-sql.server";
+import { readPrivate } from "./directory.server";
+import { duplicates, visibleMail } from "./evidence.server";
+import type { Selection } from "./input";
+import { type Database, ensure, rights } from "./rights.server";
+
+export async function readVendors(
+	database: Database,
+	a: Actor,
+	input: Selection,
+) {
+	const r = rights(a);
+	return database.transaction(async (tx) => {
+		const [access] = await tx.select(r).from(association).where(r.view);
+		ensure(access);
+		const list = await tx
+			.select()
+			.from(vendors)
+			.where(r.view)
+			.orderBy(asc(vendors.displayName));
+		const positions = await tx
+			.select({ id: offices.id, title: offices.title })
+			.from(offices)
+			.where(and(r.view, eq(offices.kind, "officer")))
+			.orderBy(asc(offices.title));
+		const people = await tx
+			.select({ id: user.id, name: user.name })
+			.from(user)
+			.where(or(r.manage, r.draft))
+			.orderBy(asc(user.name));
+		const authority = await tx
+			.select({
+				id: accessGrants.id,
+				person: user.name,
+				office: offices.title,
+				endsAt: accessGrants.endsAt,
+				rule: limits,
+			})
+			.from(accessGrants)
+			.leftJoin(limits, eq(accessGrants.id, limits.grantId))
+			.leftJoin(user, eq(user.id, accessGrants.userId))
+			.leftJoin(offices, eq(offices.id, accessGrants.officeId))
+			.where(
+				and(
+					r.manage,
+					eq(accessGrants.action, "accounting.approve"),
+					isNull(accessGrants.revokedAt),
+				),
+			);
+		const conflicts = await tx
+			.select({
+				id: vendorConflicts.id,
+				userId: vendorConflicts.userId,
+				vendorId: vendorConflicts.vendorId,
+			})
+			.from(vendorConflicts)
+			.where(and(r.manage, isNull(vendorConflicts.resolvedAt)));
+		const details =
+			input.private && input.vendorId && access.private
+				? await readPrivate(tx, a, input.vendorId)
+				: null;
+		const accounts = await tx
+			.select({
+				id: ledgerAccounts.id,
+				name: ledgerAccounts.name,
+				code: ledgerAccounts.code,
+				active: ledgerAccounts.active,
+			})
+			.from(ledgerAccounts)
+			.where(and(r.bills, eq(ledgerAccounts.kind, "expense")))
+			.orderBy(asc(ledgerAccounts.code));
+		const categories = await tx
+			.select()
+			.from(funds)
+			.where(r.bills)
+			.orderBy(asc(funds.code));
+		const banks = await tx
+			.select({
+				id: bankAccounts.id,
+				code: ledgerAccounts.code,
+				name: ledgerAccounts.name,
+				active: ledgerAccounts.active,
+			})
+			.from(bankAccounts)
+			.innerJoin(ledgerAccounts, eq(ledgerAccounts.id, bankAccounts.accountId))
+			.where(r.bills);
+		const bills = await tx
+			.select()
+			.from(payables)
+			.where(r.bills)
+			.orderBy(desc(payables.createdAt));
+		const attention = access.bills ? await duplicates(tx, a, r.bills) : [];
+		const credits = await tx.select().from(payableCredits).where(r.bills);
+		const events = await tx
+			.select({
+				id: history.id,
+				payableId: history.payableId,
+				action: history.action,
+				createdAt: history.createdAt,
+				reason: history.reason,
+				actor: user.name,
+				office: offices.title,
+			})
+			.from(history)
+			.innerJoin(user, eq(history.actorId, user.id))
+			.leftJoin(offices, eq(history.officeId, offices.id))
+			.where(r.bills)
+			.orderBy(asc(history.createdAt));
+		const paid = await tx
+			.select({
+				payment: payments,
+				lineId: journalLines.id,
+				accountingDate: journalEntries.accountingDate,
+				clearedOn: sql<
+					string | null
+				>`(select c.cleared_on::text from ${clearanceEvents} c where c.line_id=${journalLines.id} order by c.revision desc limit 1)`,
+			})
+			.from(payments)
+			.innerJoin(journalEntries, eq(journalEntries.id, payments.entryId))
+			.innerJoin(
+				journalLines,
+				and(
+					eq(journalLines.entryId, payments.entryId),
+					eq(journalLines.side, "credit"),
+				),
+			)
+			.where(r.bills)
+			.orderBy(asc(payments.paidOn));
+		const uploads = await tx
+			.select({
+				id: evidence.id,
+				payableId: evidence.payableId,
+				name: evidence.name,
+			})
+			.from(evidence)
+			.where(and(r.bills, isNull(evidence.messageId)));
+		const links = await tx
+			.select({
+				id: evidence.id,
+				payableId: evidence.payableId,
+				subject: messages.subject,
+				threadId: messages.threadId,
+				messageId: messages.id,
+			})
+			.from(evidence)
+			.innerJoin(messages, eq(evidence.messageId, messages.id))
+			.where(and(r.bills, visibleMail(a)));
+		const mail = input.mail
+			? await tx
+					.select({
+						id: messages.id,
+						receivedAt: messages.receivedAt,
+						sender: messages.sender,
+						subject: messages.subject,
+					})
+					.from(messages)
+					.where(
+						and(
+							r.draft,
+							visibleMail(a),
+							input.messageId ? eq(messages.id, input.messageId) : undefined,
+							input.search
+								? sql`position(lower(${input.search}) in lower(concat_ws(' ',${messages.sender},${messages.subject})))>0`
+								: undefined,
+						),
+					)
+					.orderBy(desc(messages.receivedAt))
+					.limit(100)
+			: [];
+		return {
+			access,
+			list,
+			positions,
+			people,
+			authority,
+			conflicts,
+			details,
+			accounts,
+			funds: categories,
+			banks,
+			bills,
+			attention,
+			credits,
+			events,
+			paid,
+			uploads,
+			links,
+			mail,
+		};
+	});
+}

@@ -547,3 +547,4 @@ export * from "../features/billing/schema";
 export * from "../features/forms/schema";
 export * from "../features/mail/schema";
 export * from "../features/site/schema";
+export * from "../features/vendors/schema";
