@@ -25,6 +25,7 @@ interface Capability {
 }
 
 interface Catalog {
+	referenceApplication: { enabledCapabilities: string[] };
 	capabilities: Capability[];
 }
 
@@ -447,7 +448,11 @@ if (command === "matrix") {
  for(const c of chosen) await compile(c,true);
  await cleanInstall(chosen[0],requested[0]);
 } else if (command === "verify-reference") {
+ // Removed integrations can leave empty directories or retained schema files.
+ // Standalone installation and composition checks still use the entire catalog.
+ const enabled = new Set(catalog.referenceApplication.enabledCapabilities);
  for(const capability of addOns){
+  if(!enabled.has(capability.id))continue;
   const fixture=await readJson<CleanInstallFixture>(resolve(root,capability.tanstackAddOn.cleanInstallFixture));
   const verification=fixture.referenceVerification;
   if(!verification)continue;
