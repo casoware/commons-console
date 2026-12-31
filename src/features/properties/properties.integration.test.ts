@@ -101,9 +101,12 @@ describe("home access", () => {
 		);
 	});
 	afterAll(async () => {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-		await admin.end();
+		try {
+			await pool.end();
+			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		} finally {
+			await admin.end();
+		}
 	});
 	it("keeps dated rights and additionally restricts evidence by document", async () => {
 		const a = await lot("A"),

@@ -90,8 +90,11 @@ it("allows one verified handover and rejects stale writes without disclosing con
 		).toBe(true);
 		expect(JSON.stringify(log)).not.toContain(data.contactAddress);
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-		await admin.end();
+		try {
+			await pool.end();
+			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		} finally {
+			await admin.end();
+		}
 	}
 });

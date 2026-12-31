@@ -94,10 +94,13 @@ describe("reviewed publication and bounded form intake", () => {
 		);
 	});
 	afterAll(async () => {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-		await admin.end();
-		await rm(root, { recursive: true, force: true });
+		try {
+			await pool.end();
+			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		} finally {
+			await admin.end();
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 	it("hides drafts, expired banners and superseded releases from visitors", async () => {
 		const original = await draft(base);

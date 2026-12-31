@@ -76,10 +76,13 @@ describe("private document access", () => {
 		}
 	});
 	afterAll(async () => {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-		await admin.end();
-		await rm(directory, { recursive: true, force: true });
+		try {
+			await pool.end();
+			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		} finally {
+			await admin.end();
+			await rm(directory, { recursive: true, force: true });
+		}
 	});
 	it("checks every version and hides filenames and keys when rights change", async () => {
 		const { documentId, versionId } = await save(owner, "original");

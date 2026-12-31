@@ -217,8 +217,11 @@ it("checks active grants for live sessions and queued work across succession", a
 			),
 		).toBe(false);
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-		await admin.end();
+		try {
+			await pool.end();
+			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		} finally {
+			await admin.end();
+		}
 	}
 });
