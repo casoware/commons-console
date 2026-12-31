@@ -18,3 +18,6 @@ playwright-report
 !.env.preview.example
 
 /private/
+
+# Built documentation site
+/site/

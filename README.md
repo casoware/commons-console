@@ -78,6 +78,10 @@ Production Compose runs the application and PostgreSQL. The app migrates the dat
 
 ## Documentation
 
+**[Documentation site](https://casoware.github.io/commons-console/)**: [install and update](https://casoware.github.io/commons-console/install/), [first setup](https://casoware.github.io/commons-console/first-setup/) and [limits](https://casoware.github.io/commons-console/limits/).
+
+Reference files in this repository:
+
 - [Architecture](docs/ARCHITECTURE.md)
 - [Capabilities](docs/CAPABILITIES.md)
 - [Appearance and themes](docs/APPEARANCE.md)

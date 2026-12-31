@@ -1,0 +1,41 @@
+# Billing and payments
+
+Assessments, single invoices, receipts, bank deposits and follow-up. Everything issued or received posts to the [journal](accounting.md).
+
+## Who can do what
+
+Opening **Billing** needs `accounting · view`. Posting, correcting, sending, approving penalty lines and exporting each need their own grant.
+
+## Prepare once
+
+1. In **Accounting**, set up funds, income accounts, an open period and the posting mappings.
+2. In **Billing → Settings**, set the invoice title, number prefix, terms, payment instructions, the partial installment rule and the allocation order.
+
+## Issue an assessment
+
+1. Open **Assessments**. Choose annual or special, the amount per property, the delivery method and the reminder policy.
+2. Enter how many active properties you expect.
+3. Press **Save and preview**. Nothing is sent yet.
+4. Review the exceptions, give a reason for each skipped home and check the total.
+5. Press **Issue**.
+
+For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept.
+
+## Take money
+
+- **Payments**: record the payer, date, method, reference and the invoices it pays. Anything left over stays as unapplied credit.
+- **Deposits**: group checks and cash into the deposit you take to the bank.
+- **Processor**: set up and monitor online payments through Stripe, if you use them.
+
+## Follow up
+
+**Collections** shows what is overdue by installment. You can set a policy for reminders and penalties, record waivers, payment plans and disputes, and schedule recurring invoices. Each penalty invoice is proposed for your review first. A grace period must have passed.
+
+## Limits
+
+- One annual assessment per property and year.
+- Email goes only to people with recorded permission. For paper, print the pack and record the mailing date.
+- A refund entry records a refund you already made.
+- Online payments need your own Stripe account and a webhook. A redirect back from checkout does not settle an invoice.
+
+More detail: [Billing](../BILLING.md).

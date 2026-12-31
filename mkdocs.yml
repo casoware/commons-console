@@ -1,0 +1,61 @@
+INHERIT: docs/assets/casoware/mkdocs.yml
+
+site_name: Casoware Commons Console
+site_description: Self-hosted records, billing, accounting and resident portal for one homeowners association
+site_url: https://casoware.github.io/commons-console/
+repo_url: https://github.com/casoware/commons-console
+repo_name: casoware/commons-console
+edit_uri: ''
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
+exclude_docs: |
+  /assets/casoware/mkdocs.yml
+  /overrides/
+  /requirements.txt
+
+nav:
+  - Overview: index.md
+  - Install and update: install.md
+  - First setup: first-setup.md
+  - Guide:
+      - For residents: guide/residents.md
+      - Properties and people: guide/properties.md
+      - Billing and payments: guide/billing.md
+      - Accounting: guide/accounting.md
+      - Vendors and payables: guide/vendors.md
+      - Documents: guide/documents.md
+      - Shared mail: guide/mail.md
+      - Website and forms: guide/website-forms.md
+      - Meetings and voting: guide/meetings-voting.md
+      - Handover and records: guide/handover.md
+  - Limits: limits.md
+  - Reference:
+      - Architecture: ARCHITECTURE.md
+      - Billing: BILLING.md
+      - Accounting and the journal: ACCOUNTING.md
+      - Vendors and payables: VENDORS.md
+      - Shared mail: SHARED-MAIL.md
+      - Meetings and communications: MEETINGS.md
+      - Recorded voting: VOTING.md
+      - Fees and closing statements: CLOSINGS.md
+      - Migration and records custody: MIGRATION-PREVIEWS.md
+      - Account recovery: ACCOUNT-RECOVERY.md
+      - Deployment and recovery: DEPLOYMENT.md
+      - Container preview: CONTAINER-PREVIEW.md
+      - PostgreSQL volume upgrades: POSTGRES-VOLUME-MIGRATION.md
+      - Appearance and themes: APPEARANCE.md
+      - Capabilities: CAPABILITIES.md

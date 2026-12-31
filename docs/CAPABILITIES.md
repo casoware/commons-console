@@ -19,35 +19,35 @@ The catalog retains all twenty-nine add-ons. Each is opt-in for clean consumers.
 
 | ID | TanStack add-on ID | Status | Reference app | Default installed | Official add-on dependencies | Reusable capability requirements | External | Contract |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ops-admin` | `ops-admin` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Ops / Admin](../capabilities/ops-admin/CAPABILITY.md) |
-| `jobs` | `postgres-jobs` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Jobs](../capabilities/jobs/CAPABILITY.md) |
-| `api-platform` | `api-platform` | Done | Disabled | No | `better-auth`, `drizzle` | None | None beyond baseline PostgreSQL | [API Platform](../capabilities/api-platform/CAPABILITY.md) |
-| `observability` | `observability` | Done | Enabled | No | None | None | Optional OTLP | [Observability](../capabilities/observability/CAPABILITY.md) |
-| `object-storage` | `object-storage` | Done | Disabled | No | None | None | S3 only when used | [Object Storage](../capabilities/object-storage/CAPABILITY.md) |
-| `command-system` | `command-system` | Done | Disabled | No | None | None | None | [Command System](../capabilities/command-system/CAPABILITY.md) |
-| `markdown-code` | `markdown-code` | Done | Disabled | No | None | None | None | [Markdown / Code Content](../capabilities/markdown-code/CAPABILITY.md) |
-| `flow-canvas` | `flow-canvas` | Done | Disabled | No | None | None | None | [Flow / Canvas](../capabilities/flow-canvas/CAPABILITY.md) |
-| `pwa-offline` | `pwa-offline` | Done | Disabled | No | None | None | None | [PWA / Offline](../capabilities/pwa-offline/CAPABILITY.md) |
-| `internationalization` | `internationalization` | Done | Disabled | No | None | None | None | [Internationalization](../capabilities/internationalization/CAPABILITY.md) |
-| `data-table` | `data-table` | Done | Enabled | No | None | None | None | [Data Table](../capabilities/data-table/CAPABILITY.md) |
-| `rich-text` | `rich-text` | Done | Enabled | No | None | None | None | [Rich Text](../capabilities/rich-text/CAPABILITY.md) |
-| `file-ui` | `file-ui` | Done | Disabled | No | `object-storage` | Object Storage | S3 only when used | [File UI](../capabilities/file-ui/CAPABILITY.md) |
-| `charts-visualization` | `charts-visualization` | Done | Enabled | No | None | None | None | [Charts / Visualization](../capabilities/charts-visualization/CAPABILITY.md) |
-| `email` | `email` | Done | Enabled | No | None | None | SMTP only when used; optional Mailpit | [Email](../capabilities/email/CAPABILITY.md) |
-| `webhooks` | `webhooks` | Done | Enabled | No | `postgres-jobs` | Jobs | Remote endpoints when used | [Webhooks](../capabilities/webhooks/CAPABILITY.md) |
-| `audit-log` | `audit-log` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Audit Log](../capabilities/audit-log/CAPABILITY.md) |
-| `cache-coordination` | `cache-coordination` | Done | Disabled | No | None | None | Valkey/Redis-compatible service on use | [Cache / Coordination](../capabilities/cache-coordination/CAPABILITY.md) |
-| `ai` | `ai` | Done | Disabled | No | None | None | Model endpoint only on use | [AI](../capabilities/ai/CAPABILITY.md) |
-| `search` | `search` | Done | Enabled | No | `drizzle` | None | PostgreSQL only | [Search](../capabilities/search/CAPABILITY.md) |
-| `realtime` | `realtime` | Done | Enabled | No | None | None | Optional Cache backplane | [Realtime](../capabilities/realtime/CAPABILITY.md) |
-| `notifications` | `notifications` | Done | Enabled | No | `postgres-jobs` | Jobs | Optional ntfy; optional Email adapter | [Notifications](../capabilities/notifications/CAPABILITY.md) |
-| `import-export` | `import-export` | Done | Enabled | No | `postgres-jobs` | Jobs | Private local directory | [Import / Export](../capabilities/import-export/CAPABILITY.md) |
-| `invoice-ninja` | `invoice-ninja` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Invoice Ninja on use | [Invoice Ninja](../capabilities/invoice-ninja/CAPABILITY.md) |
-| `stripe` | `stripe` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Stripe on use | [Stripe](../capabilities/stripe/CAPABILITY.md) |
-| `medusa` | `medusa` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Medusa 2.21.2 on use | [Medusa](../capabilities/medusa/CAPABILITY.md) |
-| `organizations` | `organizations` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Organizations](../capabilities/organizations/CAPABILITY.md) |
-| `authorization` | `authorization` | Done | Enabled | No | `better-auth`, `drizzle` | None | None additional | [Authorization](../capabilities/authorization/CAPABILITY.md) |
-| `feature-flags` | `feature-flags` | Done | Disabled | No | `drizzle` | None | None additional | [Feature Flags](../capabilities/feature-flags/CAPABILITY.md) |
+| `ops-admin` | `ops-admin` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Ops / Admin](https://github.com/casoware/commons-console/blob/main/capabilities/ops-admin/CAPABILITY.md) |
+| `jobs` | `postgres-jobs` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Jobs](https://github.com/casoware/commons-console/blob/main/capabilities/jobs/CAPABILITY.md) |
+| `api-platform` | `api-platform` | Done | Disabled | No | `better-auth`, `drizzle` | None | None beyond baseline PostgreSQL | [API Platform](https://github.com/casoware/commons-console/blob/main/capabilities/api-platform/CAPABILITY.md) |
+| `observability` | `observability` | Done | Enabled | No | None | None | Optional OTLP | [Observability](https://github.com/casoware/commons-console/blob/main/capabilities/observability/CAPABILITY.md) |
+| `object-storage` | `object-storage` | Done | Disabled | No | None | None | S3 only when used | [Object Storage](https://github.com/casoware/commons-console/blob/main/capabilities/object-storage/CAPABILITY.md) |
+| `command-system` | `command-system` | Done | Disabled | No | None | None | None | [Command System](https://github.com/casoware/commons-console/blob/main/capabilities/command-system/CAPABILITY.md) |
+| `markdown-code` | `markdown-code` | Done | Disabled | No | None | None | None | [Markdown / Code Content](https://github.com/casoware/commons-console/blob/main/capabilities/markdown-code/CAPABILITY.md) |
+| `flow-canvas` | `flow-canvas` | Done | Disabled | No | None | None | None | [Flow / Canvas](https://github.com/casoware/commons-console/blob/main/capabilities/flow-canvas/CAPABILITY.md) |
+| `pwa-offline` | `pwa-offline` | Done | Disabled | No | None | None | None | [PWA / Offline](https://github.com/casoware/commons-console/blob/main/capabilities/pwa-offline/CAPABILITY.md) |
+| `internationalization` | `internationalization` | Done | Disabled | No | None | None | None | [Internationalization](https://github.com/casoware/commons-console/blob/main/capabilities/internationalization/CAPABILITY.md) |
+| `data-table` | `data-table` | Done | Enabled | No | None | None | None | [Data Table](https://github.com/casoware/commons-console/blob/main/capabilities/data-table/CAPABILITY.md) |
+| `rich-text` | `rich-text` | Done | Enabled | No | None | None | None | [Rich Text](https://github.com/casoware/commons-console/blob/main/capabilities/rich-text/CAPABILITY.md) |
+| `file-ui` | `file-ui` | Done | Disabled | No | `object-storage` | Object Storage | S3 only when used | [File UI](https://github.com/casoware/commons-console/blob/main/capabilities/file-ui/CAPABILITY.md) |
+| `charts-visualization` | `charts-visualization` | Done | Enabled | No | None | None | None | [Charts / Visualization](https://github.com/casoware/commons-console/blob/main/capabilities/charts-visualization/CAPABILITY.md) |
+| `email` | `email` | Done | Enabled | No | None | None | SMTP only when used; optional Mailpit | [Email](https://github.com/casoware/commons-console/blob/main/capabilities/email/CAPABILITY.md) |
+| `webhooks` | `webhooks` | Done | Enabled | No | `postgres-jobs` | Jobs | Remote endpoints when used | [Webhooks](https://github.com/casoware/commons-console/blob/main/capabilities/webhooks/CAPABILITY.md) |
+| `audit-log` | `audit-log` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Audit Log](https://github.com/casoware/commons-console/blob/main/capabilities/audit-log/CAPABILITY.md) |
+| `cache-coordination` | `cache-coordination` | Done | Disabled | No | None | None | Valkey/Redis-compatible service on use | [Cache / Coordination](https://github.com/casoware/commons-console/blob/main/capabilities/cache-coordination/CAPABILITY.md) |
+| `ai` | `ai` | Done | Disabled | No | None | None | Model endpoint only on use | [AI](https://github.com/casoware/commons-console/blob/main/capabilities/ai/CAPABILITY.md) |
+| `search` | `search` | Done | Enabled | No | `drizzle` | None | PostgreSQL only | [Search](https://github.com/casoware/commons-console/blob/main/capabilities/search/CAPABILITY.md) |
+| `realtime` | `realtime` | Done | Enabled | No | None | None | Optional Cache backplane | [Realtime](https://github.com/casoware/commons-console/blob/main/capabilities/realtime/CAPABILITY.md) |
+| `notifications` | `notifications` | Done | Enabled | No | `postgres-jobs` | Jobs | Optional ntfy; optional Email adapter | [Notifications](https://github.com/casoware/commons-console/blob/main/capabilities/notifications/CAPABILITY.md) |
+| `import-export` | `import-export` | Done | Enabled | No | `postgres-jobs` | Jobs | Private local directory | [Import / Export](https://github.com/casoware/commons-console/blob/main/capabilities/import-export/CAPABILITY.md) |
+| `invoice-ninja` | `invoice-ninja` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Invoice Ninja on use | [Invoice Ninja](https://github.com/casoware/commons-console/blob/main/capabilities/invoice-ninja/CAPABILITY.md) |
+| `stripe` | `stripe` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Stripe on use | [Stripe](https://github.com/casoware/commons-console/blob/main/capabilities/stripe/CAPABILITY.md) |
+| `medusa` | `medusa` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Medusa 2.21.2 on use | [Medusa](https://github.com/casoware/commons-console/blob/main/capabilities/medusa/CAPABILITY.md) |
+| `organizations` | `organizations` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Organizations](https://github.com/casoware/commons-console/blob/main/capabilities/organizations/CAPABILITY.md) |
+| `authorization` | `authorization` | Done | Enabled | No | `better-auth`, `drizzle` | None | None additional | [Authorization](https://github.com/casoware/commons-console/blob/main/capabilities/authorization/CAPABILITY.md) |
+| `feature-flags` | `feature-flags` | Done | Disabled | No | `drizzle` | None | None additional | [Feature Flags](https://github.com/casoware/commons-console/blob/main/capabilities/feature-flags/CAPABILITY.md) |
 
 Run `bun run capabilities:status` to render these facts from the catalog and current add-on source.
 
@@ -163,11 +163,11 @@ Then run the capability-specific database/worker/API smoke commands described in
 
 ## Webhooks
 
-Webhooks is complete and enabled in the reference application. Its add-on declares `dependsOn: ["postgres-jobs"]`. CLI 0.71 changes custom IDs to URLs, so direct raw JSON cannot resolve the stable custom dependency ID. Run `bun scripts/add-ons.ts serve webhooks`, then use its printed `--add-ons` argument with PostgreSQL Drizzle config. The local transport maps catalog dependency IDs to served URLs without changing retained artifacts. The generic catalog harness handles that ordering for `bun run add-ons:test webhooks`. Review the shared Jobs registry composition in customized applications. See [contract](../capabilities/webhooks/CAPABILITY.md). No API Platform, Audit Log or Observability requirement.
+Webhooks is complete and enabled in the reference application. Its add-on declares `dependsOn: ["postgres-jobs"]`. CLI 0.71 changes custom IDs to URLs, so direct raw JSON cannot resolve the stable custom dependency ID. Run `bun scripts/add-ons.ts serve webhooks`, then use its printed `--add-ons` argument with PostgreSQL Drizzle config. The local transport maps catalog dependency IDs to served URLs without changing retained artifacts. The generic catalog harness handles that ordering for `bun run add-ons:test webhooks`. Review the shared Jobs registry composition in customized applications. See [contract](https://github.com/casoware/commons-console/blob/main/capabilities/webhooks/CAPABILITY.md). No API Platform, Audit Log or Observability requirement.
 
 ## Audit Log
 
-Audit Log is optional and needs only baseline PostgreSQL/Drizzle; Authentication is application actor wiring. Its official add-on declares `dependsOn: ["drizzle"]` and no consumer dependencies. It owns schema/API source, reviewed SQL and a clean install/removal fixture. Root Projects mutations transactionally append safe user/machine records. See [the contract](../capabilities/audit-log/CAPABILITY.md).
+Audit Log is optional and needs only baseline PostgreSQL/Drizzle; Authentication is application actor wiring. Its official add-on declares `dependsOn: ["drizzle"]` and no consumer dependencies. It owns schema/API source, reviewed SQL and a clean install/removal fixture. Root Projects mutations transactionally append safe user/machine records. See [the contract](https://github.com/casoware/commons-console/blob/main/capabilities/audit-log/CAPABILITY.md).
 
 The clean scaffold gets a Drizzle config overlay including the baseline and capability schema plus an initial audit migration. Existing customized applications must manually register the owned schema and generate a new reviewed migration in their existing history; do not overwrite config or applied journals. No semantic merger/uninstaller is provided. Code removal retains audit schema/history. Operator destructive removal requires a new explicit migration. API Platform, Jobs, Organizations and business consumers remain optional; Audit Log is separate from Observability and supplies no query authorization/UI.
 
@@ -187,7 +187,7 @@ Run `bun run add-ons:preflight <id ...>` before combining custom add-ons. It exi
 
 ## Search ownership
 
-Search requires baseline PostgreSQL/Drizzle and no capability. Jobs, Object Storage and Organizations remain optional future integrations. Application tables own authorization and typed equality filters. Compose owner predicates with explicit `simple` FTS, validate query/page/cursor input, keep descending rank/timestamp/ID order, and retain exact database rank/time for continuation. No generic public table-search function or universal search_documents table is installed. Query text stays out of logs/spans/metric labels; the root uses a session-scoped POST function. See the [contract](../capabilities/search/CAPABILITY.md) for helpers and defaults.
+Search requires baseline PostgreSQL/Drizzle and no capability. Jobs, Object Storage and Organizations remain optional future integrations. Application tables own authorization and typed equality filters. Compose owner predicates with explicit `simple` FTS, validate query/page/cursor input, keep descending rank/timestamp/ID order, and retain exact database rank/time for continuation. No generic public table-search function or universal search_documents table is installed. Query text stays out of logs/spans/metric labels; the root uses a session-scoped POST function. See the [contract](https://github.com/casoware/commons-console/blob/main/capabilities/search/CAPABILITY.md) for helpers and defaults.
 
 ## Realtime and Notifications
 
@@ -201,11 +201,11 @@ Notifications owns durable records/read state and uses caller DB/transaction exe
 
 The integrated migration journal retains both original additive SQL files and timestamps: Search is entry 4 (`0004_search`) and Notifications entry 5 (`0004_tough_mindworm`). Snapshot 0004 remains Search; snapshot 0005 combines both schemas and links to snapshot 0004. Applied baseline migrations are unchanged. Branch-specific deployed databases must be reviewed against their recorded migration history before upgrade.
 
-Import / Export is completed: [contract](../capabilities/import-export/CAPABILITY.md). It requires Jobs and a writable private directory. Notifications and Audit remain optional. Clean consumers remain opt-in.
+Import / Export is completed: [contract](https://github.com/casoware/commons-console/blob/main/capabilities/import-export/CAPABILITY.md). It requires Jobs and a writable private directory. Notifications and Audit remain optional. Clean consumers remain opt-in.
 
 ## Stripe
 
-Stripe is an optional authored/compiled add-on (`stripe`, default installed: No), requiring Jobs and Webhooks. It is completed and reference-enabled after full combined lifecycle, browser, canonical container and worker verification. Local SDK/protocol/persistence fixtures establish the supported contract; no sandbox/live payment or financial certification is implied. Use `bun run add-ons:test stripe` for independent install/runtime/remove/rebuild and see the [Stripe contract](../capabilities/stripe/CAPABILITY.md) for authorization, immutable write replay, callback durability and retained-data removal.
+Stripe is an optional authored/compiled add-on (`stripe`, default installed: No), requiring Jobs and Webhooks. It is completed and reference-enabled after full combined lifecycle, browser, canonical container and worker verification. Local SDK/protocol/persistence fixtures establish the supported contract; no sandbox/live payment or financial certification is implied. Use `bun run add-ons:test stripe` for independent install/runtime/remove/rebuild and see the [Stripe contract](https://github.com/casoware/commons-console/blob/main/capabilities/stripe/CAPABILITY.md) for authorization, immutable write replay, callback durability and retained-data removal.
 
 ## Integrated provider migration history
 
@@ -217,9 +217,9 @@ The combined root journal preserves entries 0–7 and their SQL/timestamps. Prov
 
 Snapshot links continue from `0007_snapshot.json`, retaining every preceding schema at each step. SQL filename prefixes deliberately differ from journal indices; `0008` and `0010` are unused SQL prefixes. Do not reorder by filename, rewrite applied SQL or substitute branch-local metadata. Existing branch-specific deployments require an operator review of recorded migration history before upgrading. Clean add-on consumers retain their own provider-local migration journals. The production application coordinates both migrations at startup. Removal preserves the combined history and data.
 
-- Data Table (`data-table`, done, reference-enabled, optional) has no hard dependencies and uses native v9 controlled or internal state. The reference verification imports the authored component and runs the shared SSR/interactive fixture; clean consumers install the same component through the add-on. Hosted real-browser and full lifecycle verification passed. See the [contract](../capabilities/data-table/CAPABILITY.md).
+- Data Table (`data-table`, done, reference-enabled, optional) has no hard dependencies and uses native v9 controlled or internal state. The reference verification imports the authored component and runs the shared SSR/interactive fixture; clean consumers install the same component through the add-on. Hosted real-browser and full lifecycle verification passed. See the [contract](https://github.com/casoware/commons-console/blob/main/capabilities/data-table/CAPABILITY.md).
 
-Rich Text (`rich-text`): completed, reference-enabled, `defaultInstalled: false`, no hard dependencies/services/migrations. Safe JSON/SSR and caller-owned persistence. [Contract](../capabilities/rich-text/CAPABILITY.md).
+Rich Text (`rich-text`): completed, reference-enabled, `defaultInstalled: false`, no hard dependencies/services/migrations. Safe JSON/SSR and caller-owned persistence. [Contract](https://github.com/casoware/commons-console/blob/main/capabilities/rich-text/CAPABILITY.md).
 
 ## Disabled integrations
 
