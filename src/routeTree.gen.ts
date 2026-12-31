@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as ChartsTestRouteImport } from './routes/charts-test'
 import { Route as RichTextTestRouteImport } from './routes/rich-text-test'
+import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTransfersDownloadRouteImport } from './routes/api/transfers-download'
@@ -22,6 +23,7 @@ import { Route as AppNotificationsRouteImport } from './routes/app.notifications
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
+import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppTransfersRouteImport } from './routes/app.transfers'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiIntegrationsStripeActionRouteImport } from './routes/api/integrations/stripe/$action'
@@ -45,6 +47,11 @@ const ChartsTestRoute = ChartsTestRouteImport.update({
 const RichTextTestRoute = RichTextTestRouteImport.update({
   id: '/rich-text-test',
   path: '/rich-text-test',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAssociationLogoRoute = ApiAssociationLogoRouteImport.update({
+  id: '/api/association-logo',
+  path: '/api/association-logo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDocumentsRoute = ApiDocumentsRouteImport.update({
@@ -92,6 +99,11 @@ const AppSecurityRoute = AppSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTransfersRoute = AppTransfersRouteImport.update({
   id: '/transfers',
   path: '/transfers',
@@ -120,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
+  '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
@@ -129,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
   '/app/security': typeof AppSecurityRoute
+  '/app/settings': typeof AppSettingsRoute
   '/app/transfers': typeof AppTransfersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
@@ -139,6 +153,7 @@ export interface FileRoutesByTo {
   '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
+  '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
@@ -148,6 +163,7 @@ export interface FileRoutesByTo {
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
   '/app/security': typeof AppSecurityRoute
+  '/app/settings': typeof AppSettingsRoute
   '/app/transfers': typeof AppTransfersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
@@ -159,6 +175,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/rich-text-test': typeof RichTextTestRoute
+  '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/transfers-download': typeof ApiTransfersDownloadRoute
@@ -168,6 +185,7 @@ export interface FileRoutesById {
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
   '/app/security': typeof AppSecurityRoute
+  '/app/settings': typeof AppSettingsRoute
   '/app/transfers': typeof AppTransfersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
@@ -180,6 +198,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/charts-test'
     | '/rich-text-test'
+    | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
     | '/api/transfers-download'
@@ -189,6 +208,7 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/app/projects'
     | '/app/security'
+    | '/app/settings'
     | '/app/transfers'
     | '/api/auth/$'
     | '/api/integrations/stripe/$action'
@@ -199,6 +219,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/charts-test'
     | '/rich-text-test'
+    | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
     | '/api/transfers-download'
@@ -208,6 +229,7 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/app/projects'
     | '/app/security'
+    | '/app/settings'
     | '/app/transfers'
     | '/api/auth/$'
     | '/api/integrations/stripe/$action'
@@ -218,6 +240,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/charts-test'
     | '/rich-text-test'
+    | '/api/association-logo'
     | '/api/documents'
     | '/api/health'
     | '/api/transfers-download'
@@ -227,6 +250,7 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/app/projects'
     | '/app/security'
+    | '/app/settings'
     | '/app/transfers'
     | '/api/auth/$'
     | '/api/integrations/stripe/$action'
@@ -238,6 +262,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   ChartsTestRoute: typeof ChartsTestRoute
   RichTextTestRoute: typeof RichTextTestRoute
+  ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiTransfersDownloadRoute: typeof ApiTransfersDownloadRoute
@@ -275,6 +300,13 @@ declare module '@tanstack/react-router' {
       path: '/rich-text-test'
       fullPath: '/rich-text-test'
       preLoaderRoute: typeof RichTextTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/association-logo': {
+      id: '/api/association-logo'
+      path: '/api/association-logo'
+      fullPath: '/api/association-logo'
+      preLoaderRoute: typeof ApiAssociationLogoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/documents': {
@@ -340,6 +372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSecurityRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/settings': {
+      id: '/app/settings'
+      path: '/settings'
+      fullPath: '/app/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/transfers': {
       id: '/app/transfers'
       path: '/transfers'
@@ -377,6 +416,7 @@ interface AppRouteChildren {
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppProjectsRoute: typeof AppProjectsRoute
   AppSecurityRoute: typeof AppSecurityRoute
+  AppSettingsRoute: typeof AppSettingsRoute
   AppTransfersRoute: typeof AppTransfersRoute
 }
 
@@ -386,6 +426,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPaymentsRoute: AppPaymentsRoute,
   AppProjectsRoute: AppProjectsRoute,
   AppSecurityRoute: AppSecurityRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppTransfersRoute: AppTransfersRoute,
 }
 
@@ -396,6 +437,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   ChartsTestRoute: ChartsTestRoute,
   RichTextTestRoute: RichTextTestRoute,
+  ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiTransfersDownloadRoute: ApiTransfersDownloadRoute,

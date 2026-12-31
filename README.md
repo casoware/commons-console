@@ -57,9 +57,13 @@ Supply a name and email on standard input. For example, to create a development 
 printf '%s\n' '{"name":"Sample Member","email":"member@example.test"}' | bun run auth:provision
 ```
 
-In a running application container use `docker compose --env-file .env.local exec -T app node .output/provision-account.mjs` with the same input. Repeating the command sends a new setup email without changing the existing name or granting any role.
+In a running application container use `docker compose --env-file .env.local exec -T app node .output/provision-account.mjs` with the same input. Repeating the ordinary command sends a new setup email without changing the existing name or granting any role.
+
+To nominate the first administrator, confirm the recipient’s identity and add `"administrator":true` to that account’s input object. An existing account must match both name and email. The database accepts one nomination per installation, even if delivery fails. Resend without the administrator field.
 
 Open the email in [local Mailpit](http://127.0.0.1:8025) or the configured mailbox. The link expires in 30 minutes. Setting a password confirms access to that address. Sign in with the new password, enter the setup key into a time-based authenticator app, save the single-use recovery codes separately and verify a six-digit code.
+
+The nominee selects **Accept administration** after signing in and verifies the displayed identity before accepting. Open **Settings** to save the association name, logo, contact and remittance details, notice channels and billing defaults. Use a PNG up to 256 KB and 2048 pixels per side. Leave unconfirmed dates and amounts blank. Saving does not send notices, bill properties or authorize payments. The correspondence directory has no effect on permissions.
 
 **Forgot password?** sends a fresh setup link. Resetting the password revokes existing sessions and keeps the authenticator requirement. Select your email in the application header to sign out other devices or replace recovery codes. Keep the installation’s authentication secret safe and stable. It protects the stored authenticator data.
 

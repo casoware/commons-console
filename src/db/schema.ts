@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
 	boolean,
 	check,
+	date,
 	index,
 	integer,
 	pgTable,
@@ -309,5 +310,43 @@ export const documentVersions = pgTable(
 		index("document_version_creator_idx").on(t.createdBy),
 		check("document_version_positive", sql`${t.version} > 0`),
 		check("document_version_bytes_positive", sql`${t.byteCount} > 0`),
+	],
+);
+
+export const association = pgTable(
+	"association",
+	{
+		singleton: boolean("singleton").primaryKey().default(true),
+		administratorId: text("administrator_id")
+			.notNull()
+			.references(() => user.id),
+		acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+		revision: integer("revision").notNull().default(0),
+		legalName: text("legal_name"),
+		displayName: text("display_name"),
+		logoKey: text("logo_key"),
+		contactAddress: text("contact_address"),
+		contactEmail: text("contact_email"),
+		remittanceAddress: text("remittance_address"),
+		timezone: text("timezone").notNull().default("America/New_York"),
+		fiscalEndMonth: integer("fiscal_end_month"),
+		fiscalEndDay: integer("fiscal_end_day"),
+		officerDirectory: text("officer_directory"),
+		noticeChannels: text("notice_channels").array().notNull().default([]),
+		assessmentCents: integer("assessment_cents"),
+		issueDate: date("issue_date"),
+		dueDate: date("due_date"),
+	},
+	(t) => [
+		check("association_singleton", sql`${t.singleton}`),
+		check(
+			"association_fiscal",
+			sql`(${t.fiscalEndMonth} IS NULL AND ${t.fiscalEndDay} IS NULL) OR
+ (${t.fiscalEndMonth} IS NOT NULL AND ${t.fiscalEndDay} IS NOT NULL AND make_date(2001,${t.fiscalEndMonth},${t.fiscalEndDay}) IS NOT NULL)`,
+		),
+		check(
+			"association_billing",
+			sql`${t.assessmentCents}>0 AND ${t.issueDate}<=${t.dueDate}`,
+		),
 	],
 );

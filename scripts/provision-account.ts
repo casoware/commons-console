@@ -1,8 +1,7 @@
 // Operator-only. The recipient sets a password via email, then enrolls a factor.
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "../src/db";
-import { user } from "../src/db/schema";
+import { provision } from "../src/features/association/provision.server";
 import { auth } from "../src/lib/auth";
 import { closeApplicationEmail } from "../src/lib/email.server";
 
@@ -16,18 +15,16 @@ try {
 		.object({
 			name: z.string().trim().min(1).max(120),
 			email: z.email().toLowerCase(),
+			administrator: z.literal(true).optional(),
 		})
 		.strict()
 		.parse(JSON.parse(input));
-	await db
-		.insert(user)
-		.values({ ...values, id: randomUUID() })
-		.onConflictDoNothing({ target: user.email });
+	await provision(db,values);
 	await auth.api.requestPasswordReset({ body: { email: values.email } });
 	console.info("Password setup requested. Check the recipient’s mailbox.");
 } catch {
 	console.error(
-		"Could not provision account. Supply name and email as JSON on stdin and check SMTP and database configuration.",
+		"Could not provision. Check name, email, SMTP and database settings. The administrator can be nominated only once. To resend setup, omit administrator.",
 	);
 	process.exitCode = 1;
 } finally {

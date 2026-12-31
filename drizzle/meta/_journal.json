@@ -141,6 +141,13 @@
       "when": 1798735387891,
       "tag": "0019_private_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798743421462,
+      "tag": "0020_association_settings",
+      "breakpoints": true
     }
   ]
 }

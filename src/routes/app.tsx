@@ -3,6 +3,7 @@ import {
 	IconFiles,
 	IconFolder,
 	IconLogout,
+	IconSettings,
 	IconSparkles,
 } from "@tabler/icons-react";
 import {
@@ -12,6 +13,7 @@ import {
 	redirect,
 } from "@tanstack/react-router";
 import { ThemeSelector } from "#/components/theme-selector";
+import { associationStatus } from "#/features/association/association.functions";
 import { getCurrentUser } from "#/features/projects/projects.functions";
 import { authClient } from "#/lib/auth-client";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
@@ -24,17 +26,17 @@ export const Route = createFileRoute("/app")({
 				to: "/",
 				search: { redirect: safeInternalRedirect(location.href) },
 			});
-		return { user };
+		return { user, administration: await associationStatus() };
 	},
 	component: AppShell,
 });
 
 function AppShell() {
-	const { user } = Route.useRouteContext();
+	const { user, administration } = Route.useRouteContext();
 	return (
 		<div className="min-h-screen bg-muted/30 text-foreground">
 			<header className="border-b bg-background">
-				<div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+				<div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
 					<Link
 						to="/app/projects"
 						className="flex items-center gap-2 font-semibold"
@@ -45,7 +47,7 @@ function AppShell() {
 						<ThemeSelector />
 						<Link
 							to="/app/security"
-							className="text-sm font-medium hover:underline"
+							className="min-w-0 break-all text-sm font-medium hover:underline"
 						>
 							<span className="sm:hidden">Account</span>
 							<span className="hidden sm:inline">{user.email}</span>
@@ -64,9 +66,21 @@ function AppShell() {
 					</div>
 				</div>
 			</header>
-			<div className="mx-auto grid max-w-6xl md:grid-cols-[190px_1fr]">
+			<div className="mx-auto grid max-w-6xl grid-cols-1 md:grid-cols-[190px_minmax(0,1fr)]">
 				<aside className="border-r p-4 max-md:border-b">
 					<nav className="space-y-1">
+						{administration !== "none" && (
+							<Link
+								to="/app/settings"
+								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
+								activeProps={{ className: "bg-accent" }}
+							>
+								<IconSettings size={18} aria-hidden />
+								{administration === "pending"
+									? "Accept administration"
+									: "Settings"}
+							</Link>
+						)}
 						<Link
 							to="/app/documents"
 							className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
