@@ -1,0 +1,31 @@
+{
+  "id": "rich-text",
+  "name": "rich-text",
+  "displayName": "Rich Text / Tiptap",
+  "description": "Bounded JSON rich-text editing and safe SSR rendering with controlled persistence ownership.",
+  "version": "1.0.0",
+  "type": "add-on",
+  "phase": "example",
+  "category": "other",
+  "modes": [
+    "file-router"
+  ],
+  "dependsOn": [],
+  "author": "Commons Console",
+  "license": "MIT",
+  "packageAdditions": {
+    "dependencies": {
+      "@formless63/editor-core": "0.4.0",
+      "@formless63/editor-react": "0.3.1",
+      "@formless63/editor-renderer": "0.1.4",
+      "mermaid": "12.4.1"
+    },
+    "devDependencies": {
+      "@playwright/test": "1.66.1",
+      "@types/bun": "1.4.2"
+    },
+    "scripts": {
+      "rich-text:browser": "bun scripts/rich-text-browser.tsx"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "internationalization",
+  "name": "internationalization",
+  "displayName": "Internationalization",
+  "description": "Request-local plain-text localization, CLDR plurals and trusted Intl formatting.",
+  "version": "1.0.0",
+  "type": "add-on",
+  "phase": "example",
+  "category": "other",
+  "modes": [
+    "file-router"
+  ],
+  "dependsOn": [],
+  "author": "Commons Console",
+  "license": "MIT",
+  "packageAdditions": {
+    "dependencies": {
+      "i18next": "27.2.16",
+      "react-i18next": "18.0.4"
+    },
+    "devDependencies": {
+      "@playwright/test": "1.66.1"
+    },
+    "scripts": {
+      "internationalization:unit": "bun scripts/internationalization-unit.tsx",
+      "internationalization:browser": "bun scripts/internationalization-browser.tsx"
+    }
+  }
+}
