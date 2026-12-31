@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { route } from "../forms/review-input";
 
 export const sections = {
 	home: "Home",
@@ -80,6 +81,23 @@ export const content = z
 		endsAt: minute,
 		email: z.union([z.email().max(254), z.literal("")]),
 		fields: z.array(field).max(80),
+		route: route.optional(),
+		template: z
+			.enum([
+				"contact",
+				"registration",
+				"correction",
+				"consent",
+				"closing",
+				"modification",
+				"complaint",
+				"service",
+				"reimbursement",
+				"nomination",
+				"volunteer",
+				"survey",
+			])
+			.optional(),
 	})
 	.superRefine((value, ctx) => {
 		const error = (message: string) =>
@@ -95,6 +113,7 @@ export const content = z
 		if (value.email && value.section !== "contact")
 			error("Only board contacts may include a public email.");
 		if (value.section !== "form") {
+			if (value.template || value.route) error("Invalid form configuration.");
 			if (value.fields.length || value.audience !== "public" || !value.body)
 				error("Provide public page content.");
 			return;

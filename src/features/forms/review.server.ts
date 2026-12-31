@@ -1,0 +1,310 @@
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
+import { fileDelivery } from "@formless63/file-delivery";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { type Actor, can, verified } from "#/features/access/access.server";
+import {
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
+import { createPrivateFiles } from "#/lib/private-files.server";
+import { publications as p } from "../site/schema";
+import type { Database } from "../site/site.server";
+import { digest, notify, type Queue } from "./notice.server";
+import { followup, reviewInput } from "./review-input";
+import { resolveRoute } from "./routing.server";
+import {
+	formEvents as events,
+	submissionFiles as files,
+	formNotices as notices,
+	submissions as s,
+} from "./schema";
+
+const personal = (actor: Actor) =>
+	actor.officeId
+		? sql`(${s.userId}=${actor.userId} and ${s.originOfficeId}=${actor.officeId} and ${can(actor, "forms.submit")})`
+		: sql`(${s.userId}=${actor.userId} and ${s.originOfficeId} is null and ${verified(actor)})`;
+export const reviewer = (
+	actor: Actor,
+) => sql<boolean>`(${can(actor, "forms.review")} and (
+ (${s.reviewerId}=${actor.userId} and ${!actor.officeId}) or
+ (${s.mailboxId} is not null and ${can(actor, "mailbox.view", { mailboxId: s.mailboxId })})))`;
+const visible = (actor: Actor) =>
+	sql`(${personal(actor)} or ${reviewer(actor)})`;
+const assigned = (actor: Actor) => can(actor, "forms.assign");
+const closed = sql`${s.status} in ('approved','denied')`;
+const now = sql<Date>`statement_timestamp()`;
+const link = (
+	token: string,
+) => sql`(${s.userId} is null and exists(select 1 from ${notices} where ${notices.followupDigest}=${digest(token)}
+ and ${notices.submissionId}=${s.id} and ${notices.version}=${s.version} and ${notices.expiresAt}>${now}))`;
+function requireValue(ok: unknown): asserts ok {
+	if (!ok) throw new Error("Request unavailable");
+}
+export function createReview(
+	db: Database,
+	queue: Queue = notify,
+	storage = createPrivateFiles(["forms"]),
+) {
+	function list(actor: Actor) {
+		return db
+			.select({
+				id: s.id,
+				title: p.title,
+				status: s.status,
+				version: s.version,
+				createdAt: s.createdAt,
+				dueOn: s.dueOn,
+				mine: sql<boolean>`coalesce(${personal(actor)},false)`,
+				canRead: sql<boolean>`coalesce(${visible(actor)},false)`,
+				canAssign: assigned(actor),
+				hasReviewer: sql<boolean>`(${s.reviewerId} is not null or ${s.mailboxId} is not null)`,
+				route: sql<
+					string | null
+				>`case when ${assigned(actor)} then coalesce('person:'||${s.reviewerId},'mailbox:'||${s.mailboxId}::text,'') end`,
+				delivery: sql<
+					string | null
+				>`case when ${reviewer(actor)} or ${assigned(actor)} then
+   (select state from form_notice n where n.submission_id=${s.id} order by n.created_at desc limit 1) end`,
+			})
+			.from(s)
+			.innerJoin(p, eq(p.id, s.revisionId))
+			.where(sql`(${visible(actor)} or ${assigned(actor)})`)
+			.orderBy(desc(s.createdAt));
+	}
+	async function detail(actor: Actor, id: string, exporting = false) {
+		const access = exporting
+			? sql`(${reviewer(actor)} and ${can(actor, "forms.export")})`
+			: visible(actor);
+		const read = and(eq(s.id, id), access);
+		const [row] = await db
+			.select({
+				id: s.id,
+				status: s.status,
+				version: s.version,
+				createdAt: s.createdAt,
+				dueOn: s.dueOn,
+				title: p.title,
+				body: p.body,
+				revision: p.revision,
+				fields: p.fields,
+				answers: s.answers,
+				reviewer: sql<boolean>`coalesce(${reviewer(actor)},false)`,
+				decide: sql<boolean>`coalesce(${reviewer(actor)} and ${can(actor, "forms.decide")} and ${s.userId} is distinct from ${actor.userId},false)`,
+				reply: sql<boolean>`coalesce(${personal(actor)} and ${s.status}='requested',false)`,
+				canExport: sql<boolean>`coalesce(${reviewer(actor)} and ${can(actor, "forms.export")},false)`,
+			})
+			.from(s)
+			.innerJoin(p, eq(p.id, s.revisionId))
+			.where(read);
+		requireValue(row);
+		const attachments = await db
+			.select({
+				id: files.id,
+				name: files.name,
+				field: files.field,
+				byteCount: files.byteCount,
+				sha256: files.sha256,
+			})
+			.from(files)
+			.innerJoin(s, eq(s.id, files.submissionId))
+			.where(read);
+		const history = await db
+			.select({
+				id: events.id,
+				kind: events.kind,
+				createdAt: events.createdAt,
+				message: events.message,
+			})
+			.from(events)
+			.innerJoin(s, eq(s.id, events.submissionId))
+			.where(and(read, sql`${events.kind} not in ('assign','resend')`))
+			.orderBy(events.createdAt);
+		return { ...row, attachments, history };
+	}
+	async function external(raw: unknown) {
+		const { token, message } = followup.parse(raw);
+		const [row] = await db
+			.select({
+				id: s.id,
+				version: s.version,
+				createdAt: s.createdAt,
+				status: s.status,
+				request: sql<
+					string | null
+				>`case when ${s.status}='requested' then (select message from form_event e where e.submission_id=form_submission.id and e.kind='request' order by e.created_at desc limit 1) end`,
+			})
+			.from(s)
+			.where(link(token));
+		requireValue(row);
+		if (!message) return row;
+		await apply(
+			null,
+			{ action: "reply", id: row.id, version: row.version, message },
+			token,
+		);
+		return { ...row, status: "answered" as const, request: null };
+	}
+	async function apply(actor: Actor | null, input: unknown, token?: string) {
+		const change = reviewInput.parse(input);
+		await db.transaction(async (tx) => {
+			const action = change.action;
+			const access = actor
+				? action === "assign"
+					? assigned(actor)
+					: action === "reply"
+						? personal(actor)
+						: action === "approve" || action === "deny"
+							? sql`(${reviewer(actor)} and ${can(actor, "forms.decide")} and ${s.userId} is distinct from ${actor.userId})`
+							: reviewer(actor)
+				: token && action === "reply"
+					? link(token)
+					: sql`false`;
+			const condition = and(
+				eq(s.id, change.id),
+				eq(s.version, change.version),
+				access,
+				action === "resend" ? undefined : sql`not (${closed})`,
+				action === "reply" ? eq(s.status, "requested") : undefined,
+			);
+			const [current] = await tx
+				.select({ id: s.id, status: s.status, email: s.receiptEmail })
+				.from(s)
+				.where(condition)
+				.for("update");
+			requireValue(current);
+			const routing =
+				change.action === "assign"
+					? {
+							...(await resolveRoute(
+								tx,
+								actor as Actor,
+								change.route,
+								"forms.assign",
+							)),
+							dueOn: change.dueOn || null,
+						}
+					: {};
+			const status =
+				action === "approve"
+					? "approved"
+					: action === "deny"
+						? "denied"
+						: action === "request"
+							? "requested"
+							: action === "reply"
+								? "answered"
+								: current.status;
+			const [updated] = await tx
+				.update(s)
+				.set({ ...routing, status, version: change.version + 1 })
+				.where(condition)
+				.returning({ version: s.version });
+			requireValue(updated);
+			await tx.insert(events).values({
+				submissionId: change.id,
+				userId: actor?.userId,
+				officeId: actor?.officeId,
+				kind: action,
+				message: "message" in change ? change.message : "",
+				...routing,
+			});
+			await appendAuditEvent(tx, {
+				action: `submission.${action}`,
+				actor: actor
+					? createAuditActor("user", actor.userId)
+					: createAuditActor("visitor"),
+				subject: createAuditSubject("submission", change.id),
+				metadata: {
+					officeId: actor?.officeId ?? null,
+					version: updated.version,
+				},
+			});
+			if (current.email) await queue(tx, change.id, updated.version);
+		});
+	}
+	async function file(actor: Actor, request: Request) {
+		const params = new URL(request.url).searchParams;
+		const id = z.uuid().parse(params.get("id"));
+		const attachment = params.get("attachment");
+		const exporting = params.get("format") === "json";
+		const condition = and(
+			eq(s.id, id),
+			exporting
+				? sql`(${reviewer(actor)} and ${can(actor, "forms.export")})`
+				: visible(actor),
+		);
+		let name: string, contentType: string, bytes: Uint8Array;
+		if (attachment) {
+			const [item] = await db
+				.select({
+					name: files.name,
+					contentType: files.contentType,
+					storageKey: files.storageKey,
+					sha256: files.sha256,
+				})
+				.from(files)
+				.innerJoin(s, eq(s.id, files.submissionId))
+				.where(and(condition, eq(files.id, z.uuid().parse(attachment))));
+			requireValue(item);
+			const object = await storage.getObject(item.storageKey, {
+				signal: request.signal,
+			});
+			if (object.contentLength > 8 * 1024 * 1024) {
+				object.body.destroy();
+				throw new Error("Unavailable");
+			}
+			bytes = new Uint8Array(
+				await new Response(
+					Readable.toWeb(object.body) as ReadableStream,
+				).arrayBuffer(),
+			);
+			requireValue(
+				createHash("sha256").update(bytes).digest("hex") === item.sha256,
+			);
+			name = item.name;
+			contentType = item.contentType;
+		} else {
+			const row = await detail(actor, id, exporting);
+			if (exporting) {
+				name = `submission-${id}.json`;
+				contentType = "application/json";
+				bytes = new TextEncoder().encode(JSON.stringify(row, null, 2));
+			} else {
+				const { renderPdf } = await import("#/lib/pdf.server");
+				name = `submission-${id}.pdf`;
+				contentType = "application/pdf";
+				bytes = await renderPdf({
+					title: row.title,
+					reference: `${id} · Version ${row.revision} · ${row.status}`,
+					issuedAt: row.createdAt,
+					sections: [
+						{ heading: "Instructions", body: row.body },
+						...row.fields.map((field) => ({
+							heading: field.label,
+							body: row.answers.find((a) => a.field === field.id)?.value || "",
+						})),
+						...row.history.map((event) => ({
+							heading: `${event.kind} · ${event.createdAt.toISOString()}`,
+							body: event.message,
+						})),
+					],
+				});
+			}
+		}
+		const [confirmed] = await db.select({ id: s.id }).from(s).where(condition);
+		requireValue(confirmed);
+		const delivery = fileDelivery({
+			filename: name,
+			contentType,
+			download: true,
+			inlineTypes: [],
+		});
+		return new Response(new Uint8Array(bytes), {
+			headers: { ...delivery.headers, "Cache-Control": "private, no-store" },
+		});
+	}
+	return { list, detail, apply, external, file };
+}

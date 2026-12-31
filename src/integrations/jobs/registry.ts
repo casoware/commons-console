@@ -2,6 +2,7 @@ import type { PgBoss } from "pg-boss";
 import type { z } from "zod";
 import { feedSync } from "../../features/accounting/feed-job.server";
 import { documentExpiry } from "../../features/documents/expiry.server";
+import { formNotice } from "../../features/forms/notice.server";
 import { mailJobs } from "../../features/mail/jobs.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 
@@ -12,6 +13,7 @@ import { handleStarterEcho, starterEchoPayload } from "./tasks/starter-echo";
 import { defineJob } from "./types";
 
 export const jobRegistry = {
+	"forms.notify": formNotice,
 	...mailJobs,
 	"bank.refresh": feedSync,
 	"documents.expiry": documentExpiry,
@@ -48,6 +50,7 @@ export function parseJobPayload<TName extends JobName>(
 
 // Other registered jobs are consumed only by the standalone integration fixtures.
 export const applicationQueues = [
+	"forms.notify",
 	"mail.poll",
 	"mail.sync",
 	"mail.deliver",

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Requests } from "#/features/forms/review";
 import { FormsList, heading, panel } from "#/features/site/published";
 import { availableForms } from "#/features/site/site.functions";
 import { Workspace } from "#/features/site/workspace";
@@ -27,6 +28,7 @@ function Forms() {
 					"No open forms."
 				)}
 			</section>
+			<Requests key={scope} scope={scope} />
 			{access.actions.includes("forms.manage") && (
 				<Workspace forms scope={scope} />
 			)}

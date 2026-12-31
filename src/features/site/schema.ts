@@ -10,7 +10,7 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { user } from "#/db/schema";
+import { mailboxes, user } from "#/db/schema";
 import type { Audience, Field, Section } from "./input";
 
 const time = (key: string) => timestamp(key, { withTimezone: true });
@@ -27,6 +27,9 @@ export const publications = pgTable(
 		body: text("body").notNull(),
 		email: text("email").notNull(),
 		audience: text("audience").$type<Audience>().notNull(),
+		reviewerId: account("reviewer_id"),
+		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
+		template: text("template"),
 		fields: jsonb("fields").$type<Field[]>().notNull(),
 		startsAt: time("starts_at"),
 		endsAt: time("ends_at"),
@@ -40,6 +43,10 @@ export const publications = pgTable(
 		withdrawnBy: account("withdrawn_by"),
 	},
 	(t) => [
+		check(
+			"publication_route",
+			sql`num_nonnulls(${t.reviewerId},${t.mailboxId})<=1`,
+		),
 		uniqueIndex("publication_revision_idx").on(t.familyId, t.revision),
 		index("publication_visible_idx")
 			.on(t.section, t.audience, t.publishedAt)

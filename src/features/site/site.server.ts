@@ -19,6 +19,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { resolveRoute } from "../forms/routing.server";
 import { edit } from "./input";
 import { publications as p } from "./schema";
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
@@ -76,6 +77,8 @@ export async function workspace(db: Database, actor: Actor, forms: boolean) {
 		.select({
 			...projection,
 			fields: p.fields,
+			template: p.template,
+			route: sql<string>`coalesce('person:'||${p.reviewerId},'mailbox:'||${p.mailboxId}::text,'')`,
 			reviewedAt: p.reviewedAt,
 			withdrawnAt: p.withdrawnAt,
 			author: user.name,
@@ -124,7 +127,7 @@ export async function update(
 		if (id && !previous) throw new Error("Revision unavailable");
 		let subject: string;
 		if (input.action === "save") {
-			const { startsAt, endsAt, ...content } = input.content;
+			const { startsAt, endsAt, route, ...content } = input.content;
 			if (
 				forms !== (content.section === "form") ||
 				(previous && previous.section !== content.section)
@@ -137,10 +140,14 @@ export async function update(
 			const rich = validateEditorDocument(textToDocument(content.body));
 			if (!rich.success || /rich-(resource|task):/i.test(content.body))
 				throw new Error("Invalid page content");
+			const destination = forms
+				? await resolveRoute(tx, actor, route ?? "", "forms.manage")
+				: {};
 			const [record] = await tx
 				.insert(p)
 				.values({
 					...content,
+					...destination,
 					revision: (previous?.revision ?? 0) + 1,
 					familyId: previous?.familyId ?? randomUUID(),
 					createdBy: actor.userId,

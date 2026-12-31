@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Destination } from "../forms/destination";
 import { FieldEditor } from "../forms/editor";
+import { templateFields, templates } from "../forms/templates";
 import {
 	type Audience,
 	audiences,
@@ -34,6 +36,7 @@ function status(row: RecordVersion) {
 
 export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 	const client = useQueryClient();
+	const [templateKey, setTemplateKey] = useState("");
 	const [editing, setEditing] = useState<RecordVersion | "new">();
 	const [busy, setBusy] = useState(false);
 	const query = useQuery({
@@ -68,6 +71,7 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 		return (
 			<Editor
 				forms={forms}
+				templateKey={editing === "new" ? templateKey : (editing.template ?? "")}
 				previous={editing === "new" ? undefined : editing}
 				submit={change}
 				cancel={() => setEditing(undefined)}
@@ -81,11 +85,36 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 				<button
 					className={primary}
 					type="button"
-					onClick={() => setEditing("new")}
+					onClick={() => {
+						setTemplateKey("");
+						setEditing("new");
+					}}
 				>
 					{forms ? "New form" : "New entry"}
 				</button>
 			</header>
+			{forms && (
+				<details className={panel}>
+					<summary className="cursor-pointer font-medium">
+						Start from a template
+					</summary>
+					<div className="grid gap-2 sm:grid-cols-2">
+						{templates.map((t) => (
+							<button
+								key={t.key}
+								className={button}
+								type="button"
+								onClick={() => {
+									setTemplateKey(t.key);
+									setEditing("new");
+								}}
+							>
+								{t.title}
+							</button>
+						))}
+					</div>
+				</details>
+			)}
 			{rows.length === 0 && <p className={panel}>No revisions yet.</p>}
 			{rows.map((row) => {
 				const latest = !rows.some(
@@ -180,6 +209,7 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 	);
 }
 function Editor({
+	templateKey,
 	forms,
 	previous,
 	submit,
@@ -188,6 +218,7 @@ function Editor({
 }: {
 	forms: boolean;
 	previous?: RecordVersion;
+	templateKey: string;
 	submit: (change: Edit) => Promise<void>;
 	cancel: () => void;
 	busy: boolean;
@@ -195,8 +226,13 @@ function Editor({
 	const [section, setSection] = useState<Section>(
 		previous?.section ?? (forms ? "form" : "news"),
 	);
-	const [text, setText] = useState(previous?.body ?? "");
-	const [fields, setFields] = useState<Field[]>(previous?.fields ?? []);
+	const template = templates.find((t) => t.key === templateKey);
+	const [text, setText] = useState(
+		previous?.body ?? template?.instructions ?? "",
+	);
+	const [fields, setFields] = useState<Field[]>(
+		() => previous?.fields ?? (template ? templateFields(template) : []),
+	);
 	const [error, setError] = useState("");
 	return (
 		<form
@@ -211,6 +247,8 @@ function Editor({
 					section,
 					fields,
 					title: value("title"),
+					route: value("route"),
+					template: templateKey || undefined,
 					body: text,
 					email: value("email"),
 					audience: (value("audience") || "public") as Audience,
@@ -279,7 +317,7 @@ function Editor({
 						className={field}
 						required
 						maxLength={160}
-						defaultValue={previous?.title}
+						defaultValue={previous?.title ?? template?.title}
 					/>
 				</label>
 				<label>
@@ -329,6 +367,13 @@ function Editor({
 						/>
 					</label>
 				</div>
+				{forms && <Destination selected={previous?.route} />}
+				{templateKey === "survey" && (
+					<p>
+						Advisory survey only. Responses are identified submissions, never
+						election ballots.
+					</p>
+				)}
 				{forms && <FieldEditor items={fields} set={setFields} />}
 			</fieldset>
 			{error && <p role="alert">{error}</p>}

@@ -7,7 +7,7 @@ import {
 } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accessGrants as grants } from "#/db/schema";
+import { accessGrants as grants, user } from "#/db/schema";
 import { env } from "#/env";
 import {
 	type Actor,
@@ -25,6 +25,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { notify, type Queue } from "./notice.server";
 import { type Answer, submissionFiles, submissions } from "./schema";
 
 const maxBytes = 16 * 1024 * 1024;
@@ -203,7 +204,13 @@ async function validate(
 		contentType: string;
 	}[] = [];
 	const state = new Map<string, string>();
-	const allowed = new Set(["payload", "signature", "website", "check"]);
+	const allowed = new Set([
+		"payload",
+		"signature",
+		"website",
+		"check",
+		"receiptEmail",
+	]);
 	for (const f of fields) {
 		if (!visible(f, state) || structural(f.type)) continue;
 		allowed.add(f.id);
@@ -294,6 +301,7 @@ async function multipart(request: Request) {
 export function createIntake(
 	db: Database,
 	files = createPrivateFiles(["forms"]),
+	queue: Queue = notify,
 ) {
 	async function submit(actor: Actor | null, request: Request) {
 		const keys: string[] = [];
@@ -333,7 +341,11 @@ export function createIntake(
 					sql`select pg_advisory_xact_lock(hashtextextended(${nonce},0))`,
 				);
 				const [current] = await tx
-					.select({ id: p.id })
+					.select({
+						id: p.id,
+						reviewerId: p.reviewerId,
+						mailboxId: p.mailboxId,
+					})
 					.from(p)
 					.where(
 						and(intake(actor, revisionId), actor ? verified(actor) : undefined),
@@ -369,9 +381,31 @@ export function createIntake(
 						.for("share");
 					ensure(home);
 				}
+				const receiptEmail = actor
+					? (
+							await tx
+								.select({ email: user.email })
+								.from(user)
+								.where(and(eq(user.id, actor.userId), verified(actor)))
+						)[0]?.email
+					: form.get("receiptEmail");
+				ensure(
+					z.email().max(254).safeParse(receiptEmail).success &&
+						typeof receiptEmail === "string",
+					"Provide a valid receipt email.",
+				);
 				const [saved] = await tx
 					.insert(submissions)
-					.values({ revisionId, nonce, answers, userId: actor?.userId })
+					.values({
+						revisionId,
+						nonce,
+						answers,
+						userId: actor?.userId,
+						originOfficeId: actor?.officeId,
+						receiptEmail,
+						reviewerId: current.reviewerId,
+						mailboxId: current.mailboxId,
+					})
 					.returning({ id: submissions.id, createdAt: submissions.createdAt });
 				if (attachments.length)
 					await tx
@@ -387,6 +421,7 @@ export function createIntake(
 					subject: createAuditSubject("submission", saved.id),
 					metadata: { officeId: actor?.officeId ?? null, revisionId },
 				});
+				await queue(tx, saved.id, 1);
 				committing = true;
 				return saved;
 			});

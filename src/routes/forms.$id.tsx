@@ -243,6 +243,18 @@ function Questionnaire({ form }: { form: Form }) {
 				</label>
 				{form.question && (
 					<label>
+						Receipt email
+						<input
+							type="email"
+							name="receiptEmail"
+							required
+							maxLength={254}
+							className={field}
+						/>
+					</label>
+				)}
+				{form.question && (
+					<label>
 						{form.question}
 						<input
 							type="text"

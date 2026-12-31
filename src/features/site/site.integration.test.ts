@@ -11,6 +11,8 @@ import * as schema from "#/db/schema";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createIntake } from "../forms/intake.server";
+import { deliverNotice, type Queue } from "../forms/notice.server";
+import { createReview } from "../forms/review.server";
 import type { Field } from "./input";
 import { published, update, workspace } from "./site.server";
 
@@ -60,7 +62,11 @@ let service: ReturnType<typeof createIntake>;
 describe("reviewed publication and bounded form intake", () => {
 	beforeAll(async () => {
 		root = await mkdtemp(join(tmpdir(), "intake-"));
-		service = createIntake(db, createPrivateFiles(["forms"], root));
+		service = createIntake(
+			db,
+			createPrivateFiles(["forms"], root),
+			async () => {},
+		);
 		await admin.query(`CREATE DATABASE "${name}"`);
 		await migrate(db, { migrationsFolder: "drizzle" });
 		for (const { userId, sessionId } of [board, member]) {
@@ -177,6 +183,7 @@ describe("reviewed publication and bounded form intake", () => {
 		const data = new FormData();
 		data.set("payload", open.payload);
 		data.set("signature", open.signature);
+		data.set("receiptEmail", "receipt@example.test");
 		data.set("check", "invalid");
 		data.set(acknowledgment.id, "Yes");
 		data.set(signed.id, "Test");
@@ -214,5 +221,83 @@ describe("reviewed publication and bounded form intake", () => {
 		expect(
 			saved.answers.find((a) => a.field === acknowledgment.id)?.value,
 		).toBe("Yes");
+	});
+	it("isolates assigned reviewers, private attachments and external follow-up", async () => {
+		await db.insert(schema.accessGrants).values([
+			{ userId: board.userId, action: "forms.assign", role: "board" },
+			...["forms.review", "forms.decide", "forms.export"].map((action) => ({
+				userId: member.userId,
+				action,
+				role: "board",
+			})),
+		]);
+		const queue: Queue = async (tx, submissionId, version) => {
+			await tx.insert(schema.formNotices).values({ submissionId, version });
+		};
+		const review = createReview(db, queue, createPrivateFiles(["forms"], root));
+		const [saved] = await db.select().from(schema.submissions);
+		const id = saved.id;
+		expect(await review.list(member)).toHaveLength(0);
+		await review.apply(board, {
+			action: "assign",
+			route: `person:${member.userId}`,
+			dueOn: "2099-01-01",
+			id,
+			version: 1,
+		});
+		await expect(review.detail(board, id)).rejects.toThrow();
+		const item = await review.detail(member, id);
+		expect(item.revision).toBe(1);
+		expect(item.attachments).toHaveLength(1);
+		const url = `https://example.test/api/submissions?id=${id}`;
+		const file = new Request(`${url}&attachment=${item.attachments[0].id}`);
+		await expect(review.file(board, file)).rejects.toThrow();
+		expect(await (await review.file(member, file)).text()).toContain("%PDF-");
+		expect(
+			(await (await review.file(member, new Request(url))).text()).slice(0, 5),
+		).toBe("%PDF-");
+		expect(
+			(await review.file(member, new Request(`${url}&format=json`))).status,
+		).toBe(200);
+		await review.apply(member, {
+			action: "request",
+			message: "Please confirm.",
+			id,
+			version: 2,
+		});
+		const [notice] = await db
+			.select()
+			.from(schema.formNotices)
+			.where(eq(schema.formNotices.version, 3));
+		let text = "";
+		await deliverNotice(db, notice.id, async (_, body) => {
+			text = body;
+			return true;
+		});
+		expect(text).not.toContain("Please confirm.");
+		const token = text.split("#").at(-1);
+		const external = await review.external({ token });
+		expect(external.request).toBe("Please confirm.");
+		expect(external).not.toHaveProperty("answers");
+		expect(external).not.toHaveProperty("attachments");
+		await review.external({ token, message: "Confirmed." });
+		await expect(
+			review.external({ token, message: "Repeated." }),
+		).rejects.toThrow();
+		await review.apply(member, {
+			action: "approve",
+			message: "Reviewed",
+			id,
+			version: 4,
+		});
+		expect((await review.detail(member, id)).status).toBe("approved");
+		await db
+			.update(schema.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(eq(schema.accessGrants.action, "forms.review"));
+		await expect(review.file(member, file)).rejects.toThrow();
+		await expect(
+			review.file(member, new Request(`${url}&format=json`)),
+		).rejects.toThrow();
 	});
 });

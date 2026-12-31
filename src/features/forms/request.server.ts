@@ -25,3 +25,40 @@ export async function submit({ request }: { request: Request }) {
 	);
 	return Response.json(result, { status: result.ok ? 201 : 400, headers });
 }
+
+import type { Actor } from "#/features/access/access.server";
+import { createReview } from "./review.server";
+import { destinations } from "./routing.server";
+
+const review = createReview(db);
+export async function withReview<T>(
+	operation: (service: typeof review, actor: Actor) => Promise<T>,
+) {
+	setResponseHeader("Cache-Control", "private, no-store");
+	try {
+		return await operation(review, await requireActor(getRequestHeaders()));
+	} catch {
+		throw new Error("Submission unavailable");
+	}
+}
+export async function choices(permission: "forms.assign" | "forms.manage") {
+	return withReview((_, actor) => destinations(db, actor, permission));
+}
+export async function followup(input: unknown) {
+	setResponseHeader("Cache-Control", "private, no-store");
+	try {
+		return await review.external(input);
+	} catch {
+		return null;
+	}
+}
+export async function delivery({ request }: { request: Request }) {
+	try {
+		return await review.file(await requireActor(request.headers), request);
+	} catch {
+		return new Response(null, {
+			status: 404,
+			headers: { "Cache-Control": "private, no-store" },
+		});
+	}
+}

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as FollowUpRouteImport } from './routes/follow-up'
 import { Route as RecordsRouteImport } from './routes/records'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiDocumentsRouteImport } from './routes/api/documents'
@@ -19,6 +20,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMailAttachmentRouteImport } from './routes/api/mail-attachment'
 import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
+import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
@@ -42,6 +44,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FollowUpRoute = FollowUpRouteImport.update({
+  id: '/follow-up',
+  path: '/follow-up',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecordsRoute = RecordsRouteImport.update({
@@ -82,6 +89,11 @@ const ApiMailEventsRoute = ApiMailEventsRouteImport.update({
 const ApiStatementsRoute = ApiStatementsRouteImport.update({
   id: '/api/statements',
   path: '/api/statements',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSubmissionsRoute = ApiSubmissionsRouteImport.update({
+  id: '/api/submissions',
+  path: '/api/submissions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -158,6 +170,7 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
+  '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
@@ -166,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
   '/api/statements': typeof ApiStatementsRoute
+  '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
@@ -183,6 +197,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
@@ -191,6 +206,7 @@ export interface FileRoutesByTo {
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
   '/api/statements': typeof ApiStatementsRoute
+  '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
@@ -210,6 +226,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
+  '/follow-up': typeof FollowUpRoute
   '/records': typeof RecordsRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/documents': typeof ApiDocumentsRoute
@@ -218,6 +235,7 @@ export interface FileRoutesById {
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
   '/api/statements': typeof ApiStatementsRoute
+  '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/documents': typeof AppDocumentsRoute
@@ -238,6 +256,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/follow-up'
     | '/records'
     | '/api/association-logo'
     | '/api/documents'
@@ -246,6 +265,7 @@ export interface FileRouteTypes {
     | '/api/mail-attachment'
     | '/api/mail-events'
     | '/api/statements'
+    | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
@@ -263,6 +283,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/follow-up'
     | '/records'
     | '/api/association-logo'
     | '/api/documents'
@@ -271,6 +292,7 @@ export interface FileRouteTypes {
     | '/api/mail-attachment'
     | '/api/mail-events'
     | '/api/statements'
+    | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
@@ -289,6 +311,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/app'
+    | '/follow-up'
     | '/records'
     | '/api/association-logo'
     | '/api/documents'
@@ -297,6 +320,7 @@ export interface FileRouteTypes {
     | '/api/mail-attachment'
     | '/api/mail-events'
     | '/api/statements'
+    | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
     | '/app/documents'
@@ -316,6 +340,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  FollowUpRoute: typeof FollowUpRoute
   RecordsRoute: typeof RecordsRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiDocumentsRoute: typeof ApiDocumentsRoute
@@ -324,6 +349,7 @@ export interface RootRouteChildren {
   ApiMailAttachmentRoute: typeof ApiMailAttachmentRoute
   ApiMailEventsRoute: typeof ApiMailEventsRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
+  ApiSubmissionsRoute: typeof ApiSubmissionsRoute
   FormsIdRoute: typeof FormsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -342,6 +368,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/follow-up': {
+      id: '/follow-up'
+      path: '/follow-up'
+      fullPath: '/follow-up'
+      preLoaderRoute: typeof FollowUpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/records': {
@@ -398,6 +431,13 @@ declare module '@tanstack/react-router' {
       path: '/api/statements'
       fullPath: '/api/statements'
       preLoaderRoute: typeof ApiStatementsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/submissions': {
+      id: '/api/submissions'
+      path: '/api/submissions'
+      fullPath: '/api/submissions'
+      preLoaderRoute: typeof ApiSubmissionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -536,6 +576,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  FollowUpRoute: FollowUpRoute,
   RecordsRoute: RecordsRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiDocumentsRoute: ApiDocumentsRoute,
@@ -544,9 +585,20 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMailAttachmentRoute: ApiMailAttachmentRoute,
   ApiMailEventsRoute: ApiMailEventsRoute,
   ApiStatementsRoute: ApiStatementsRoute,
+  ApiSubmissionsRoute: ApiSubmissionsRoute,
   FormsIdRoute: FormsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
