@@ -2,17 +2,18 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { contactIssues, people, propertyRelationships } from "#/db/schema";
 import { env } from "#/env";
-import type { Actor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { currentLink, today } from "#/features/properties/access.server";
 import type { EmailMessage } from "#/integrations/email/email.server";
 import { getApplicationEmail } from "#/lib/email.server";
+import type { Poster as Actor } from "../accounting/poster.server";
 import {
 	authorize,
 	emailConsent,
 	lockBilling,
 	logChange,
 	numberOf,
+	paymentTotal,
 	type Tx,
 } from "./context.server";
 import { type Delivery, type Recipient, requireBilling } from "./model";
@@ -86,7 +87,7 @@ async function prepare(tx: Tx, actor: Actor, input: Delivery) {
 		person = row.payer;
 		propertyId = row.propertyId;
 		subject = "Payment receipt";
-		body = `Receipt ${row.id}\nReceived ${row.receivedOn} · ${formatAmount(row.amount)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`;
+		body = `Receipt ${row.id}\nReceived ${row.receivedOn} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`;
 	}
 	const destination = input.method === "email" ? person.email : person.address;
 	requireBilling(destination, "The issued record lacks this delivery address.");

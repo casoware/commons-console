@@ -280,7 +280,7 @@ export function Payments({ books, save, deliver }: Screen) {
 								email={row.payer.email}
 								address={row.payer.address}
 							/>
-							{books.access.correct && (
+							{books.access.correct && row.kind !== "provider" && (
 								<Correction action="reverse" id={row.id} save={save} />
 							)}
 						</>

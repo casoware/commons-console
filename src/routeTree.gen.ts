@@ -24,6 +24,7 @@ import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
 import { Route as ApiMeetingRouteImport } from './routes/api/meeting'
 import { Route as ApiPayableEvidenceRouteImport } from './routes/api/payable-evidence'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
+import { Route as ApiStripeRouteImport } from './routes/api/stripe'
 import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
@@ -117,6 +118,11 @@ const ApiPayableEvidenceRoute = ApiPayableEvidenceRouteImport.update({
 const ApiStatementsRoute = ApiStatementsRouteImport.update({
   id: '/api/statements',
   path: '/api/statements',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStripeRoute = ApiStripeRouteImport.update({
+  id: '/api/stripe',
+  path: '/api/stripe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSubmissionsRoute = ApiSubmissionsRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/api/meeting': typeof ApiMeetingRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
+  '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
@@ -266,6 +273,7 @@ export interface FileRoutesByTo {
   '/api/meeting': typeof ApiMeetingRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
+  '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
@@ -303,6 +311,7 @@ export interface FileRoutesById {
   '/api/meeting': typeof ApiMeetingRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
   '/api/statements': typeof ApiStatementsRoute
+  '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
@@ -341,6 +350,7 @@ export interface FileRouteTypes {
     | '/api/meeting'
     | '/api/payable-evidence'
     | '/api/statements'
+    | '/api/stripe'
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
@@ -376,6 +386,7 @@ export interface FileRouteTypes {
     | '/api/meeting'
     | '/api/payable-evidence'
     | '/api/statements'
+    | '/api/stripe'
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
@@ -412,6 +423,7 @@ export interface FileRouteTypes {
     | '/api/meeting'
     | '/api/payable-evidence'
     | '/api/statements'
+    | '/api/stripe'
     | '/api/submissions'
     | '/app/access'
     | '/app/accounting'
@@ -449,6 +461,7 @@ export interface RootRouteChildren {
   ApiMeetingRoute: typeof ApiMeetingRoute
   ApiPayableEvidenceRoute: typeof ApiPayableEvidenceRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
+  ApiStripeRoute: typeof ApiStripeRoute
   ApiSubmissionsRoute: typeof ApiSubmissionsRoute
   FormsIdRoute: typeof FormsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -559,6 +572,13 @@ declare module '@tanstack/react-router' {
       path: '/api/statements'
       fullPath: '/api/statements'
       preLoaderRoute: typeof ApiStatementsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/stripe': {
+      id: '/api/stripe'
+      path: '/api/stripe'
+      fullPath: '/api/stripe'
+      preLoaderRoute: typeof ApiStripeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/submissions': {
@@ -753,6 +773,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeetingRoute: ApiMeetingRoute,
   ApiPayableEvidenceRoute: ApiPayableEvidenceRoute,
   ApiStatementsRoute: ApiStatementsRoute,
+  ApiStripeRoute: ApiStripeRoute,
   ApiSubmissionsRoute: ApiSubmissionsRoute,
   FormsIdRoute: FormsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

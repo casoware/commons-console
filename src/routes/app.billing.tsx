@@ -16,6 +16,8 @@ import {
 } from "#/features/billing/invoice-view";
 import { issueAction } from "#/features/billing/model";
 import { Deposits, Payments } from "#/features/billing/payment-view";
+import { Collections } from "#/features/payments/collections-view";
+import { Processor } from "#/features/payments/processor-view";
 
 export const Route = createFileRoute("/app/billing")({ component: Billing });
 const tabs = {
@@ -24,6 +26,8 @@ const tabs = {
 	Assessments: Runs,
 	Payments,
 	Deposits,
+	Processor,
+	Collections,
 	Settings: Policies,
 };
 function Billing() {

@@ -24,6 +24,7 @@ import {
 	ownsProfile,
 	today,
 } from "#/features/properties/access.server";
+import { pending } from "../payments/authorization.server";
 import { balances, policy, roster } from "./context.server";
 import { requireBilling } from "./model";
 import {
@@ -204,7 +205,18 @@ export async function paymentInstructions(actor: Actor, id: string) {
 			bill && bill.remaining > 0,
 			"Refresh your balance before paying.",
 		);
+		const [reservation] = await tx
+			.select({ held: pending() })
+			.from(invoices)
+			.where(
+				and(
+					homeBilling(actor, invoices.propertyId, invoices.issueDate),
+					eq(invoices.id, id),
+				),
+			);
+		requireBilling(reservation);
 		return {
+			pending: reservation.held,
 			remaining: bill.remaining,
 			reference: bill.displayNumber,
 			remittance: bill.snapshot.remittance,

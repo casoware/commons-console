@@ -24,11 +24,11 @@ export interface VerifiedHint {
 	bodySHA256: string;
 }
 /** Provider-native signature over unchanged bytes. Does not authorize a binding. */
-export async function verifyStripeRequest(
+export async function verifyStripeEvent(
 	request: Request,
 	connection: StripeConnection,
 	now = Date.now(),
-): Promise<VerifiedHint> {
+) {
 	const config = validateConnection(connection);
 	if (!config.webhookSecrets.length)
 		throw new StripeCapabilityError("unconfigured");
@@ -74,7 +74,7 @@ export async function verifyStripeRequest(
 				/* rotation */
 			}
 		}
-		if (!event || event.object !== "event")
+		if (event?.object !== "event")
 			throw new StripeCapabilityError("invalid_input");
 		if (
 			typeof event.livemode !== "boolean" ||
@@ -84,35 +84,48 @@ export async function verifyStripeRequest(
 		)
 			throw new StripeCapabilityError("invalid_input");
 		parse(opaqueId, event.id);
-		const type =
-			event.api_version === API_VERSION &&
-			Object.hasOwn(supportedEvents, event.type)
-				? (event.type as keyof typeof supportedEvents)
-				: "unsupported";
-		const kind = type === "unsupported" ? null : supportedEvents[type];
-		const object = event.data?.object;
-		if (
-			kind &&
-			(!object ||
-				object.object !==
-					(kind === "checkout" ? "checkout.session" : "payment_intent"))
-		)
-			throw new StripeCapabilityError("invalid_input");
-		const remoteId = kind
-			? parse(opaqueId, "id" in object ? object.id : undefined)
-			: null;
 		const digest = await crypto.subtle.digest("SHA-256", bytes);
-		return {
-			eventId: event.id,
-			type,
-			kind,
-			remoteId,
-			bodySHA256: Buffer.from(digest).toString("hex"),
-		};
+		return { event, bodySHA256: Buffer.from(digest).toString("hex") };
 	} catch (error) {
 		if (error instanceof StripeCapabilityError) throw error;
 		throw new StripeCapabilityError("invalid_input");
 	} finally {
 		deadline.dispose();
 	}
+}
+
+export async function verifyStripeRequest(
+	request: Request,
+	connection: StripeConnection,
+	now = Date.now(),
+): Promise<VerifiedHint> {
+	const { event, bodySHA256 } = await verifyStripeEvent(
+		request,
+		connection,
+		now,
+	);
+	const type =
+		event.api_version === API_VERSION &&
+		Object.hasOwn(supportedEvents, event.type)
+			? (event.type as keyof typeof supportedEvents)
+			: "unsupported";
+	const kind = type === "unsupported" ? null : supportedEvents[type];
+	const object = event.data?.object;
+	if (
+		kind &&
+		(!object ||
+			object.object !==
+				(kind === "checkout" ? "checkout.session" : "payment_intent"))
+	)
+		throw new StripeCapabilityError("invalid_input");
+	const remoteId = kind
+		? parse(opaqueId, "id" in object ? object.id : undefined)
+		: null;
+	return {
+		eventId: event.id,
+		type,
+		kind,
+		remoteId,
+		bodySHA256,
+	};
 }

@@ -27,6 +27,7 @@ import {
 	repeatSchema,
 	reverseSchema,
 } from "./journal";
+import { type Poster, permittedFor } from "./poster.server";
 import {
 	journalEntries as entries,
 	ledgerAccounts,
@@ -117,7 +118,7 @@ async function replay(
 
 async function writeEntry(
 	tx: Tx,
-	actor: Actor,
+	actor: Poster,
 	input: Entry,
 	options: {
 		reversalOf?: string;
@@ -125,7 +126,7 @@ async function writeEntry(
 		original?: Snapshot[];
 	} = {},
 ) {
-	const permitted = can(
+	const permitted = permittedFor(
 		actor,
 		input.kind === "adjustment" || input.kind === "reversal"
 			? "accounting.correct"
@@ -196,7 +197,7 @@ async function writeEntry(
 
 // Source modules authorize their own records and call this in the same transaction.
 // The journal rechecks the actor's posting permission, including on a retry.
-export async function postEntry(tx: Tx, actor: Actor, input: EntryInput) {
+export async function postEntry(tx: Tx, actor: Poster, input: EntryInput) {
 	const parsed = entrySchema.parse(input);
 	if (
 		parsed.kind === "reversal" ||
@@ -206,8 +207,8 @@ export async function postEntry(tx: Tx, actor: Actor, input: EntryInput) {
 	return writeEntry(tx, actor, parsed);
 }
 
-async function original(tx: Tx, actor: Actor, id: string, permission: string) {
-	const permitted = sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, permission)}`;
+async function original(tx: Tx, actor: Poster, id: string, permission: string) {
+	const permitted = sql<boolean>`${permittedFor(actor, "accounting.view")} and ${permittedFor(actor, permission)}`;
 	const [entry] = await tx
 		.select()
 		.from(entries)
@@ -226,7 +227,7 @@ async function original(tx: Tx, actor: Actor, id: string, permission: string) {
 // Source transactions are reversed only by the originating module in its own transaction.
 export async function reverseEntry(
 	tx: Tx,
-	actor: Actor,
+	actor: Poster,
 	request: z.infer<typeof reverseSchema>,
 	sourceType?: string,
 ) {

@@ -82,7 +82,7 @@ export async function withStripe<T>(
 			const url = new URL(String(input));
 			if (
 				url.origin !== endpoint.origin ||
-				!/^\/v1\/(checkout\/sessions(?:\/[^/]+)?|payment_intents\/[^/]+)$/.test(
+				!/^\/v1\/(checkout\/sessions(?:\/[A-Za-z0-9_]+)?|payment_intents(?:\/[A-Za-z0-9_]+)?|account|charges\/[A-Za-z0-9_]+|disputes|refunds|balance_transactions|payouts\/[A-Za-z0-9_]+)$/.test(
 					url.pathname,
 				)
 			)

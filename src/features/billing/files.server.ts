@@ -5,7 +5,7 @@ import { type Actor, requireActor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { ownsProfile } from "#/features/properties/access.server";
 import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
-import { authorize, balances, hash } from "./context.server";
+import { authorize, balances, hash, paymentTotal } from "./context.server";
 import { requireBilling, total } from "./model";
 import { invoicePaper, invoicePdf, originals } from "./paper.server";
 import { homeBilling } from "./read.server";
@@ -74,7 +74,7 @@ export async function billingPdf(
 					.select()
 					.from(receipts)
 					.where(and(permitted, eq(receipts.id, id)));
-				requireBilling(row);
+				requireBilling(row && permitted);
 				const lines = await tx
 					.select({
 						number: invoices.number,
@@ -92,7 +92,7 @@ export async function billingPdf(
 					sections: [
 						{
 							heading: row.payer.name,
-							body: `${row.receivedOn} · ${row.kind} · ${row.reference}\n${formatAmount(row.amount)} USD`,
+							body: `${row.receivedOn} · ${row.kind} · ${row.reference}\n${await paymentTotal(tx, row.id, permitted)} USD`,
 						},
 						{
 							heading: "Allocations",

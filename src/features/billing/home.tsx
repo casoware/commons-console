@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatAmount } from "../accounting/journal";
 import { button } from "../accounting/style";
+import { getMethods } from "../payments/payments.functions";
+import { OnlinePayment } from "../payments/resident";
 import { getHomeBilling, getInstructions } from "./billing.functions";
 import { card, Pdf } from "./controls";
 import { total } from "./model";
@@ -18,6 +20,12 @@ export function HomeBilling({
 		queryFn: () => getHomeBilling(),
 		retry: false,
 		gcTime: 0,
+	});
+	const methods = useQuery({
+		queryKey: ["offers", userId],
+		queryFn: () => getMethods(),
+		gcTime: 0,
+		retry: false,
 	});
 	const [details, setDetails] =
 		useState<Awaited<ReturnType<typeof getInstructions>>>();
@@ -54,6 +62,17 @@ export function HomeBilling({
 											Due {item.dueOn} · {formatAmount(item.remaining)}
 										</p>
 									))}
+								{methods.data?.result && (
+									<OnlinePayment
+										id={row.id}
+										remaining={row.remaining}
+										parts={row.installments}
+										offers={methods.data.result}
+										reload={() =>
+											Promise.all([query.refetch(), methods.refetch()])
+										}
+									/>
+								)}
 								{row.original && (
 									<Pdf type="invoice" id={row.id} title="Original invoice" />
 								)}
@@ -80,7 +99,16 @@ export function HomeBilling({
 									details.result.remaining === row.remaining && (
 										<div className="whitespace-pre-line rounded-lg bg-muted p-3">
 											<p>
-												Include {row.number} · {formatAmount(row.remaining)}
+												Include {row.number} ·{" "}
+												{formatAmount(
+													Math.max(0, row.remaining - details.result.pending),
+												)}
+												{details.result.pending > 0 && (
+													<>
+														{" "}
+														· {formatAmount(details.result.pending)} processing
+													</>
+												)}
 											</p>
 											<p>{details.result.remittance}</p>
 											<p>{details.result.instructions}</p>

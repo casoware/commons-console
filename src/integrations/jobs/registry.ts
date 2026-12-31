@@ -5,6 +5,10 @@ import { communicationJobs } from "../../features/communications/jobs.server";
 import { documentExpiry } from "../../features/documents/expiry.server";
 import { formNotice } from "../../features/forms/notice.server";
 import { mailJobs } from "../../features/mail/jobs.server";
+import {
+	billingSchedule,
+	paymentEvent,
+} from "../../features/payments/jobs.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 
 import { referenceNotificationJobs } from "../../lib/notifications.server";
@@ -14,6 +18,8 @@ import { handleStarterEcho, starterEchoPayload } from "./tasks/starter-echo";
 import { defineJob } from "./types";
 
 export const jobRegistry = {
+	"payments.event": paymentEvent,
+	"billing.schedule": billingSchedule,
 	...communicationJobs,
 	"forms.notify": formNotice,
 	...mailJobs,
@@ -52,6 +58,8 @@ export function parseJobPayload<TName extends JobName>(
 
 // Other registered jobs are consumed only by the standalone integration fixtures.
 export const applicationQueues = [
+	"payments.event",
+	"billing.schedule",
 	"calendar.remind",
 	"notices.poll",
 	"forms.notify",
@@ -72,6 +80,7 @@ type ScheduledJob = {
 	};
 }[(typeof applicationQueues)[number]];
 export const applicationSchedules: readonly ScheduledJob[] = [
+	{ name: "billing.schedule", cron: "12 * * * *", payload: {} },
 	{ name: "calendar.remind", cron: "* * * * *", payload: {} },
 	{ name: "notices.poll", cron: "* * * * *", payload: {} },
 	{ name: "mail.poll", cron: "*/5 * * * *", payload: {} },

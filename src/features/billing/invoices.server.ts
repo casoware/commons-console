@@ -6,8 +6,11 @@ import {
 	ledgerAccounts,
 	properties,
 } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
+import {
+	type Poster as Actor,
+	permittedFor as can,
+} from "../accounting/poster.server";
 import {
 	authorize,
 	balances,
@@ -252,6 +255,16 @@ export async function voidInvoice(
 	const [invoice] = await balances(tx, allowed, [input.id]);
 	requireBilling(invoice?.entryId);
 	if (invoice.voidEntryId) return;
+	const [held] = await tx
+		.select({
+			held: sql<boolean>`exists(select 1 from payment_attempt where invoice_id=${input.id} and state in ('reserved','open','processing'))`,
+		})
+		.from(invoices)
+		.where(and(allowed, eq(invoices.id, input.id)));
+	requireBilling(
+		held && !held.held,
+		"Resolve pending payments before voiding.",
+	);
 	requireBilling(
 		invoice.remaining === invoice.totalCents,
 		"Reverse allocations before voiding this invoice.",

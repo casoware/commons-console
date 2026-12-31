@@ -10,10 +10,14 @@ import {
 	properties,
 	propertyRelationships,
 } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
 import { logChange } from "#/features/accounting/finance.server";
 import type { LedgerTransaction } from "#/features/accounting/setup.server";
 import { currentLink, today } from "#/features/properties/access.server";
+import { formatAmount } from "../accounting/journal";
+import {
+	type Poster as Actor,
+	permittedFor as can,
+} from "../accounting/poster.server";
 import { type Recipient, requireBilling, total } from "./model";
 import { allocations, billingPolicies, invoices, receipts } from "./schema";
 
@@ -188,4 +192,21 @@ export async function balances(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 
 export async function withBilling<T>(work: (tx: Tx) => Promise<T>) {
 	return db.transaction(work);
+}
+
+export async function paymentTotal(tx: Tx, id: string, allowed: SQL) {
+	const [row] = await tx
+		.select({
+			recovery:
+				sql<number>`coalesce((select pa.recovery from processor_movement pm join payment_attempt pa on pa.id=pm.attempt_id where pm.receipt_id=${id} limit 1),0)`.mapWith(
+					Number,
+				),
+			amount: receipts.amount,
+		})
+		.from(receipts)
+		.where(and(allowed, eq(receipts.id, id)));
+	requireBilling(row);
+	return row.recovery
+		? `Invoice payment ${formatAmount(row.amount)} · payment fee ${formatAmount(row.recovery)} · total ${formatAmount(row.amount + row.recovery)}`
+		: formatAmount(row.amount);
 }

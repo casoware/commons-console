@@ -5,9 +5,9 @@ import {
 	ledgerAccounts,
 	postingMappings,
 } from "#/db/schema";
-import type { Actor } from "#/features/access/access.server";
 import type { LineInput } from "#/features/accounting/journal";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
+import type { Poster as Actor } from "../accounting/poster.server";
 import {
 	authorize,
 	balances,
@@ -147,7 +147,13 @@ export async function allocateReceipt(
 		kind !== "refund" || !input.invoiceIds.length,
 		"Refunds draw from unapplied credit only.",
 	);
-	const { applied, excess } = allocate(amount, targets, current.settings);
+	const { applied, excess } = allocate(
+		amount,
+		targets,
+		kind === "provider"
+			? { ...current.settings, partial: true }
+			: current.settings,
+	);
 	if (kind === "apply" || (correction(kind) && kind !== "refund"))
 		requireBilling(!excess, "Choose invoices with enough open balance.");
 	const creditDelta = spendsCredit ? -amount : excess;
@@ -341,6 +347,7 @@ export async function reverseReceipt(
 	tx: Tx,
 	actor: Actor,
 	input: Extract<Change, { action: "reverse" }>,
+	verifiedProvider = false,
 ) {
 	const allowed = authorize(actor, "correct");
 	await lockBilling(tx, allowed);
@@ -350,6 +357,10 @@ export async function reverseReceipt(
 		.where(and(allowed, eq(receipts.id, input.id)))
 		.for("update");
 	requireBilling(row);
+	requireBilling(
+		row.kind !== "provider" || verifiedProvider,
+		"Provider receipts require a verified linked correction.",
+	);
 	if (row.reversalId) return;
 	requireBilling(
 		row.creditDelta <= (await available(tx, allowed, row)),
