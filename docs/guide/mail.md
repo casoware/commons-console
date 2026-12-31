@@ -23,6 +23,8 @@ Linked records also need `correspondence · view`, and `correspondence · manage
 
 ## Daily work
 
+![The shared inbox: a queue of open conversations beside one resident message about a street light, with status, linked records and reply actions](../images/shared-inbox.png)
+
 1. Open **Inbox**, pick a mailbox and a queue such as *Assigned to me* or *Follow-up due*.
 2. Open a conversation, set its status, assignee, tags and follow-up date.
 3. Write a reply, check the saved preview, then send.

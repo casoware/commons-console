@@ -17,6 +17,8 @@ Nobody can approve a bill until an administrator enables a limit under **Vendors
 
 ## Pay a bill
 
+![Payables: a draft bill and a returned bill, each with service and due dates, expense account, fund, attachment and history](../images/vendor-payables.png)
+
 1. Add the vendor under **Directory**.
 2. In **Payables**, draft a bill or expense. For money owed to a person, use **Reimbursements**. Attach a file or a received email.
 3. Press **Submit for review**.

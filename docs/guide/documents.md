@@ -14,6 +14,8 @@ A library that keeps every version and shows each one only to the people it was 
 
 ## Publish a document
 
+![The document library: each file with its versions, preview and download, and the audience it was approved and published to](../images/documents.png)
+
 1. Open **Documents**, choose the files, a category and an optional folder and dates, then press **Upload**.
 2. To revise a file, open **Versions** and add a new version. Uploading the same name on the main list makes a second document.
 3. Use **Approve version** and choose the audience: public, member, board, committee, officer or one individual.

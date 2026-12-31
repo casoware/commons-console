@@ -27,6 +27,8 @@ A journal by fund, with budgets, bank reconciliation, reports and period close.
 
 ## Month and year end
 
+![A completed bank reconciliation: statement and book balances agree, and each bank line is listed with the ledger entry matched to it](../images/reconciliation.png)
+
 1. **Reconcile**: pick the register and the statement, match each bank line, and complete when the difference is zero.
 2. **Treasurer review**: work through the open exceptions.
 3. **Reports**: run the statements for a date range and fund, and download PDF or CSV.

@@ -2,6 +2,15 @@
 
 Commons Console is a self-hosted application for one homeowners association. Residents use **My homes** to manage contact preferences, see balances and follow requests. Volunteers sign in individually and switch to an office to work on association records. The public site shows material released to visitors.
 
+![Treasurer review for a sample association, with fund figures and a list of exceptions to work through](docs/images/treasurer-review.png)
+
+| | |
+| --- | --- |
+| ![Property list with lots, addresses, owners and occupancy](docs/images/properties.png) | ![My homes for a resident, with the balance, next due date and open votes](docs/images/resident-my-homes.png) |
+| ![Activity timeline for a snow removal vendor: service notes, payment, bill, contract and agreement](docs/images/vendor-timeline.png) | ![An open recorded vote with its quorum count and eligible properties](docs/images/recorded-vote.png) |
+
+The screenshots show a made-up association.
+
 ## Workflows
 
 | Area | What you can do |

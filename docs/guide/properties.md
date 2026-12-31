@@ -14,6 +14,8 @@ The register of lots and of the people and organizations connected to them, with
 
 ## Add records
 
+![The property list: lot ID, phase and address, current owners and whether each home is occupied or vacant, with search and an as-of date](../images/properties.png)
+
 1. Open **Properties**. Press **New property** and enter the lot ID and street address.
 2. Press **New person or entity** for an individual, trust or company. Nobody needs a login to be on the roster.
 3. Open a property and press **Record relationship or vacancy**: owner, tenant, occupant, representative or vacant, with a start date.

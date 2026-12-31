@@ -30,6 +30,8 @@ Readers can add the meeting to their calendar or print a packet. **Annual checkl
 
 ## Run a vote
 
+![An open recorded vote to elect two board members: voting window, quorum count and one eligibility entry per property](../images/recorded-vote.png)
+
 1. Open **Voting** and create one contest per question, with its rules: seats, dates, channels, quorum, threshold, ties and proxies.
 2. **Freeze eligibility register**, then resolve the exceptions.
 3. **Approve rules and open on schedule**. Members vote online, on paper or in person. One vote per property.

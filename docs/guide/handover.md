@@ -4,6 +4,8 @@ Volunteers change. This is how the next one gets the work and the records.
 
 ## Change officers
 
+![Offices and access: forms to create a position and appoint a person, above the register of officers and committee members with their term dates](../images/offices-and-access.png)
+
 Needs `access · manage`.
 
 1. In **Offices and access**, let the old term end or press **Revoke**.

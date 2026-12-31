@@ -13,6 +13,8 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 ## Issue an assessment
 
+![A saved assessment preview: 22 homes included, 2 skipped or unresolved, the total, and each recipient with delivery method or reason for exclusion](../images/assessment-preview.png)
+
 1. Open **Assessments**. Choose annual or special, the amount per property, the delivery method and the reminder policy.
 2. Enter how many active properties you expect.
 3. Press **Save and preview**. Nothing is sent yet.

@@ -15,6 +15,8 @@ Visitors see nothing until the role **visitor** has [**site · view**](../first-
 
 ## Publish a page
 
+![The public home page: a pinned meeting notice, the meeting calendar, a welcome section, shortcuts and the sign-in form](../images/public-home.png)
+
 1. Open **Website** and press **New entry**. Sections are Home, News, FAQ, Board contacts, Closing information and Urgent alert.
 2. Press **Save draft**.
 3. Under **Preview and review**, press **Mark reviewed**.

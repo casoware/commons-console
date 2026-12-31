@@ -14,6 +14,8 @@ One installation holds one association. It serves three kinds of people:
 | Volunteer officers | Their own sign-in, and an office view with only the actions granted to that office |
 | Public visitors | The website pages, forms, meetings and documents that somebody released to the public |
 
+![Treasurer review for a sample association: assets, liabilities, income and expenses above a list of exceptions such as new bank withdrawals, missing receipts and overdue balances](images/treasurer-review.png)
+
 ## What it covers
 
 | Area | What you do there |
