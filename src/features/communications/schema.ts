@@ -45,7 +45,7 @@ export const notices = pgTable(
 		title: text("title").notNull(),
 		body: text("body").notNull(),
 		audience: text("audience", {
-			enum: ["public", "homes", "owners", "residents"],
+			enum: ["public", "homes", "owners", "residents", "meeting"],
 		}).notNull(),
 		section: text("section"),
 		pinned: boolean("pinned").notNull(),

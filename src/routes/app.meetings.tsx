@@ -16,6 +16,7 @@ import {
 } from "#/features/meetings/controls";
 import { readEvents } from "#/features/meetings/events.functions";
 import { Body, field, heading, panel } from "#/features/site/published";
+import { OpenVotes } from "#/features/voting/controls";
 
 export const Route = createFileRoute("/app/meetings")({ component: Meetings });
 type Row = Workspace["rows"][number];
@@ -146,8 +147,14 @@ function Meetings() {
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
 			<h1 className="text-3xl font-semibold tracking-tight">Meetings</h1>
-			{data.calendar.length ? (
-				<Community data={{ events: data.calendar, notices: [] }} />
+			{access.actions.some((k) => k.startsWith("voting.")) && (
+				<Link className="underline" to="/app/voting">
+					Voting, proxies and quorum
+				</Link>
+			)}
+			<OpenVotes scope={user.id + (access.officeId ?? "")} />
+			{data.calendar.length || data.notices.length ? (
+				<Community data={{ events: data.calendar, notices: data.notices }} />
 			) : (
 				<p>No meetings on your calendar.</p>
 			)}

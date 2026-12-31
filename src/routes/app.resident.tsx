@@ -11,6 +11,7 @@ import {
 	panel,
 } from "#/features/properties/preferences";
 import { readResident } from "#/features/properties/register.functions";
+import { OpenVotes } from "#/features/voting/controls";
 
 export const Route = createFileRoute("/app/resident")({ component: Resident });
 function Resident() {
@@ -39,6 +40,7 @@ function Resident() {
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
 			<h1 className="text-3xl font-semibold tracking-tight">My homes</h1>
+			<OpenVotes scope={user.id} />
 			<ResidentUpdates scope={user.id} />
 			{data.invitations.length > 0 && (
 				<section className={panel}>

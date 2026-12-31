@@ -26,7 +26,7 @@ export const edit = z.discriminatedUnion("action", [
 			.max(180)
 			.regex(/^[^\r\n]+$/),
 		body: z.string().trim().min(1).max(12000),
-		audience: z.enum(["public", "homes", "owners", "residents"]),
+		audience: z.enum(["public", "homes", "owners", "residents", "meeting"]),
 		section: z.string().trim().max(150),
 		pinned: z.boolean(),
 		urgent: z.boolean(),

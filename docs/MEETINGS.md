@@ -12,7 +12,7 @@ Use `checklists.manage` to start an annual cycle, assign offices, set due dates 
 
 ## Announcements
 
-Use `announcements.manage` for drafting and `announcements.publish` for release or withdrawal. Choose a time window, urgency, audience and optional property section. Private announcements require the Portal channel in Settings and a current approved relationship. Only approved public notices and meetings are available to visitors. The public meeting selector binds a notice to that schedule revision.
+Use `announcements.manage` for drafting and `announcements.publish` for release or withdrawal. Choose a time window, urgency, audience and optional property section. Private announcements require the Portal channel in Settings and a current approved relationship. Only approved public notices and meetings are available to visitors. The meeting selector binds a notice to that schedule revision. For restricted meetings, select Meeting audience and leave direct delivery and property section blank. Only current calendar readers can see that portal notice.
 
 An authorized administrator with `announcements.policy` must record the adopted rule before any official release or direct delivery. Retiring the rule stops linked releases. Select the permitted channels in Settings. The application supplies no institutional deadlines and does not determine whether a release satisfies a legal notice requirement.
 

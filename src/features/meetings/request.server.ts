@@ -16,7 +16,10 @@ function actor() {
 	setResponseHeader("Cache-Control", "private, no-store");
 	return requireActor(getRequestHeaders());
 }
-export const readEvents = async () => workspace(db, await actor());
+export const readEvents = async () => {
+	const a = await actor();
+	return { ...(await workspace(db, a)), notices: await feed(db, a) };
+};
 export const readDesk = async () => desk(db, await actor());
 export const changeEvent = async (input: unknown) =>
 	update(db, await actor(), input);

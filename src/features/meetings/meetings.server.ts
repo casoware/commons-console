@@ -44,7 +44,7 @@ import {
 } from "./schema";
 
 const released = sql<boolean>`${m.approvedAt} is not null and ${m.cancelledAt} is null`;
-function readable(a: Actor | null) {
+export function readable(a: Actor | null) {
 	const open = sql`(${m.audience}='public' and ${publicSiteEnabled()})`;
 	if (!a) return and(released, open);
 	return and(

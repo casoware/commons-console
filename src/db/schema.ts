@@ -553,3 +553,5 @@ export * from "../features/migration/schema";
 export * from "../features/payments/schema";
 export * from "../features/site/schema";
 export * from "../features/vendors/schema";
+
+export * from "../features/voting/schema";

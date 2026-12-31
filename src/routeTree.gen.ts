@@ -27,6 +27,8 @@ import { Route as ApiPayableEvidenceRouteImport } from './routes/api/payable-evi
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as ApiStripeRouteImport } from './routes/api/stripe'
 import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
+import { Route as ApiVoteEventsRouteImport } from './routes/api/vote-events'
+import { Route as ApiVoteResultsRouteImport } from './routes/api/vote-results'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
@@ -43,6 +45,7 @@ import { Route as AppResidentRouteImport } from './routes/app.resident'
 import { Route as AppSecurityRouteImport } from './routes/app.security'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppVendorsRouteImport } from './routes/app.vendors'
+import { Route as AppVotingRouteImport } from './routes/app.voting'
 import { Route as AppWebsiteRouteImport } from './routes/app.website'
 import { Route as FormsIdRouteImport } from './routes/forms.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -137,6 +140,16 @@ const ApiSubmissionsRoute = ApiSubmissionsRouteImport.update({
   path: '/api/submissions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVoteEventsRoute = ApiVoteEventsRouteImport.update({
+  id: '/api/vote-events',
+  path: '/api/vote-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVoteResultsRoute = ApiVoteResultsRouteImport.update({
+  id: '/api/vote-results',
+  path: '/api/vote-results',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -217,6 +230,11 @@ const AppVendorsRoute = AppVendorsRouteImport.update({
   path: '/vendors',
   getParentRoute: () => AppRoute,
 } as any)
+const AppVotingRoute = AppVotingRouteImport.update({
+  id: '/voting',
+  path: '/voting',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppWebsiteRoute = AppWebsiteRouteImport.update({
   id: '/website',
   path: '/website',
@@ -252,6 +270,8 @@ export interface FileRoutesByFullPath {
   '/api/statements': typeof ApiStatementsRoute
   '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
+  '/api/vote-events': typeof ApiVoteEventsRoute
+  '/api/vote-results': typeof ApiVoteResultsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/announcements': typeof AppAnnouncementsRoute
@@ -267,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/vendors': typeof AppVendorsRoute
+  '/app/voting': typeof AppVotingRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
   '/app/': typeof AppIndexRoute
@@ -290,6 +311,8 @@ export interface FileRoutesByTo {
   '/api/statements': typeof ApiStatementsRoute
   '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
+  '/api/vote-events': typeof ApiVoteEventsRoute
+  '/api/vote-results': typeof ApiVoteResultsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/announcements': typeof AppAnnouncementsRoute
@@ -305,6 +328,7 @@ export interface FileRoutesByTo {
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/vendors': typeof AppVendorsRoute
+  '/app/voting': typeof AppVotingRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
   '/app': typeof AppIndexRoute
@@ -330,6 +354,8 @@ export interface FileRoutesById {
   '/api/statements': typeof ApiStatementsRoute
   '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
+  '/api/vote-events': typeof ApiVoteEventsRoute
+  '/api/vote-results': typeof ApiVoteResultsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/announcements': typeof AppAnnouncementsRoute
@@ -345,6 +371,7 @@ export interface FileRoutesById {
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/vendors': typeof AppVendorsRoute
+  '/app/voting': typeof AppVotingRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
   '/app/': typeof AppIndexRoute
@@ -371,6 +398,8 @@ export interface FileRouteTypes {
     | '/api/statements'
     | '/api/stripe'
     | '/api/submissions'
+    | '/api/vote-events'
+    | '/api/vote-results'
     | '/app/access'
     | '/app/accounting'
     | '/app/announcements'
@@ -386,6 +415,7 @@ export interface FileRouteTypes {
     | '/app/security'
     | '/app/settings'
     | '/app/vendors'
+    | '/app/voting'
     | '/app/website'
     | '/forms/$id'
     | '/app/'
@@ -409,6 +439,8 @@ export interface FileRouteTypes {
     | '/api/statements'
     | '/api/stripe'
     | '/api/submissions'
+    | '/api/vote-events'
+    | '/api/vote-results'
     | '/app/access'
     | '/app/accounting'
     | '/app/announcements'
@@ -424,6 +456,7 @@ export interface FileRouteTypes {
     | '/app/security'
     | '/app/settings'
     | '/app/vendors'
+    | '/app/voting'
     | '/app/website'
     | '/forms/$id'
     | '/app'
@@ -448,6 +481,8 @@ export interface FileRouteTypes {
     | '/api/statements'
     | '/api/stripe'
     | '/api/submissions'
+    | '/api/vote-events'
+    | '/api/vote-results'
     | '/app/access'
     | '/app/accounting'
     | '/app/announcements'
@@ -463,6 +498,7 @@ export interface FileRouteTypes {
     | '/app/security'
     | '/app/settings'
     | '/app/vendors'
+    | '/app/voting'
     | '/app/website'
     | '/forms/$id'
     | '/app/'
@@ -488,6 +524,8 @@ export interface RootRouteChildren {
   ApiStatementsRoute: typeof ApiStatementsRoute
   ApiStripeRoute: typeof ApiStripeRoute
   ApiSubmissionsRoute: typeof ApiSubmissionsRoute
+  ApiVoteEventsRoute: typeof ApiVoteEventsRoute
+  ApiVoteResultsRoute: typeof ApiVoteResultsRoute
   FormsIdRoute: typeof FormsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -620,6 +658,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSubmissionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/vote-events': {
+      id: '/api/vote-events'
+      path: '/api/vote-events'
+      fullPath: '/api/vote-events'
+      preLoaderRoute: typeof ApiVoteEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/vote-results': {
+      id: '/api/vote-results'
+      path: '/api/vote-results'
+      fullPath: '/api/vote-results'
+      preLoaderRoute: typeof ApiVoteResultsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/': {
       id: '/app/'
       path: '/'
@@ -732,6 +784,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVendorsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/voting': {
+      id: '/app/voting'
+      path: '/voting'
+      fullPath: '/app/voting'
+      preLoaderRoute: typeof AppVotingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/website': {
       id: '/app/website'
       path: '/website'
@@ -772,6 +831,7 @@ interface AppRouteChildren {
   AppSecurityRoute: typeof AppSecurityRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppVendorsRoute: typeof AppVendorsRoute
+  AppVotingRoute: typeof AppVotingRoute
   AppWebsiteRoute: typeof AppWebsiteRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -792,6 +852,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSecurityRoute: AppSecurityRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppVendorsRoute: AppVendorsRoute,
+  AppVotingRoute: AppVotingRoute,
   AppWebsiteRoute: AppWebsiteRoute,
   AppIndexRoute: AppIndexRoute,
 }
@@ -817,9 +878,21 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStatementsRoute: ApiStatementsRoute,
   ApiStripeRoute: ApiStripeRoute,
   ApiSubmissionsRoute: ApiSubmissionsRoute,
+  ApiVoteEventsRoute: ApiVoteEventsRoute,
+  ApiVoteResultsRoute: ApiVoteResultsRoute,
   FormsIdRoute: FormsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

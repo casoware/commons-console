@@ -110,6 +110,7 @@ function Announcements() {
 							title: v.title,
 							body: v.body,
 							audience: v.audience as
+								| "meeting"
 								| "homes"
 								| "public"
 								| "owners"
@@ -131,6 +132,7 @@ function Announcements() {
 						<label>
 							Audience
 							<select className={field} name="audience">
+								<option value="meeting">Meeting audience · portal only</option>
 								<option value="homes">All homes</option>
 								<option value="owners">Owners</option>
 								<option value="residents">Residents</option>
@@ -171,7 +173,7 @@ function Announcements() {
 							</select>
 						</label>
 						<label>
-							Link to public meeting
+							Link to meeting
 							<select name="meetingId" className={field}>
 								<option value="">None</option>
 								{data.events.map((b) => (

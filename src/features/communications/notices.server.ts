@@ -8,7 +8,7 @@ import {
 	type JobActor,
 	publicSiteEnabled,
 } from "#/features/access/access-sql.server";
-import { validateBody } from "#/features/meetings/meetings.server";
+import { readable, validateBody } from "#/features/meetings/meetings.server";
 import { meetings } from "#/features/meetings/schema";
 import {
 	canViewHome,
@@ -31,13 +31,17 @@ import {
 	noticeRules as rules,
 } from "./schema";
 
-export const currentMeeting = sql<boolean>`(${n.meetingId} is null or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null and ${meetings.audience}='public'))`;
+export const currentMeeting = sql<boolean>`(${n.meetingId} is null or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null and (${meetings.audience}='public' or ${n.audience}='meeting')))`;
 export const live = sql<boolean>`(${n.approvedAt} is not null and ${n.withdrawnAt} is null and ${n.startsAt}<=now() and ${n.expiresAt}>now() and ${currentMeeting} and
  (${n.ruleId} is null or exists(select 1 from ${rules} where ${rules.id}=${n.ruleId} and ${rules.retiredAt} is null)))`;
 export const matches = sql<boolean>`(${currentLink} and ${lots.status}='active' and (${n.section} is null or ${lots.section}=${n.section}) and
  (${n.audience} in ('homes','public') or (${n.audience}='owners' and ${links.role}='owner') or (${n.audience}='residents' and (${links.residence}='resident' or ${links.role} in ('tenant','occupant')))))`;
 export const channel = (label: string) =>
 	sql<boolean>`exists(select 1 from ${association} where ${association.singleton} and ${label}=any(${association.noticeChannels}))`;
+const meetingReader = (a: Actor) =>
+	sql<boolean>`exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${readable(a)})`;
+const authorized = (a: Actor) =>
+	sql<boolean>`(${n.audience}<>'meeting' or ${meetingReader(a)})`;
 export async function feed(db: Database, a: Actor | null) {
 	const scope = a
 		? sql`(${n.audience}<>'public' and exists(select 1 from ${links} join ${lots} on ${lots.id}=${links.propertyId} join ${invitations} on ${invitations.relationshipId}=${links.id}
@@ -59,6 +63,13 @@ export async function feed(db: Database, a: Actor | null) {
 				live,
 				or(
 					and(eq(n.audience, "public"), publicSiteEnabled()),
+					a
+						? and(
+								eq(n.audience, "meeting"),
+								channel("Portal"),
+								meetingReader(a),
+							)
+						: undefined,
 					scope ? and(scope, channel("Portal")) : undefined,
 				),
 			),
@@ -92,7 +103,7 @@ export async function desk(db: Database, a: Actor) {
 	const drafts = await db
 		.select()
 		.from(n)
-		.where(staff(a))
+		.where(and(staff(a), authorized(a)))
 		.orderBy(desc(n.createdAt));
 	const mailboxes = await db
 		.select({ id: boxes.id, title: boxes.title })
@@ -108,8 +119,7 @@ export async function desk(db: Database, a: Actor) {
 		.where(
 			and(
 				staff(a),
-				eq(meetings.audience, "public"),
-				publicSiteEnabled(),
+				readable(a),
 				sql`${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null`,
 			),
 		);
@@ -176,6 +186,8 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				ensure(box);
 			}
 			let meetingRevision: number | null = null;
+			if (x.audience === "meeting")
+				ensure(x.meetingId && !x.mailboxId && !x.section);
 			if (x.meetingId) {
 				const [event] = await tx
 					.select({ revision: meetings.revision })
@@ -183,8 +195,10 @@ export async function update(db: Database, a: Actor, input: unknown) {
 					.where(
 						and(
 							eq(meetings.id, x.meetingId),
-							eq(meetings.audience, "public"),
-							publicSiteEnabled(),
+							readable(a),
+							x.audience === "meeting"
+								? undefined
+								: eq(meetings.audience, "public"),
 							sql`${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null`,
 						),
 					);
@@ -231,7 +245,9 @@ export async function update(db: Database, a: Actor, input: unknown) {
 		const [notice] = await tx
 			.select()
 			.from(n)
-			.where(and(eq(n.id, x.id), isNull(n.withdrawnAt), publish(a)))
+			.where(
+				and(eq(n.id, x.id), isNull(n.withdrawnAt), publish(a), authorized(a)),
+			)
 			.for("update");
 		ensure(notice);
 		if (x.action === "withdraw") {

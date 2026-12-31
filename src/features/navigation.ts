@@ -5,6 +5,7 @@ import {
 	IconBuildingStore,
 	IconCalculator,
 	IconCalendarEvent,
+	IconChecklist,
 	IconFileImport,
 	IconFiles,
 	IconForms,
@@ -24,6 +25,7 @@ type Destination = {
 	to:
 		| "/app/properties"
 		| "/app/meetings"
+		| "/app/voting"
 		| "/app/announcements"
 		| "/app/accounting"
 		| "/app/billing"
@@ -101,6 +103,8 @@ export function navigationFor(
 		label: "Meetings",
 		icon: IconCalendarEvent,
 	});
+	if (access.actions.some((k) => k.startsWith("voting.")))
+		work.push({ to: "/app/voting", label: "Voting", icon: IconChecklist });
 	if (access.actions.some((k) => k.startsWith("announcements.")))
 		work.push({
 			to: "/app/announcements",

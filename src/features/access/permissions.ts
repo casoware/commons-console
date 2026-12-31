@@ -44,6 +44,15 @@ export const actions = [
 	"announcements.publish",
 	"announcements.send",
 	"announcements.policy",
+	"voting.manage",
+	"voting.approve",
+	"voting.register",
+	"voting.cast",
+	"voting.proxy",
+	"voting.observe",
+	"voting.count",
+	"voting.certify",
+	"voting.board",
 	"meetings.manage",
 	"meetings.approve",
 	"meetings.view",
@@ -68,6 +77,8 @@ export function allowed(role: Role, action: Action) {
 		return (
 			action === "home.view" ||
 			action === "documents.view" ||
+			action === "voting.cast" ||
+			action === "voting.proxy" ||
 			action === "meetings.view" ||
 			action === "forms.submit"
 		);
@@ -80,6 +91,8 @@ export function allowed(role: Role, action: Action) {
 		);
 	if (action === "account.recover")
 		return role === "administrator" || role === "board";
+	if (action === "voting.board") return role === "board";
+	if (action === "voting.cast" || action === "voting.proxy") return false;
 	if (action === "access.manage") return role === "administrator";
 	return action !== "site.view" && action !== "home.view";
 }
