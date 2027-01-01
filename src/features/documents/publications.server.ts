@@ -69,19 +69,21 @@ function ensure(ok: unknown, message: string): asserts ok {
 // over. What somebody uploaded while in an office opens only while they act in
 // one, so leaving office still ends it.
 const listed = (actor: JobActor) =>
-	sql<boolean>`exists(select 1 from ${access} where ${access.documentId}=${documents.id} and ${access.userId}=${actor.userId})`;
+	sql<boolean>`${documents.id} in (select ${access.documentId} from ${access} where ${access.userId}=${actor.userId})`;
 const serving = (t: SQLWrapper, at: SQLWrapper) =>
 	sql`${t}.starts_at<=${at} and ${t}.ends_at>${at} and (${t}.revoked_at is null or ${t}.revoked_at>${at})`;
 // Held an office at that moment, by term or delegation.
 const served = (actor: JobActor, at: SQLWrapper, officeId?: string) =>
 	sql`exists(select 1 from office_term t where ${serving(sql`t`, at)} ${officeId ? sql`and t.office_id=${officeId}::uuid` : sql``}
  and (t.user_id=${actor.userId} or exists(select 1 from delegation d where d.term_id=t.id and d.user_id=${actor.userId} and ${serving(sql`d`, at)})))`;
+// Starts from the held documents, which are few and only shrink in number.
 const reader = (actor: Actor) =>
-	sql<boolean>`(${documents.held} and ${listed(actor)} and ${
+	sql<boolean>`${documents.id} in (select mine.id from ${documents} mine join ${access} on ${access.documentId}=mine.id
+ where mine.held and ${access.userId}=${actor.userId} and ${
 		actor.officeId
 			? served(actor, sql`statement_timestamp()`, actor.officeId)
-			: sql`not ${served(actor, documents.createdAt)}`
-	})`;
+			: sql`not ${served(actor, sql`mine.created_at`)}`
+ })`;
 
 // The keeper of a library document. An office reaches its own documents and
 // the ones without an office of their own. Board and administrator grants reach
@@ -116,34 +118,39 @@ export function managedVersion(actor: Reader) {
  and (${assignedTo(actor)} and (${can(actor, "documents.correct")} or ${can(actor, "documents.publish")}) or (${verified(actor)} and ${reader(actor)}))))`;
 }
 
+// Who a release reaches. What the person holds does not depend on the release,
+// so each part below is one question the database answers once for the query.
+// Officer and committee grants belong to an office, all others to a person.
 function audience(actor: Reader) {
 	const published = sql`(${releases.audience}='public' and ${publicSiteEnabled()})`;
 	if (!actor) return published;
-	return sql`(${published} or (${verified(actor)} and (
- (${releases.audience}='individual' and ${releases.recipientId}=${actor.userId} and ${!actor.officeId})
- or exists(select 1 from ${grants} where ${assigned(actor)} and ${grants.action}='documents.view' and ${grants.mailboxId} is null
- and ((${releases.audience}='board' and ${grants.role}='board' and ${grants.propertyId} is null)
- or (${releases.audience} in ('committee','officer') and ${grants.role}=${releases.audience} and ${grants.propertyId} is null
- and (${releases.audienceOfficeId} is null or ${releases.audienceOfficeId}=${grants.officeId}))
- or (${releases.audience}='member' and ${grants.role} in ('resident','owner') and ${grants.propertyId} is not null
- and ${canViewHome(actor, sql`${grants.propertyId}::uuid`)}))
- ))))`;
+	const holds = sql`from ${grants} where ${assigned(actor)} and ${grants.action}='documents.view' and ${grants.mailboxId} is null`;
+	const named = actor.officeId
+		? sql`(${releases.audience} in ('committee','officer') and (${releases.audienceOfficeId} is null or ${releases.audienceOfficeId}=${actor.officeId})
+ and ${releases.audience} in (select ${grants.role} ${holds} and ${grants.propertyId} is null))`
+		: sql`((${releases.audience}='individual' and ${releases.recipientId}=${actor.userId})
+ or (${releases.audience}='board' and exists(select 1 ${holds} and ${grants.role}='board' and ${grants.propertyId} is null))
+ or (${releases.audience}='member' and exists(select 1 ${holds} and ${grants.role} in ('resident','owner') and ${grants.propertyId} is not null
+ and ${canViewHome(actor, sql`${grants.propertyId}::uuid`)})))`;
+	return sql`(${published} or (${verified(actor)} and ${named}))`;
 }
 
 const effective = sql<boolean>`((${versions.effectiveOn} is null or ${versions.effectiveOn}<=${today}) and (${versions.expiresOn} is null or ${versions.expiresOn}>${today}))`;
 const live = (actor: Reader) =>
 	sql`${releases.publishedAt} is not null and ${releases.withdrawnAt} is null and ${audience(actor)}`;
-const inLibrary = sql<boolean>`exists(select 1 from ${documents} where ${documents.id}=${versions.documentId} and ${library})`;
 const releasedVersion = (actor: Reader) =>
-	sql<boolean>`(${effective} and ${inLibrary}
- and exists(select 1 from ${releases} where ${releases.versionId}=${versions.id} and ${live(actor)}))`;
+	sql<boolean>`(${effective} and ${versions.id} in (select ${releases.versionId} from ${releases} where ${live(actor)})
+ and ${versions.documentId} in (select ${documents.id} from ${documents} where ${library}))`;
 // Library material only. Lists, search, counts, the checklist and the index
 // export use this, so evidence never shows up there.
 export const libraryVersion = (actor: Reader) =>
 	sql<boolean>`(${managedVersion(actor)} or ${releasedVersion(actor)})`;
 
 // Evidence goes by the record it belongs to. Until a record refers to it, only
-// its author can open it, and only with the right to add such evidence.
+// its author can open it, and only with the right to add such evidence. This
+// starts from the evidence of a kind, so the cost depends on those files and
+// not on the size of the library.
+const file = { id: sql`file.id`, createdBy: sql`file.created_by` };
 function evidenceVersion(
 	actor: Reader,
 	only?: EvidenceKind,
@@ -151,14 +158,14 @@ function evidenceVersion(
 ) {
 	if (!actor) return sql<boolean>`false`;
 	const kinds = only ? [only] : evidenceKinds;
-	return sql<boolean>`(${verified(actor)} and exists(select 1 from ${documents} where ${documents.id}=${versions.documentId}
- and (not ${documents.held} or ${listed(actor)}) and (${sql.join(
+	return sql<boolean>`(${verified(actor)} and (${sql.join(
 		kinds.map(
 			(kind) =>
-				sql`(${documents.evidence}=${kind} and ${rule(actor, kind, versions)})`,
+				sql`${versions.id} in (select file.id from ${documents} join ${versions} file on file.document_id=${documents.id}
+ where ${documents.evidence}=${kind} and (not ${documents.held} or ${listed(actor)}) and ${rule(actor, kind, file)})`,
 		),
 		sql` or `,
- )})))`;
+	)}))`;
 }
 // The one rule for delivery. A feature that shows its own evidence names the
 // kind, which gives the same answer for that evidence at less cost.

@@ -273,58 +273,52 @@ describe("evidence for a record", () => {
 		expect(await open(custodian, file.versionId)).toBe(404);
 	});
 
-	it("opens other evidence with the right to see its record", async () => {
-		const others = await librarians();
-		const administrator = await account();
-		await allow(administrator, "administrator", "access.manage");
-		const home = randomUUID() as string;
-		await db.insert(s.properties).values({
-			id: home,
-			streetAddress: "1 Sample Way",
-			lotId: "1",
-			status: "active",
-			createdBy: administrator.userId,
-		});
-		const cases: [
-			EvidenceKind,
-			add: (string | [string, string])[],
-			see: (string | [string, string])[],
-			not: (string | [string, string])[],
-		][] = [
-			[
-				"property",
-				[["properties.correct", home]],
-				[["properties.view", home]],
-				[["properties.view", randomUUID()]],
-			],
-			[
-				"journal",
-				["accounting.post"],
-				["accounting.view"],
-				["properties.view"],
-			],
-			[
-				"statement",
-				["accounting.correct"],
-				["accounting.view", "accounting.export"],
-				["accounting.view"],
-			],
-			["invoice", ["accounting.post"], ["accounting.view"], ["home.view"]],
-			["proxy", ["voting.register"], ["voting.register"], ["voting.observe"]],
-			[
-				"contact",
-				["correspondence.manage"],
-				["correspondence.view", ["properties.view", home]],
-				["correspondence.view"],
-			],
-			[
-				"task",
-				["checklists.manage"],
-				["checklists.manage"],
-				["meetings.manage"],
-			],
-		];
-		for (const [kind, add, see, not] of cases) {
+	const home = randomUUID() as string;
+	const cases: [
+		EvidenceKind,
+		add: (string | [string, string])[],
+		see: (string | [string, string])[],
+		not: (string | [string, string])[],
+	][] = [
+		[
+			"property",
+			[["properties.correct", home]],
+			[["properties.view", home]],
+			[["properties.view", randomUUID()]],
+		],
+		["journal", ["accounting.post"], ["accounting.view"], ["properties.view"]],
+		[
+			"statement",
+			["accounting.correct"],
+			["accounting.view", "accounting.export"],
+			["accounting.view"],
+		],
+		["invoice", ["accounting.post"], ["accounting.view"], ["home.view"]],
+		["proxy", ["voting.register"], ["voting.register"], ["voting.observe"]],
+		[
+			"contact",
+			["correspondence.manage"],
+			["correspondence.view", ["properties.view", home]],
+			["correspondence.view"],
+		],
+		["task", ["checklists.manage"], ["checklists.manage"], ["meetings.manage"]],
+	];
+	it.each(cases)(
+		"opens %s evidence with the right to see its record",
+		async (kind, add, see, not) => {
+			const others = await librarians();
+			const administrator = await account();
+			await allow(administrator, "administrator", "access.manage");
+			await db
+				.insert(s.properties)
+				.values({
+					id: home,
+					streetAddress: "1 Sample Way",
+					lotId: "1",
+					status: "active",
+					createdBy: administrator.userId,
+				})
+				.onConflictDoNothing();
 			const author = await account(),
 				viewer = await account(),
 				stranger = await account();
@@ -352,14 +346,14 @@ describe("evidence for a record", () => {
 			expect(
 				(await library.keepers(administrator, { page: 0, query: name })).total,
 			).toBe(0);
-		}
-		// No checklist category, count or export mentions any of them.
-		for (const actor of others) {
-			const list = await library.list(actor, { page: 0 }, true);
-			expect(JSON.stringify(list)).not.toContain("proof.txt");
-			expect(list.total).toBe(0);
-		}
-	});
+			// No checklist category, count or export mentions it.
+			for (const actor of others) {
+				const list = await library.list(actor, { page: 0 }, true);
+				expect(JSON.stringify(list)).not.toContain("proof.txt");
+				expect(list.total).toBe(0);
+			}
+		},
+	);
 
 	it("attaches evidence and released documents, never a library draft", async () => {
 		const keeper = await appoint(

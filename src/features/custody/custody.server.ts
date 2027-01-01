@@ -49,11 +49,12 @@ function permitted(a: Actor) {
 		),
 	);
 }
-const visible = (
-	a: Actor,
-) => sql<boolean>`(not exists(select 1 from unnest(${packs.versions}) as v(id) where not exists(
- select 1 from ${documentVersions} where ${documentVersions.id}=v.id and ${visibleVersion(a)}
-)))`;
+// Every file in the package is open to the person. Compares all packages with
+// one list of readable files, because the access rule is costly to repeat.
+const visible = (a: Actor) =>
+	sql<boolean>`(${packs.id} not in (select held.id from ${packs} held cross join unnest(held.versions) as v(id)
+ left join (select ${documentVersions.id} from ${documentVersions} where ${visibleVersion(a)}) readable on readable.id=v.id
+ where readable.id is null))`;
 export async function custody(db: Database, a: Actor) {
 	const manager = manage(a),
 		read = can(a, "custody.export");
