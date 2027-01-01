@@ -39,9 +39,9 @@ test("human cookie authorization and committed notification hint over SSE and We
     await expect(page.getByRole("heading", { name: "Project created", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Mark read", exact: true }).click();
     await expect(page.getByRole("button", { name: "Mark unread", exact: true })).toBeVisible();
-    await page.getByRole("checkbox", { name: "Unread only" }).check();
+    await page.getByRole("link", { name: "Unread", exact: true }).click();
     await expect(page.getByText("No notifications yet.", { exact: true })).toBeVisible();
-    await page.getByRole("checkbox", { name: "Unread only" }).uncheck();
+    await page.getByRole("link", { name: "All", exact: true }).click();
     await page.getByRole("button", { name: "Mark unread", exact: true }).click();
     await expect(page.getByRole("button", { name: "Mark read", exact: true })).toBeVisible();
     // Reconnect produces no replay event; close the fixture connections before reload.
