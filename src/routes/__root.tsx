@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { Toaster } from "sonner";
+import { activeTheme } from "../appearance-policy";
 import { ColorModeSync } from "../components/theme-selector";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 import { initialColorModeScript } from "../lib/color-mode";
@@ -53,7 +54,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
 	return (
-		<html lang="en" suppressHydrationWarning>
+		<html lang="en" data-theme={activeTheme} suppressHydrationWarning>
 			<head>
 				<script>{initialColorModeScript()}</script>
 				<HeadContent />

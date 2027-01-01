@@ -39,7 +39,7 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 			</p>
 			{voting && (
 				<p
-					className="rounded-lg border-l-4 border-l-amber-600 bg-muted p-3"
+					className="rounded-lg border-l-4 border-l-warning bg-muted p-3"
 					role="note"
 				>
 					A vote is open for this meeting. It stays open when you change the
