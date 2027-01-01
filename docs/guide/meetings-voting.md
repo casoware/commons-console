@@ -20,7 +20,7 @@ The calendar, agendas, minutes, annual tasks, notices and votes.
 3. Check people in, record disclosures, recusals and resolutions.
 4. Approve the minutes to release them with the resolutions.
 
-Readers can add the meeting to their calendar or print a packet. **Annual checklist and follow-ups** assigns recurring work to offices.
+The calendar lists the next meeting first. Past ones are under **Earlier meetings**. Readers can add the meeting to their calendar or print a packet. **Annual checklist and follow-ups** assigns recurring work to offices.
 
 ## Send a notice
 

@@ -42,4 +42,4 @@ body { --rich-primary: var(--primary-ink); --rich-warning-ink: var(--warning); }
 .listing th[aria-sort="ascending"] button::after { content: " ↑"; }
 .listing th[aria-sort="descending"] button::after { content: " ↓"; }
 .listing :is(th, td):has(.amount) { text-align: right; white-space: nowrap; }
-@media (width < 40rem) { .listing :is(th, td):has(.wide) { display: none; } .listing :is(th, td) { padding-inline: .5rem; } }
+@media (width < 40rem) { .listing :is(th, td):has(.wide) { display: none; } .listing :is(th, td) { padding-inline: .3125rem; } }
