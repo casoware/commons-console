@@ -9,6 +9,7 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import type { AuditIdentity } from "#/integrations/audit-log/validation";
 import type { AuthorizationContext } from "#/integrations/authorization/authorization.server";
+import { createNotificationInTransaction } from "#/integrations/notifications/transaction.server";
 import {
 	safeSearch,
 	searchAfter,
@@ -21,16 +22,12 @@ import {
 	parseSearchInput,
 	type SearchRequest,
 } from "#/integrations/search/validation";
-import {
-	applicationPolicy,
-	personalPolicyContext,
-} from "#/lib/application-policy.server";
 import { verifiedSession } from "#/lib/auth";
-import { createNotificationInTransaction } from "../../integrations/notifications/transaction.server";
 import {
 	applicationRealtime,
 	recipientChannel,
-} from "../../lib/realtime-hub.server";
+} from "#/lib/realtime-hub.server";
+import { applicationPolicy, personalPolicyContext } from "./policy.server";
 import type { ProjectData } from "./project-schema";
 import { insertProjectInTransaction } from "./project-write.server";
 

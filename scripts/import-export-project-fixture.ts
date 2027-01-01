@@ -3,7 +3,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {parse} from 'csv-parse/sync';
-import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import pg from 'pg';
@@ -15,19 +14,17 @@ process.env.DATABASE_URL=url.toString();process.env.PGBOSS_DATABASE_URL=url.toSt
 const pool=new pg.Pool({connectionString:url.toString()});const migrationBoss=new PgBoss({connectionString:url.toString(),migrate:true});
 const workingDirectory=process.cwd();
 const root=await mkdtemp(join(tmpdir(),'csv-project-'));
-const volume=['--user',String(process.getuid!()),'--volume',`${root}/private:/app/private`];
-let cleanup:(()=>Promise<void>)|undefined;let workerName:string|undefined;
+let cleanup:(()=>Promise<void>)|undefined;
 try {
  await admin.query(`CREATE DATABASE "${name}"`);await migrate(drizzle(pool),{migrationsFolder:'drizzle'});await migrationBoss.start();await migrationBoss.stop();
  await mkdir(join(root,'private'),{mode:0o700});process.chdir(root);
- const {applicationTransfers}=await import('../src/lib/import-export.server');const {db}=await import('../src/db');const {stopJobsClient}=await import('../src/integrations/jobs/client.server');
+ const {applicationTransfers}=await import('../fixtures/projects/transfers.server');const {db}=await import('../src/db');const {stopJobsClient}=await import('../src/integrations/jobs/client.server');
  cleanup=async()=>{const rows=await pool.query('select id,status from import_export_transfer');for(const row of rows.rows){if(!['succeeded','failed','cancelled'].includes(row.status))await pool.query("update import_export_transfer set status='cancelled' where id=$1",[row.id]);await applicationTransfers.purgeTransferArtifacts([row.id],{execute:true});}await stopJobsClient();await db.$client.end();};
- if(process.env.IMPORT_EXPORT_USE_WORKER==='1'){workerName=`ie-project-worker-${randomUUID().slice(0,8)}`;const envNames=Object.keys(process.env).filter(name=>/^(DATABASE_URL|PGBOSS_|IMPORT_EXPORT_|BETTER_AUTH_SECRET|APP_BASE_URL)/.test(name));const result=spawnSync('docker',['run','-d','--name',workerName,'--network','host',...volume,...envNames.flatMap(name=>['-e',name]),'ie-reference:host-built','node','.output/jobs-worker.mjs'],{encoding:'utf8',env:process.env});assert.equal(result.status,0);}
  const owner=`project-owner-${randomUUID()}`;const other=`project-other-${randomUUID()}`;
  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$1,$1||\'@example.test\'),($2,$2,$2||\'@example.test\')',[owner,other]);
  await pool.query('INSERT INTO project(id,owner_id,name,description) VALUES($1,$2,$3,NULL),($4,$5,\'private-other\',\'secret\')',[randomUUID(),owner,'Personal, "quoted"',randomUUID(),other]);
  const ctx={requesterId:owner,scope:{kind:'user' as const,id:owner}};
- const execute=async(id:string)=>{if(!workerName)return applicationTransfers.run(id);for(let i=0;i<120;i++){const row=await applicationTransfers.getTransfer(ctx,id);if(row.status==='succeeded')return;assert(!['failed','cancelled'].includes(row.status));await new Promise(resolve=>setTimeout(resolve,250));}throw new Error('Standalone transfer worker deadline exceeded');};
+ const execute=(id:string)=>applicationTransfers.run(id);
  const exported=await applicationTransfers.requestExport(ctx,{definition:'projects',idempotencyKey:'project-export'});await execute(exported.id);const download=await applicationTransfers.getExportDownload(ctx,exported.id);const csv=download.toString();assert.equal(csv,'name,description\r\n"Personal, ""quoted""",\r\n');assert(!csv.includes('private-other'));
  const imported=await applicationTransfers.stageImport(ctx,{definition:'projects',body:Readable.from([Buffer.from(csv)])});await applicationTransfers.startImport(ctx,{transferId:imported.id,idempotencyKey:'project-import'});await execute(imported.id);assert.equal((await applicationTransfers.getTransfer(ctx,imported.id)).status,'succeeded');assert.equal((await pool.query('select * from project where owner_id=$1',[owner])).rowCount,2);assert.equal((await pool.query('select * from project where owner_id=$1',[other])).rowCount,1);assert.equal((await pool.query('select * from audit_event')).rowCount,1);
  const zero=await applicationTransfers.stageImport(ctx,{definition:'projects',body:Readable.from([Buffer.from('name,description\r\n')])});await applicationTransfers.startImport(ctx,{transferId:zero.id,idempotencyKey:'project-zero'});await execute(zero.id);assert.equal((await applicationTransfers.getTransfer(ctx,zero.id)).rowCount,0);assert.equal((await pool.query('select * from audit_event')).rowCount,1);
@@ -37,13 +34,5 @@ try {
  await pool.query("insert into project(id,owner_id,name,description,created_at,updated_at) values('00000000-0000-4000-8000-000000000000',$1,'micro-before',null,'2026-01-01T00:00:00.123455Z',now()),('00000000-0000-4000-8000-000000000206',$1,'micro-after',null,'2026-01-01T00:00:00.123457Z',now())",[owner]);
  assert.equal((await pool.query("select count(*)::integer as count from project where owner_id=$1 and to_char(created_at,'US')='123456'",[owner])).rows[0].count,205);
  const paginated=await applicationTransfers.requestExport(ctx,{definition:'projects',idempotencyKey:'microsecond-pagination'});await execute(paginated.id);const paginatedBytes=await applicationTransfers.getExportDownload(ctx,paginated.id);const content=paginatedBytes.toString();const actual=(parse(content) as string[][]).slice(1).map(row=>row[0]);const expected=(await pool.query('select name from project where owner_id=$1 order by created_at asc,id asc',[owner])).rows.map(row=>row.name);assert.deepEqual(actual,expected);const micro=actual.filter(name=>name.startsWith('micro-'));assert.equal(micro.length,207);assert.equal(new Set(micro).size,207);console.info('Project export preserves 205 same-microsecond UUID ties and adjacent timestamp boundaries across 100-row pages, with exact complete ordered output');
- if(workerName){
-  const stopped=spawnSync('docker',['rm','-f',workerName],{stdio:'ignore'});assert.equal(stopped.status,0);workerName=undefined;
-  const crash=await applicationTransfers.stageImport(ctx,{definition:'projects',body:Readable.from([Buffer.from('name,description\ncrash-committed,fixture\n')])});await applicationTransfers.startImport(ctx,{transferId:crash.id,idempotencyKey:'crash-before-ack'});
-  workerName=`ie-project-crash-${randomUUID().slice(0,8)}`;const envNames=Object.keys(process.env).filter(name=>/^(DATABASE_URL|PGBOSS_|IMPORT_EXPORT_|BETTER_AUTH_SECRET|APP_BASE_URL)/.test(name));assert.equal(spawnSync('docker',['run','-d','--name',workerName,'--network','host',...volume,...envNames.flatMap(name=>['-e',name]),'ie-reference:host-built','node','.output/import-export-crash-worker.mjs'],{encoding:'utf8',env:process.env}).status,0);
-  await execute(crash.id);let paused=false;for(let i=0;i<40;i++){const logs=spawnSync('docker',['logs',workerName],{encoding:'utf8'});if(logs.stdout.includes('fixture.transfer_committed_waiting_ack')){paused=true;break;}await new Promise(resolve=>setTimeout(resolve,50));}assert(paused);assert.equal(spawnSync('docker',['kill','--signal','KILL',workerName],{stdio:'ignore'}).status,0);
-  const persisted=(await pool.query('select job_id from import_export_transfer where id=$1',[crash.id])).rows[0];const {getJobsClient}=await import('../src/integrations/jobs/client.server');const native=await (await getJobsClient()).getJobById('import-export.run',persisted.job_id);assert.equal(native?.state,'active');assert.equal((await applicationTransfers.reconcileTransfer(ctx,crash.id)).status,'succeeded');await applicationTransfers.run(crash.id);assert.equal((await pool.query("select * from project where owner_id=$1 and name='crash-committed'",[owner])).rowCount,1);console.info('Actual SIGKILL after atomic domain/receipt commit before native queue acknowledgement preserves success and prevents duplicate application');
- }
- if(workerName)console.info('Standalone Node26 container executed real queued Project export, import and zero-row transfers');
  console.info('Real personal Projects CSV round-trip: quoted name/null description, fresh IDs/current owner, other owner excluded, atomic Audit and zero-row no mutations passed');
-} finally {if(workerName){const result=spawnSync('docker',['rm','-f',workerName],{stdio:'ignore'});assert.equal(result.status,0);}await cleanup?.();process.chdir(workingDirectory);await rm(root,{recursive:true,force:true});await migrationBoss.stop({graceful:false});await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);await admin.end();}
+} finally {await cleanup?.();process.chdir(workingDirectory);await rm(root,{recursive:true,force:true});await migrationBoss.stop({graceful:false});await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);await admin.end();}

@@ -19,24 +19,24 @@ export const listNotifications = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const { requireUser } = await import("../projects/projects.server");
+		const { currentUserId } = await import("./recipient.server");
 		const { db } = await import("../../db");
 		const { queryNotifications } = await import(
 			"../../integrations/notifications/notifications.server"
 		);
-		return queryNotifications(db, (await requireUser()).id, data);
+		return queryNotifications(db, await currentUserId(), data);
 	});
 export const setNotificationRead = createServerFn({ method: "POST" })
 	.validator(z.strictObject({ id: z.uuid(), read: z.boolean() }))
 	.handler(async ({ data }) => {
-		const { requireUser } = await import("../projects/projects.server");
+		const { currentUserId } = await import("./recipient.server");
 		const { db } = await import("../../db");
 		const { markRead, markUnread } = await import(
 			"../../integrations/notifications/notifications.server"
 		);
 		return (data.read ? markRead : markUnread)(
 			db,
-			(await requireUser()).id,
+			await currentUserId(),
 			data.id,
 		);
 	});

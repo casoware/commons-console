@@ -3,10 +3,7 @@ import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { db } from "#/db";
 import { user } from "#/db/schema";
-import {
-	applicationPolicy,
-	personalPolicyContext,
-} from "#/lib/application-policy.server";
+import { applicationPolicy, personalPolicyContext } from "./policy.server";
 import { insertProjectInTransaction } from "./project-write.server";
 import { findProjectsForOwner, insertProjectForOwner } from "./projects.server";
 

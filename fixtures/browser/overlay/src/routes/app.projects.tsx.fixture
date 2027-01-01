@@ -71,6 +71,7 @@ function ProjectsPage() {
 						{editing ? "Edit project" : "Create project"}
 					</h2>
 					<ProjectForm
+						key={editing?.id ?? "new"}
 						initial={
 							editing
 								? { name: editing.name, description: editing.description ?? "" }

@@ -11,6 +11,7 @@ try {
  for(const path of ["src","server","vite.config.ts","nitro.config.ts","tsr.config.json","tsconfig.json","package.json","scripts/vite-client-disconnect.ts"]){
  await cp(path,join(root,path),{recursive:true})
  }
+ await cp("fixtures/projects",join(root,"src/features/projects"),{recursive:true})
  await symlink(resolve("node_modules"),join(root,"node_modules"),"dir")
  const files="fixtures/browser/overlay"
  for(const file of await readdir(files,{recursive:true})){

@@ -1,16 +1,13 @@
-import type { db } from "../../db";
-import { projects } from "../../db/schema";
+import type { db } from "#/db";
+import { projects } from "#/db/schema";
 import {
 	appendAuditEvent,
 	createAuditActor,
 	createAuditSubject,
-} from "../../integrations/audit-log/audit.server";
-import type { AuditIdentity } from "../../integrations/audit-log/validation";
-import type { AuthorizationContext } from "../../integrations/authorization/authorization.server";
-import {
-	applicationPolicy,
-	personalPolicyContext,
-} from "../../lib/application-policy.server";
+} from "#/integrations/audit-log/audit.server";
+import type { AuditIdentity } from "#/integrations/audit-log/validation";
+import type { AuthorizationContext } from "#/integrations/authorization/authorization.server";
+import { applicationPolicy, personalPolicyContext } from "./policy.server";
 import type { ProjectData } from "./project-schema";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

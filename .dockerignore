@@ -11,3 +11,4 @@ private/
 .nitro
 .tanstack
 fixtures/browser/
+fixtures/projects/
