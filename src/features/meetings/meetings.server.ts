@@ -20,15 +20,14 @@ import {
 	accessGrants as grants,
 	matters,
 	offices,
-	officeTerms,
 	properties,
 	votes,
 } from "#/db/schema";
 import {
 	type Actor,
-	active,
 	assigned,
 	can,
+	inForce,
 	publicSiteEnabled,
 	reaches,
 	verified,
@@ -87,7 +86,7 @@ async function ensureNoOpenVote(tx: Database, meetingId: string) {
 		.limit(1);
 	ensure(!open, voteBlocks);
 }
-const staff = (a: Actor) =>
+export const staff = (a: Actor) =>
 	or(can(a, "meetings.manage"), can(a, "meetings.approve"));
 export function resolutionEligible(a: Actor, id: string | SQLWrapper) {
 	return sql<boolean>`exists(select 1 from ${resolutions} join ${m} on meeting.id=meeting_resolution.meeting_id where meeting_resolution.id=${id} and ${resolutions.decision}='adopted' and ${m.minutesApprovedAt} is not null and (${readable(a)} or ${staff(a)}))`;
@@ -239,7 +238,9 @@ export async function workspace(db: Database, a: Actor) {
 		.select({
 			id: offices.id,
 			title: offices.title,
-			filled: sql<boolean>`exists(select 1 from ${officeTerms} where ${officeTerms.officeId}=${offices.id} and ${active(officeTerms)})`,
+			// Drizzle leaves the table out of a single-table selection, and this one
+			// then compared a term with itself.
+			filled: sql<boolean>`exists(select 1 from office_term held where held.office_id="office"."id" and ${inForce("held")})`,
 		})
 		.from(offices)
 		.where(or(manages(a), can(a, "checklists.work")));

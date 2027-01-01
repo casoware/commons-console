@@ -208,6 +208,23 @@ describe("private audiences and delivery authority", () => {
 			next = { ...second, officeId };
 		for (const year of [2030, 2031])
 			await update(db, board, { action: "cycle", year });
+		// A term past its expected end is still a term.
+		const filled = async () =>
+			(await workspace(db, board)).offices.find((o) => o.id === officeId)
+				?.filled;
+		const held = eq(s.officeTerms.id, term.id);
+		expect(await filled()).toBe(true);
+		await db
+			.update(s.officeTerms)
+			.set({ startsAt: new Date(0), endsAt: null, expectedEnd: new Date(1) })
+			.where(held);
+		expect(await filled()).toBe(true);
+		await db.update(s.officeTerms).set({ revokedAt: new Date() }).where(held);
+		expect(await filled()).toBe(false);
+		await db
+			.update(s.officeTerms)
+			.set({ ...term })
+			.where(held);
 		const items = (await workspace(db, board)).items;
 		expect(items).toHaveLength(16);
 		expect(items.every((i) => !i.dueOn)).toBe(true);
