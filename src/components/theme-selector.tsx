@@ -16,7 +16,7 @@ const serverNotReady = () => false;
 const names = { light: "Light", dark: "Dark", system: "System" };
 
 // A square button for a header bar, with the choices in a native list over it.
-export function ThemeSelector() {
+export function ThemeSelector({ quiet }: { quiet?: boolean }) {
 	const hydrated = useSyncExternalStore(
 		subscribeHydration,
 		clientReady,
@@ -32,7 +32,7 @@ export function ThemeSelector() {
 	return (
 		<span
 			title={`Color mode: ${names[preference]}`}
-			className="relative grid size-10 shrink-0 place-items-center rounded-lg border bg-card text-card-foreground hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-ring"
+			className={`relative grid shrink-0 place-items-center rounded-lg hover:bg-muted ${quiet ? "size-9" : "size-10 border bg-card text-card-foreground"} has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-ring`}
 		>
 			{/* The page's mode picks the icon, so the server need not know it. */}
 			<IconSun size={20} className="dark:hidden" aria-hidden="true" />

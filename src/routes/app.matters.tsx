@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { input } from "#/features/accounting/style";
@@ -16,7 +21,8 @@ export const Route = createFileRoute("/app/matters")({
 });
 function MattersPage() {
 	const { user, access } = Route.useRouteContext();
-	const { matter } = Route.useSearch();
+	const record = useLocation({ select: (at) => at.state.record });
+	const { matter = record } = Route.useSearch();
 	const navigate = useNavigate();
 	const scope = user.id + access.officeId;
 	const [status, setStatus] = useState<"active" | "closed">("active");
@@ -49,11 +55,7 @@ function MattersPage() {
 				<Link to="/app/matters" className="justify-self-start underline">
 					All matters
 				</Link>
-				{one.isError && (
-					<p role="alert">
-						You cannot open this matter in your current office.
-					</p>
-				)}
+				{one.isError && <p role="alert">You cannot open this matter.</p>}
 				{!one.data && !one.isError && <p role="status">Loading the matter…</p>}
 				{one.data && !one.isError && (
 					<MatterPage key={matter} matter={one.data} offices={offices} />
