@@ -40,6 +40,7 @@ import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
 import { type Change, grantError } from "./permissions";
+import { askShared } from "./shared.server";
 import { rightLabels } from "./standard";
 import { grantRights, missingRights } from "./standard.server";
 
@@ -382,6 +383,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 						!known,
 						"This address already has an account. Appoint that person or grant the access below.",
 					);
+					await askShared(tx, rights, input.email, !!input.shared);
 					const invited = randomUUID();
 					await tx
 						.insert(user)
@@ -419,6 +421,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 							),
 						);
 					ensure(invited, "This person has already signed in.");
+					await askShared(tx, rights, invited.email, !!input.shared);
 					await mail(invitation(invited), tx);
 					subject = "user";
 					record = { id: invited.id };

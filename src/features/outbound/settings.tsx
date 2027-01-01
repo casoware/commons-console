@@ -1,8 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { button, input } from "#/features/account/security";
 import { confirmation } from "./model";
-import { readLimits, saveLimits } from "./outbound.functions";
+import {
+	readLimits,
+	readShared,
+	saveLimits,
+	saveShared,
+} from "./outbound.functions";
 
 const lines = (form: FormData, key: string) =>
 	String(form.get(key) ?? "")
@@ -104,7 +110,8 @@ export function MailLimits() {
 						name="officeHolders"
 						defaultChecked={data.officeHolders}
 					/>{" "}
-					Also allow everyone who currently holds an office
+					Also allow everyone who currently holds an office, except at a shared
+					address
 				</label>
 				<p className={hint}>
 					As saved, the list allows {data.reach.allowed} of {data.reach.known}{" "}
@@ -136,6 +143,89 @@ export function MailLimits() {
 					</output>
 					<button type="submit" className={`${button} ml-auto`}>
 						{busy ? "Saving…" : "Save mail limits"}
+					</button>
+				</div>
+			</fieldset>
+		</form>
+	);
+}
+
+export function SharedAddresses() {
+	const cache = useQueryClient();
+	const { data } = useQuery({
+		queryKey: ["mail-limits", "shared"],
+		queryFn: () => readShared(),
+		gcTime: 0,
+		refetchOnWindowFocus: false,
+		retry: false,
+	});
+	const [busy, setBusy] = useState(false);
+	const [message, setMessage] = useState("");
+	if (!data) return null;
+	const before = data.map((row) => row.address);
+	const used = data.filter((row) => row.account);
+	async function save(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (busy) return;
+		const addresses = lines(new FormData(event.currentTarget), "shared");
+		setBusy(true);
+		setMessage("");
+		try {
+			const result = await saveShared({ data: { before, addresses } });
+			setMessage(result.message);
+			if (result.ok)
+				await cache.invalidateQueries({ queryKey: ["mail-limits"] });
+		} catch {
+			setMessage(
+				"Could not confirm your changes. Reload and check before trying again.",
+			);
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<form key={before.join()} id="shared-addresses" onSubmit={save}>
+			<fieldset
+				disabled={busy}
+				className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 sm:p-5"
+			>
+				<h2 className="text-base font-semibold">Shared addresses</h2>
+				<label className={label}>
+					Addresses that more than one person reads
+					<textarea
+						className={input}
+						name="shared"
+						rows={4}
+						autoCapitalize="none"
+						spellCheck={false}
+						defaultValue={before.join("\n")}
+					/>
+				</label>
+				<p className="text-sm text-muted-foreground">
+					For example a group or a role mailbox. Inviting one asks for a
+					confirmation first.
+				</p>
+				{used.length > 0 && (
+					<div className="border-l-4 border-l-primary pl-3 text-sm">
+						<strong>Used to sign in</strong>
+						<ul>
+							{used.map((row) => (
+								<li key={row.address} className="break-words">
+									{row.account} · {row.address}
+								</li>
+							))}
+						</ul>
+						<Link to="/app/accounts" className="underline">
+							Accounts
+						</Link>
+					</div>
+				)}
+				<div className="flex flex-wrap items-center gap-4">
+					<output aria-live="polite" className="text-sm">
+						{message}
+					</output>
+					<button type="submit" className={`${button} ml-auto`}>
+						{busy ? "Saving…" : "Save shared addresses"}
 					</button>
 				</div>
 			</fieldset>

@@ -285,12 +285,19 @@ describe("home access", () => {
 		const list = await register.read(manager, propertyId);
 		expect(list.assignments.find((a) => a.primary)?.relationshipId).toBe(extra);
 		expect(list.problems[0].address).toBe(email(other));
-		await run(manager, {
+		const invitation = {
 			action: "invite",
 			propertyId,
 			relationshipId,
 			expiresOn: "2100-01-01",
-		});
+		};
+		// Whoever reads a shared address could sign in as this person.
+		await db
+			.insert(schema.sharedAddresses)
+			.values({ address: email(other), createdBy: manager.userId });
+		await run(manager, invitation, false);
+		expect((await resident(db, other)).invitations).toEqual([]);
+		await run(manager, { ...invitation, shared: "on" });
 		const invitationId = (await resident(db, other)).invitations[0].id;
 		await run(other, { action: "claim", invitationId });
 		await run(manager, {

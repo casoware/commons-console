@@ -7,6 +7,7 @@ import { RegisterError } from "../properties/access.server";
 import { type Actor, requireActor } from "./access.server";
 import { changeAccount, listAccounts } from "./accounts.server";
 import { createRegister } from "./register.server";
+import { SharedAddress } from "./shared.server";
 
 const service = createRegister(db);
 async function run<T>(work: (actor: Actor) => Promise<T>) {
@@ -31,12 +32,16 @@ export const accounts = <T>(
 // Pass on a refusal written for the administrator. Everything else stays generic.
 export async function explain(
 	change: () => Promise<{ ok: boolean }>,
-): Promise<{ ok: boolean; message?: string }> {
+): Promise<{ ok: boolean; message?: string; shared?: boolean }> {
 	try {
 		return await change();
 	} catch (error) {
 		if (error instanceof RegisterError)
-			return { ok: false, message: error.message };
+			return {
+				ok: false,
+				message: error.message,
+				shared: error instanceof SharedAddress,
+			};
 		throw error;
 	}
 }

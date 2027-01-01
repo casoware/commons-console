@@ -17,6 +17,8 @@ import {
 	changeAccount,
 	listAccounts,
 } from "./accounts.server";
+import { createRegister } from "./register.server";
+import { SharedAddress } from "./shared.server";
 
 const base = new URL(auth.options.baseURL).origin;
 const made: string[] = [];
@@ -442,6 +444,59 @@ describe("account administration", () => {
 		expect(await (await byCode(next)).verified()).toBe(true);
 		for (const action of ["request", "confirm"])
 			expect(await recorded(`account.address.${action}`, id)).not.toEqual([]);
+	});
+
+	it("asks before an account gets a shared address", async () => {
+		const register = createRegister(db);
+		const [address, another] = [fresh(), fresh()];
+		await db.insert(s.sharedAddresses).values(
+			[address, another].map((each) => ({
+				address: each,
+				createdBy: admin.userId,
+			})),
+		);
+		try {
+			const { id } = await person();
+			const request = { action: "address" as const, userId: id, reason };
+			await expect(
+				change(admin, { ...request, email: address.toUpperCase() }),
+			).rejects.toThrow(SharedAddress);
+			expect(await mailFor(address)).toEqual([]);
+			await change(admin, { ...request, email: address, shared: "on" });
+			expect(await mailFor(address)).toHaveLength(1);
+
+			const invite = {
+				kind: "invite" as const,
+				name: "Lee Park",
+				email: another,
+				actions: ["accounting.view" as const],
+				endsAt: "2099-01-01T00:00:00.000Z",
+			};
+			await expect(register.apply(admin, invite)).rejects.toThrow(
+				"marked as a shared address",
+			);
+			const account = async () =>
+				(await db.select().from(s.user).where(eq(s.user.email, another)))[0];
+			expect(await account()).toBeUndefined();
+			expect(await register.apply(admin, { ...invite, shared: "on" })).toBe(
+				true,
+			);
+			const invited = (await account()).id;
+			made.push(invited);
+			const remind = { kind: "remind" as const, userId: invited };
+			await expect(register.apply(admin, remind)).rejects.toThrow(
+				SharedAddress,
+			);
+			expect(await mailFor(another)).toHaveLength(1);
+			const list = await listAccounts(db, admin);
+			expect(list?.accounts.find((a) => a.id === invited)?.warnings).toEqual([
+				"Marked as a shared address in Settings",
+			]);
+		} finally {
+			await db
+				.delete(s.sharedAddresses)
+				.where(inArray(s.sharedAddresses.address, [address, another]));
+		}
 	});
 
 	it("checks a change of address again when it is confirmed", async () => {

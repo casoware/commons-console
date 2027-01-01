@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { SharedCheck } from "../access/shared";
 import { contactLabels } from "./contact";
 import { button, field, type Party, primary, type Register } from "./editor";
 import { updateHousehold } from "./register.functions";
@@ -19,6 +20,7 @@ export function ActionForm({
 	const client = useQueryClient();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const [shared, setShared] = useState(false);
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const data = { ...values };
@@ -30,8 +32,10 @@ export function ActionForm({
 			const result = await updateHousehold({ data });
 			if (!result.ok) {
 				setError(result.message);
+				setShared(!!result.shared);
 				return;
 			}
+			setShared(false);
 			toast(result.message);
 			await Promise.all(
 				["property-register", "resident"].map((key) =>
@@ -51,6 +55,7 @@ export function ActionForm({
 				disabled={busy}
 			>
 				{children}
+				{shared && <SharedCheck />}
 			</fieldset>
 			{error && (
 				<p role="alert" className="mt-2 text-sm text-destructive">

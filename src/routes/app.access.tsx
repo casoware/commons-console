@@ -13,6 +13,7 @@ import {
 	roles,
 } from "#/features/access/permissions";
 import { PropertyPicker } from "#/features/access/picker";
+import { SharedCheck } from "#/features/access/shared";
 import { StandardRights } from "#/features/access/standard-view";
 import { zonedFormat, zonedInstant } from "#/features/access/time";
 import { button, input } from "#/features/account/security";
@@ -65,6 +66,7 @@ function AccessPage() {
 	const [confirm, setConfirm] = useState("");
 	const [search, setSearch] = useState("");
 	const [invited, setInvited] = useState("");
+	const [shared, setShared] = useState(false);
 	if (!data) return <p>Access management unavailable.</p>;
 	const {
 		accounts,
@@ -164,6 +166,8 @@ function AccessPage() {
 			const result = await updateAccess({ data: value });
 			if (!result.ok) {
 				setError(result.message ?? failed);
+				if (result.shared && value.kind === "invite") setShared(true);
+				if (result.shared && value.kind === "remind") setConfirm(value.userId);
 				return;
 			}
 			const invitee =
@@ -178,6 +182,7 @@ function AccessPage() {
 			setTermId("");
 			setConfirm("");
 			setInvited("");
+			setShared(false);
 			setError(
 				value.kind === "invite" || value.kind === "remind"
 					? `Invitation queued for delivery. ${willHold(held.length, 1)}`
@@ -377,6 +382,7 @@ function AccessPage() {
 						For a manager or an attorney, create a position first and grant it
 						the actions they need.
 					</p>
+					{shared && <SharedCheck />}
 					{save("Send invitation")}
 				</form>
 				{unused.length > 0 && (
@@ -395,9 +401,17 @@ function AccessPage() {
 										type="button"
 										className="rounded-md border px-3 py-2 hover:bg-muted"
 										disabled={busy}
-										onClick={() => perform({ kind: "remind", userId: a.id })}
+										onClick={() =>
+											perform({
+												kind: "remind",
+												userId: a.id,
+												...(confirm === a.id && { shared: "on" }),
+											})
+										}
 									>
-										Send invitation again
+										{confirm === a.id
+											? "Confirm: send to a shared address"
+											: "Send invitation again"}
 									</button>
 								</li>
 							))}

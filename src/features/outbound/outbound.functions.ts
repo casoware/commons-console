@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { heldAction, heldQuery, type LimitsInput } from "./model";
+import {
+	heldAction,
+	heldQuery,
+	type LimitsInput,
+	type SharedList,
+} from "./model";
 
 export const limitStatus = createServerFn({ method: "GET" }).handler(
 	async () => {
@@ -31,6 +36,18 @@ export const saveLimits = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		const { request } = await import("./request.server");
 		return request((s, db, actor) => s.saveLimits(db, actor, data));
+	});
+export const readShared = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.readShared(db, actor));
+	},
+);
+export const saveShared = createServerFn({ method: "POST" })
+	.validator((data: SharedList) => data)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.saveShared(db, actor, data));
 	});
 export const listHeld = createServerFn({ method: "POST" })
 	.validator(heldQuery)

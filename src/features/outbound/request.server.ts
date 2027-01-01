@@ -11,7 +11,9 @@ import {
 	heldAmong,
 	limitStatus,
 	readLimits,
+	readShared,
 	saveLimits,
+	saveShared,
 } from "./limits.server";
 
 const service = {
@@ -21,7 +23,9 @@ const service = {
 	heldAmong,
 	limitStatus,
 	readLimits,
+	readShared,
 	saveLimits,
+	saveShared,
 };
 export async function request<T>(
 	work: (s: typeof service, database: Database, actor: Actor) => Promise<T>,

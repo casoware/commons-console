@@ -8,6 +8,7 @@ import type {
 	AccountChange,
 	AccountRow,
 } from "#/features/access/accounts.server";
+import { SharedCheck } from "#/features/access/shared";
 import { zonedFormat } from "#/features/access/time";
 import { confirmed } from "#/features/account/confirm";
 import { button, input, secondary } from "#/features/account/security";
@@ -51,6 +52,7 @@ function AccountsPage() {
 	const [sure, setSure] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
+	const [shared, setShared] = useState(false);
 	if (!data) return <p>Accounts unavailable.</p>;
 	const dates = zonedFormat(data.zone);
 	const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -68,6 +70,7 @@ function AccountsPage() {
 			const result = await confirmed(() => updateAccount({ data: change }));
 			if (!result.ok) {
 				setMessage(result.message ?? failed);
+				setShared(!!result.shared);
 				return;
 			}
 			const held =
@@ -93,6 +96,7 @@ function AccountsPage() {
 				aria-expanded={active}
 				onClick={() => {
 					setMessage("");
+					setShared(false);
 					setOpen(active ? null : { id: a.id, panel });
 				}}
 			>
@@ -274,6 +278,7 @@ function AccountsPage() {
 								account={a}
 								panel={open.panel}
 								busy={busy}
+								shared={shared}
 								save={save}
 							/>
 						)}
@@ -307,11 +312,13 @@ function Change({
 	account,
 	panel,
 	busy,
+	shared,
 	save,
 }: {
 	account: AccountRow;
 	panel: Panel;
 	busy: boolean;
+	shared: boolean;
 	save: (change: AccountChange, done: string) => Promise<void>;
 }) {
 	const { id: userId, name, holds } = account;
@@ -322,7 +329,13 @@ function Change({
 		const email = String(form.get("email") ?? "").trim();
 		if (panel === "address")
 			void save(
-				{ action: panel, userId, email, reason },
+				{
+					action: panel,
+					userId,
+					email,
+					reason,
+					...(form.has("shared") && { shared: "on" }),
+				},
 				`Confirmation queued for ${email}.`,
 			);
 		else
@@ -393,6 +406,7 @@ function Change({
 					autoComplete="off"
 				/>
 			</label>
+			{panel === "address" && shared && <SharedCheck />}
 			<button type="submit" className={button} disabled={busy}>
 				{action}
 			</button>

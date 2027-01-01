@@ -40,7 +40,9 @@ import { ensure, today, zone } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import { invitations, properties } from "../properties/schema";
 import type { Actor } from "./access-sql.server";
+import { confirmedShared } from "./permissions";
 import { lockRegister, manage, type Tx } from "./register.server";
+import { askShared } from "./shared.server";
 
 type Database = typeof db;
 type Reader = Pick<Database, "select">;
@@ -59,6 +61,7 @@ export const accountChange = z.discriminatedUnion("action", [
 		userId,
 		email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
 		reason,
+		shared: confirmedShared,
 	}),
 	z.strictObject({ action: z.literal("cancel address"), userId }),
 	z.strictObject({ action: z.literal("sign out"), userId }),
@@ -224,6 +227,7 @@ export async function listAccounts(database: Database, a: Actor) {
 			shared: names(
 				sql`select array_agg(distinct b.title order by b.title) from mailbox b where ${address}=lower(b.address) or ${address}=any(select lower(x) from unnest(b.aliases) x)`,
 			),
+			marked: sql<boolean>`exists(select 1 from shared_address s where s.address=${address})`,
 			contact: sql<boolean>`exists(select 1 from association c where lower(c.contact_email)=${address})`,
 			individuals: names(
 				sql`select array_agg(p.name order by p.name) from person p where lower(p.email)=${address} and p.kind='individual'`,
@@ -243,10 +247,11 @@ export async function listAccounts(database: Database, a: Actor) {
 	const held = await holdings(database, a, rights);
 	return {
 		zone: viewer.zone,
-		accounts: rows.map(({ shared, contact, individuals, ...row }) => {
+		accounts: rows.map(({ shared, marked, contact, individuals, ...row }) => {
 			const warnings = shared.map(
 				(title) => `Also the shared mailbox ${title}`,
 			);
+			if (marked) warnings.unshift("Marked as a shared address in Settings");
 			if (contact) warnings.push("Also the association’s contact address");
 			if (own.includes(row.address))
 				warnings.push("Also the address this application sends mail from");
@@ -407,6 +412,7 @@ export async function changeAccount(
 					"The account already uses this address.",
 				);
 				ensure(await unused(input.email), taken);
+				await askShared(tx, rights, input.email, !!input.shared);
 				await requestAddress(tx, a, target, input, mail);
 				await record("account.address.request", { reason: input.reason });
 				return;

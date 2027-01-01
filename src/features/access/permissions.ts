@@ -124,6 +124,8 @@ const officeId = z.uuid(),
 export const accountantActions = actions.filter((a) =>
 	allowed("accountant", a),
 );
+// A person confirmed that the address may be one that several people read.
+export const confirmedShared = z.literal("on").optional();
 export const change = z.discriminatedUnion("kind", [
 	createMailbox,
 	z.strictObject({
@@ -159,10 +161,15 @@ export const change = z.discriminatedUnion("kind", [
 			email: z.email().max(254).toLowerCase(),
 			officeId: officeId.optional(),
 			actions: z.array(z.enum(accountantActions)).max(20).default([]),
+			shared: confirmedShared,
 			...interval,
 		})
 		.refine((x) => !!x.officeId !== x.actions.length > 0),
-	z.strictObject({ kind: z.literal("remind"), userId }),
+	z.strictObject({
+		kind: z.literal("remind"),
+		userId,
+		shared: confirmedShared,
+	}),
 	z.strictObject({
 		kind: z.literal("revoke"),
 		subject: z.enum(["grant", "term", "delegate"]),

@@ -106,6 +106,7 @@ export const householdInput = z.discriminatedUnion("action", [
 		action: z.literal("invite"),
 		...relationship,
 		expiresOn: day,
+		shared: z.literal("on").optional(),
 	}),
 	z.strictObject({ action: z.literal("claim"), invitationId: z.uuid() }),
 	z.strictObject({

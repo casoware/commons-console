@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import { type Actor, can, verified } from "#/features/access/access.server";
+import { askShared, SharedAddress } from "#/features/access/shared.server";
 import { grantRights, missingRights } from "#/features/access/standard.server";
 import { provision } from "#/features/association/provision.server";
 import {
@@ -291,6 +292,12 @@ export async function updateHousehold(
 							),
 						);
 					ensure(!active, "Revoke the existing invitation or approval first.");
+					await askShared(
+						tx,
+						can(actor, required, { propertyId: sql`${propertyId}` }),
+						email,
+						!!input.shared,
+					);
 					await provision(tx, { name: person.name, email });
 					const [candidate] = await tx
 						.select({ id: user.id, verified: user.emailVerified })
@@ -472,6 +479,7 @@ export async function updateHousehold(
 	} catch (error) {
 		return {
 			ok: false,
+			shared: error instanceof SharedAddress,
 			message:
 				error instanceof RegisterError
 					? error.message

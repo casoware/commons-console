@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -13,8 +13,12 @@ import {
 import type { Database } from "../properties/access.server";
 import { covered, restricted, withheldAmong } from "./gate.server";
 import { administers } from "./held.server";
-import { confirmation, limits } from "./model";
-import { heldMail as held, mailRestriction as setting } from "./schema";
+import { confirmation, limits, sharedList } from "./model";
+import {
+	heldMail as held,
+	mailRestriction as setting,
+	sharedAddresses,
+} from "./schema";
 
 // Offices learn that mail is limited. Somebody with only a home does not.
 const staff = (a: Actor) => and(verified(a), elevated(a.userId));
@@ -150,6 +154,66 @@ export async function saveLimits(database: Database, a: Actor, raw: unknown) {
 				officeHolders: values.officeHolders,
 			},
 		});
+		return { ok: true, message: "Saved." };
+	});
+}
+
+const sharedRows = (reader: Pick<Database, "select">, a: Actor) =>
+	reader
+		.select({
+			address: sharedAddresses.address,
+			account: sql<
+				string | null
+			>`(select string_agg(u.name,', ') from "user" u where lower(u.email)=${sharedAddresses.address})`,
+		})
+		.from(sharedAddresses)
+		.where(administers(a))
+		.orderBy(asc(sharedAddresses.address));
+export const readShared = (database: Database, a: Actor) =>
+	sharedRows(database, a);
+
+/** Replaces the list of addresses that more than one person reads. */
+export async function saveShared(database: Database, a: Actor, raw: unknown) {
+	const parsed = sharedList.safeParse(raw);
+	if (!parsed.success)
+		return { ok: false, message: "Enter whole addresses, one on each line." };
+	const { before, addresses } = parsed.data;
+	return database.transaction(async (tx) => {
+		// The one row of the mail settings stands for the list as well.
+		const [open] = await tx
+			.select({ revision: setting.revision })
+			.from(setting)
+			.where(administers(a))
+			.for("update");
+		const known = open && (await sharedRows(tx, a)).map((r) => r.address);
+		if (!known || known.join() !== [...before].sort().join())
+			return {
+				ok: false,
+				message:
+					"The list changed or your access ended. Reload before editing again.",
+			};
+		const added = addresses.filter((address) => !known.includes(address));
+		const removed = known.filter((address) => !addresses.includes(address));
+		if (removed.length)
+			await tx
+				.delete(sharedAddresses)
+				.where(and(administers(a), inArray(sharedAddresses.address, removed)));
+		if (added.length)
+			await tx
+				.insert(sharedAddresses)
+				.values(added.map((address) => ({ address, createdBy: a.userId })));
+		if (added.length || removed.length)
+			// Counts only, as above.
+			await appendAuditEvent(tx, {
+				actor: createAuditActor("user", a.userId),
+				action: "mail.shared.update",
+				subject: createAuditSubject("mail_restriction", "settings"),
+				metadata: {
+					officeId: a.officeId ?? null,
+					added: added.length,
+					removed: removed.length,
+				},
+			});
 		return { ok: true, message: "Saved." };
 	});
 }

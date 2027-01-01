@@ -35,7 +35,7 @@ import { originals } from "../billing/paper.server";
 import { allocateReceipt } from "../billing/settlement.server";
 import { dispatch, plan } from "../communications/delivery.server";
 import { desk, update } from "../communications/notices.server";
-import { deliverNotice } from "../forms/notice.server";
+import { deliverAlert, deliverNotice } from "../forms/notice.server";
 import { attachmentStore } from "../mail/attachments.server";
 import { configureMail } from "../mail/credentials.server";
 import { importMail } from "../mail/inbound.server";
@@ -57,7 +57,9 @@ import {
 	confirmLimits,
 	limitStatus,
 	readLimits,
+	readShared,
 	saveLimits,
+	saveShared,
 } from "./limits.server";
 import type { HeldKind } from "./model";
 
@@ -293,10 +295,11 @@ const messageState = async (id: string) =>
 			.from(s.mailMessages)
 			.where(eq(s.mailMessages.id, id))
 	)[0].status;
-async function formReceipt(email: string) {
+async function submitted(email: string, reviewerId?: string, receipt = email) {
 	const [form] = await db
 		.insert(s.publications)
 		.values({
+			reviewerId,
 			familyId: uid(),
 			revision: 1,
 			section: "form",
@@ -313,10 +316,33 @@ async function formReceipt(email: string) {
 		.values({
 			nonce: uid(),
 			revisionId: form.id,
-			receiptEmail: email,
+			receiptEmail: receipt,
+			reviewerId,
 			answers: [],
 		})
 		.returning();
+	return submission;
+}
+async function formAlert(email: string) {
+	const usable = { emailVerified: true, twoFactorEnabled: true };
+	const [{ id: userId }] = await db
+		.insert(s.user)
+		.values({ id: uid(), name: "Reviewer", email, ...usable })
+		.onConflictDoUpdate({ target: s.user.email, set: usable })
+		.returning();
+	await db
+		.insert(s.accessGrants)
+		.values({ userId, role: "board", action: "forms.review" });
+	const { id: submissionId } = await submitted(email, userId, mail("visitor"));
+	const [alert] = await db
+		.insert(s.formAlerts)
+		.values({ submissionId, userId })
+		.returning();
+	await deliverAlert(db, alert.id);
+	return alert.id;
+}
+async function formReceipt(email: string) {
+	const submission = await submitted(email);
 	const [notice] = await db
 		.insert(s.formNotices)
 		.values({ submissionId: submission.id, version: 1 })
@@ -651,6 +677,7 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 	["official notice", "announcement", (to) => announce(to, "official")],
 	["news", "announcement", (to) => announce(to, "news")],
 	["form receipt", "form.receipt", formReceipt],
+	["submission to review", "form.review", formAlert],
 	["new message", "mailbox", (to) => write([to])],
 	["copy", "mailbox", (to) => write([allowed], [to])],
 	["blind copy", "mailbox", (to) => write([allowed], [], [to])],
@@ -825,6 +852,39 @@ it("allows exact addresses, exact domains, administrators and, if asked, office 
 	expect(await passes(mail(treasurer.userId))).toBe(false);
 	await limit({ officeHolders: true });
 	expect(await passes(mail(treasurer.userId))).toBe(true);
+	// Nobody knows who else reads a shared address, so the office is not enough.
+	const list = (addresses: string[], before: string[] = [], actor = admin) =>
+		saveShared(db, actor, { before, addresses });
+	const role = mail(treasurer.userId);
+	for (const actor of [treasurer, owner]) {
+		expect((await list([role], [], actor)).ok).toBe(false);
+		expect(await readShared(db, actor)).toEqual([]);
+	}
+	expect((await list(["not an address"])).ok).toBe(false);
+	expect((await list([role.toUpperCase(), outside])).ok).toBe(true);
+	expect(await passes(role)).toBe(false);
+	expect(await readShared(db, admin)).toContainEqual({
+		address: role,
+		account: expect.any(String),
+	});
+	// A form filled before somebody else saved changes nothing.
+	expect((await list([])).ok).toBe(false);
+	// An address on the list itself was allowed on purpose.
+	await limit({ officeHolders: true, addresses: [role] });
+	expect(await passes(role)).toBe(true);
+	await limit({ officeHolders: true });
+	expect((await list([outside], [role, outside].sort())).ok).toBe(true);
+	expect(await passes(role)).toBe(true);
+	const changes = await db
+		.select({ metadata: s.auditEvents.metadata })
+		.from(s.auditEvents)
+		.where(eq(s.auditEvents.action, "mail.shared.update"));
+	expect(changes).toHaveLength(2);
+	for (const metadata of [
+		{ officeId: null, added: 2, removed: 0 },
+		{ officeId: null, added: 0, removed: 1 },
+	])
+		expect(changes).toContainEqual({ metadata });
 	await db.update(s.officeTerms).set({ endsAt: new Date(Date.now() - 1000) });
 	expect(await passes(mail(treasurer.userId))).toBe(false);
 	// The first administrator needs the setup mail before accepting the role.
@@ -855,8 +915,9 @@ it("lets only an administrator see, release or discard, and sends what is releas
 	await follow(admin, late, "email", undefined, false, undefined, db);
 	expect(await announce(outside, "official")).toBe("restricted");
 	const form = await formReceipt(outside);
+	const alert = await formAlert(outside);
 	const held = await waiting();
-	expect(held).toHaveLength(6);
+	expect(held).toHaveLength(7);
 	const ids = held.map((row) => row.id);
 
 	for (const actor of [treasurer, owner]) {
@@ -869,7 +930,7 @@ it("lets only an administrator see, release or discard, and sends what is releas
 		for (const action of ["release", "discard"])
 			expect(await changeHeld(db, actor, { action, ids }, queue)).toEqual({
 				done: 0,
-				left: 6,
+				left: 7,
 			});
 	}
 	expect(jobs).toEqual([]);
@@ -887,7 +948,7 @@ it("lets only an administrator see, release or discard, and sends what is releas
 	expect(
 		await changeHeld(db, admin, { action: "release", ids }, queue),
 	).toEqual({
-		done: 5,
+		done: 6,
 		left: 1,
 	});
 	for (let round = 0; round < 2; round++) {
@@ -896,11 +957,14 @@ it("lets only an administrator see, release or discard, and sends what is releas
 			if (job === "billing.send") await sendQueued(id, undefined, db);
 			if (job === "mail.deliver")
 				await processDelivery(db, attemptId, signal, throughServer, files);
-			if (job === "forms.notify") await deliverNotice(db, id);
+			if (job === "forms.notify")
+				await ("reviewer" in (payload as object)
+					? deliverAlert(db, id)
+					: deliverNotice(db, id));
 		}
 		await dispatch(db, throughServer);
 	}
-	expect(server.envelopes.map((to) => to.sort())).toHaveLength(5);
+	expect(server.envelopes.map((to) => to.sort())).toHaveLength(6);
 	expect(server.envelopes.every((to) => to.includes(outside))).toBe(true);
 	expect(await messageState(messages[0].id)).toBe("sent");
 	const [reminder] = await db
@@ -914,11 +978,15 @@ it("lets only an administrator see, release or discard, and sends what is releas
 	).toBe("accepted");
 	expect((await heldRows()).map((row) => row.state).sort()).toEqual([
 		"discarded",
-		...Array(5).fill("sent"),
+		...Array(6).fill("sent"),
 	]);
 	// A release covers one message. The next one to the same person is held.
 	await write([outside]);
-	expect(server.envelopes).toHaveLength(5);
+	expect(server.envelopes).toHaveLength(6);
+	expect(
+		(await db.select().from(s.formAlerts).where(eq(s.formAlerts.id, alert)))[0]
+			.state,
+	).toBe("accepted");
 
 	const audit = await db
 		.select()
@@ -926,7 +994,7 @@ it("lets only an administrator see, release or discard, and sends what is releas
 		.where(like(s.auditEvents.action, "mail.held.%"));
 	expect(audit.map((row) => row.action).sort()).toEqual([
 		"mail.held.discard",
-		...Array(5).fill("mail.held.release"),
+		...Array(6).fill("mail.held.release"),
 	]);
 	expect(JSON.stringify(audit)).not.toContain("@");
 }, 30000);
