@@ -769,12 +769,25 @@ export function examine(
 					)
 						return [];
 					const { startsOn } = r;
-					const days = [
-						from.day,
-						from.closed?.value,
-						from.deeded?.value,
-						from.recorded?.value,
-					];
+					const began = (t: Transfer) =>
+						[
+							t.day,
+							t.closed?.value,
+							t.deeded?.value,
+							t.recorded?.value,
+						].includes(startsOn ?? "");
+					// Out to a trust or a relative and back again: the earlier deed
+					// gives the first day, and the household never left.
+					const at = chain.indexOf(from);
+					const returned = chain.some(
+						(t, i) =>
+							i < at &&
+							began(t) &&
+							listed(r.name, t.grantees, compare) &&
+							chain
+								.slice(i + 1, at + 1)
+								.every((later) => continues(later.kind)),
+					);
 					// Without a closing date, a first day shortly before the recording
 					// is the closing.
 					const closing =
@@ -782,7 +795,7 @@ export function examine(
 						!!startsOn &&
 						startsOn < from.day &&
 						apart(startsOn, from.day) <= recordingDays;
-					return closing || days.includes(startsOn ?? "")
+					return closing || returned || began(from)
 						? []
 						: [
 								{

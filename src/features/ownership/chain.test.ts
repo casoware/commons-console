@@ -611,6 +611,37 @@ it("dates a co-owner whom only a correction names from the deed it corrects", ()
 	expect(examine([typo, fixed], roster)).toMatchObject({ former: [] });
 });
 
+it("keeps the first day of an owner whose home went to a trust and back", () => {
+	const into = (kind: "sale" | "family") => [
+		deed("bought", {
+			recordedOn: "2012-01-09",
+			grantors: ["Birch Homes LLC"],
+			grantees: ["Mara Kane"],
+		}),
+		deed("out", {
+			recordedOn: "2020-03-03",
+			grantors: ["Mara Kane"],
+			grantees: ["Kane Family Trust"],
+			kind: "trust",
+		}),
+		deed("back", {
+			recordedOn: "2022-04-04",
+			grantors: ["Kane Family Trust"],
+			grantees: ["Mara Kane"],
+			kind,
+		}),
+	];
+	const roster = [owner("Mara Kane", "2012-01-09")];
+	expect(examine(into("family"), roster).corrections).toEqual([]);
+	// Selling it and buying it back later does start again.
+	expect(examine(into("sale"), roster).corrections).toMatchObject([
+		{ on: "2022-04-04" },
+	]);
+	expect(
+		examine(into("family"), [owner("Mara Kane", "2013-01-01")]).corrections,
+	).toHaveLength(1);
+});
+
 it("leaves a neighbor on a deed of two homes out of this one", () => {
 	const line = deed("line", {
 		recordedOn: "2024-02-01",

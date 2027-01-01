@@ -63,7 +63,8 @@ export function State({ home: h }: { home: Home }) {
 const lastOf = (h: Home) =>
 	h.last
 		? [
-				transferKinds[h.last.kind],
+				// Of two deeds in an unclear order, either can be the last.
+				h.state === "unclear" ? "" : transferKinds[h.last.kind],
 				displayDay(h.last.day),
 				h.last.cents ? dollars(h.last.cents) : "",
 			]
