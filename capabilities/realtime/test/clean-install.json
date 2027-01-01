@@ -10,8 +10,7 @@
     "observability",
     "email",
     "audit-log",
-    "postgres-jobs",
-    "cache-coordination"
+    "postgres-jobs"
   ],
   "expectedFiles": [
     "src/integrations/realtime/realtime.server.ts",

@@ -167,8 +167,7 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "observability",
-        "ops-admin"
+        "observability"
       ],
       "baselineRequirements": [
         "postgresql",
@@ -320,8 +319,6 @@
         "email",
         "webhooks",
         "audit-log",
-        "ai",
-        "cache-coordination",
         "search",
         "realtime",
         "notifications",
@@ -329,8 +326,7 @@
         "organizations",
         "authorization",
         "feature-flags",
-        "stripe",
-        "ops-admin"
+        "stripe"
       ],
       "baselineRequirements": [
         "tanstack-start",
@@ -650,152 +646,6 @@
       }
     },
     {
-      "id": "ai",
-      "displayName": "AI",
-      "kind": "foundational-backend",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "jobs",
-        "observability",
-        "audit-log"
-      ],
-      "baselineRequirements": [
-        "node-runtime"
-      ],
-      "externalRequirements": [
-        {
-          "name": "Configured model provider",
-          "required": true,
-          "description": "Required only on an explicit AI operation; no build/start/readiness network access."
-        }
-      ],
-      "summary": "Lazy bounded server-side OpenAI-compatible generation with stop-only structured Zod validation, whole-operation cancellation and safe errors; Bun/Node and production-image fixtures.",
-      "scripts": [
-        "ai:unit",
-        "ai:compat"
-      ],
-      "environmentVariables": [
-        {
-          "name": "AI_PROVIDER",
-          "required": false,
-          "default": "openai-compatible",
-          "description": "Sole accepted v1 provider ID."
-        },
-        {
-          "name": "AI_MODEL",
-          "required": false,
-          "description": "Required lazily on operation; 1–128 printable characters, never inferred."
-        },
-        {
-          "name": "AI_API_KEY",
-          "required": false,
-          "description": "Optional server-only authentication; never log."
-        },
-        {
-          "name": "AI_BASE_URL",
-          "required": false,
-          "description": "Optional HTTPS compatible endpoint; loopback HTTP only explicit development/test."
-        },
-        {
-          "name": "AI_TIMEOUT_SECONDS",
-          "required": false,
-          "default": "60",
-          "description": "Complete request deadline; integer seconds 1–300."
-        }
-      ],
-      "migrations": [],
-      "runtimeServices": [],
-      "documentationPath": "capabilities/ai/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "ai",
-        "sourceDirectory": "capabilities/ai/.add-on",
-        "manifestPath": "capabilities/ai/.add-on/info.json",
-        "distributablePath": "capabilities/ai/add-on.json",
-        "cleanInstallFixture": "capabilities/ai/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
-      "id": "cache-coordination",
-      "displayName": "Cache / Coordination",
-      "kind": "application-infrastructure",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "realtime",
-        "api-platform",
-        "jobs",
-        "observability"
-      ],
-      "baselineRequirements": [
-        "node-runtime"
-      ],
-      "externalRequirements": [
-        {
-          "name": "Valkey/Redis-compatible service",
-          "required": true,
-          "description": "Only required on first use; tested Valkey 9.2.2, common Redis protocol subset."
-        }
-      ],
-      "summary": "Ephemeral server-only cache, atomic counters, advisory token-checked leases and pub/sub; tested on Valkey.",
-      "scripts": [
-        "cache:check",
-        "cache:smoke",
-        "cache:unit",
-        "cache:compat",
-        "cache:dev:valkey",
-        "cache:dev:down"
-      ],
-      "environmentVariables": [
-        {
-          "name": "CACHE_URL",
-          "required": false,
-          "description": "Server-only redis/rediss URL; required lazily on use; may contain credentials; never log."
-        },
-        {
-          "name": "CACHE_KEY_PREFIX",
-          "required": false,
-          "description": "1–128 ASCII alphanumeric/underscore/hyphen, starts alphanumeric.",
-          "default": "app"
-        },
-        {
-          "name": "CACHE_DEFAULT_TTL_SECONDS",
-          "required": false,
-          "description": "Integer 1–86400.",
-          "default": "300"
-        },
-        {
-          "name": "CACHE_MAX_VALUE_BYTES",
-          "required": false,
-          "description": "Integer 1–1048576; encoded values/messages.",
-          "default": "1048576"
-        }
-      ],
-      "migrations": [],
-      "runtimeServices": [
-        {
-          "id": "cache-valkey",
-          "type": "compose-service",
-          "command": "bun run cache:dev:valkey",
-          "description": "Optional loopback ephemeral Valkey; separate Compose, no persistence."
-        }
-      ],
-      "documentationPath": "capabilities/cache-coordination/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "cache-coordination",
-        "sourceDirectory": "capabilities/cache-coordination/.add-on",
-        "manifestPath": "capabilities/cache-coordination/.add-on/info.json",
-        "distributablePath": "capabilities/cache-coordination/add-on.json",
-        "cleanInstallFixture": "capabilities/cache-coordination/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
       "id": "search",
       "displayName": "Search",
       "kind": "application-infrastructure",
@@ -847,7 +697,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "cache-coordination",
         "notifications",
         "observability"
       ],
@@ -1223,53 +1072,6 @@
       "summary": "Hosted one-time Checkout and scoped durable reconciliation."
     },
     {
-      "id": "ops-admin",
-      "displayName": "Ops / Admin",
-      "kind": "operations-ui-infrastructure",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "observability",
-        "jobs",
-        "audit-log",
-        "cache-coordination",
-        "webhooks"
-      ],
-      "baselineRequirements": [
-        "authentication",
-        "node-runtime"
-      ],
-      "externalRequirements": [],
-      "summary": "Authenticated operational surfaces assembled from installed capability adapters.",
-      "documentationPath": "capabilities/ops-admin/CAPABILITY.md",
-      "scripts": [
-        "ops:unit"
-      ],
-      "environmentVariables": [
-        {
-          "name": "OPS_ADMIN_USER_IDS",
-          "required": false,
-          "default": "",
-          "description": "Privileged server-only platform-wide operator IDs; empty denies all."
-        }
-      ],
-      "migrations": [],
-      "runtimeServices": [],
-      "tanstackAddOn": {
-        "addOnId": "ops-admin",
-        "sourceDirectory": "capabilities/ops-admin/.add-on",
-        "manifestPath": "capabilities/ops-admin/.add-on/info.json",
-        "distributablePath": "capabilities/ops-admin/add-on.json",
-        "cleanInstallFixture": "capabilities/ops-admin/test/clean-install.json",
-        "dependsOn": [
-          "better-auth",
-          "drizzle"
-        ],
-        "conflictsWith": []
-      }
-    },
-    {
       "id": "command-system",
       "displayName": "Command System",
       "kind": "operations-ui-infrastructure",
@@ -1333,9 +1135,7 @@
       "status": "done",
       "defaultInstalled": false,
       "requires": [],
-      "integratesWith": [
-        "ai"
-      ],
+      "integratesWith": [],
       "baselineRequirements": [],
       "externalRequirements": [],
       "summary": "Safe Markdown and highlighted code rendering and authoring primitives.",
@@ -1486,7 +1286,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "ops-admin",
         "command-system",
         "data-table",
         "markdown-code",

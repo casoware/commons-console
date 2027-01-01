@@ -19,8 +19,7 @@
     "observability",
     "email",
     "webhooks",
-    "audit-log",
-    "cache-coordination"
+    "audit-log"
   ],
   "expectedFiles": [
     "src/db/index.ts",

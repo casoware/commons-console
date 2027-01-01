@@ -8,8 +8,7 @@
   "forbiddenOfficialAddOns": [
     "drizzle",
     "better-auth",
-    "postgres-jobs",
-    "ai"
+    "postgres-jobs"
   ],
   "expectedFiles": [
     "src/integrations/flow-canvas/FlowCanvas.tsx",

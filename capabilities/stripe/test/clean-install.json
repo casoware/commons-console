@@ -13,7 +13,6 @@
     "observability",
     "notifications",
     "email",
-    "ai",
     "audit-log"
   ],
   "expectedFiles": [
