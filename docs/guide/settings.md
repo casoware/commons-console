@@ -1,0 +1,47 @@
+# Settings
+
+Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail.
+
+## Mail while you prepare
+
+A new installation is a preview: it sends mail only to addresses you allow. You can load the real roster, try billing and announcements and let the board look around, and no owner hears about it.
+
+Everything the app sends is covered: invitations, sign-in links and codes, invoices, receipts, reminders, announcements, form receipts and messages from the shared mailboxes. Scheduled mail keeps running too, so you can see what it would send.
+
+Under **Preview: mail is limited**:
+
+| Field | What it does |
+|---|---|
+| Send mail only to the addresses allowed below | On for a new installation |
+| Allowed addresses | One complete address per line |
+| Allowed domains | For example `example.org`. Allows every address that ends in exactly `@example.org`, not its subdomains. Do not enter the domain of a public mail service. |
+| Also allow everyone who currently holds an office | Follows the appointments in **Offices and access** |
+
+Administrators always receive mail. Otherwise nobody could sign in to change these settings.
+
+The settings show how many of the addresses on file the list allows. Check this number before you let others in.
+
+## What happens to other messages
+
+A message with even one recipient who is not allowed is held for everyone. Nobody receives a part of it. Screens that send show **Preview: mail goes only to allowed addresses**, and say how many messages will be held before you send.
+
+The sign-in page tells nobody that mail is limited. A person who is not allowed and asks for a link gets the usual answer and no message. Allow the address, then ask for a new link.
+
+## Held mail
+
+An administrator finds these messages in **Operations**, under **Held mail**. Filter by type, recipient or subject, and select one message or a range with Shift.
+
+- **Release** sends the message, also to an address that is not allowed. The app checks first that the sender may still send it and that the record has not changed. Each release covers one message.
+- **Discard** closes the message. An invoice then counts as not sent, and a message from a shared mailbox as cancelled.
+
+Some messages can only be discarded. Sign-in links, codes and recovery links are never kept, so the person has to ask for a new one. A held notice of an automatic payment means that the payment is not taken. The invoice stays open.
+
+Released and discarded messages and every change of these settings are in the audit record.
+
+## Go live
+
+1. Look through **Held mail**. Discard what you only tried out.
+2. In **Settings**, clear **Send mail only to the addresses allowed below**.
+3. The page shows how many messages are still held. Type the phrase it asks for and press **Save mail limits**.
+
+From then on new mail goes to everyone. Held messages are not sent by themselves. They stay in **Operations** until you release or discard them.

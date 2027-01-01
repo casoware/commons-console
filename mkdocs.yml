@@ -42,6 +42,7 @@ nav:
       - Website and forms: guide/website-forms.md
       - Meetings and voting: guide/meetings-voting.md
       - Handover and records: guide/handover.md
+      - Settings and mail limits: guide/settings.md
   - Limits: limits.md
   - Reference:
       - Architecture: ARCHITECTURE.md

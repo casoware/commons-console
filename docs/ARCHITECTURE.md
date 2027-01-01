@@ -150,6 +150,8 @@ Production Compose runs the Node application and PostgreSQL. Before accepting re
 
 The registry in `src/integrations/jobs/registry.ts` selects `applicationQueues` for the development worker and the in-process production worker. Schedules cover billing, bank feeds, mailbox sync, reminders and announcements. Jobs also handle payment events and outbound messages. A transaction can write the source record, append an audit event and enqueue its job together. Realtime updates tell clients to refresh after commit.
 
+Mail leaves through two functions: `getApplicationEmail().sendEmail` in `src/lib/email.server.ts` for the account mail server and `sendSmtp` in `src/features/mail/smtp.server.ts` for the shared mailboxes. Each asks `admit` in `src/features/outbound/gate.server.ts` right before it connects and passes the kind of message and the record that sends it. While mail is limited, a message to anybody who is not allowed is held there. A new kind of message needs an entry in `src/features/outbound/model.ts` and, if it can be released, a case in `held.server.ts`. A test fails when other code imports a mail library.
+
 `src/start.ts` registers telemetry before CSRF protection. Keep credentials, links, addresses, message bodies, ballots and job payloads out of logs. [Operations](DEPLOYMENT.md#operations-and-recovery-ownership) shows handler results, provider observations and manually recorded backup and restore checks. A handler can complete with no work if an integration is disabled.
 
 ## Directories
