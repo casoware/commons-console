@@ -11,13 +11,14 @@ const optionalString = z.preprocess(
 	z.string().min(1).optional(),
 );
 
+export const originList = (text = "") => text.split(/[\s,]+/).filter(Boolean);
 // Exact origins only. A path or a wildcard would widen what is trusted, and the
 // sign-in cookie needs HTTPS in production.
 const origins = (production: boolean) =>
 	z
 		.string()
 		.default("")
-		.transform((value) => value.split(/[\s,]+/).filter(Boolean))
+		.transform(originList)
 		.pipe(
 			z.array(
 				z.string().refine(

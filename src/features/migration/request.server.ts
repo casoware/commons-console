@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "#/db";
-import { env } from "#/env";
+import { fromOwnPage } from "#/lib/origin.server";
 import { requireActor } from "../access/access.server";
 import { MigrationError, store } from "./files.server";
 import type { Edit, Trial } from "./input";
@@ -73,7 +73,7 @@ export async function migrationRequest({ request }: { request: Request }) {
 				actor,
 				z.uuid().parse(new URL(request.url).searchParams.get("id")),
 			);
-		if (request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin)
+		if (!fromOwnPage(request))
 			return new Response(null, { status: 403, headers });
 		const id = await store.stage(db, actor, request);
 		return Response.json({ id }, { headers });

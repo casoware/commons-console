@@ -37,7 +37,11 @@ import { recordChange } from "#/features/account/record.server";
 import { confirmFirst } from "#/features/account/step-up";
 import { recentlyConfirmed } from "#/features/account/step-up.server";
 import { attempt, forgive } from "#/features/account/throttle.server";
-import { atAdditionalOrigin, fromOwnPage } from "#/lib/origin.server";
+import {
+	additionalOrigins,
+	atAdditionalOrigin,
+	fromOwnPage,
+} from "#/lib/origin.server";
 
 const socialProviders = {
 	...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
@@ -179,7 +183,7 @@ const enrolling = new WeakSet<Request>();
 export const auth = betterAuth({
 	appName: "Commons Console",
 	baseURL: env.APP_BASE_URL,
-	trustedOrigins: env.APP_ADDITIONAL_ORIGINS,
+	trustedOrigins: additionalOrigins,
 	secret: env.BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: "pg", transaction: true }),
 	verification: { storeIdentifier: "hashed" },
