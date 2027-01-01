@@ -16,7 +16,6 @@ import {
 	mailboxes as boxes,
 	mailEvents as events,
 	mailFiles as files,
-	mailPeople,
 	mailMessages as messages,
 	mailNotes as notes,
 	offices,
@@ -279,27 +278,6 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 					box,
 				)
 			: null;
-	// Whoever manages a mailbox sees how everybody signs. Only the person
-	// themselves changes it.
-	const signatures =
-		box && access?.manage && access.view
-			? await database
-					.select({
-						id: user.id,
-						name: user.name,
-						text: sql<string>`coalesce(${mailPeople.signature},'')`,
-					})
-					.from(user)
-					.leftJoin(mailPeople, eq(mailPeople.userId, user.id))
-					.where(
-						and(
-							right(a, "manage", box),
-							right(a, "view", box),
-							mayWork(person, box),
-						),
-					)
-					.orderBy(asc(user.name))
-			: [];
 	const held = box && access?.manage ? await listHeld(database, a, box) : [];
 	return {
 		available,
@@ -313,7 +291,6 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 		about: box ?? null,
 		summary,
 		counts,
-		signatures,
 		signing: { reply: await signing("reply"), send: await signing("send") },
 	};
 }

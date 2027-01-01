@@ -15,7 +15,8 @@ import {
 	RecoveryCodes,
 	secondary,
 } from "#/features/account/security";
-import { MailProfile } from "#/features/mail/profile";
+import { type Kept, kept } from "#/features/personal/model";
+import { PersonalSettings } from "#/features/personal/settings";
 import { authClient } from "#/lib/auth-client";
 
 export const Route = createFileRoute("/app/security")({
@@ -175,7 +176,7 @@ function Security() {
 	);
 
 	return (
-		<section className="max-w-lg space-y-6">
+		<section className="max-w-xl space-y-6">
 			<h1 className="text-2xl font-semibold">Account security</h1>
 			<output
 				aria-live="polite"
@@ -184,7 +185,7 @@ function Security() {
 				{message}
 			</output>
 
-			<Block title="Email address">
+			<Block of="address">
 				<p className="break-words text-sm">
 					{data.email} · links and codes go here
 				</p>
@@ -242,7 +243,7 @@ function Security() {
 				)}
 			</Block>
 
-			<Block title="Password">
+			<Block of="password">
 				<p className="text-sm">
 					{data.password
 						? "You have a password."
@@ -306,7 +307,7 @@ function Security() {
 			</Block>
 
 			{(data.providers.length > 0 || data.linked.length > 0) && (
-				<Block title="Google and Facebook">
+				<Block of="social">
 					{data.linked.map((provider) => (
 						<div
 							key={provider}
@@ -348,7 +349,7 @@ function Security() {
 				</Block>
 			)}
 
-			<Block title="Authenticator app">
+			<Block of="authenticator">
 				<p className="text-sm">
 					{data.authenticator
 						? "Your authenticator is set up."
@@ -513,7 +514,7 @@ function Security() {
 				{codes.length > 0 && open === null && <RecoveryCodes codes={codes} />}
 			</Block>
 
-			<Block title="Signed-in devices">
+			<Block of="devices">
 				<ul className="divide-y text-sm">
 					{data.sessions.map((session) => (
 						<li
@@ -565,15 +566,17 @@ function Security() {
 					</button>
 				)}
 			</Block>
-			<MailProfile userId={data.email} />
+			<PersonalSettings />
 			<RecoveryPanel options={data.recovery} />
 		</section>
 	);
 }
-function Block({ title, children }: { title: string; children: ReactNode }) {
+// What nobody else can set for the person has an entry in `kept`. Everything
+// else belongs into `PersonalSettings`, which an administrator also gets.
+function Block({ of, children }: { of: Kept; children: ReactNode }) {
 	return (
 		<section className="space-y-3 border-t pt-5">
-			<h2 className="font-medium">{title}</h2>
+			<h2 className="font-medium">{kept[of].title}</h2>
 			{children}
 		</section>
 	);

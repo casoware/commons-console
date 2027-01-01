@@ -4,6 +4,7 @@ import {
 	inForce,
 	publicSiteEnabled,
 } from "#/features/access/access-sql.server";
+import { wants } from "#/features/notifications/choices.server";
 import { type Database, today } from "#/features/properties/access.server";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 
@@ -26,7 +27,7 @@ export async function reminders(db: Database) {
  insert into meeting_reminder(meeting_id,revision,recipient_id)
  select distinct m.id,m.revision,g.viewer from meeting m cross join viewers g
  join "user" u on u.id=g.viewer and ${enrolled(sql`u.id`)}
- where m.approved_at is not null and m.cancelled_at is null and m.remind_at<=now() and m.starts_at>now()
+ where ${wants(sql`u.id`, "meeting.reminder", "app")} and m.approved_at is not null and m.cancelled_at is null and m.remind_at<=now() and m.starts_at>now()
  and ((m.audience='public' and ${publicSiteEnabled()}) or
  (m.audience in ('officer','board','committee') and g.role=m.audience and g.property_id is null) or
  (m.audience='members' and g.role in ('resident','owner') and exists(

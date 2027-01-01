@@ -4,7 +4,6 @@ import { type Actor, requireActor } from "../access/access.server";
 import { act, inbox } from "./inbox.server";
 import { saveDraft } from "./outbound.server";
 import { visit } from "./presence.server";
-import { readProfile, saveProfile } from "./profile.server";
 import { readSetup, saveSetup, testSetup } from "./setup.server";
 
 const service = {
@@ -15,8 +14,6 @@ const service = {
 	saveSetup,
 	testSetup,
 	visit,
-	readProfile,
-	saveProfile,
 };
 export async function request<T>(
 	headers: Headers,

@@ -10,6 +10,8 @@ import {
 import { mailboxes as boxes, mailThreads as threads, user } from "#/db/schema";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { getLogger } from "#/integrations/observability/runtime.server";
+import type { NoticeKey } from "../notifications/catalog";
+import { wants } from "../notifications/choices.server";
 import { mayRead, mayWork } from "./people.server";
 import type { Tx } from "./rights.server";
 
@@ -28,9 +30,7 @@ const create: Notify = async (tx, input, channels) => {
 	return createNotificationInTransaction(tx, input, channels);
 };
 
-type Preference = "notify_new" | "notify_assigned" | "notify_followed";
-const wants = (preference: Preference) =>
-	sql`not exists(select 1 from mail_person choice where choice.user_id="user"."id" and not choice.${sql.raw(preference)})`;
+const person = sql`"user"."id"`;
 // Another notice of the same thing within a quarter of an hour adds nothing.
 // It also keeps a flood of incoming mail from becoming a flood of email.
 const notJustTold = (type: string, key: string, value: string) =>
@@ -40,8 +40,21 @@ const notJustTold = (type: string, key: string, value: string) =>
 // as a new message, and that one would cause the next notice.
 const reachable = sql<boolean>`not exists(select 1 from mailbox own where lower("user"."email")=any(array_append(own.aliases,own.address)))`;
 
-const people = (tx: Tx, where: SQL | undefined) =>
-	tx.select({ id: user.id, reachable }).from(user).where(where);
+// Of these people, those who want to hear about it. Email only goes where a
+// person wants it too.
+const people = (
+	tx: Tx,
+	notice: NoticeKey,
+	mailboxId: string,
+	where: SQL | undefined,
+) =>
+	tx
+		.select({
+			id: user.id,
+			reachable: sql<boolean>`(${reachable} and ${wants(person, notice, "email", mailboxId)})`,
+		})
+		.from(user)
+		.where(and(where, wants(person, notice, "app", mailboxId)));
 const plain = (text: string, max = 100) =>
 	text
 		.replace(/[<>\p{Cc}]/gu, " ")
@@ -114,11 +127,9 @@ export async function tellAssigned(
 		tx,
 		await people(
 			tx,
-			and(
-				eq(user.id, to),
-				mayWork(sql`"user"."id"`, mailboxId),
-				wants("notify_assigned"),
-			),
+			"mail.assigned",
+			mailboxId,
+			and(eq(user.id, to), mayWork(person, mailboxId)),
 		),
 		box,
 		{
@@ -148,9 +159,10 @@ export async function tellNew(
 		tx,
 		await people(
 			tx,
+			"mail.new",
+			mailboxId,
 			and(
-				mayWork(sql`"user"."id"`, mailboxId),
-				wants("notify_new"),
+				mayWork(person, mailboxId),
 				except.length ? notInArray(user.id, except) : undefined,
 				notJustTold("mail.new", "mailboxId", mailboxId),
 			),
@@ -201,9 +213,10 @@ export async function tellFollowers(
 			tx,
 			await people(
 				tx,
+				"mail.followed",
+				mailboxId,
 				and(
 					inArray(user.id, others),
-					wants("notify_followed"),
 					notJustTold("mail.followed", "threadId", threadId),
 				),
 			),

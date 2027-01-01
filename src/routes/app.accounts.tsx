@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import {
 	readAccounts,
 	updateAccount,
@@ -14,6 +15,9 @@ import { confirmed } from "#/features/account/confirm";
 import { button, input, secondary } from "#/features/account/security";
 import { willHold } from "#/features/outbound/model";
 import { heldAmong } from "#/features/outbound/outbound.functions";
+import { Bulk } from "#/features/personal/bulk";
+import { kept, keptElsewhere } from "#/features/personal/model";
+import { PersonalSettings } from "#/features/personal/settings";
 
 export const Route = createFileRoute("/app/accounts")({
 	loader: () => readAccounts(),
@@ -42,19 +46,57 @@ const methods: Record<string, string> = {
 	facebook: "Facebook",
 };
 type Panel = "close" | "reopen" | "address";
+const id = (a: AccountRow) => a.id;
 
 function AccountsPage() {
 	const data = Route.useLoaderData();
 	const router = useRouter();
 	const [filter, setFilter] = useState<Filter>("open");
 	const [search, setSearch] = useState("");
-	const [open, setOpen] = useState<{ id: string; panel: Panel } | null>(null);
+	const [open, setOpen] = useState<{
+		id: string;
+		panel: Panel | "settings";
+	} | null>(null);
+	const [picked, setPicked] = useState<string[]>([]);
 	const [sure, setSure] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [shared, setShared] = useState(false);
+	const zone = data?.zone;
+	const dates = useMemo(() => zonedFormat(zone ?? "UTC"), [zone]);
+	const columns = useMemo(
+		(): Column<AccountRow>[] => [
+			{
+				title: "Name",
+				value: (a) => a.name.toLowerCase(),
+				show: (a) => (a.self ? `${a.name} (you)` : a.name),
+				opens: true,
+			},
+			{ title: "Address", value: (a) => a.address, wide: true },
+			{
+				title: "Holds",
+				value: (a) => a.holds.join(", "),
+				show: (a) =>
+					a.holds.length > 2
+						? `${a.holds.slice(0, 2).join(", ")} and ${a.holds.length - 2} more`
+						: a.holds.join(", "),
+				wide: true,
+			},
+			{
+				title: "Last sign-in",
+				value: (a) => a.lastSignInAt?.getTime() ?? 0,
+				show: (a) =>
+					a.lastSignInAt
+						? dates.format(a.lastSignInAt)
+						: a.verified
+							? "Not recorded"
+							: "Never",
+				wide: true,
+			},
+		],
+		[dates],
+	);
 	if (!data) return <p>Accounts unavailable.</p>;
-	const dates = zonedFormat(data.zone);
 	const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 	const rows = data.accounts.filter((a) => {
 		const text = [a.name, a.address, ...a.people, ...a.holds]
@@ -87,7 +129,11 @@ function AccountsPage() {
 			setBusy(false);
 		}
 	}
-	const toggle = (a: AccountRow, panel: Panel, text: string) => {
+	// Nobody is chosen whom the filter hides, and nobody changes themselves here.
+	const choosable = (a: AccountRow) => !a.self && !a.closedAt;
+	const offered = rows.filter(choosable).map(id);
+	const chosen = picked.filter((one) => offered.includes(one));
+	const toggle = (a: AccountRow, panel: Panel | "settings", text: string) => {
 		const active = open?.id === a.id && open.panel === panel;
 		return (
 			<button
@@ -100,7 +146,7 @@ function AccountsPage() {
 					setOpen(active ? null : { id: a.id, panel });
 				}}
 			>
-				{active ? "Cancel" : text}
+				{active ? (panel === "settings" ? "Close settings" : "Cancel") : text}
 			</button>
 		);
 	};
@@ -158,9 +204,31 @@ function AccountsPage() {
 					</select>
 				</label>
 			</div>
-			<ul className="divide-y rounded-xl border bg-card">
-				{rows.map((a) => (
-					<li key={a.id} className="space-y-3 p-4 text-sm">
+			{offered.length > 0 && (
+				<label className="block text-sm">
+					<input
+						type="checkbox"
+						checked={chosen.length === offered.length}
+						onChange={(e) => setPicked(e.target.checked ? offered : [])}
+					/>{" "}
+					Choose everybody listed except yourself
+				</label>
+			)}
+			<Bulk userIds={chosen} done={() => router.invalidate()} />
+			<Listing
+				label="Accounts"
+				rows={rows}
+				columns={columns}
+				id={id}
+				empty="No matching accounts."
+				pick={{
+					ids: chosen,
+					change: setPicked,
+					can: choosable,
+					name: (a) => a.name,
+				}}
+				detail={(a) => (
+					<article className="space-y-3 rounded-xl border bg-card p-4 text-sm">
 						<div className="grid min-w-0 gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
 							<div className="min-w-0">
 								<h2 className="break-words font-semibold">
@@ -259,6 +327,7 @@ function AccountsPage() {
 									toggle(a, "reopen", "Reopen")
 								) : (
 									<>
+										{toggle(a, "settings", "Settings")}
 										{toggle(a, "address", "Change address")}
 										{a.sessions > 0 &&
 											twice(`out ${a.id}`, "Sign out everywhere", () =>
@@ -272,7 +341,10 @@ function AccountsPage() {
 								)}
 							</div>
 						)}
-						{open?.id === a.id && (
+						{open?.id === a.id && open.panel === "settings" && (
+							<Managed account={a} />
+						)}
+						{open?.id === a.id && open.panel !== "settings" && (
 							<Change
 								key={open.panel}
 								account={a}
@@ -282,15 +354,64 @@ function AccountsPage() {
 								save={save}
 							/>
 						)}
-					</li>
-				))}
-				{!rows.length && (
-					<li className="p-4 text-sm text-muted-foreground">
-						No matching accounts.
-					</li>
+					</article>
 				)}
-			</ul>
+			/>
 		</section>
+	);
+}
+
+/** What a person sees under Account security, for an administrator to fill in. */
+function Managed({ account }: { account: AccountRow }) {
+	const { id, name, verified } = account;
+	return (
+		<div className="min-w-0 max-w-xl space-y-6 rounded-lg border p-3 sm:p-4">
+			<p>
+				{name} sees in the account history what you change, and can change it
+				back.
+			</p>
+			<PersonalSettings userId={id} />
+			<section className="space-y-3 border-t pt-5">
+				<h2 className="text-base font-medium">What only {name} can set</h2>
+				<dl className="space-y-2">
+					{[...Object.values(kept), ...keptElsewhere].map(({ title, why }) => (
+						<div key={title}>
+							<dt className="font-medium">{title}</dt>
+							<dd className="text-muted-foreground">{why}</dd>
+						</div>
+					))}
+				</dl>
+			</section>
+			<section className="space-y-2 border-t pt-5">
+				<h2 className="text-base font-medium">Trouble signing in</h2>
+				<ul className="list-disc space-y-1 pl-5">
+					{!verified && (
+						<li>
+							Never signed in: send the invitation again under{" "}
+							<Link to="/app/access" className="underline">
+								Offices and access
+							</Link>
+							, “Not signed in yet”.
+						</li>
+					)}
+					<li>
+						Forgotten password: an emailed link or code on the sign-in page.
+					</li>
+					<li>
+						Lost authenticator and recovery codes: a custodian starts the
+						recovery under{" "}
+						<Link to="/app/security" hash="recovery" className="underline">
+							Account security
+						</Link>
+						.
+					</li>
+					<li>
+						A lost or stolen device: “Sign out everywhere” above ends every
+						session.
+					</li>
+				</ul>
+			</section>
+		</div>
 	);
 }
 

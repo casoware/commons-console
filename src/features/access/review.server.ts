@@ -11,6 +11,8 @@ import {
 } from "#/db/schema";
 import { defineJob } from "#/integrations/jobs/types";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
+import type { NoticeKey } from "../notifications/catalog";
+import { wants } from "../notifications/choices.server";
 import { type Database, today, zone } from "../properties/access.server";
 import {
 	type Actor,
@@ -83,13 +85,18 @@ export async function dueDecisions(db: Database, a: Actor) {
 export type DueDecisions = Awaited<ReturnType<typeof dueDecisions>>;
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-type Notify = (tx: Tx, input: NotificationInput) => Promise<unknown>;
-// People in office may not sign in for weeks, so it also goes out by email.
-const notify: Notify = async (tx, input) => {
+type Notify = (
+	tx: Tx,
+	input: NotificationInput,
+	channels: "email"[],
+) => Promise<unknown>;
+// People in office may not sign in for weeks, so it also goes out by email,
+// unless they turned that off.
+const notify: Notify = async (tx, input, channels) => {
 	const { createNotificationInTransaction } = await import(
 		"#/integrations/notifications/transaction.server"
 	);
-	return createNotificationInTransaction(tx, input, ["email"]);
+	return createNotificationInTransaction(tx, input, channels);
 };
 
 // Everyone who can act on it, by a right of their own or of an office they hold.
@@ -112,23 +119,25 @@ export async function remindReviews(
 	return db.transaction(async (tx) => {
 		// Two runs at once would ask twice.
 		await tx.execute(sql`select pg_advisory_xact_lock(435975, 2)`);
-		const readers = async (action: string) =>
+		const readers = async (action: string, notice: NoticeKey) =>
 			(
-				await tx.execute<{ id: string }>(
-					sql`select h.id from ${holders(action)} h where ${enrolled(sql`h.id`)} order by 1`,
+				await tx.execute<{ id: string; email: boolean }>(
+					sql`select h.id, ${wants(sql`h.id`, notice, "email")} as email from ${holders(action)} h
+ where ${enrolled(sql`h.id`)} and ${wants(sql`h.id`, notice, "app")} order by 1`,
 				)
 			).rows;
 		const waiting = (due: SQL, last: SQL) =>
 			sql`${due} and (${last} is null or ${last}<=statement_timestamp()-interval '30 days')`;
 		let sent = 0;
 		const ask = async (
-			to: { id: string }[],
+			to: { id: string; email: boolean }[],
 			input: Omit<NotificationInput, "recipientId">,
 		) => {
-			for (const { id } of to) await send(tx, { ...input, recipientId: id });
+			for (const { id, email } of to)
+				await send(tx, { ...input, recipientId: id }, email ? ["email"] : []);
 			sent += to.length;
 		};
-		const administrators = await readers("access.manage");
+		const administrators = await readers("access.manage", "access.review");
 		if (administrators.length) {
 			const now = { remindedAt: sql`statement_timestamp()` };
 			const seats = await tx
@@ -160,7 +169,7 @@ export async function remindReviews(
 					].join("\n\n"),
 				});
 		}
-		const clerks = await readers("properties.correct");
+		const clerks = await readers("properties.correct", "properties.review");
 		if (clerks.length) {
 			const homes = await tx
 				.update(links)

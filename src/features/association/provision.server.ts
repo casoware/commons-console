@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { association, user } from "#/db/schema";
+import { startNotices } from "#/features/notifications/choices.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -14,10 +15,12 @@ export async function provision(
 	values: { name: string; email: string; administrator?: true },
 ) {
 	return database.transaction(async (tx) => {
-		await tx
+		const [made] = await tx
 			.insert(user)
 			.values({ id: randomUUID(), name: values.name, email: values.email })
-			.onConflictDoNothing({ target: user.email });
+			.onConflictDoNothing({ target: user.email })
+			.returning({ id: user.id });
+		if (made) await startNotices(tx, made.id);
 		if (!values.administrator) return;
 		const [candidate] = await tx
 			.select({ id: user.id, name: user.name })

@@ -16,3 +16,9 @@ export const mayUse = (person: SQLWrapper, mailboxId: Id) =>
 export const mayWork = (person: SQLWrapper, mailboxId: Id) =>
 	sql<boolean>`(${mayRead(person, mailboxId)} and ${has(person, "mailbox.reply", mailboxId)}
  and not exists(select 1 from mailbox retired where retired.id=${mailboxId} and retired.retired_at is not null))`;
+/**
+ * Holds a right to read or write here, whether or not they can use it yet. What
+ * is set up for a person before their first sign-in goes by this.
+ */
+export const mayHold = (person: SQLWrapper, mailboxId: Id) =>
+	sql<boolean>`(${has(person, "mailbox.view", mailboxId)} or ${has(person, "mailbox.reply", mailboxId)} or ${has(person, "mailbox.send", mailboxId)})`;

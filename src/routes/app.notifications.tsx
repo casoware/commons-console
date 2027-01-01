@@ -34,7 +34,10 @@ function NotificationsPage() {
 		<section className="space-y-6">
 			<h1 className="text-3xl font-semibold">Notifications</h1>
 			<p className="text-muted-foreground">
-				Your activity, saved here for you.
+				Your activity, saved here for you.{" "}
+				<Link to="/app/security" hash="notices" className="underline">
+					Choose what you hear about
+				</Link>
 			</p>
 			<label className="flex items-center gap-2">
 				<input
@@ -74,6 +77,17 @@ function NotificationsPage() {
 												className="mt-3 mr-4 inline-block underline"
 											>
 												Open
+											</Link>
+										</>
+									) : notification.type === "account.managed" ? (
+										<>
+											<p>{notification.body.split("\n\nOpen it: ")[0]}</p>
+											<Link
+												to="/app/security"
+												hash="history"
+												className="mt-3 mr-4 inline-block underline"
+											>
+												See what changed
 											</Link>
 										</>
 									) : (

@@ -3,7 +3,7 @@ import {
 	getRequestHeaders,
 	setResponseHeader,
 } from "@tanstack/react-start/server";
-import { beat, draft, lookup, operation, profile, setupAction } from "./input";
+import { beat, draft, lookup, operation, setupAction } from "./input";
 
 export const readInbox = createServerFn({ method: "POST" })
 	.validator(lookup)
@@ -30,21 +30,6 @@ export const visitThread = createServerFn({ method: "POST" })
 		setResponseHeader("Cache-Control", "private, no-store");
 		const { request } = await import("./request.server");
 		return request(getRequestHeaders(), (m, db, a) => m.visit(db, a, data));
-	});
-export const readMailProfile = createServerFn({ method: "GET" }).handler(
-	async () => {
-		setResponseHeader("Cache-Control", "private, no-store");
-		const { request } = await import("./request.server");
-		return request(getRequestHeaders(), (m, db, a) => m.readProfile(db, a));
-	},
-);
-export const saveMailProfile = createServerFn({ method: "POST" })
-	.validator(profile)
-	.handler(async ({ data }) => {
-		const { request } = await import("./request.server");
-		return request(getRequestHeaders(), (m, db, a) =>
-			m.saveProfile(db, a, data),
-		);
 	});
 // Carries a password in one direction only. Nothing returned contains it.
 export const mailboxSetup = createServerFn({ method: "POST" })

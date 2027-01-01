@@ -11,8 +11,12 @@ import {
 	auditEvents,
 	heldMail,
 	mailRestriction,
+	offices,
+	officeTerms,
+	personalSettings,
 	protectionSettings,
 	session,
+	sessionOffice,
 	user,
 	verification,
 } from "#/db/schema";
@@ -708,6 +712,47 @@ describe("account lifecycle", () => {
 			"email address of your account was changed",
 		);
 		expect(await (await byCode(newEmail)).verified()).toBe(true);
+	}, 60000);
+
+	it("acts after a sign-in for the office that was chosen, while it is held", async () => {
+		const { id, email } = await person();
+		const [office] = await db
+			.insert(offices)
+			.values({ title: `Office ${id}`, kind: "officer" })
+			.returning();
+		await db.insert(officeTerms).values({
+			userId: id,
+			officeId: office.id,
+			startsAt: new Date(0),
+		});
+		const acts = async () => {
+			await db.delete(session).where(eq(session.userId, id));
+			await byCode(email);
+			return (
+				await db
+					.select({ officeId: sessionOffice.officeId })
+					.from(sessionOffice)
+					.innerJoin(session, eq(session.id, sessionOffice.sessionId))
+					.where(eq(session.userId, id))
+			).map((row) => row.officeId);
+		};
+		try {
+			expect(await acts()).toEqual([]);
+			await db
+				.insert(personalSettings)
+				.values({ userId: id, actingAs: "office", officeId: office.id });
+			expect(await acts()).toEqual([office.id]);
+			await db
+				.update(officeTerms)
+				.set({ endsAt: new Date() })
+				.where(eq(officeTerms.officeId, office.id));
+			expect(await acts()).toEqual([]);
+		} finally {
+			await db.delete(personalSettings).where(eq(personalSettings.userId, id));
+			await db.delete(session).where(eq(session.userId, id));
+			await db.delete(officeTerms).where(eq(officeTerms.officeId, office.id));
+			await db.delete(offices).where(eq(offices.id, office.id));
+		}
 	}, 60000);
 
 	it("lists sessions without their tokens and ends only its own", async () => {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { defineJob } from "#/integrations/jobs/types";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 import { inForce } from "../access/access-sql.server";
+import { wants } from "../notifications/choices.server";
 import { type Database, today } from "../properties/access.server";
 
 export async function remindVendors(database: Database) {
@@ -29,6 +30,7 @@ export async function remindVendors(database: Database) {
  join office o on o.id=v.responsible_office_id and o.kind='officer'
  join office_term t on t.office_id=o.id and ${inForce("t")}
  join "user" u on u.id=t.user_id and u.email_verified and u.two_factor_enabled
+ and ${wants(sql`u.id`, "vendor.reminder", "app")}
  join allowed g on g.office_id=o.id and g.action='vendors.view'
  where d.record_id is null or exists(select 1 from allowed p where p.office_id=o.id and p.action='vendors.private')
  on conflict do nothing returning recipient_id`);

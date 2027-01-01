@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { button, input, secondary } from "#/features/account/security";
-import { Body } from "#/features/site/published";
+import { MailboxPeople } from "#/features/personal/mailbox-people";
 import { Held } from "./held";
 import { Connection } from "./setup";
 import {
@@ -154,31 +154,14 @@ export function Manage({
 						</button>
 					</div>
 				</form>
-				{data.signatures.length > 0 && (
-					<details>
-						<summary className="cursor-pointer">
-							How each person signs here
-						</summary>
-						<p className={`${minor} my-2`}>
-							Only the person can change their signature, under Account
-							security.
-						</p>
-						<ul className="grid gap-3">
-							{data.signatures.map((person) => (
-								<li key={person.id} className="border-l-2 pl-3">
-									<strong>{person.name}</strong>
-									{person.text ? (
-										<Body text={person.text} />
-									) : (
-										<p className={minor}>
-											No signature. Their name and office are used.
-										</p>
-									)}
-								</li>
-							))}
-						</ul>
-					</details>
-				)}
+				<details>
+					<summary className="cursor-pointer font-semibold">
+						People: notices and signatures
+					</summary>
+					<div className="mt-3">
+						<MailboxPeople box={box} />
+					</div>
+				</details>
 				<div className={row}>
 					<span className={minor}>Mailbox ID for the server command</span>
 					<button

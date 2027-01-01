@@ -38,7 +38,10 @@ export function RecoveryPanel({
 		}
 	}
 	return (
-		<section className="grid min-w-0 gap-3 border-t pt-5 text-sm">
+		<section
+			id="recovery"
+			className="grid min-w-0 scroll-mt-20 gap-3 border-t pt-5 text-sm"
+		>
 			<h2 className="text-lg font-semibold">Recover another account</h2>
 			<p>
 				Verify the person under the association’s policy and add the evidence

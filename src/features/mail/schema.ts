@@ -301,12 +301,13 @@ export const mailEvents = pgTable(
 		index("mail_event_person_idx").on(t.personId),
 	],
 );
-// How one person works in the shared mailboxes. Only that person changes it.
+// The signature of a person, for every shared mailbox.
 export const mailPeople = pgTable("mail_person", {
 	userId: text("user_id")
 		.primaryKey()
 		.references(() => user.id),
 	signature: text("signature").notNull().default(""),
+	// Before `notice_choice`, which the upgrade filled from these. Nothing reads them.
 	notifyNew: boolean("notify_new").notNull().default(true),
 	notifyAssigned: boolean("notify_assigned").notNull().default(true),
 	notifyFollowed: boolean("notify_followed").notNull().default(true),

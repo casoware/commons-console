@@ -9,6 +9,7 @@ import {
 } from "#/features/association/association.functions";
 import { channels, logoLimit, settings } from "#/features/association/settings";
 import { MailLimits, SharedAddresses } from "#/features/outbound/settings";
+import { NoticeDefaults } from "#/features/personal/defaults";
 import { RequestLimits } from "#/features/protection/settings";
 
 export const Route = createFileRoute("/app/settings")({
@@ -309,6 +310,7 @@ function SettingsPage() {
 					</button>
 				</div>
 			</form>
+			<NoticeDefaults />
 			<MailLimits />
 			<SharedAddresses />
 			<RequestLimits />

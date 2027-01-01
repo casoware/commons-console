@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { user } from "#/db/schema";
 import { env } from "#/env";
+import { wants } from "#/features/notifications/choices.server";
 import type { HeldKind } from "#/features/outbound/model";
 import { mailName, sentBy } from "#/features/site/name.server";
 import { publications } from "#/features/site/schema";
@@ -173,7 +174,12 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 		.innerJoin(publications, eq(publications.id, submissions.revisionId))
 		.where(eq(submissions.id, claim.submissionId));
 	const [reader] = row ? await reviewers(db, row, claim.userId) : [];
-	if (!reader) {
+	// The latest choice counts, also for what was queued before it.
+	const [told] = await db
+		.select({ email: wants(sql`"user"."id"`, "forms.review", "email") })
+		.from(user)
+		.where(eq(user.id, claim.userId));
+	if (!reader || !told?.email) {
 		await settle("skipped");
 		return { skipped: true };
 	}

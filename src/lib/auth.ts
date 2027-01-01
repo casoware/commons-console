@@ -37,6 +37,7 @@ import { recordChange } from "#/features/account/record.server";
 import { confirmFirst } from "#/features/account/step-up";
 import { recentlyConfirmed } from "#/features/account/step-up.server";
 import { count, forgive, ruleOf } from "#/features/account/throttle.server";
+import { startSession } from "#/features/personal/personal.server";
 import {
 	admit,
 	network,
@@ -46,6 +47,7 @@ import {
 } from "#/features/protection/guard.server";
 import { type Rule, waitText } from "#/features/protection/model";
 import { boundedBody } from "#/integrations/import-export/csv.server";
+import { getLogger } from "#/integrations/observability/runtime.server";
 import {
 	additionalOrigins,
 	atAdditionalOrigin,
@@ -263,6 +265,10 @@ export const auth = betterAuth({
 						.update(user)
 						.set({ lastSignInAt: created.createdAt })
 						.where(eq(user.id, created.userId));
+					// Somebody who cannot start as they chose still signs in.
+					await startSession(db, created.id, created.userId).catch(() =>
+						getLogger().error({}, "The office to act for could not be set"),
+					);
 				},
 			},
 		},

@@ -10,17 +10,19 @@ import {
 } from "#/lib/realtime-hub.server";
 import { type Actor, readActor } from "../access/access.server";
 import { association, associations } from "../migration/testing";
+import type { NoticeKey } from "../notifications/catalog";
 import { changeHeld } from "../outbound/held.server";
+import { change } from "../personal/model";
+import { mailboxPeople, saveSettings } from "../personal/personal.server";
 import { attachmentStore } from "./attachments.server";
 import { configureMail } from "./credentials.server";
 import { importMail } from "./inbound.server";
 import { act, inbox } from "./inbox.server";
-import { type Draft, type Lookup, operation, profile } from "./input";
+import { type Draft, type Lookup, operation } from "./input";
 import type { Notify } from "./notices.server";
 import { deliver, processDelivery, saveDraft } from "./outbound.server";
 import { composeMail } from "./outgoing.server";
 import { forgetAfter, visit } from "./presence.server";
-import { readProfile, saveProfile } from "./profile.server";
 
 const associated = associations();
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
@@ -500,20 +502,12 @@ it("signs as the person who presses send, in the office they act for", () =>
 		});
 
 		// A message that failed for one person goes out under the next one's name.
-		const sign = (signature: string) =>
-			profile.parse({
-				signature,
-				notifyNew: true,
-				notifyAssigned: true,
-				notifyFollowed: true,
-			});
-		await saveProfile(o.db, everyOffice, sign("Ann\n**{office}**"));
-		await saveProfile(
-			o.db,
+		const sign = (who: Actor, signature: string) =>
+			saveSettings(o.db, who, {}, change.parse({ signature }));
+		await sign(everyOffice, "Ann\n**{office}**");
+		await sign(
 			ben,
-			sign(
-				"Ben <script>alert(1)</script>\n[Forms](https://example.test/forms)",
-			),
+			"Ben <script>alert(1)</script>\n[Forms](https://example.test/forms)",
 		);
 		const second = await o.receive("Second");
 		const failed = await o.write(everyOffice, second);
@@ -543,24 +537,18 @@ it("signs as the person who presses send, in the office they act for", () =>
 			},
 		);
 		// What went out stays as it was.
-		await saveProfile(o.db, ben, sign("Somebody new"));
+		await sign(ben, "Somebody new");
 		expect(
 			(await o.open(ben, second.threadId))?.contents.at(-1)?.signature,
 		).toContain("Ben <script>");
 
 		const manager = await o.member("Cleo Park", "view", "manage");
 		const sees = async (who: Actor) =>
-			(
-				await inbox(o.db, who, {
-					view: "all",
-					q: "",
-					page: 0,
-					mailboxId: o.box.id,
-				})
-			).signatures.find((x) => x.name === "Ben Ortiz")?.text;
+			(await mailboxPeople(o.db, who, o.box.id)).find(
+				(x) => x.name === "Ben Ortiz",
+			)?.signature;
 		expect(await sees(manager)).toBe("Somebody new");
 		expect(await sees(ben)).toBeUndefined();
-		expect(await readProfile(o.db, await o.member("No Mail"))).toBeNull();
 		expect(
 			JSON.stringify(await o.db.select().from(s.auditEvents)),
 		).not.toContain("Somebody new");
@@ -690,13 +678,16 @@ it("reopens a closed conversation and tells those who want to know", () =>
 			.update(s.user)
 			.set({ email: o.box.address })
 			.where(eq(s.user.id, loop.userId));
-		const choices = {
-			signature: "",
-			notifyNew: true,
-			notifyAssigned: true,
-			notifyFollowed: true,
-		};
-		await saveProfile(o.db, ben, { ...choices, notifyNew: false });
+		const off = (who: Actor, notice: NoticeKey) =>
+			saveSettings(
+				o.db,
+				who,
+				{},
+				{
+					notices: [{ notice, app: false, email: false }],
+				},
+			);
+		await off(ben, "mail.new");
 		const message = await o.receive("Broken gate", { body: "Secret words" });
 		// An account with the address of the mailbox gets no email to answer itself.
 		expect(o.told.map((n) => [n.to, n.type, n.channels]).sort()).toEqual(
@@ -733,7 +724,7 @@ it("reopens a closed conversation and tells those who want to know", () =>
 		expect(o.told.every((n) => n.type === "mail.followed")).toBe(true);
 
 		await o.run(ann, { kind: "follow", threadId, following: false });
-		await saveProfile(o.db, ben, { ...choices, notifyFollowed: false });
+		await off(ben, "mail.followed");
 		o.told.length = 0;
 		await o.db.delete(s.notifications);
 		await o.receive("Re: Broken gate", { answers: message.headerId });

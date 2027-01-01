@@ -38,6 +38,7 @@ import {
 } from "../account/mail.server";
 import { restoreMailbox, retireMailbox } from "../mail/retire.server";
 import { readsAny } from "../matters/access.server";
+import { startNotices } from "../notifications/choices.server";
 import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
@@ -626,6 +627,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					await tx
 						.insert(user)
 						.values({ id: invited, name: input.name, email: input.email });
+					await startNotices(tx, invited);
 					if (input.officeId) {
 						ensure(
 							expectedEnd &&

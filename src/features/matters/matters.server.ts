@@ -40,6 +40,7 @@ import {
 } from "../account/mail.server";
 import { allowed, choices } from "../correspondence/links.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
+import { wants } from "../notifications/choices.server";
 import { type Database, ensure, today } from "../properties/access.server";
 import { finder, shortAddress } from "../properties/address";
 import { sentBy } from "../site/name.server";
@@ -632,6 +633,7 @@ export async function changeMatter(
 						// Drizzle drops the table of a column in a single-table selection.
 						ok: elevated(sql`"user".id`),
 						later: sql<boolean>`${x.endsOn}::date is null or ${x.endsOn}::date>${today}`,
+						told: wants(sql`"user".id`, "matters.added", "email"),
 					})
 					.from(user)
 					.where(eq(user.id, x.userId));
@@ -648,7 +650,7 @@ export async function changeMatter(
 					write: x.write,
 					endsOn: x.endsOn,
 				});
-				await mail(notice(account, id), tx);
+				if (account.told) await mail(notice(account, id), tx);
 				break;
 			}
 			case "remove": {

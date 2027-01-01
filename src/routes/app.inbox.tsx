@@ -5,6 +5,7 @@ import { z } from "zod";
 import { button, input, secondary } from "#/features/account/security";
 import { Compose, type Editing } from "#/features/mail/compose";
 import { Conversation } from "#/features/mail/conversation";
+import { folders, moreFolders as more } from "#/features/mail/folders";
 import { type Lookup, operation } from "#/features/mail/input";
 import { ConversationList } from "#/features/mail/list";
 import {
@@ -22,37 +23,26 @@ import {
 	type Update,
 } from "#/features/mail/view";
 import { changeHeld } from "#/features/outbound/outbound.functions";
+import { readInboxStart } from "#/features/personal/personal.functions";
 
 export const Route = createFileRoute("/app/inbox")({
 	validateSearch: z.object({ threadId: z.uuid().optional() }),
 	component: InboxPage,
+	loader: () => readInboxStart(),
 	gcTime: 0,
 	preload: false,
 });
-const folders = {
-	open: "Open",
-	unassigned: "Unassigned",
-	mine: "Mine",
-	assigned: "Assigned",
-	waiting: "Pending",
-	resolved: "Closed",
-} satisfies Partial<Record<Lookup["view"], string>>;
-const more = {
-	unread: "Unread",
-	due: "Follow-up due",
-	drafts: "My drafts",
-	sent: "Sent",
-	review: "Delivery problems",
-	all: "All conversations",
-} satisfies Partial<Record<Lookup["view"], string>>;
 const initial: Lookup = { page: 0, q: "", view: "open" };
 
 function InboxPage() {
 	const { user, access } = Route.useRouteContext();
 	const { threadId } = Route.useSearch();
+	const start = Route.useLoaderData();
 	const [filter, setFilter] = useState<Lookup>({
 		...initial,
-		...(threadId ? { view: "all" as const, threadId } : {}),
+		...(threadId
+			? { view: "all" as const, threadId }
+			: { view: start.folder, mailboxId: start.mailboxId ?? undefined }),
 	});
 	const [editor, setEditor] = useState<Editing>();
 	const [notice, setNotice] = useState("");
@@ -152,6 +142,9 @@ function InboxPage() {
 		);
 	if (!data) return <p>Loading inbox…</p>;
 	const { available, rows, detail } = data;
+	// The mailbox to start with can belong to an office they do not act for now.
+	if (filter.mailboxId && !available.some((b) => b.id === filter.mailboxId))
+		setFilter({ ...filter, mailboxId: undefined });
 	const selected =
 		available.find((b) => b.id === filter.mailboxId) ??
 		(available.length === 1 ? available[0] : undefined);

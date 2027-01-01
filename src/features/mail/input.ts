@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { folderKeys } from "./folders";
 import { cleanSignature, signatureLimit } from "./signature";
 export const address = z.email().max(254).toLowerCase();
 export const line = z
@@ -48,22 +49,7 @@ export const lookup = z.strictObject({
 	mailboxId: id.optional(),
 	threadId: id.optional(),
 	q: z.string().trim().max(120).default(""),
-	view: z
-		.enum([
-			"open",
-			"waiting",
-			"resolved",
-			"unassigned",
-			"mine",
-			"assigned",
-			"due",
-			"unread",
-			"sent",
-			"drafts",
-			"review",
-			"all",
-		])
-		.default("open"),
+	view: z.enum(folderKeys).default("open"),
 	page: z.int().min(0).max(100000).default(0),
 });
 export type Lookup = z.infer<typeof lookup>;
@@ -222,20 +208,14 @@ export const beat = z.strictObject({
 	threadId: id,
 	doing: z.enum(["reading", "writing", "gone"]),
 });
-// How the person who is signed in works in the shared mailboxes.
-export const profile = z.strictObject({
-	signature: z
-		.string()
-		.max(4000)
-		.transform(cleanSignature)
-		.refine((text) => text.length <= signatureLimit.characters, {
-			message: `Use at most ${signatureLimit.characters} characters.`,
-		})
-		.refine((text) => text.split("\n").length <= signatureLimit.lines, {
-			message: `Use at most ${signatureLimit.lines} lines.`,
-		}),
-	notifyNew: z.boolean(),
-	notifyAssigned: z.boolean(),
-	notifyFollowed: z.boolean(),
-});
-export type Profile = z.input<typeof profile>;
+/** What a person writes below their messages. */
+export const ownSignature = z
+	.string()
+	.max(4000)
+	.transform(cleanSignature)
+	.refine((text) => text.length <= signatureLimit.characters, {
+		message: `Use at most ${signatureLimit.characters} characters.`,
+	})
+	.refine((text) => text.split("\n").length <= signatureLimit.lines, {
+		message: `Use at most ${signatureLimit.lines} lines.`,
+	});
