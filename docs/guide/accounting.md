@@ -24,7 +24,7 @@ A journal by fund, with budgets, bank reconciliation, reports and period close.
 - **Journal** and **Registers** show 20 records per page. Press a heading to sort by it, and a reference to open the record above the table.
 - **Journal**: **New journal entry** with a reference, date, lines and optional evidence. Every fund has to balance by itself. To fix a posted entry, use **Reverse entry** and post a new one.
 - **Budgets**: record allowances per fund and year. Amendments keep the earlier figures.
-- **Statements**: import a CSV or OFX file, or connect the read-only SimpleFIN feed. Pick the columns from the file’s own names. Confirm possible copies, then match each bank line, record it (fee, interest, transfer or other) or set it aside with a reason. An import posts nothing by itself. When a payout is less than the payments in it, choose them and record the difference as the [processing fee](../ACCOUNTING.md#processing-fees).
+- **Statements**: import a CSV or OFX file, or connect the read-only SimpleFIN feed. Pick the columns from the file’s own names. Confirm possible copies, then match each bank line, record it (fee, interest, transfer or other) or set it aside with a reason. An import posts nothing by itself. With the feed, the bank’s balance is compared with the register, pending lines wait in their own list, and messages from the bank appear above the lines. When a payout is less than the payments in it, choose them and record the difference as the [processing fee](../ACCOUNTING.md#processing-fees).
 
 ## Month and year end
 

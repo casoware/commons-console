@@ -30,7 +30,7 @@ Each line specifies a fund, one account ID or mapped purpose, debit or credit an
 
 ## Registers and budgets
 
-In **Registers**, assign each checking or savings register to a different asset account. Enter a confirmed zero opening date only when that account actually opened at zero. Otherwise record an opening entry with its offset in the journal. The balance stays unset until an opening is supplied. Record interest, fees and transfers from their bank line, or through the journal. A transfer between bank accounts within a fund credits the sending asset and debits the receiving asset. Add lines for splits. Follow a register reference to review the original posting, or record its cleared date separately. Filtering visible rows preserves the running balance. Choosing a fund recalculates activity for just that fund.
+In **Registers**, assign each checking or savings register to a different asset account. The bank’s name and the last three or four digits of the account are optional and help to recognize it. Enter a confirmed zero opening date only when that account actually opened at zero. Otherwise record an opening entry with its offset in the journal. The balance stays unset until an opening is supplied. Record interest, fees and transfers from their bank line, or through the journal. A transfer between bank accounts within a fund credits the sending asset and debits the receiving asset. Add lines for splits. Follow a register reference to review the original posting, or record its cleared date separately. Filtering visible rows preserves the running balance. Choosing a fund recalculates activity for just that fund.
 
 In **Budgets**, select a fund and fiscal year ending date. Record each income or expense allowance with a reason. An amendment keeps the earlier amounts. Copying the preceding year requires an empty destination and carries forward the latest amounts entered for that fund. The prior comparison covers the preceding annual window. Expense variance is budget less actual, and income variance is actual less budget. Positive variance is favorable. A blank budget differs from an explicit zero. Fund activity separates income and designated spending from transfers, opening amounts and equity adjustments.
 
@@ -40,7 +40,7 @@ Use **Statements** with a selected bank register. Import a UTF-8 CSV or a single
 
 Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Replaying the same bytes and mapping does not add another import. A file with no transactions can still be kept as the document for a quiet month.
 
-Files and the feed may cover the same days. A row that is already held is recognized by its transaction ID, or by its date, amount and description, and is not added again. A file that lists the same row twice keeps both. A similar row from another source, up to three days apart, is proposed as a copy. Confirm that it is the same transaction, choosing which date to keep, or keep two. A copy is counted once and can be split again until its period is reconciled. A pending line becomes posted when the same transaction arrives as posted.
+Files and the feed may cover the same days. A row that is already held is recognized by its transaction ID, or by its date, amount and description, and is not added again. A file that lists the same row twice keeps both. Between a file and the feed, which number their rows differently, a posted line is the same when the register, day, amount and wording agree. Equal charges on one day stay as many as the bank lists. Different wording is accepted only if each side has a single line of that amount on that day, the texts share a word and no check numbers differ. Any other similar row from another source, up to three days apart, is proposed as a copy. Confirm that it is the same transaction, choosing which date to keep, or keep two. A copy is counted once and can be split again until its period is reconciled. A pending line becomes posted when the same transaction arrives as posted.
 
 Each bank line then needs one explanation. These actions are available under **Statements** and **Reconcile**:
 
@@ -52,14 +52,33 @@ Undoing a recorded entry posts a reversal. **Add a bank line by hand** enters a 
 
 ### Optional read-only feed
 
-Check institution support before connecting. In **Statements**, enter a fresh SimpleFIN Bridge setup token and the desired start date. Map each USD account to its register. Daily refresh is off until enabled. The scheduled job rechecks the effective office and grants of the person who saved the mapping. Choose **Refresh now** to retrieve another window. Each fetch covers at most 30 days, including a week of overlap on later requests. A feed more than 48 hours behind is marked out of date.
+Check institution support before connecting. In **Statements**, enter a fresh SimpleFIN Bridge setup token and the desired start date. The token works once, so the access it buys is saved before anything else is read. If the accounts cannot be read right then, choose **Read accounts** later. That needs no new token. If the token itself fails, the message says whether it can be tried again.
 
-The connection is encrypted using a key derived from the installation’s authentication secret. A replacement secret requires reconnection. Reconnecting resets the mappings and turns off automatic refresh. Disconnecting removes the local credential and preserves imported records. Revoke access with SimpleFIN Bridge as well. Manual entries and file imports remain available independently.
+Map each USD account to its register. The bank’s name and the last digits of the account are compared with the ones recorded in **Registers**, and a register that clearly fits is suggested. Nothing is used until you confirm it. Confirming fills in the bank and last digits of a register that has none.
+
+Daily refresh is off until enabled. The scheduled job rechecks the effective office and grants of the person who saved the mapping. Choose **Refresh now** to retrieve another window. Each fetch covers at most 30 days, including a week of overlap on later requests, and goes back further while a line is still pending. Lines outside the requested days are not imported. Each account keeps its own progress. A feed more than 48 hours behind is marked out of date.
+
+| State | Meaning |
+|---|---|
+| Working | The last refresh was complete. |
+| Needs attention, or needs attention at the bank | SimpleFIN sent a message, for example that the bank asks for a new sign-in, or one account could not be read. Everything that did arrive is kept. The missing days are asked for again. |
+| Reconnect needed | The stored access no longer works. Use a new setup token. |
+| Unreachable | SimpleFIN did not answer. The next refresh reads the same days. |
+
+Whoever saved the mapping is notified when the feed needs attention or a new connection, and also by email if the daily refresh found it.
+
+**Lines the feed could not import** lists what was set aside, with the reason: an amount of zero, an unreadable amount or date, or an ID the bank used twice. The other lines are imported. A line of $0.00 is a memo from the bank. It moves no money, and a journal line needs an amount, so there is nothing to match or record. If another one moved money, add it by hand, then mark it as reviewed.
+
+**Pending lines** have their own list. They are not counted, matched or recorded until the bank posts them. The posted line takes the place of the pending one, also when its ID, date or amount changed. A pending line that the bank stops listing is set aside, and counts again if it returns.
+
+**The bank’s balance** is compared with the register on the same day after every refresh. The difference is shown with the unmatched bank lines, the unmatched register entries and the pending lines that explain it. What is left to explain is usually a missing opening balance or an entry on the wrong date. A difference never posts anything.
+
+The connection is encrypted using a key derived from the installation’s authentication secret. After that secret changes, the feed says **Reconnect needed**. Reconnecting resets the mappings and turns off automatic refresh. Imported lines and matches stay. Disconnecting removes the local credential and preserves imported records. Revoke access with SimpleFIN Bridge as well. Manual entries and file imports remain available independently.
 
 ## Reconcile bank statements
 
 1. Under **Reconcile**, select the register and enter the statement’s first and last dates and signed opening and closing balances. The next statement starts the day after the last one and opens with its closing balance. Add the bank’s statement as a file, such as its PDF, select an imported file, or leave both out. The added file is evidence for the reconciliation, not a library document. People with the accounting view and export grants can open it. Until the statement is completed, only the person who added it can. The bank lines held for those dates are used whatever their source.
-2. Decide every line under **Needs a decision**. Suggestions use the amount, nearby date, reference, counterparty and a verified payout link where present. A suggestion never posts a transaction. Decisions are saved as they are made.
+2. Decide every line under **Needs a decision**. Suggestions have the same amount and are listed by how many days away they are, then by reference, counterparty and a verified payout link where present. If two are equally near, neither is highlighted. A suggestion never posts a transaction. Decisions are saved as they are made.
 3. Check the differences, deposits in transit, and checks and payments not cleared. Open a count to see its rows. An entry recorded after the last date for a line the bank already shows is listed separately. An entry and its reversal are left out when the bank showed neither. Both stay in the journal. Pending lines are not counted.
 4. Complete the statement. This requires:
    - the opening balance to equal the previous closing balance, or the verified opening entry or zero opening for the first statement

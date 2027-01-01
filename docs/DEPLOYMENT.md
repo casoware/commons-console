@@ -6,7 +6,7 @@ For disposable local development only, run `POSTGRES_PASSWORD=starter docker com
 
 ## First start
 
-Create a mode-600 `.env.local` outside version control using `.env.example` as a guide. Before creating the database volume, set `POSTGRES_PASSWORD` to a new random 64-character hexadecimal value. Set `BETTER_AUTH_SECRET` to a different random value of at least 32 characters. Set `APP_BASE_URL` to the exact public HTTPS origin. Configure SMTP for account mail. Compose builds the database URL from its PostgreSQL settings. The development `DATABASE_URL` entry is only for commands run directly on the host. Changing a password in Compose does not change a database role in an existing volume.
+Create a mode-600 `.env.local` outside version control using `.env.example` as a guide. Before creating the database volume, set `POSTGRES_PASSWORD` to a new random 64-character hexadecimal value. Set `BETTER_AUTH_SECRET` to a different random value of at least 32 characters, and [keep it](#the-authentication-secret). Set `APP_BASE_URL` to the exact public HTTPS origin. Configure SMTP for account mail. Compose builds the database URL from its PostgreSQL settings. The development `DATABASE_URL` entry is only for commands run directly on the host. Changing a password in Compose does not change a database role in an existing volume.
 
 Use this shell function for all commands below, from the checkout containing the matching Compose file.
 
@@ -23,6 +23,17 @@ Check `/api/health` through the proxy. Behind a trusted proxy it answers without
 ```sh
 console_compose exec -T app node .output/provision-account.mjs < "${ACCOUNT_FILE:?Set ACCOUNT_FILE to the private JSON file}"
 ```
+
+### The authentication secret
+
+`BETTER_AUTH_SECRET` signs sessions, and the keys that encrypt stored provider access are derived from it. Keep it for the life of the installation and in the backup. Changing it has these effects:
+
+- Everybody is signed out, and authenticators and recovery codes no longer work. Plan [account recovery](ACCOUNT-RECOVERY.md) first.
+- The bank feed cannot open its stored access. Accounting and Operations show **Reconnect needed**, and the daily refresh waits without failing. Use a new SimpleFIN setup token and confirm the accounts again. Imported lines and matches stay.
+- Shared mailboxes need their [credentials installed again](SHARED-MAIL.md#connect-the-provider).
+- Encrypted vendor details have to be entered again.
+
+Putting the former secret back restores all of this, except what was entered again meanwhile.
 
 ### More than one address
 
@@ -146,7 +157,7 @@ scripts/restore-stack.sh down
 
 Grant `operations.view` to a named administrator or board member to inspect **Operations**. Without it an administrator sees only **Held mail** there. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
 
-The application records the latest completion and failure of each background handler and its cumulative failures. A completed handler can skip an unconfigured provider. Integration status uses actual stored sync observations or configuration state, without contacting providers. Scheduled mail sync becomes stale after 15 minutes. The bank feed becomes stale if the last successful sync or covered data is older than 48 hours. No connection or disabled scheduling remains visible.
+The application records the latest completion and failure of each background handler and its cumulative failures. A completed handler can skip an unconfigured provider. Integration status uses actual stored sync observations or configuration state, without contacting providers. Scheduled mail sync becomes stale after 15 minutes. The bank feed becomes stale if the last successful sync or covered data is older than 48 hours, and shows whether it needs attention, a new connection or only another try. No connection or disabled scheduling remains visible.
 
 After checking a complete backup, obtain its manifest digest with `sha256sum "$BACKUP/SHA256SUMS"`. Record only the digest, completion time, outcome and next due date in Operations. Record a separate restore check against the same digest after testing recovery. These are manual attestations. Missing, failed and overdue reports require review. Keep encrypted material and recovery instructions outside the application.
 
