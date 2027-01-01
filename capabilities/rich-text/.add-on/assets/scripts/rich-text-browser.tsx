@@ -10,7 +10,9 @@ import {richTextFixtureHtml,richTextFixtureContentTypes} from './rich-text-html'
 const html=renderToString(<RichTextExample/>);
 assert.match(html,/Hello rich text/);assert.doesNotMatch(html,/contenteditable/);
 const directory=await mkdtemp(join(tmpdir(),'rich-text-browser-'));
-const result=await Bun.build({entrypoints:[join(import.meta.dir,'rich-text-client.tsx')],outdir:directory,target:'browser',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
+// The editor loads the optional diagram package only to draw a diagram. Vite leaves
+// an absent one out by itself, and Bun has to be told.
+const result=await Bun.build({external:['mermaid'],entrypoints:[join(import.meta.dir,'rich-text-client.tsx')],outdir:directory,target:'browser',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
 assert.equal(result.success,true,result.logs.join('\n'));
 const script=result.outputs.find(output=>output.path.endsWith('.js'));assert(script);
 const server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request){return new URL(request.url).pathname==='/client.js'?new Response(Bun.file(script.path),{headers:{'content-type':richTextFixtureContentTypes.script}}):new Response(richTextFixtureHtml(html),{headers:{'content-type':richTextFixtureContentTypes.html}});}});
