@@ -215,7 +215,7 @@ export function Conversation(props: Props) {
 				{box.view && (
 					<Toolbar
 						label="This conversation"
-						className="border-b-0 bg-transparent pt-1 @max-3xl:flex-nowrap"
+						className="border-b-0 bg-transparent pt-1 @max-5xl:flex-nowrap"
 					>
 						<Assignee
 							slim
@@ -227,13 +227,13 @@ export function Conversation(props: Props) {
 						{thread.assignedTo !== me && able && !box.retired && (
 							<button
 								type="button"
-								className={`${secondary} shrink-0 @max-3xl:px-2`}
+								className={`${secondary} shrink-0 @max-5xl:px-2`}
 								title="Assign to me"
 								onClick={() => change({ assignedTo: me })}
 							>
-								{/* One line holds all of it on a phone. */}
-								<IconUserPlus size={17} aria-hidden className="@3xl:hidden" />
-								<span className="@max-3xl:sr-only">Assign to me</span>
+								{/* One line holds all of it, on a phone too. */}
+								<IconUserPlus size={17} aria-hidden className="@5xl:hidden" />
+								<span className="@max-5xl:sr-only">Assign to me</span>
 							</button>
 						)}
 						<select
