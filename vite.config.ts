@@ -38,7 +38,6 @@ const config = defineConfig({
 					"better-auth/client/plugins",
 					"@tabler/icons-react",
 					"@tanstack/react-devtools",
-					"@tanstack/react-form",
 					"@tanstack/react-query",
 					"@tanstack/react-query-devtools",
 					"@tanstack/react-router-ssr-query",
