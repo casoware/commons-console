@@ -160,6 +160,9 @@ const january = (of: Bank, closing: number): StatementInput => ({
 	closing,
 });
 const review = (input: StatementInput) => previewStatement(actor, input, db);
+// What a bank line of the account can still be matched to.
+const openEntries = async (bankId: string) =>
+	(await readFinance(actor, db)).book[bankId];
 async function complete(input: StatementInput) {
 	const { digest } = await review(input);
 	const id = uid();
@@ -854,7 +857,7 @@ describe("recording from a bank line", () => {
 			fundId: operating,
 			entry: { kind: "fee", accountId: fees },
 		} as const;
-		await expect(change(input)).rejects.toThrow(/open period/);
+		await expect(change(input)).rejects.toThrow(/books are closed/);
 		expect(await entriesFor(id)).toHaveLength(0);
 		expect(
 			await db
@@ -896,7 +899,7 @@ describe("recording from a bank line", () => {
 		);
 		const open = await review(january(checking, -1200));
 		expect(open.result.unmatched.map((row) => row.id)).toEqual([id]);
-		expect(open.options).toEqual([]);
+		expect(await openEntries(checking.id)).toEqual([]);
 		await change(input);
 		const done = await review(january(checking, -1200));
 		expect(done.ready).toBe(true);
@@ -1045,7 +1048,8 @@ it("leaves an entry and its reversal out of the outstanding lists", async () => 
 	const before = await review(january(checking, 0));
 	expect(before.result.checks.map((row) => row.amount)).toEqual([-2000, -700]);
 	const undo = await reverse(mistake.id, "2025-01-20");
-	const { result, ready, options } = await review(january(checking, 0));
+	const { result, ready } = await review(january(checking, 0));
+	const options = await openEntries(checking.id);
 	expect(result.transit).toEqual([]);
 	expect(result.checks.map((row) => row.entryId)).toEqual([check.id]);
 	expect(ready).toBe(true);

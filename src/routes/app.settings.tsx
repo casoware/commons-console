@@ -308,16 +308,6 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 							maxLength={80}
 						/>
 					</label>
-					<label className={field}>
-						Fiscal year end (MM-DD)
-						<input
-							className={input}
-							placeholder="Unconfirmed"
-							name="fiscalEnd"
-							defaultValue={data.fiscalEnd}
-							maxLength={5}
-						/>
-					</label>
 					<label className={`${field} sm:col-span-2`}>
 						Annual assessment per home (USD)
 						<input

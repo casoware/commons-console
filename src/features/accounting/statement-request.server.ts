@@ -11,7 +11,11 @@ import { modify } from "./finance.server";
 import { bankAccounts, statementImports } from "./finance-schema";
 import { parseStatement, readColumns } from "./parse-statement.server";
 import { AccountingError } from "./setup.server";
-import { importStatement, saveExceptions } from "./statement-store.server";
+import {
+	checkStatement,
+	importStatement,
+	saveExceptions,
+} from "./statement-store.server";
 import { maxBytes, statementRequest } from "./statements";
 
 const files = createPrivateFiles(["statements"]);
@@ -133,7 +137,28 @@ export async function handleStatement({ request }: { request: Request }) {
 		if (!input.confirmation) {
 			if (!(await lookup()).length)
 				return new Response(null, { status: 403, headers });
-			return Response.json({ ...parsed, confirmation }, { headers });
+			const { mapping } = input;
+			const check = await checkStatement(db, allowed, {
+				bankId: input.bankId,
+				digest,
+				format: input.format,
+				lines: parsed.lines,
+				// The same rows by every column with dates, to see which one fits.
+				dates: mapping
+					? readColumns(bytes).dates.flatMap((column) => {
+							try {
+								const { lines } = parseStatement(bytes, bank.kind, {
+									...mapping,
+									date: column,
+								});
+								return [{ column, lines }];
+							} catch {
+								return [];
+							}
+						})
+					: [],
+			});
+			return Response.json({ ...parsed, check, confirmation }, { headers });
 		}
 		if (input.confirmation !== confirmation)
 			throw new AccountingError("The file or mapping changed. Preview again.");
@@ -152,6 +177,7 @@ export async function handleStatement({ request }: { request: Request }) {
 				storageKey,
 				byteCount: bytes.length,
 				lines: parsed.lines,
+				monthEnds: parsed.balance?.monthEnds,
 				digest,
 			});
 			await saveExceptions(tx, allowed, input.bankId, [], parsed.aside);

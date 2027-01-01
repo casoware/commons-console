@@ -52,7 +52,6 @@ it("allows one verified handover and rejects stale writes without disclosing con
 		const record = await service.read(actor);
 		expect(record).toMatchObject({
 			assessment: "",
-			fiscalEnd: "",
 			issueDate: "",
 			dueDate: "",
 		});

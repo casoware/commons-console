@@ -9,8 +9,8 @@ const places: Record<Kind, { to: string; search?: Record<string, string> }> = {
 	submission: { to: "/app/forms", search: { view: "submissions" } },
 	person: { to: "/app/properties", search: { view: "people" } },
 	property: { to: "/app/properties", search: { view: "properties" } },
-	entry: { to: "/app/accounting", search: { section: "journal" } },
-	bank: { to: "/app/accounting", search: { section: "registers" } },
+	entry: { to: "/app/accounting", search: { section: "transactions" } },
+	bank: { to: "/app/accounting", search: { section: "transactions" } },
 	invoice: { to: "/app/billing", search: { view: "invoices" } },
 	// The page finds out whether it is a payable or a reimbursement, and
 	// whether a meeting is over.

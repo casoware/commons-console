@@ -20,6 +20,7 @@ export {
 	bankBalances,
 	bankFeed,
 	bankMatches,
+	bankRules,
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
@@ -421,8 +422,8 @@ export const association = pgTable(
 		contactEmail: text("contact_email"),
 		remittanceAddress: text("remittance_address"),
 		timezone: text("timezone").notNull().default("America/New_York"),
-		fiscalEndMonth: integer("fiscal_end_month"),
-		fiscalEndDay: integer("fiscal_end_day"),
+		fiscalEndMonth: integer("fiscal_end_month").notNull().default(12),
+		fiscalEndDay: integer("fiscal_end_day").notNull().default(31),
 		officerDirectory: text("officer_directory"),
 		noticeChannels: text("notice_channels").array().notNull().default([]),
 		assessmentCents: integer("assessment_cents"),
@@ -433,8 +434,7 @@ export const association = pgTable(
 		check("association_singleton", sql`${t.singleton}`),
 		check(
 			"association_fiscal",
-			sql`(${t.fiscalEndMonth} IS NULL AND ${t.fiscalEndDay} IS NULL) OR
- (${t.fiscalEndMonth} IS NOT NULL AND ${t.fiscalEndDay} IS NOT NULL AND make_date(2001,${t.fiscalEndMonth},${t.fiscalEndDay}) IS NOT NULL)`,
+			sql`make_date(2001,${t.fiscalEndMonth},${t.fiscalEndDay}) IS NOT NULL`,
 		),
 		check(
 			"association_billing",

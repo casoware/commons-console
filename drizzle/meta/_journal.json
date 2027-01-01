@@ -505,6 +505,13 @@
       "when": 1798837887022,
       "tag": "0071_drop_document_alias",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798847653305,
+      "tag": "0073_accounting_workspace",
+      "breakpoints": true
     }
   ]
 }

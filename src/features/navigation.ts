@@ -97,30 +97,24 @@ const inside: Record<string, ScreenPart[]> = {
 	"/app/accounting": [
 		...parts(
 			{
-				review: "Treasurer review",
+				summary: "At a glance",
+				bank: "Bank",
 				reconcile: "Reconcile",
-				statements: "Statements",
-			},
-			"Work",
-			"section",
-		),
-		...parts(
-			{
-				journal: "Journal",
-				registers: "Registers",
-				budgets: "Budgets",
+				transactions: "Transactions",
 				reports: "Reports",
-				close: "Close and archive",
+				budgets: "Budgets",
 			},
-			"Books",
+			undefined,
 			"section",
 		),
 		...parts(
 			{
-				account: "Accounts",
-				fund: "Funds",
-				map: "Posting mappings",
-				period: "Fiscal periods",
+				accounts: "Chart of accounts",
+				funds: "Funds",
+				banks: "Bank accounts and feed",
+				posting: "Automatic posting",
+				year: "Fiscal year",
+				close: "Close and archive",
 			},
 			"Setup",
 			"section",
@@ -374,7 +368,7 @@ export function navigationFor(
  */
 export const waitsAt: Record<string, string> = {
 	"/app/forms": "submissions",
-	"/app/accounting": "statements",
+	"/app/accounting": "bank",
 	"/app/meetings": "checklist",
 	"/app/operations": "held",
 };

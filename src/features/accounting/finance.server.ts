@@ -35,6 +35,7 @@ import {
 	bankAccounts,
 	bankFeed,
 	bankMatches,
+	bankRules,
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
@@ -42,9 +43,17 @@ import {
 	statementImports,
 	statementRows,
 } from "./finance-schema";
-import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
+import { ensureYears } from "./fiscal.server";
+import {
+	fiscalPeriods,
+	funds,
+	journalEntries,
+	journalLines,
+	ledgerAccounts,
+} from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
-import { earlyLine, openBook } from "./statement-book.server";
+import { describeBook, earlyLine, openBook } from "./statement-book.server";
+import { plainAccount } from "./statement-lines.server";
 
 export const modify = (actor: Actor) =>
 	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
@@ -96,18 +105,44 @@ export async function readFinance(
 			const book: Record<string, Awaited<ReturnType<typeof openBook>>> = {};
 			for (const bank of banks)
 				book[bank.id] = await openBook(tx, view, bank.accountId);
+			await describeBook(tx, actor, view, Object.values(book).flat());
 			return {
 				access,
 				book,
 				balances: await compareBalances(tx, view, banks, book),
+				// What explains each line, with the other side of its entry.
 				matches: await tx
 					.select({
 						transactionId: bankMatches.transactionId,
 						lineId: bankMatches.lineId,
 						recorded: bankMatches.recorded,
+						entryId: journalEntries.id,
+						reference: journalEntries.reference,
+						day: journalEntries.accountingDate,
+						source: journalEntries.sourceType,
+						other: sql<
+							{ accountId: string; fundId: string }[]
+						>`coalesce((select jsonb_agg(distinct jsonb_build_object('accountId',o.account_id,'fundId',o.fund_id)) from journal_line o where o.entry_id=${journalEntries.id} and o.account_id<>${journalLines.accountId}),'[]')`,
 					})
 					.from(bankMatches)
+					.innerJoin(journalLines, eq(journalLines.id, bankMatches.lineId))
+					.innerJoin(
+						journalEntries,
+						eq(journalEntries.id, journalLines.entryId),
+					)
 					.where(and(view, isNull(bankMatches.releasedAt))),
+				rules: await tx
+					.select({
+						id: bankRules.id,
+						bankId: bankRules.bankId,
+						wording: bankRules.wording,
+						direction: bankRules.direction,
+						accountId: bankRules.accountId,
+						fundId: bankRules.fundId,
+					})
+					.from(bankRules)
+					.where(and(view, isNull(bankRules.retiredAt)))
+					.orderBy(asc(bankRules.wording)),
 				payouts: await tx
 					.select({
 						transactionId: sql<string>`${stripePayouts.bankLineId}`,
@@ -152,7 +187,13 @@ export async function readFinance(
 					.where(view)
 					.orderBy(desc(statementImports.createdAt)),
 				transactions: await tx
-					.select()
+					.select({
+						...getTableColumns(bankTransactions),
+						// A file can know the number of a check that the feed left out.
+						checkNumber: sql<
+							string | null
+						>`coalesce(${bankTransactions.checkNumber},(select max(r.check_number) from statement_row r where r.transaction_id=${bankTransactions.id}))`,
+					})
 					.from(bankTransactions)
 					.where(view)
 					.orderBy(desc(bankTransactions.occurredOn)),
@@ -200,9 +241,10 @@ export async function readFinance(
 async function budget(
 	tx: Tx,
 	actor: Actor,
-	input: Extract<FinanceChange, { action: "budget" | "copy" }>,
+	input: Extract<FinanceChange, { action: "budgets" | "copy" }>,
 	allowed: SQL<boolean>,
 ) {
+	await ensureYears(tx, [input.yearEnd]);
 	const [period] = await tx
 		.select({ id: fiscalPeriods.id })
 		.from(fiscalPeriods)
@@ -213,9 +255,7 @@ async function budget(
 		.from(funds)
 		.where(and(allowed, eq(funds.id, input.fundId), eq(funds.active, true)));
 	if (!period || !fund)
-		throw new AccountingError(
-			"Choose a configured fiscal year and an active fund.",
-		);
+		throw new AccountingError("Choose a fiscal year and an active fund.");
 	const current = and(
 		allowed,
 		eq(budgetRevisions.yearEnd, input.yearEnd),
@@ -244,24 +284,29 @@ async function budget(
 		});
 		return;
 	}
-	const [previous] = await tx
-		.select()
-		.from(budgetRevisions)
-		.where(and(current, eq(budgetRevisions.accountId, input.accountId)))
-		.orderBy(desc(budgetRevisions.revision))
-		.limit(1);
-	if ((previous?.revision ?? 0) !== input.revision)
-		throw new AccountingError(unavailable);
-	const {
-		rows: [row],
-	} = await tx.execute<{ id: string }>(sql`
+	const { lines, reason } = input;
+	if (new Set(lines.map((line) => line.accountId)).size !== lines.length)
+		throw new AccountingError("An account can stand in a budget once.");
+	for (const line of lines) {
+		const [previous] = await tx
+			.select()
+			.from(budgetRevisions)
+			.where(and(current, eq(budgetRevisions.accountId, line.accountId)))
+			.orderBy(desc(budgetRevisions.revision))
+			.limit(1);
+		if ((previous?.revision ?? 0) !== line.revision)
+			throw new AccountingError(unavailable);
+		const {
+			rows: [row],
+		} = await tx.execute<{ id: string }>(sql`
  insert into ${budgetRevisions} (year_end,fund_id,account_id,revision,cents,reason,actor_id,office_id)
- select ${input.yearEnd},${input.fundId},id,${input.revision + 1},${input.cents},${input.reason},${actor.userId},${actor.officeId ?? null}
- from ${ledgerAccounts} where ${allowed} and id=${input.accountId} and kind in ('income','expense') and (active or ${Boolean(previous)}) returning id`);
-	if (!row) throw new AccountingError("Choose an income or expense account.");
-	await logChange(tx, actor, "budget", row.id, "save", {
-		revision: input.revision + 1,
-	});
+ select ${input.yearEnd},${input.fundId},id,${line.revision + 1},${line.cents},${reason},${actor.userId},${actor.officeId ?? null}
+ from ${ledgerAccounts} where ${allowed} and id=${line.accountId} and kind in ('income','expense') and (active or ${Boolean(previous)}) returning id`);
+		if (!row) throw new AccountingError("Choose an income or expense account.");
+		await logChange(tx, actor, "budget", row.id, "save", {
+			revision: line.revision + 1,
+		});
+	}
 }
 
 export async function changeFinance(
@@ -278,7 +323,7 @@ export async function changeFinance(
 		.for("update");
 	if (!settings) throw new AccountingError(unavailable);
 	switch (input.action) {
-		case "budget":
+		case "budgets":
 		case "copy":
 			return budget(tx, actor, input, allowed);
 		case "bank": {
@@ -295,6 +340,44 @@ export async function changeFinance(
 				accountId: input.accountId,
 				zeroOpeningOn: input.zeroOpeningOn ?? null,
 			});
+		}
+		case "rule": {
+			const { bankId, wording, direction, accountId, fundId } = input;
+			const [fund] = await tx
+				.select({ id: funds.id })
+				.from(funds)
+				.where(and(allowed, eq(funds.id, fundId), eq(funds.active, true)));
+			if (!fund || !(await plainAccount(tx, allowed, accountId)))
+				throw new AccountingError(
+					"Choose an active fund, and an account that entries from the bank can use.",
+				);
+			const {
+				rows: [rule],
+			} = await tx.execute<{ id: string }>(sql`
+ insert into ${bankRules} (bank_id,wording,direction,account_id,fund_id,actor_id,office_id)
+ select ${bankId}::uuid,${wording},${direction},${accountId}::uuid,${fundId}::uuid,${actor.userId},${actor.officeId ?? null}::uuid
+ where ${allowed} and (${bankId}::uuid is null or exists(select 1 from ${bankAccounts} where id=${bankId}::uuid)) returning id`);
+			if (!rule) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "bank-rule", rule.id, "create", {
+				direction,
+				accountId,
+				fundId,
+			});
+		}
+		case "unrule": {
+			const [rule] = await tx
+				.update(bankRules)
+				.set({ retiredAt: new Date() })
+				.where(
+					and(
+						allowed,
+						eq(bankRules.id, input.ruleId),
+						isNull(bankRules.retiredAt),
+					),
+				)
+				.returning({ id: bankRules.id });
+			if (!rule) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "bank-rule", rule.id, "retire");
 		}
 		case "identify": {
 			const { institution, lastDigits } = input;

@@ -9,14 +9,20 @@ interface Paper {
 	sections: readonly { heading: string; body: string }[];
 }
 
-let cached: Promise<Buffer> | undefined;
-async function loadFont() {
-	// Vite and standalone Node workers resolve the same installed font file.
-	return readFile(
-		createRequire(import.meta.url).resolve(
-			"@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf",
-		),
-	);
+// The Dockerfile puts these files beside the server and the job bundles.
+export type PaperFont = "400Regular" | "600SemiBold";
+const fonts = new Map<PaperFont, Promise<Buffer>>();
+export function paperFont(weight: PaperFont) {
+	const found =
+		fonts.get(weight) ??
+		// Vite and standalone Node workers resolve the same installed font file.
+		readFile(
+			createRequire(import.meta.url).resolve(
+				`@expo-google-fonts/noto-sans/${weight}/NotoSans_${weight}.ttf`,
+			),
+		);
+	fonts.set(weight, found);
+	return found;
 }
 
 // All contents are literal text. No HTML, external URLs or user file paths.
@@ -27,8 +33,7 @@ export async function renderPdfPack(
 	papers: readonly Paper[],
 ): Promise<Uint8Array> {
 	if (!papers.length) throw new Error("No documents to print.");
-	cached ??= loadFont();
-	const font = await cached;
+	const font = await paperFont("400Regular");
 	const { default: PDFDocument } = await import("pdfkit");
 	const doc = new PDFDocument({
 		size: "LETTER",

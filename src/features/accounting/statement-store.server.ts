@@ -24,14 +24,17 @@ import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import {
 	compatibleText,
 	differentChecks,
+	fullText,
 	isOpen,
 	isUndecided,
 	keptLine,
 	lineSchema,
+	type MonthEnd,
 	nearDays,
 	pairDays,
 	plainText,
 	type SetAside,
+	type StatementCheck,
 	type StatementLine,
 	type StatementMapping,
 } from "./statements";
@@ -40,6 +43,7 @@ type RecordRow = typeof bankTransactions.$inferSelect;
 type Source = {
 	bankId: string;
 	digest: string;
+	monthEnds?: MonthEnd[];
 	lines: StatementLine[];
 	byteCount: number;
 } & (
@@ -257,9 +261,7 @@ export function classify(
 	merge((line, held) =>
 		held.length === 1 &&
 		rivals(line) === 1 &&
-		held[0].members.some((row) =>
-			compatibleText(row.description, line.description),
-		)
+		held[0].members.some((row) => compatibleText(fullText(row), fullText(line)))
 			? held[0].kept
 			: undefined,
 	);
@@ -286,14 +288,14 @@ export function classify(
 					row.cents === line.cents &&
 					days >= -nearDays &&
 					days <= pairDays &&
-					!differentChecks(row.description, line.description)
+					!differentChecks(fullText(row), fullText(line))
 					? [
 							{
 								line,
 								row,
 								score:
 									Math.abs(days) +
-									(compatibleText(row.description, line.description) ? 0 : 20),
+									(compatibleText(fullText(row), fullText(line)) ? 0 : 20),
 							},
 						]
 					: [];
@@ -345,10 +347,10 @@ export function classify(
 								(row) =>
 									(crossed &&
 										!days &&
-										!differentChecks(row.description, line.description)) ||
+										!differentChecks(fullText(row), fullText(line))) ||
 									format === "manual" ||
 									held.get(row.id)?.manual ||
-									compatibleText(row.description, line.description),
+									compatibleText(fullText(row), fullText(line)),
 							));
 				return eligible
 					? [{ line, kept, score: days * 10 + Number(!identical) }]
@@ -367,6 +369,8 @@ export function classify(
 		const candidateId = candidates.get(line) ?? null;
 		const row: RecordRow = {
 			...values,
+			checkNumber: line.checkNumber ?? null,
+			reference: line.reference ?? null,
 			id: randomUUID(),
 			bankId,
 			candidateId,
@@ -386,13 +390,18 @@ export function classify(
 }
 
 // Every row a bank account already holds, with each source that listed it.
-export async function heldLines(tx: Tx, allowed: SQL<boolean>, bankId: string) {
-	const rows = await tx
+export async function heldLines(
+	tx: Pick<Tx, "select">,
+	allowed: SQL<boolean>,
+	bankId: string,
+	look = false,
+) {
+	const query = tx
 		.select()
 		.from(bankTransactions)
 		.where(and(allowed, eq(bankTransactions.bankId, bankId)))
-		.orderBy(asc(bankTransactions.occurredOn), asc(bankTransactions.id))
-		.for("update");
+		.orderBy(asc(bankTransactions.occurredOn), asc(bankTransactions.id));
+	const rows = await (look ? query : query.for("update"));
 	const history = await tx
 		.select({
 			transactionId: statementRows.transactionId,
@@ -410,6 +419,61 @@ export async function heldLines(tx: Tx, allowed: SQL<boolean>, bankId: string) {
 		)
 		.where(and(allowed, eq(statementImports.bankId, bankId)));
 	return { rows, history };
+}
+
+/**
+ * What an import of a file would do with each row, without doing it. `dates`
+ * holds the days of the rows by each column that has dates.
+ */
+export async function checkStatement(
+	tx: Pick<Tx, "select">,
+	allowed: SQL<boolean>,
+	source: {
+		bankId: string;
+		digest: string;
+		format: "csv" | "ofx";
+		lines: StatementLine[];
+		dates: { column: string; lines: StatementLine[] }[];
+	},
+): Promise<StatementCheck> {
+	const { bankId, digest, format, lines } = source;
+	const [before] = await tx
+		.select({ id: statementImports.id })
+		.from(statementImports)
+		.where(
+			and(
+				allowed,
+				eq(statementImports.bankId, bankId),
+				eq(statementImports.digest, digest),
+			),
+		);
+	const { rows, history } = await heldLines(tx, allowed, bankId, true);
+	const here = new Map<string, number>();
+	for (const row of rows) {
+		const key = `${row.occurredOn}/${row.cents}`;
+		here.set(key, (here.get(key) ?? 0) + 1);
+	}
+	const pairs = source.dates.map(({ column, lines }) => {
+		const left = new Map(here);
+		let count = 0;
+		for (const line of lines) {
+			const key = `${line.occurredOn}/${line.cents}`;
+			const found = left.get(key) ?? 0;
+			if (!found) continue;
+			left.set(key, found - 1);
+			count += 1;
+		}
+		return { column, rows: count };
+	});
+	// This changes the rows it is given, which nobody saves.
+	const { observations } = classify(rows, history, bankId, format, lines);
+	return {
+		before: !!before,
+		pairs,
+		outcomes: Object.fromEntries(
+			observations.map((row) => [row.rowNumber, row.outcome]),
+		),
+	};
 }
 
 // Serialize all observations of one account. A statement only records evidence
@@ -483,9 +547,9 @@ export async function importStatement(
 	const {
 		rows: [receipt],
 	} = await tx.execute<{ id: string }>(sql`
- insert into ${statementImports} (bank_id,format,mapping,digest,storage_key,byte_count,row_count,total_cents,actor_id,office_id)
+ insert into ${statementImports} (bank_id,format,mapping,digest,storage_key,byte_count,row_count,total_cents,month_ends,actor_id,office_id)
  select ${source.bankId},${source.format},${source.mapping ? JSON.stringify(source.mapping) : null}::jsonb,${digest},${source.storageKey ?? null},
- ${source.byteCount},${lines.length},${total},${actor.userId},${actor.officeId ?? null} where ${allowed} returning id`);
+ ${source.byteCount},${lines.length},${total},${source.monthEnds?.length ? JSON.stringify(source.monthEnds) : null}::jsonb,${actor.userId},${actor.officeId ?? null} where ${allowed} returning id`);
 	if (!receipt) throw new AccountingError(unavailable);
 	const { rows, history } = await heldLines(tx, allowed, source.bankId);
 	const batch = classify(
@@ -502,26 +566,26 @@ export async function importStatement(
 	};
 	await required(
 		sql`
- insert into ${bankTransactions} (id,bank_id,occurred_on,cents,description,external_id,pending,candidate_id)
- select r.id,${source.bankId},r."occurredOn",r.cents,r.description,r."externalId",r.pending,r."candidateId"
- from jsonb_to_recordset(${JSON.stringify(batch.created)}::jsonb) as r(id uuid,"occurredOn" date,cents bigint,description text,"externalId" text,pending boolean,"candidateId" uuid)
+ insert into ${bankTransactions} (id,bank_id,occurred_on,cents,description,external_id,check_number,reference,pending,candidate_id)
+ select r.id,${source.bankId},r."occurredOn",r.cents,r.description,r."externalId",r."checkNumber",r.reference,r.pending,r."candidateId"
+ from jsonb_to_recordset(${JSON.stringify(batch.created)}::jsonb) as r(id uuid,"occurredOn" date,cents bigint,description text,"externalId" text,"checkNumber" text,reference text,pending boolean,"candidateId" uuid)
  where ${allowed}`,
 		batch.created.length,
 	);
 	await required(
 		sql`
  update ${bankTransactions} t set occurred_on=r."occurredOn",cents=r.cents,description=r.description,external_id=r."externalId",
- pending=r.pending,resolution=r.resolution,reason=r.reason,decided_at=r."decidedAt"
+ check_number=coalesce(r."checkNumber",t.check_number),reference=coalesce(r.reference,t.reference),pending=r.pending,resolution=r.resolution,reason=r.reason,decided_at=r."decidedAt"
  from jsonb_to_recordset(${JSON.stringify(batch.updated)}::jsonb) as r(id uuid,"occurredOn" date,cents bigint,description text,"externalId" text,
- pending boolean,resolution text,reason text,"decidedAt" timestamptz)
+ "checkNumber" text,reference text,pending boolean,resolution text,reason text,"decidedAt" timestamptz)
  where t.id=r.id and t.pending and t.bank_id=${source.bankId} and ${allowed}`,
 		batch.updated.length,
 	);
 	await required(
 		sql`
- insert into ${statementRows} (import_id,transaction_id,row_number,outcome,occurred_on,cents,description,external_id,pending)
- select ${receipt.id},r."transactionId",r."rowNumber",r.outcome,r."occurredOn",r.cents,r.description,r."externalId",r.pending
- from jsonb_to_recordset(${JSON.stringify(batch.observations)}::jsonb) as r("transactionId" uuid,"rowNumber" integer,outcome text,"occurredOn" date,cents bigint,description text,"externalId" text,pending boolean)
+ insert into ${statementRows} (import_id,transaction_id,row_number,outcome,occurred_on,cents,description,external_id,check_number,reference,pending)
+ select ${receipt.id},r."transactionId",r."rowNumber",r.outcome,r."occurredOn",r.cents,r.description,r."externalId",r."checkNumber",r.reference,r.pending
+ from jsonb_to_recordset(${JSON.stringify(batch.observations)}::jsonb) as r("transactionId" uuid,"rowNumber" integer,outcome text,"occurredOn" date,cents bigint,description text,"externalId" text,"checkNumber" text,reference text,pending boolean)
  where ${allowed}`,
 		batch.observations.length,
 	);

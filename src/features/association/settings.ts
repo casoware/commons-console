@@ -29,13 +29,6 @@ export const settings = z
 		remittanceAddress: address,
 		contactEmail: z.union([z.email().max(254), z.literal("")]),
 		officerDirectory: z.string().trim().max(2000),
-		fiscalEnd: z
-			.string()
-			.trim()
-			.refine(
-				(v) => !v || z.iso.date().safeParse(`2001-${v}`).success,
-				"Enter fiscal year end as MM-DD or leave it blank.",
-			),
 		assessment: z
 			.string()
 			.trim()

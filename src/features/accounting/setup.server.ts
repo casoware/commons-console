@@ -18,18 +18,16 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
+import { endBefore } from "./fiscal";
+import { currentYears, dropUnusedYears, ensureYears } from "./fiscal.server";
+import { postingPurposes } from "./posting";
 import {
 	fiscalPeriods,
 	funds,
 	ledgerAccounts,
 	postingMappings,
 } from "./schema";
-import {
-	fiscalYearEnd,
-	type Purpose,
-	purposes,
-	type SetupChange,
-} from "./setup";
+import { type Purpose, purposes, type SetupChange } from "./setup";
 
 export type LedgerTransaction = Parameters<
 	Parameters<typeof db.transaction>[0]
@@ -141,6 +139,7 @@ export async function changeSetup(
 							and(
 								permitted,
 								isNotNull(postingMappings.accountId),
+								inArray(postingMappings.purpose, postingPurposes),
 								eq(
 									isAccount
 										? postingMappings.accountId
@@ -152,7 +151,7 @@ export async function changeSetup(
 						.limit(1);
 					if (mapped)
 						throw new AccountingError(
-							"Clear or replace this record’s mappings before retiring it.",
+							"Automatic posting uses this. Choose another account there first.",
 						);
 				}
 				const [conflict] = await tx
@@ -241,36 +240,17 @@ export async function changeSetup(
 				});
 				return;
 			}
-			case "period": {
-				const { month, day } = settings;
-				if (!month || !day)
-					throw new AccountingError(
-						"Confirm the fiscal year end in settings first.",
-					);
-				const { startsOn, endsOn } = input;
-				const yearEnd = fiscalYearEnd(startsOn, month, day);
-				if (
-					startsOn > endsOn ||
-					endsOn > yearEnd ||
-					yearEnd.length !== 10 ||
-					startsOn.startsWith("0000")
-				)
-					throw new AccountingError(
-						"Choose ordered dates in a single fiscal year.",
-					);
-				const {
-					rows: [row],
-				} = await tx.execute<{ id: string }>(sql`
- insert into ${fiscalPeriods} (starts_on,ends_on,year_end)
- select ${startsOn},${endsOn},${yearEnd} where ${permitted} and not exists (
- select 1 from ${fiscalPeriods} where ${fiscalPeriods.startsOn} <= ${endsOn} and ${fiscalPeriods.endsOn} >= ${startsOn}
- ) returning id`);
-				if (!row)
-					throw new AccountingError("Dates overlap an existing period.");
-				await record(tx, actor, "period", row.id, "create", {
-					startsOn,
-					endsOn,
-					yearEnd,
+			case "fiscal": {
+				const { month, day } = endBefore(input.startMonth);
+				if (settings.month === month && settings.day === day) return;
+				await tx
+					.update(association)
+					.set({ fiscalEndMonth: month, fiscalEndDay: day })
+					.where(permitted);
+				await dropUnusedYears(tx);
+				await currentYears(tx);
+				await record(tx, actor, "fiscal-year", "start", "edit", {
+					startMonth: input.startMonth,
 				});
 				return;
 			}
@@ -278,7 +258,8 @@ export async function changeSetup(
 	});
 }
 
-// The open period of each date. Every date must have one.
+// The open period of each date. A year that is not there yet is added. One that
+// is closed stays closed.
 export async function requireOpenPeriods(
 	tx: LedgerTransaction,
 	permitted: SQL<boolean>,
@@ -291,25 +272,33 @@ export async function requireOpenPeriods(
 		.for("share");
 	if (!access) throw new AccountingError(denied);
 	const wanted = [...new Set(dates)];
-	const rows = await tx
-		.select({ date: sql<string>`posted.day::text`, period: fiscalPeriods })
-		.from(fiscalPeriods)
-		.innerJoin(
-			sql`unnest(${sql.param(wanted)}::date[]) posted(day)`,
-			sql`posted.day between ${fiscalPeriods.startsOn} and ${fiscalPeriods.endsOn}`,
-		)
-		.where(
-			and(
-				permitted,
-				eq(fiscalPeriods.locked, false),
-				sql`not exists(select 1 from financial_close where reopened_at is null and posted.day between starts_on and ends_on)`,
-			),
-		)
-		.for("share", { of: fiscalPeriods });
-	const periods = new Map(rows.map((row) => [row.date, row.period]));
-	if (periods.size !== wanted.length)
+	const open = async () => {
+		const rows = await tx
+			.select({ date: sql<string>`posted.day::text`, period: fiscalPeriods })
+			.from(fiscalPeriods)
+			.innerJoin(
+				sql`unnest(${sql.param(wanted)}::date[]) posted(day)`,
+				sql`posted.day between ${fiscalPeriods.startsOn} and ${fiscalPeriods.endsOn}`,
+			)
+			.where(
+				and(
+					permitted,
+					eq(fiscalPeriods.locked, false),
+					sql`not exists(select 1 from financial_close where reopened_at is null and posted.day between starts_on and ends_on)`,
+				),
+			)
+			.for("share", { of: fiscalPeriods });
+		return new Map(rows.map((row) => [row.date, row.period]));
+	};
+	let periods = await open();
+	if (periods.size !== wanted.length) {
+		await ensureYears(tx, wanted);
+		periods = await open();
+	}
+	const closed = wanted.find((date) => !periods.has(date));
+	if (closed)
 		throw new AccountingError(
-			"An open period is required for the accounting date.",
+			`The books are closed for ${closed}. Choose a later date, or reopen the period first.`,
 		);
 	return periods;
 }
@@ -357,7 +346,7 @@ export async function resolvePostingSetups(
 			for (const purpose of required.get(fund.id) ?? [])
 				if (accounts.get(purpose)?.kind !== purposes[purpose][1])
 					throw new AccountingError(
-						`Map ${purposes[purpose][0]} for this fund before posting.`,
+						`Choose the account for “${purposes[purpose][0]}” of this fund first, in Accounting under Automatic posting.`,
 					);
 			return [fund.id, { fund, accounts }];
 		}),

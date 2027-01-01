@@ -49,6 +49,19 @@ export const lineChange = z.discriminatedUnion("action", [
 		feeCents: z.int().positive().optional(),
 	}),
 	z.strictObject({ action: z.literal("unmatch"), transactionId: id }),
+	// The same for several lines, each with the one entry that fits. All or none.
+	z.strictObject({
+		action: z.literal("accept"),
+		items: z
+			.array(
+				z.strictObject({
+					transactionId: id,
+					lineIds: z.array(id).min(1).max(20),
+				}),
+			)
+			.min(1)
+			.max(1000),
+	}),
 	// Post the entry that explains a bank line nobody has recorded yet.
 	z.strictObject({
 		action: z.literal("record"),
@@ -66,6 +79,22 @@ export const lineChange = z.discriminatedUnion("action", [
 				bankId: id,
 				fundId: id,
 				transactionId: id.optional(),
+			}),
+			// One line that pays for several things. Every part goes the way of the
+			// line, and together they are the line.
+			z.strictObject({
+				kind: z.literal("split"),
+				parts: z
+					.array(
+						z.strictObject({
+							accountId: id,
+							fundId: id,
+							cents: z.int().positive(),
+							memo: text,
+						}),
+					)
+					.min(2)
+					.max(40),
 			}),
 		]),
 	}),
@@ -95,15 +124,33 @@ export const financeChange = z.discriminatedUnion("action", [
 		revision,
 		clearedOn: date.nullable(),
 	}),
+	// Amounts of one budget, all or none of them.
 	z.strictObject({
-		action: z.literal("budget"),
+		action: z.literal("budgets"),
 		...budget,
-		accountId: id,
-		cents: z.int().nonnegative(),
-		revision,
+		lines: z
+			.array(
+				z.strictObject({
+					accountId: id,
+					cents: z.int().nonnegative(),
+					revision,
+				}),
+			)
+			.min(1)
+			.max(500),
 		reason: z.string().trim().min(1).max(300),
 	}),
 	z.strictObject({ action: z.literal("copy"), ...budget }),
+	// What to suggest for lines of a wording. It never posts.
+	z.strictObject({
+		action: z.literal("rule"),
+		bankId: id.nullable(),
+		wording: z.string().trim().min(3).max(200),
+		direction: z.enum(["in", "out"]),
+		accountId: id,
+		fundId: id,
+	}),
+	z.strictObject({ action: z.literal("unrule"), ruleId: id }),
 ]);
 export type FinanceChange = z.infer<typeof financeChange>;
 export const accountingChange = z.union([financeChange, lineChange]);

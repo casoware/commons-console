@@ -5,6 +5,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { scratchDatabase } from "#/db/testing";
+import { ensureYears } from "./fiscal.server";
 import type { EntryInput } from "./journal";
 import { postEntry, reverseEntry } from "./journal.server";
 import type { SetupChange } from "./setup";
@@ -76,20 +77,17 @@ it("guards chart changes and posts each balanced source once with an immutable h
 			.select()
 			.from(schema.funds)
 			.orderBy(schema.funds.code);
-		const period = {
-			operation: "period",
-			startsOn: "2024-01-01",
-			endsOn: "2024-06-30",
-		} as const;
-		await expect(save(period)).rejects.toThrow(/Confirm/);
-		await db
-			.update(schema.association)
-			.set({ fiscalEndMonth: 6, fiscalEndDay: 30 });
-		const race = await Promise.allSettled([
-			save(period),
-			save({ ...period, startsOn: "2024-02-01" }),
-		]);
-		expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+		await save({ operation: "fiscal", startMonth: 7 });
+		const years = () =>
+			db
+				.select({ from: schema.fiscalPeriods.startsOn })
+				.from(schema.fiscalPeriods)
+				.where(eq(schema.fiscalPeriods.yearEnd, "2024-06-30"));
+		// Two entries that need the year at once add it once.
+		await Promise.all(
+			[1, 2].map(() => db.transaction((tx) => ensureYears(tx, ["2024-05-01"]))),
+		);
+		expect(await years()).toEqual([{ from: "2023-07-01" }]);
 		const input: EntryInput = {
 			sourceType: "transfer",
 			sourceId: randomUUID(),
@@ -106,7 +104,7 @@ it("guards chart changes and posts each balanced source once with an immutable h
 		};
 		const post = (entry: EntryInput = input) =>
 			db.transaction((tx) => postEntry(tx, actor, entry));
-		await expect(post()).rejects.toThrow(/Map/);
+		await expect(post()).rejects.toThrow(/Choose the account/);
 		for (const fund of [first, second])
 			await save({
 				operation: "map",
@@ -161,7 +159,7 @@ it("guards chart changes and posts each balanced source once with an immutable h
 		await expect(db.delete(schema.journalLines)).rejects.toThrow();
 		await db.update(schema.fiscalPeriods).set({ locked: true });
 		await expect(post({ ...input, sourceId: randomUUID() })).rejects.toThrow(
-			/open period/,
+			/closed for/,
 		);
 		expect(await db.select().from(schema.journalEntries)).toHaveLength(2);
 	} finally {

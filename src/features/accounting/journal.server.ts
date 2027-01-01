@@ -6,6 +6,7 @@ import {
 	eq,
 	getTableColumns,
 	inArray,
+	min,
 	type SQL,
 	sql,
 } from "drizzle-orm";
@@ -29,6 +30,7 @@ import {
 	type EntryInput,
 	entrySchema,
 	formatAmount,
+	type manualSchema,
 	nextOccurrence,
 	repeatSchema,
 	reverseSchema,
@@ -36,6 +38,7 @@ import {
 import { type Poster, permittedFor } from "./poster.server";
 import {
 	journalEntries as entries,
+	fiscalPeriods,
 	ledgerAccounts,
 	journalLines as lines,
 } from "./schema";
@@ -317,6 +320,31 @@ export async function postApproved(
 	return (
 		await writeEntries(tx, actor, [{ input: entry }], "accounting.approve")
 	)[0];
+}
+// What somebody types in. A date before the books start is more often a slip
+// than an entry, except for the opening balances.
+export async function postManual(
+	tx: Tx,
+	actor: Actor,
+	{ requestId, ...entry }: z.infer<typeof manualSchema>,
+) {
+	const [first] = await tx
+		.select({ day: min(fiscalPeriods.startsOn) })
+		.from(fiscalPeriods)
+		.where(can(actor, "accounting.view"));
+	if (
+		entry.kind !== "opening" &&
+		first?.day &&
+		entry.accountingDate < first.day
+	)
+		throw new AccountingError(
+			`The books start on ${first.day}. Enter earlier amounts as opening balances.`,
+		);
+	return postEntry(tx, actor, {
+		...entry,
+		sourceType: "manual",
+		sourceId: requestId,
+	});
 }
 // The same for many records, such as the rows of an import. Each needs a source
 // of its own.

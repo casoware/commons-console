@@ -28,7 +28,7 @@ export const rowId = (
 	row: number,
 ) => `${sourceId.slice(0, 8)}${sheet ? `-${sheet + 1}` : ""}/${row}`;
 export const noFeeAccount = (fund: string) =>
-	`Map processor fees for fund ${fund} to an expense account in Accounting, under Posting mappings.`;
+	`Map processor fees for fund ${fund} to an expense account in Accounting, under Automatic posting.`;
 // Sets the deposit and the fee of imported payments, or puts them back.
 export async function retie(
 	tx: Tx,

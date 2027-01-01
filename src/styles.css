@@ -49,6 +49,18 @@ html:has(.app) { scroll-padding-top: 4.5rem; }
   .icon-button:hover, .icon-button[aria-pressed="true"], .icon-button[aria-expanded="true"] { background: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) { button, a { transition: none; } }
+/* A dense table whose rows open in place. */
+.rows :is(th, td) { padding: .25rem .625rem; text-align: left; vertical-align: middle; }
+.rows :is(th, td).text-right { text-align: right; }
+.rows :is(th, td):first-child { padding-left: .375rem; }
+.rows th { font-size: .75rem; font-weight: 600; color: var(--muted-foreground); white-space: nowrap; }
+.rows thead { border-bottom: 1px solid var(--border); }
+.rows tbody tr + tr { border-top: 1px solid var(--border); }
+.rows tbody tr.opened { border-top: 0; background: color-mix(in oklab, var(--muted) 60%, transparent); }
+.rows tbody tr:not(.opened):hover { background: color-mix(in oklab, var(--muted) 45%, transparent); }
+.rows tfoot tr { border-top: 1px solid var(--foreground); font-weight: 600; }
+.rows th[aria-sort="ascending"] button::after { content: " ↑"; }
+.rows th[aria-sort="descending"] button::after { content: " ↓"; }
 .listing table { width: 100%; }
 /* Names wrap. Dates, states and amounts stay in one piece. */
 .listing :is(th, td) { padding: .375rem .75rem; text-align: left; white-space: nowrap; }
@@ -61,3 +73,23 @@ html:has(.app) { scroll-padding-top: 4.5rem; }
 .listing th[aria-sort="descending"] button::after { content: " ↓"; }
 .listing :is(th, td):has(.amount) { text-align: right; white-space: nowrap; }
 @media (width < 40rem) { .listing :is(th, td):has(.wide) { display: none; } .listing :is(th, td) { padding-inline: .3125rem; } }
+/* A financial statement: names on the left, figures in columns, rules over sums. */
+.statement { max-width: 60rem; margin-inline: auto; padding: 1.5rem clamp(.75rem, 3vw, 2.5rem); border: 1px solid var(--border); border-radius: .5rem; background: var(--card); }
+.statement > header { margin-bottom: 1.25rem; text-align: center; }
+.statement h2 { font-size: 1.25rem; font-weight: 600; }
+.statement table { width: 100%; font-size: .875rem; }
+.statement :is(th, td) { padding: .1875rem .5rem; text-align: left; vertical-align: bottom; }
+.statement :is(th, td):first-child { padding-left: 0; }
+.statement td { vertical-align: top; }
+.statement th { font-size: .75rem; font-weight: 600; color: var(--muted-foreground); }
+.statement thead { border-bottom: 1px solid var(--border); }
+.statement :is([data-kind="amount"], [data-kind="share"]):is(th, td) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The digits line up whether or not a parenthesis follows them. */
+.statement td[data-kind="amount"]:not([data-negative])::after { content: ")"; visibility: hidden; }
+.statement tr:is([data-kind="section"], [data-kind="subtotal"], [data-kind="total"]) { font-weight: 600; }
+.statement tr[data-kind="section"] td { padding-top: .875rem; }
+.statement tr:is([data-kind="subtotal"], [data-kind="total"]) td[data-kind="amount"] { background: linear-gradient(currentColor, currentColor) top right / calc(100% - .5rem) 1px no-repeat; }
+.statement tr[data-kind="total"] td { padding-bottom: .375rem; }
+.statement tr[data-kind="total"] td[data-kind="amount"] { border-bottom: 3px double currentColor; }
+.statement-link { text-align: inherit; }
+.statement-link:hover { text-decoration: underline; text-underline-offset: 3px; }

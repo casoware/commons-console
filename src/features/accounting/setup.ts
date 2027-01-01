@@ -7,6 +7,9 @@ export const accountKinds = {
 	income: "Income",
 	expense: "Expense",
 };
+/** Which way a type of account usually points: 1 for debits, -1 for credits. */
+export const normalSide = (kind: keyof typeof accountKinds) =>
+	kind === "asset" || kind === "expense" ? 1 : -1;
 export const fundKinds = {
 	operating: "Operating",
 	reserve: "Reserve",
@@ -15,11 +18,11 @@ export const fundKinds = {
 
 export const purposes = {
 	cash: ["Cash at bank", "asset"],
-	undeposited: ["Undeposited receipts", "asset"],
-	receivables: ["Receivables", "asset"],
-	clearing: ["Processor clearing", "asset"],
-	payables: ["Payables", "liability"],
-	unapplied: ["Unapplied payments", "liability"],
+	undeposited: ["Payments not deposited yet", "asset"],
+	receivables: ["Owed by owners", "asset"],
+	clearing: ["Held by the payment processor", "asset"],
+	payables: ["Owed to vendors", "liability"],
+	unapplied: ["Paid ahead by owners", "liability"],
 	balance: ["Fund balance", "equity"],
 	assessments: ["Assessments", "income"],
 	lateFees: ["Late fees", "income"],
@@ -72,16 +75,8 @@ export const changeSchema = z.discriminatedUnion("operation", [
 		revision: z.int().nonnegative(),
 	}),
 	z.strictObject({
-		operation: z.literal("period"),
-		startsOn: z.iso.date(),
-		endsOn: z.iso.date(),
+		operation: z.literal("fiscal"),
+		startMonth: z.int().min(1).max(12),
 	}),
 ]);
 export type SetupChange = z.infer<typeof changeSchema>;
-
-// Compare civil dates without a time zone conversion. A year is named for its end.
-export function fiscalYearEnd(date: string, month: number, day: number) {
-	const suffix = `-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-	const year = Number(date.slice(0, 4)) + Number(date.slice(4) > suffix);
-	return String(year).padStart(4, "0") + suffix;
-}

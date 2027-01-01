@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { nearDays } from "../accounting/statements";
+import { checkOf, nearDays } from "../accounting/statements";
 import { total } from "../billing/model";
 import { dayDistance } from "../payments/model";
+import type { Statement } from "./statement";
 
 const id = z.uuid(),
 	date = z.iso.date(),
@@ -25,9 +26,16 @@ export const reconciliation = z
 		endsOn: date,
 		opening: z.int(),
 		closing: z.int(),
+		// Register lines that the statement shows and no bank line explains.
+		ticked: z.array(id).max(2000).optional(),
 	})
 	.refine((v) => v.startsOn <= v.endsOn);
 export type StatementInput = z.infer<typeof reconciliation>;
+// What somebody has started and not finished. Nothing when they give it up.
+export const draft = z
+	.strictObject({ bankId: id, statement: reconciliation.nullable() })
+	.refine((v) => !v.statement || v.statement.bankId === v.bankId);
+export type Draft = z.infer<typeof draft>;
 export type Reconciliation = StatementInput & {
 	matches: { transactionId: string; lineIds: string[] }[];
 };
@@ -77,6 +85,8 @@ export type BookLine = {
 	reference: string;
 	type: string;
 	party: string;
+	/** What it is, in words: which invoices a deposit paid, which bill. */
+	about?: string;
 	clearedOn?: string | null;
 	amount: number;
 	matched?: string;
@@ -96,9 +106,13 @@ export type BankLine = {
 	description: string;
 	amount: number;
 	payoutEntry?: string;
+	/** The number of a check, when the bank says it. */
+	check?: string;
 	pending?: boolean;
 	sources?: string[];
 	recorded?: string;
+	/** No line of the bank: somebody saw the entry on the statement. */
+	ticked?: boolean;
 };
 export type ExcludedLine = BankLine & { reason: string };
 export type Reconciled = {
@@ -152,6 +166,10 @@ export function suggest(row: BankLine, book: BookLine[]) {
 			const item = lines[0];
 			const reasons = [];
 			if (item.entryId === row.payoutEntry) reasons.push("Payout");
+			// The same number on a check settles it. Another number speaks against.
+			const number = checkOf({ description: item.reference });
+			const otherCheck = !!row.check && !!number && number !== row.check;
+			if (row.check && number === row.check) reasons.push("Check");
 			if (words(item.reference).some((w) => description.includes(w)))
 				reasons.push("Reference");
 			if (words(item.party).some((w) => description.includes(w)))
@@ -159,10 +177,18 @@ export function suggest(row: BankLine, book: BookLine[]) {
 			if (Math.abs(dayDistance(item.day, row.day)) <= nearDays)
 				reasons.push("Date");
 			if (lines.length > 1) reasons.push("Split");
-			return { lines, reasons, days: dayDistance(row.day, item.day) };
+			return {
+				lines,
+				reasons,
+				otherCheck,
+				days: dayDistance(row.day, item.day),
+			};
 		})
 		.sort(
 			(a, b) =>
+				Number(b.reasons.includes("Check")) -
+					Number(a.reasons.includes("Check")) ||
+				Number(a.otherCheck) - Number(b.otherCheck) ||
 				Math.abs(a.days) - Math.abs(b.days) ||
 				b.reasons.length - a.reasons.length,
 		);
@@ -281,6 +307,9 @@ export type Row = {
 	detail: string;
 	amount: number;
 	date?: string;
+	// Who owes it or is owed, and the number of the invoice or the bill.
+	who?: string;
+	number?: string;
 	entry?: string;
 	invoice?: string;
 	payable?: string;
@@ -308,6 +337,8 @@ export type Report = {
 	reports: Dataset;
 	totals: Totals;
 	privateVendors: boolean;
+	// The statements of a closed period, as they were on that day.
+	statements?: Statement[];
 };
 export function signedInput(value: string) {
 	const match = /^(-?)(\d{1,14})(?:\.(\d{1,2}))?$/.exec(value.trim());

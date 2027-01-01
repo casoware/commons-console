@@ -1,207 +1,241 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { type Column, Listing } from "#/components/listing";
-import type { Finance, Setup } from "./finance";
-import type { FinanceProps } from "./finance-view";
-import { formatAmount } from "./journal";
+import { type FormEvent, useState } from "react";
+import type { Finance } from "./finance";
+import {
+	books,
+	dollars,
+	Failed,
+	Figures,
+	FormDialog,
+	Hint,
+	loading,
+	Said,
+	text,
+	useChange,
+	useDialogSave,
+} from "./parts";
+import { Rows } from "./rows";
 import {
 	digitsDiffer,
 	type FeedAction,
+	feedLimits,
 	feedState,
 	feedStates,
 	suggestMapping,
 } from "./simplefin";
 import { changeFeed, getFeed } from "./simplefin.functions";
 import { button, input, primary } from "./style";
+import type { PageProps } from "./workspace";
 
 type Feed = NonNullable<Awaited<ReturnType<typeof getFeed>>>;
-const when = (at: Date | null) => at?.toLocaleString("en-US") ?? "Never";
+export const moment = (at: Date | string | null) =>
+	at
+		? new Date(at).toLocaleString("en-US", {
+				dateStyle: "medium",
+				timeStyle: "short",
+			})
+		: "Never";
+const send = (data: FeedAction) => changeFeed({ data });
 
-export function FeedControls({
-	setup,
+/** The read-only connection to the bank. Everything about it is here. */
+export function FeedSetup({
+	figures,
+	scope,
 	data,
-	refresh,
-	bank,
-}: FinanceProps & { bank: Finance["banks"][number] }) {
+}: PageProps & { data: Finance }) {
 	const query = useQuery({
-		queryKey: ["bank-feed"],
+		queryKey: [books, "feed", scope],
 		queryFn: () => getFeed(),
 		gcTime: 0,
 		retry: false,
 	});
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState("");
-	const [message, setMessage] = useState("");
-	if (query.isError)
-		return (
-			<p role="alert">
-				Feed status unavailable. Manual entry and file imports remain available.
-			</p>
-		);
-	if (query.isPending) return <p role="status">Reading feed status…</p>;
+	const change = useChange();
+	const save = useDialogSave();
+	const [asking, setAsking] = useState<"connect" | "disconnect" | "early">();
+	if (query.isError) return <Failed error={query.error} />;
+	if (query.isPending) return loading;
 	const feed = query.data;
-	async function act(input: FeedAction) {
-		setError("");
-		setMessage("");
-		setBusy(true);
-		try {
-			const result = await changeFeed({ data: input });
-			if (result.error) setError(result.error);
-			else
-				setMessage(
-					result.note ??
-						{
-							connect: "Connected. Choose a register for each account.",
-							read: "Accounts read.",
-							map: "Accounts saved.",
-							sync: "Refresh complete.",
-							trim: "Set aside. They are under Set aside and can be counted again.",
-							disconnect: "Disconnected.",
-						}[input.operation],
-				);
-			await Promise.all([query.refetch(), refresh()]);
-		} catch {
-			setError("Refresh to review feed status before trying again.");
-		} finally {
-			setBusy(false);
-		}
-	}
 	const state = feed && feedState(feed.failure, feed.notices);
-	const early = data.early.filter((row) => row.bankId === bank.id);
+	const used = feed ? Object.keys(feed.mapped).length : 0;
+	const act = (input: FeedAction, done: string) =>
+		change.run(
+			() => send(input),
+			(answer) => answer.note ?? done,
+		);
 	return (
-		<fieldset disabled={busy} className="surface min-w-0 space-y-3">
-			<legend className="px-2 font-semibold">SimpleFIN · Read only</legend>
-			{feed && state ? (
-				<>
-					<p>
-						<strong>
-							{state === "working" && !Object.keys(feed.mapped).length
-								? "Connected"
-								: feedStates[state]}
-						</strong>{" "}
-						· Last refresh {when(feed.syncedAt)} ·{" "}
-						{feed.daily ? "Refreshed daily" : "Refreshed by hand"}
-					</p>
+		<section className="space-y-3 border-t pt-4 text-sm">
+			<div className="flex flex-wrap items-center gap-3">
+				<h2 className="mr-auto text-base font-semibold">
+					Bank feed
+					<Hint>
+						SimpleFIN reads the accounts at the bank. It cannot move money, and
+						nothing it brings is posted until somebody accepts it under Bank.
+					</Hint>
+				</h2>
+				{(!feed || state === "reconnect") && (
+					<button
+						type="button"
+						className={primary}
+						onClick={() => setAsking("connect")}
+					>
+						{feed ? "Reconnect" : "Connect the feed"}
+					</button>
+				)}
+			</div>
+			<Said change={change} />
+			{!feed || !state ? (
+				<p className="text-muted-foreground">
+					Not connected. Lines are imported from files or entered by hand.
+				</p>
+			) : (
+				<fieldset disabled={change.busy} className="min-w-0 space-y-4">
+					<Figures
+						items={[
+							{
+								label: "State",
+								value: used
+									? state === "working" && feed.stale
+										? "Behind"
+										: feedStates[state]
+									: "Accounts not chosen",
+								alert: state !== "working" || !used,
+							},
+							{ label: "Last refresh", value: moment(feed.syncedAt) },
+							{
+								label: "Last automatic refresh",
+								value: feed.daily ? moment(feed.use.automatic) : "Off",
+								hint: "Runs every morning",
+							},
+							{
+								label: "Asked in the last 24 hours",
+								value: `${feed.use.used} of ${feedLimits.provider}`,
+								hint: "The provider limits how often it may be asked, and shuts a connection off that asks too often.",
+							},
+							{ label: "First day", value: feed.startedOn },
+						]}
+					/>
 					{feed.notices.length > 0 && (
 						<div
 							role={state === "attention" ? "status" : "alert"}
-							className="space-y-1 rounded-lg border border-foreground/40 p-3 [overflow-wrap:anywhere]"
+							className="space-y-1 border-l-4 border-destructive px-3 py-1 [overflow-wrap:anywhere]"
 						>
 							{feed.notices.map((notice) => (
 								<p key={`${notice.key}/${notice.text}`}>{notice.text}</p>
 							))}
-							{(state === "atBank" || state === "attention") && (
-								<p className="text-muted-foreground">
-									Everything that did arrive is kept.
-								</p>
-							)}
 						</div>
 					)}
-					{!feed.failure &&
-						feed.stale &&
-						Object.keys(feed.mapped).length > 0 && (
-							<p>
-								{feed.through
-									? `Read through ${when(feed.through)}. Refresh to read the next month.`
-									: "Not every account has been read yet. Refresh to read the first month."}
-							</p>
-						)}
-					{feed.choices.length > 0 ? (
+					{feed.choices.length > 0 && (
 						<Mapping
 							key={feed.id}
 							feed={feed}
-							setup={setup}
-							data={data}
-							act={act}
+							figures={figures}
+							save={async (mapped, daily) => {
+								const first = !used;
+								const answer = await act(
+									{
+										operation: "map",
+										connectionId: feed.id,
+										mapped,
+										daily,
+									},
+									"Saved.",
+								);
+								if (!answer || !first) return;
+								const { data: now } = await query.refetch();
+								if (now)
+									await act(
+										{ operation: "sync", connectionId: now.id },
+										"Connected. The first lines are under Bank.",
+									);
+							}}
 						/>
-					) : (
-						state !== "reconnect" && (
-							<p>
-								The access is saved. Its accounts have not been read yet. This
-								needs no new setup token.
-							</p>
-						)
 					)}
-					<div className="flex flex-wrap items-start gap-2">
-						{Object.keys(feed.mapped).length > 0 && state !== "reconnect" && (
+					<div className="flex flex-wrap items-center gap-2 border-t pt-3">
+						{used > 0 && state !== "reconnect" && (
 							<button
 								type="button"
-								className={primary}
+								className={button}
+								disabled={!!feed.use.next}
+								title={`By hand at most ${feedLimits.manual} times a day, and once an hour when the feed is up to date. It refreshes by itself every morning.`}
 								onClick={() =>
-									act({ operation: "sync", connectionId: feed.id })
+									act(
+										{ operation: "sync", connectionId: feed.id },
+										"Refreshed. New lines are under Bank.",
+									)
 								}
 							>
 								Refresh now
 							</button>
 						)}
+						{feed.use.next && (
+							<span className="text-muted-foreground">
+								Again after{" "}
+								{feed.use.next.toLocaleTimeString("en-US", {
+									hour: "numeric",
+									minute: "2-digit",
+								})}
+							</span>
+						)}
 						{!(state === "reconnect" && !feed.choices.length) && (
 							<button
 								type="button"
-								className={feed.choices.length ? button : primary}
+								className={button}
+								disabled={!!feed.use.next}
+								title="After an account was added or removed at the bank or in the provider’s settings"
 								onClick={() =>
-									act({ operation: "read", connectionId: feed.id })
+									act(
+										{ operation: "read", connectionId: feed.id },
+										"Accounts read.",
+									)
 								}
 							>
-								Read accounts
+								Read the list of accounts
 							</button>
 						)}
-						<details>
-							<summary className="cursor-pointer py-2">Disconnect</summary>
+						{data.early.length > 0 && (
 							<button
 								type="button"
 								className={button}
-								onClick={() =>
-									act({ operation: "disconnect", connectionId: feed.id })
-								}
+								onClick={() => setAsking("early")}
 							>
-								Remove connection and keep imports
+								Lines from before {feed.startedOn} · {data.early.length}
 							</button>
-						</details>
+						)}
+						{feed.manage && (
+							<button
+								type="button"
+								className="ml-auto min-h-9 px-2 text-destructive underline"
+								onClick={() => setAsking("disconnect")}
+							>
+								Disconnect…
+							</button>
+						)}
 					</div>
-					{early.length > 0 && (
-						<Early
-							key={`${feed.id}/${bank.id}`}
-							rows={early}
-							startedOn={feed.startedOn}
-							aside={(transactionIds) =>
-								act({
-									operation: "trim",
-									connectionId: feed.id,
-									transactionIds,
-								})
-							}
-						/>
-					)}
-				</>
-			) : (
-				<p>Off. Confirm that SimpleFIN covers your bank before connecting.</p>
+				</fieldset>
 			)}
-			<details open={state === "reconnect"}>
-				<summary className="cursor-pointer underline">
-					{feed ? "Reconnect" : "Connect"} SimpleFIN
-				</summary>
-				<p className="my-2">
-					Use a new SimpleFIN Bridge setup token. It works once.{" "}
-					{feed &&
-						"Reconnecting clears the choice of registers and turns daily refresh off. Imported lines stay."}
-				</p>
-				<form
-					className="flex flex-wrap items-end gap-2"
-					autoComplete="off"
-					onSubmit={(event) => {
-						event.preventDefault();
-						const fields = new FormData(event.currentTarget);
-						event.currentTarget.reset();
-						void act({
-							operation: "connect",
-							connectionId: feed?.id ?? null,
-							setup: String(fields.get("setup")),
-							startedOn: String(fields.get("start")),
-						});
-					}}
+			{asking === "connect" && (
+				<FormDialog
+					title={feed ? "Reconnect the bank feed" : "Connect the bank feed"}
+					submit="Connect"
+					close={() => setAsking(undefined)}
+					save={(fields) =>
+						save(async () => {
+							const answer = await send({
+								operation: "connect",
+								connectionId: feed?.id ?? null,
+								setup: text(fields, "setup"),
+								startedOn: text(fields, "start"),
+							});
+							return answer;
+						})
+					}
 				>
-					<label className="min-w-0">
+					<label className="block">
 						Setup token
+						<Hint>
+							Create it in your SimpleFIN account. It works once. Passwords of
+							the bank never come here.
+						</Hint>
 						<input
 							name="setup"
 							className={input}
@@ -211,47 +245,92 @@ export function FeedControls({
 							required
 						/>
 					</label>
-					<label>
-						Import from
+					<label className="block">
+						Read lines from
 						<input
 							type="date"
 							name="start"
 							className={input}
-							defaultValue={feed?.startedOn}
+							defaultValue={
+								feed?.startedOn ?? `${figures.today.slice(0, 7)}-01`
+							}
+							max={figures.today}
 							required
 						/>
 					</label>
-					<button type="submit" className={button}>
-						Connect read-only feed
-					</button>
-				</form>
-			</details>
-			{error && <p role="alert">{error}</p>}
-			<p role="status" className="empty:hidden">
-				{busy ? "Working…" : message}
-			</p>
-		</fieldset>
+					{feed && (
+						<p className="text-muted-foreground">
+							The accounts are chosen again afterwards. Lines that are here
+							stay.
+						</p>
+					)}
+				</FormDialog>
+			)}
+			{asking === "disconnect" && feed && (
+				<FormDialog
+					title="Disconnect the bank feed"
+					submit="Disconnect"
+					danger
+					close={() => setAsking(undefined)}
+					save={(fields) =>
+						save(() =>
+							send({
+								operation: "disconnect",
+								connectionId: feed.id,
+								confirmation: text(fields, "confirmation"),
+							}),
+						)
+					}
+				>
+					<p>
+						No new lines arrive afterwards. Lines and matches that are here
+						stay. Connecting again needs a new setup token.
+					</p>
+					<label className="block">
+						Type <strong className="select-none">{feed.confirm}</strong> to
+						confirm
+						<input
+							name="confirmation"
+							className={input}
+							autoComplete="off"
+							required
+						/>
+					</label>
+				</FormDialog>
+			)}
+			{asking === "early" && feed && (
+				<Early
+					rows={data.early}
+					figures={figures}
+					startedOn={feed.startedOn}
+					close={() => setAsking(undefined)}
+					aside={(transactionIds) =>
+						save(() =>
+							send({
+								operation: "trim",
+								connectionId: feed.id,
+								transactionIds,
+							}),
+						)
+					}
+				/>
+			)}
+		</section>
 	);
 }
 
 function Mapping({
 	feed,
-	setup,
-	data,
-	act,
+	figures: { banks },
+	save,
 }: {
 	feed: Feed;
-	setup: Setup;
-	data: Finance;
-	act: (input: FeedAction) => void;
+	figures: PageProps["figures"];
+	save: (mapped: Record<string, string>, daily: boolean) => void;
 }) {
-	const banks = data.banks.map((bank) => {
-		const account = setup.accounts.find((row) => row.id === bank.accountId);
-		return { ...bank, name: `${account?.code} · ${account?.name}` };
-	});
 	const suggested = suggestMapping(feed.choices, banks);
 	const fresh = !Object.keys(feed.mapped).length;
-	// A first mapping starts from the suggestions. Later ones start from what a
+	// A first choice starts from the suggestions. Later ones start from what a
 	// person chose.
 	const [mapped, setMapped] = useState<Record<string, string>>(() =>
 		fresh
@@ -260,154 +339,188 @@ function Mapping({
 				)
 			: feed.mapped,
 	);
+	const [daily, setDaily] = useState(fresh || feed.daily);
+	const changed =
+		fresh ||
+		daily !== feed.daily ||
+		feed.choices.some(
+			({ key }) => (mapped[key] ?? "") !== (feed.mapped[key] ?? ""),
+		);
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		save(mapped, daily);
+	};
 	return (
-		<details open={fresh}>
-			<summary className="cursor-pointer font-medium">
-				Accounts and registers · {Object.keys(feed.mapped).length} of{" "}
-				{feed.choices.length} in use
-			</summary>
-			<form
-				className="mt-3 space-y-3"
-				onSubmit={(event) => {
-					event.preventDefault();
-					act({
-						operation: "map",
-						connectionId: feed.id,
-						daily: new FormData(event.currentTarget).has("daily"),
-						mapped,
-					});
-				}}
-			>
-				{feed.choices.map((choice) => {
-					const hint = suggested.get(choice.key);
-					const chosen = banks.find((bank) => bank.id === mapped[choice.key]);
-					return (
-						<div key={choice.key} className="max-w-md space-y-1">
-							<label className="block [overflow-wrap:anywhere]">
-								{choice.name}
-								{choice.institution && ` · ${choice.institution}`}
-								<select
-									className={input}
-									value={mapped[choice.key] ?? ""}
-									onChange={(event) => {
-										const { [choice.key]: _old, ...others } = mapped;
-										setMapped(
-											event.target.value
-												? { ...others, [choice.key]: event.target.value }
-												: others,
-										);
-									}}
-								>
-									<option value="">Ignore</option>
-									{banks.map((bank) => (
-										<option key={bank.id} value={bank.id}>
-											{bank.name}
-											{bank.lastDigits && ` · ${bank.lastDigits}`}
-										</option>
-									))}
-								</select>
-							</label>
-							{choice.cents !== undefined && (
-								<p className="text-muted-foreground tabular-nums">
-									{formatAmount(choice.cents)} on {choice.reportedOn}
-									{choice.through && ` · Read through ${when(choice.through)}`}
-								</p>
-							)}
-							{hint && hint.bankId !== feed.mapped[choice.key] && (
-								<p>
-									Suggested:{" "}
-									{banks.find((bank) => bank.id === hint.bankId)?.name} (
-									{hint.why}). Check it before you save.
-								</p>
-							)}
-							{chosen && digitsDiffer(choice, chosen) && (
-								<p role="alert">
-									This register ends in {chosen.lastDigits}, and the account of
-									the feed does not.
-								</p>
-							)}
-						</div>
-					);
-				})}
+		<form className="space-y-3" onSubmit={submit}>
+			<Rows
+				label="Accounts of the feed"
+				rows={feed.choices}
+				id={(row) => row.key}
+				empty=""
+				columns={[
+					{
+						title: "At the bank",
+						value: (row) => row.name,
+						grows: true,
+						show: (row) => (
+							<div className="py-1 [overflow-wrap:anywhere]">
+								{row.name}
+								<div className="text-xs text-muted-foreground">
+									{row.institution}
+								</div>
+							</div>
+						),
+					},
+					{
+						title: "Balance there",
+						value: (row) => row.cents ?? 0,
+						show: (row) =>
+							row.cents === undefined ? (
+								"–"
+							) : (
+								<span title={`Reported on ${row.reportedOn}`}>
+									{dollars(row.cents)}
+								</span>
+							),
+						amount: true,
+						wide: true,
+					},
+					{
+						title: "Read through",
+						value: (row) => row.through?.toISOString() ?? "",
+						show: (row) =>
+							row.through?.toLocaleDateString("en-US", {
+								dateStyle: "medium",
+							}) ?? "–",
+						wide: true,
+					},
+					{
+						title: "Bank account here",
+						value: (row) => mapped[row.key] ?? "",
+						show: (row) => {
+							const hint = suggested.get(row.key);
+							const chosen = banks.find((one) => one.id === mapped[row.key]);
+							return (
+								<div className="py-1">
+									<select
+										aria-label={`Bank account for ${row.name}`}
+										className="field min-h-9 max-w-52"
+										value={mapped[row.key] ?? ""}
+										onChange={(event) => {
+											const { [row.key]: _old, ...others } = mapped;
+											setMapped(
+												event.target.value
+													? { ...others, [row.key]: event.target.value }
+													: others,
+											);
+										}}
+									>
+										<option value="">Leave out</option>
+										{banks.map((one) => (
+											<option key={one.id} value={one.id}>
+												{one.code} · {one.name}
+											</option>
+										))}
+									</select>
+									{chosen && digitsDiffer(row, chosen) ? (
+										<div role="alert" className="text-xs text-destructive">
+											This account ends in {chosen.lastDigits}.
+										</div>
+									) : (
+										hint &&
+										hint.bankId === mapped[row.key] &&
+										fresh && (
+											<div className="text-xs text-muted-foreground">
+												{hint.why}
+											</div>
+										)
+									)}
+								</div>
+							);
+						},
+					},
+				]}
+			/>
+			<div className="flex flex-wrap items-center gap-3">
 				<label className="flex items-center gap-2">
-					<input name="daily" type="checkbox" defaultChecked={feed.daily} />{" "}
-					Refresh these accounts daily under my current access
+					<input
+						type="checkbox"
+						checked={daily}
+						onChange={(event) => setDaily(event.target.checked)}
+					/>
+					Refresh by itself every morning
+					<Hint>
+						Runs with your access. When you leave the office, somebody else has
+						to save the accounts again.
+					</Hint>
 				</label>
-				<button type="submit" className={fresh ? primary : button}>
-					{fresh ? "Confirm accounts" : "Save accounts"}
-				</button>
-			</form>
-		</details>
+				{changed && (
+					<button type="submit" className={primary}>
+						{fresh ? "Start reading" : "Save accounts"}
+					</button>
+				)}
+			</div>
+		</form>
 	);
 }
-
-type EarlyLine = Finance["early"][number];
-const earlyId = (row: EarlyLine) => row.id;
-const earlyColumns: Column<EarlyLine>[] = [
-	{ title: "Date", value: (row) => row.occurredOn },
-	{ title: "Description", value: (row) => row.description },
-	{
-		title: "Amount",
-		value: (row) => row.cents,
-		show: (row) => formatAmount(row.cents),
-		amount: true,
-	},
-];
 
 /** Lines the feed brought from before its first day. Nobody has used them. */
 function Early({
 	rows,
+	figures,
 	startedOn,
 	aside,
+	close,
 }: {
-	rows: EarlyLine[];
+	rows: Finance["early"];
+	figures: PageProps["figures"];
 	startedOn: string;
-	aside: (ids: string[]) => Promise<void>;
+	aside: (ids: string[]) => Promise<string | null>;
+	close: () => void;
 }) {
-	const [picked, setPicked] = useState<string[]>([]);
-	const ids = rows.map(earlyId).filter((id) => picked.includes(id));
+	const [ids, setIds] = useState<string[]>(rows.map((row) => row.id));
 	return (
-		<details>
-			<summary className="cursor-pointer underline">
-				Lines from before {startedOn}, the first day of the feed · {rows.length}
-			</summary>
-			<div className="mt-2 space-y-2">
-				<p>
-					Nothing has been matched to these, and no file lists them. Setting
-					them aside posts nothing, and each can be counted again.
-				</p>
-				<div className="flex flex-wrap gap-2">
-					<button
-						type="button"
-						className={button}
-						onClick={() => aside(rows.map(earlyId))}
-					>
-						Set aside {rows.length === 1 ? "the line" : `all ${rows.length}`}{" "}
-						before {startedOn}
-					</button>
-					<button
-						type="button"
-						className={button}
-						disabled={!ids.length}
-						onClick={() => aside(ids)}
-					>
-						Set aside selected · {ids.length}
-					</button>
-				</div>
-				<Listing
-					label="Lines from before the first day of the feed"
-					rows={rows}
-					columns={earlyColumns}
-					id={earlyId}
-					detail={() => null}
-					pick={{
-						ids,
-						change: setPicked,
-						can: () => true,
-						name: (row) => `${row.occurredOn} ${row.description}`,
-					}}
-				/>
-			</div>
-		</details>
+		<FormDialog
+			wide
+			title={`Lines from before ${startedOn}`}
+			submit={`Set aside · ${ids.length}`}
+			disabled={!ids.length}
+			close={close}
+			save={() => aside(ids)}
+		>
+			<Rows
+				label="Lines from before the first day"
+				rows={rows}
+				id={(row) => row.id}
+				size={100}
+				empty="None."
+				chosen={{
+					ids,
+					change: setIds,
+					can: () => true,
+					name: (row) => `${row.occurredOn} ${row.description}`,
+				}}
+				columns={[
+					{ title: "Date", value: (row) => row.occurredOn },
+					{
+						title: "Description",
+						value: (row) => row.description,
+						grows: true,
+					},
+					{
+						title: "Account",
+						value: (row) =>
+							figures.banks.find((bank) => bank.id === row.bankId)?.name ?? "",
+						wide: true,
+					},
+					{
+						title: "Amount",
+						value: (row) => row.cents,
+						show: (row) => dollars(row.cents),
+						amount: true,
+					},
+				]}
+			/>
+		</FormDialog>
 	);
 }

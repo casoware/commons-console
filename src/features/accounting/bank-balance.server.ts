@@ -12,7 +12,7 @@ import { journalEntries, journalLines } from "./schema";
 import type { LedgerTransaction as Tx } from "./setup.server";
 import { openBankLine } from "./statement-book.server";
 
-const waiting = sql`(${openBankLine} and not exists(select 1 from ${stripePayouts} where ${stripePayouts.bankLineId}=${bankTransactions.id}))`;
+const waiting = openBankLine;
 const unposted = sql`(${bankTransactions.pending} and ${bankTransactions.resolution} is null)`;
 const amount = sql`(case when l.side='debit' then l.cents else -l.cents end)`;
 

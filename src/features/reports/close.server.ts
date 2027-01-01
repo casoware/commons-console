@@ -1,18 +1,9 @@
-import {
-	and,
-	desc,
-	eq,
-	getTableColumns,
-	gte,
-	isNotNull,
-	isNull,
-	lte,
-	sql,
-} from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentVersions, fiscalPeriods } from "#/db/schema";
 import { type Actor, can, under } from "../access/access-sql.server";
+import { fiscalYear, fiscalYearEnd } from "../accounting/fiscal";
 import {
 	authorize,
 	fingerprint,
@@ -31,10 +22,10 @@ import {
 	completeSettlement,
 	completeStatement,
 	reopenStatement,
-	unsettled,
 } from "./reconciliation.server";
 import { buildReport } from "./reports.server";
 import { closings, reconciliations } from "./schema";
+import { packetOf } from "./statements.server";
 
 type Period = z.infer<typeof period>;
 const view = (a: Actor) => can(a, "accounting.view");
@@ -56,13 +47,23 @@ export async function overview(actor: Actor) {
 		requireBilling(access);
 		const history = await tx
 			.select({
-				...getTableColumns(reconciliations),
+				id: reconciliations.id,
+				bankId: reconciliations.bankId,
+				startsOn: reconciliations.startsOn,
+				endsOn: reconciliations.endsOn,
+				opening: sql<number>`(${reconciliations.statement}->>'opening')::float8`,
+				closing: sql<number>`(${reconciliations.statement}->>'closing')::float8`,
+				evidenceId: reconciliations.evidenceId,
+				importId: reconciliations.importId,
+				basis: reconciliations.basis,
+				reopenedAt: reconciliations.reopenedAt,
+				reason: reconciliations.reason,
 				// Whether the person can open the attached statement.
 				attached: sql<boolean>`coalesce(${reconciliations.evidenceId} in (select ${documentVersions.id} from ${documentVersions} where ${visibleVersion(actor, "statement")}),false)`,
 			})
 			.from(reconciliations)
 			.where(view(actor))
-			.orderBy(desc(reconciliations.createdAt));
+			.orderBy(desc(reconciliations.endsOn), desc(reconciliations.createdAt));
 		const archive = await tx
 			.select({
 				id: closings.id,
@@ -76,11 +77,12 @@ export async function overview(actor: Actor) {
 				reason: closings.reason,
 				summary: closings.summary,
 				available: canReadArchive(actor),
+				kept: sql<boolean>`jsonb_array_length(coalesce(${closings.snapshot}->'statements','[]'))>0`,
 			})
 			.from(closings)
 			.where(view(actor))
 			.orderBy(desc(closings.createdAt));
-		return { access, history, archive, waiting: await unsettled(tx, actor) };
+		return { access, history, archive };
 	});
 }
 export async function memberPackets(actor: Actor) {
@@ -133,24 +135,24 @@ async function prepare(tx: Tx, actor: Actor, input: Period) {
 				gte(fiscalPeriods.endsOn, to),
 			),
 		);
-	requireBilling(period, "Choose an end date in a configured period.");
+	requireBilling(period, "There is no fiscal year for this date.");
 	let from = to.slice(0, 7) + "-01";
 	if (kind === "year") {
 		requireBilling(
-			fiscal.month &&
-				fiscal.day &&
-				to === period.yearEnd &&
-				Number(to.slice(5, 7)) === fiscal.month &&
-				Number(to.slice(8)) === fiscal.day,
-			"Choose the confirmed fiscal year end.",
+			to === period.yearEnd && to === fiscalYearEnd(to, fiscal),
+			"Choose the last day of a fiscal year.",
 		);
-		from = plusDays(String(Number(to.slice(0, 4)) - 1) + to.slice(4), 1);
+		from = fiscalYear(to, fiscal).startsOn;
 	} else
 		requireBilling(
 			plusDays(to, 1).endsWith("-01"),
 			"Choose the last day of a month.",
 		);
-	const snapshot = await buildReport(tx, actor, { from, to });
+	const report = await buildReport(tx, actor, { from, to });
+	const snapshot = {
+		...report,
+		statements: await packetOf(tx, actor, report),
+	};
 	return { snapshot, digest: fingerprint(snapshot) };
 }
 export async function previewClose(actor: Actor, input: Period) {
