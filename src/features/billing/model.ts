@@ -156,7 +156,8 @@ export type Receipt = z.infer<typeof receiptSchema>;
 export type PaymentInput = Omit<Receipt, "kind"> & {
 	kind: Receipt["kind"] | "provider";
 };
-const correction = { id, accountingDate: date, reason: short };
+// The reason becomes the reference of the reversal, which holds 120 characters.
+const correction = { id, accountingDate: date, reason: short.max(120) };
 export const issueAction = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("policy"),
@@ -199,6 +200,8 @@ export const issueAction = z.discriminatedUnion("action", [
 	}),
 	z.strictObject({ action: z.literal("receipt"), payment: receiptSchema }),
 	z.strictObject({ action: z.literal("reverse"), ...correction }),
+	z.strictObject({ action: z.literal("returned"), ...correction }),
+	z.strictObject({ action: z.literal("undeposit"), ...correction }),
 	z.strictObject({
 		action: z.literal("deposit"),
 		id,

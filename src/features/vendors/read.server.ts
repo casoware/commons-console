@@ -21,6 +21,7 @@ import {
 	vendors,
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
+import { today } from "../properties/access.server";
 import { contractData } from "./contracts.server";
 import { readPrivate } from "./directory.server";
 import { duplicates, visibleMail } from "./evidence.server";
@@ -35,8 +36,12 @@ export async function readVendors(
 ) {
 	const r = rights(a);
 	return database.transaction(async (tx) => {
-		const [access] = await tx.select(r).from(association).where(r.view);
-		ensure(access);
+		const [context] = await tx
+			.select({ access: r, today: sql<string>`${today}::text` })
+			.from(association)
+			.where(r.view);
+		ensure(context);
+		const { access } = context;
 		const list = await tx
 			.select()
 			.from(vendors)
@@ -150,6 +155,28 @@ export async function readVendors(
 			)
 			.where(r.bills)
 			.orderBy(asc(payments.paidOn));
+		const voids = await tx
+			.select({
+				entryId: journalEntries.id,
+				accountingDate: journalEntries.accountingDate,
+				reason: journalEntries.reference,
+				recordedAt: journalEntries.postedAt,
+				actor: user.name,
+				office: offices.title,
+				cents:
+					sql<number>`(select l.cents from ${journalLines} l where l.entry_id=${journalEntries.id} and l.position=1)`.mapWith(
+						Number,
+					),
+			})
+			.from(journalEntries)
+			.innerJoin(user, eq(user.id, journalEntries.actorId))
+			.leftJoin(offices, eq(offices.id, journalEntries.officeId))
+			.where(
+				and(
+					r.bills,
+					sql`${journalEntries.id} in (select void_entry_id from ${payables} union all select void_entry_id from ${payments})`,
+				),
+			);
 		const uploads = await tx
 			.select({
 				id: evidence.id,
@@ -221,6 +248,8 @@ export async function readVendors(
 			credits,
 			events,
 			paid,
+			voids,
+			today: context.today,
 			uploads,
 			links,
 			mail,

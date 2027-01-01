@@ -15,7 +15,8 @@ import {
 	vendors,
 } from "#/db/schema";
 import { type Actor, assigned } from "../access/access-sql.server";
-import { postEntry } from "../accounting/journal.server";
+import { releaseBankLines } from "../accounting/corrections.server";
+import { postEntry, reverseEntry } from "../accounting/journal.server";
 import { resolvePostingSetup } from "../accounting/setup.server";
 import { contractChange } from "./contracts.server";
 import { directory } from "./directory.server";
@@ -46,9 +47,10 @@ async function history(
 	payableId: string,
 	action: string,
 	reason = "",
+	metadata: Record<string, unknown> = {},
 ) {
 	await tx.insert(events).values({ payableId, action, reason, ...author(a) });
-	await audit(tx, a, action, payableId, "payable");
+	await audit(tx, a, action, payableId, "payable", metadata);
 }
 async function coding(
 	tx: Tx,
@@ -128,7 +130,9 @@ async function approve(
 ) {
 	const { accountingDate } = input;
 	const grant = await allowedReview(tx, a, bill, scope);
-	const duplicate = (await duplicates(tx, a, scope)).includes(bill.id);
+	const duplicate = (await duplicates(tx, a, scope)).some(
+		(match) => match.id === bill.id && match.likely,
+	);
 	ensure(
 		input.confirmed && (!duplicate || input.reason),
 		"Review the possible duplicate and record the reason to proceed.",
@@ -252,6 +256,197 @@ async function pay(
 	await history(tx, a, bill.id, "payment", reference);
 }
 
+type Void = Extract<Command, { action: "void" | "voidPayment" }>;
+// A person with an interest in the payee cannot undo its records either.
+async function allowedVoid(
+	tx: Tx,
+	a: Actor,
+	bill: Bill,
+	input: Void,
+	scope: SQL<boolean>,
+	ledgerBill = bill.id,
+) {
+	const [conflict] = bill.vendorId
+		? await tx
+				.select({ id: conflicts.id })
+				.from(conflicts)
+				.where(
+					and(
+						scope,
+						eq(conflicts.vendorId, bill.vendorId),
+						eq(conflicts.userId, a.userId),
+						isNull(conflicts.resolvedAt),
+					),
+				)
+		: [];
+	ensure(
+		bill.claimantId !== a.userId && !conflict,
+		"Someone without an interest in this payee must void it.",
+	);
+	// Aging at any date must agree with the control account, so a correction
+	// never precedes activity already posted for the bill.
+	const {
+		rows: [latest],
+	} = await tx.execute<{ day: string }>(sql`
+ select max(j.accounting_date)::text as day from journal_entry j where ${scope} and j.id in (
+ select unnest(array[p.entry_id,p.void_entry_id]) from payable p where p.id=${ledgerBill}
+ or p.id in (select payable_id from payable_credit where original_id=${ledgerBill})
+ union all select unnest(array[pm.entry_id,pm.void_entry_id]) from payable_payment pm where pm.payable_id=${ledgerBill})`);
+	ensure(latest?.day);
+	ensure(
+		input.accountingDate >= latest.day,
+		`Choose an accounting date on or after ${latest.day}, the latest activity on this bill.`,
+	);
+}
+// The bill owes again what a voided payment or credit had settled. Nothing is
+// owed on a bill that is itself void, so the accrual kept for that part goes too.
+async function unsettle(
+	tx: Tx,
+	a: Actor,
+	scope: SQL<boolean>,
+	bill: Bill,
+	cents: number,
+	sourceId: string,
+	accountingDate: string,
+) {
+	const settled = bill.settled - cents;
+	ensure(settled >= 0 && bill.controlId);
+	if (bill.state === "void") {
+		const base = {
+			vendorId: bill.vendorId ?? undefined,
+			fundId: bill.fundId,
+			cents,
+		};
+		await postEntry(tx, a, {
+			sourceType: "payable.void",
+			sourceId,
+			kind: "adjustment",
+			currency: "USD",
+			accountingDate,
+			reference: bill.invoiceNumber,
+			memo: "Remaining accrual of a voided bill",
+			lines: [
+				{ ...base, side: "debit", accountId: bill.controlId },
+				{ ...base, side: "credit", accountId: bill.accountId },
+			],
+		});
+	}
+	const [saved] = await tx
+		.update(bills)
+		.set({
+			settled,
+			state:
+				bill.state === "void" ? "void" : settled > 0 ? "partial" : "approved",
+			revision: bill.revision + 1,
+		})
+		.where(and(scope, eq(bills.id, bill.id), eq(bills.revision, bill.revision)))
+		.returning({ id: bills.id });
+	ensure(saved);
+}
+async function voidPayment(
+	tx: Tx,
+	a: Actor,
+	bill: Bill,
+	input: Extract<Command, { action: "voidPayment" }>,
+	scope: SQL<boolean>,
+) {
+	const { accountingDate, paymentId, reason } = input;
+	const [payment] = await tx
+		.select()
+		.from(payments)
+		.where(
+			and(scope, eq(payments.id, paymentId), eq(payments.payableId, bill.id)),
+		)
+		.for("update");
+	ensure(payment);
+	ensure(!payment.voidEntryId, "This payment is already voided.");
+	await allowedVoid(tx, a, bill, input, scope);
+	await releaseBankLines(tx, a, payment.entryId, "payment");
+	const entry = await reverseEntry(
+		tx,
+		a,
+		{ entryId: payment.entryId, accountingDate, reference: reason },
+		"payable.payment",
+	);
+	const [saved] = await tx
+		.update(payments)
+		.set({ voidEntryId: entry.id })
+		.where(
+			and(scope, eq(payments.id, payment.id), isNull(payments.voidEntryId)),
+		)
+		.returning({ id: payments.id });
+	ensure(saved);
+	await unsettle(tx, a, scope, bill, payment.cents, payment.id, accountingDate);
+	await history(
+		tx,
+		a,
+		bill.id,
+		"payment-voided",
+		`${payment.reference} · ${reason}`,
+		{ paymentId, entryId: entry.id },
+	);
+}
+async function voidRecord(
+	tx: Tx,
+	a: Actor,
+	bill: Bill,
+	input: Extract<Command, { action: "void" }>,
+	scope: SQL<boolean>,
+) {
+	const { accountingDate, reason } = input;
+	ensure(bill.state !== "void", "This record is already voided.");
+	ensure(
+		bill.entryId,
+		"This record was never posted. Edit, return or reject it instead.",
+	);
+	const credit = bill.kind === "credit";
+	ensure(
+		credit || payable(bill),
+		"Nothing is left to void on a fully settled bill. Void its payments or credits first.",
+	);
+	const [link] = credit
+		? await tx
+				.select()
+				.from(credits)
+				.where(and(scope, eq(credits.payableId, bill.id)))
+		: [];
+	await allowedVoid(tx, a, bill, input, scope, link?.originalId);
+	// A credit is reversed whole. A bill keeps the accrual its payments settled.
+	const entry = await reverseEntry(
+		tx,
+		a,
+		{ entryId: bill.entryId, accountingDate, reference: reason },
+		"payable",
+		credit ? bill.cents : bill.cents - bill.settled,
+	);
+	if (link) {
+		const [parent] = await get(tx, scope, link.originalId);
+		ensure(parent);
+		await unsettle(tx, a, scope, parent, bill.cents, bill.id, accountingDate);
+		await history(
+			tx,
+			a,
+			parent.id,
+			"credit-voided",
+			`${bill.invoiceNumber} · ${reason}`,
+		);
+	}
+	const [saved] = await tx
+		.update(bills)
+		.set({
+			state: "void",
+			voidEntryId: entry.id,
+			settled: credit ? 0 : bill.settled,
+			revision: bill.revision + 1,
+		})
+		.where(
+			and(scope, eq(bills.id, bill.id), eq(bills.revision, input.revision)),
+		)
+		.returning({ id: bills.id });
+	ensure(saved);
+	await history(tx, a, bill.id, "voided", reason, { entryId: entry.id });
+}
+
 export async function changeVendor(
 	database: Database,
 	a: Actor,
@@ -280,7 +475,9 @@ export async function changeVendor(
 					? access.pay
 					: input.action === "review"
 						? access.review
-						: access.draft;
+						: input.action === "void" || input.action === "voidPayment"
+							? access.correct
+							: access.draft;
 		await lock(tx, scope);
 		if (
 			input.action === "draft" ||
@@ -368,6 +565,10 @@ export async function changeVendor(
 		if (input.action === "pay") await pay(tx, a, bill, input, scope);
 		else if (input.action === "approve")
 			await approve(tx, a, bill, input, scope);
+		else if (input.action === "void")
+			await voidRecord(tx, a, bill, input, scope);
+		else if (input.action === "voidPayment")
+			await voidPayment(tx, a, bill, input, scope);
 		else {
 			let patch: Partial<Bill>;
 			if (input.action === "review") {

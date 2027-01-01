@@ -53,15 +53,17 @@ export function Person({
 	data,
 	label = "Person",
 	name = "userId",
+	value,
 }: {
 	data: Data;
 	label?: string;
 	name?: string;
+	value?: string | null;
 }) {
 	return (
 		<label>
 			{label}
-			<select className={input} name={name} defaultValue="" required>
+			<select className={input} name={name} defaultValue={value ?? ""} required>
 				<option disabled value="">
 					Choose a person
 				</option>

@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
@@ -133,9 +133,16 @@ export async function billingPdf(
 				const checks = await tx
 					.select()
 					.from(receipts)
-					.where(and(staff, eq(receipts.depositId, id)));
+					.where(
+						and(
+							staff,
+							batch.reversedReceipts
+								? inArray(receipts.id, batch.reversedReceipts)
+								: eq(receipts.depositId, id),
+						),
+					);
 				return renderPdf({
-					title: "Deposit batch",
+					title: batch.reversalId ? "Reversed deposit batch" : "Deposit batch",
 					reference: batch.reference,
 					issuedAt: batch.createdAt,
 					sections: [
@@ -144,7 +151,7 @@ export async function billingPdf(
 							body: checks
 								.map(
 									(row) =>
-										`${row.receivedOn} · ${row.kind} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.reversalId ? " · Returned" : ""}`,
+										`${row.receivedOn} · ${row.kind} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.returnId ? " · Returned" : ""}`,
 								)
 								.join("\n"),
 						},

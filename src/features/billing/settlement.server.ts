@@ -1,12 +1,15 @@
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import {
 	bankAccounts,
+	journalEntries,
 	journalLines,
 	ledgerAccounts,
 	postingMappings,
 } from "#/db/schema";
 import type { LineInput } from "#/features/accounting/journal";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
+import type { Actor as Officer } from "../access/access-sql.server";
+import { releaseBankLines } from "../accounting/corrections.server";
 import type { Poster as Actor } from "../accounting/poster.server";
 import {
 	authorize,
@@ -344,10 +347,83 @@ export async function deposit(
 	});
 }
 
+// The batch was recorded in error. Its checks become undeposited again. Any
+// return recorded against the batch goes with it, because that movement only
+// offsets this deposit. The receipt of a returned check stays reversed.
+export async function reverseDeposit(
+	tx: Tx,
+	actor: Officer,
+	input: Extract<Change, { action: "undeposit" }>,
+) {
+	const allowed = authorize(actor, "correct");
+	const settings = await lockBilling(tx, allowed);
+	const { accountingDate, reason: reference } = input;
+	const [batch] = await tx
+		.select()
+		.from(deposits)
+		.where(and(allowed, eq(deposits.id, input.id)))
+		.for("update");
+	requireBilling(batch);
+	requireBilling(!batch.reversalId, "This deposit is already reversed.");
+	const held = await tx
+		.select({
+			id: receipts.id,
+			returnId: receipts.returnId,
+			returnedOn: journalEntries.accountingDate,
+		})
+		.from(receipts)
+		.leftJoin(journalEntries, eq(journalEntries.id, receipts.returnId))
+		.where(and(allowed, eq(receipts.depositId, batch.id)))
+		.orderBy(receipts.id);
+	const earliest = held.reduce(
+		(day, row) =>
+			row.returnedOn && row.returnedOn > day ? row.returnedOn : day,
+		batch.depositedOn,
+	);
+	requireBilling(
+		accountingDate >= earliest && accountingDate <= String(settings.today),
+		`Choose an accounting date from ${earliest} through today.`,
+	);
+	await releaseBankLines(tx, actor, batch.entryId, "deposit");
+	const reversal = await reverseEntry(
+		tx,
+		actor,
+		{ entryId: batch.entryId, accountingDate, reference },
+		"deposit",
+	);
+	for (const { returnId } of held)
+		if (returnId) {
+			await releaseBankLines(tx, actor, returnId, "returned check");
+			await reverseEntry(
+				tx,
+				actor,
+				{ entryId: returnId, accountingDate, reference },
+				"returned",
+			);
+		}
+	const ids = held.map((row) => row.id);
+	const released = await tx
+		.update(receipts)
+		.set({ depositId: null })
+		.where(and(allowed, eq(receipts.depositId, batch.id)));
+	const saved = await tx
+		.update(deposits)
+		.set({ reversalId: reversal.id, reversedReceipts: ids })
+		.where(
+			and(allowed, eq(deposits.id, batch.id), isNull(deposits.reversalId)),
+		);
+	requireBilling(released.rowCount === ids.length && saved.rowCount);
+	await logChange(tx, actor, "deposit", batch.id, "reverse", {
+		entryId: reversal.id,
+	});
+}
+
+// A returned check is its own event. The bank took back money it had credited,
+// so the deposit stands and the return posts beside it.
 export async function reverseReceipt(
 	tx: Tx,
 	actor: Actor,
-	input: Extract<Change, { action: "reverse" }>,
+	input: Extract<Change, { action: "reverse" | "returned" }>,
 	verifiedProvider = false,
 ) {
 	const allowed = authorize(actor, "correct");
@@ -363,6 +439,15 @@ export async function reverseReceipt(
 		"Provider receipts require a verified linked correction.",
 	);
 	if (row.reversalId) return;
+	const returned = input.action === "returned";
+	requireBilling(
+		!returned || row.depositId,
+		"Only a deposited payment can be returned. Reverse it instead.",
+	);
+	requireBilling(
+		returned || !row.depositId,
+		"This payment was deposited. Record it as returned by the bank. If it was entered in error, reverse its deposit first.",
+	);
 	requireBilling(
 		row.creditDelta <= (await available(tx, allowed, row)),
 		"Reverse the application of this credit first.",
@@ -371,6 +456,9 @@ export async function reverseReceipt(
 		input.accountingDate >= row.receivedOn,
 		"Reversal date precedes the receipt.",
 	);
+	// Of all receipts, only a refund posts to a bank register.
+	if (row.kind === "refund" && "sessionId" in actor)
+		await releaseBankLines(tx, actor, row.entryId, "refund");
 	const reversal = await reverseEntry(
 		tx,
 		actor,
@@ -394,7 +482,7 @@ export async function reverseReceipt(
 			"Return date precedes the deposit.",
 		);
 		const dimensions = { fundId: row.fundId, cents: row.amount };
-		const returned = await postEntry(tx, actor, {
+		const entry = await postEntry(tx, actor, {
 			kind: "adjustment",
 			sourceType: "returned",
 			sourceId: row.id,
@@ -406,7 +494,7 @@ export async function reverseReceipt(
 				{ ...dimensions, side: "debit", purpose: "undeposited" },
 			],
 		});
-		returnId = returned.id;
+		returnId = entry.id;
 	}
 	const [updated] = await tx
 		.update(receipts)
@@ -414,7 +502,7 @@ export async function reverseReceipt(
 		.where(and(allowed, eq(receipts.id, row.id)))
 		.returning({ id: receipts.id });
 	requireBilling(updated);
-	await logChange(tx, actor, "receipt", input.id, "reverse", {
+	await logChange(tx, actor, "receipt", input.id, input.action, {
 		entryId: reversal.id,
 	});
 }

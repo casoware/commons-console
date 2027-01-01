@@ -179,6 +179,19 @@ export const command = z.discriminatedUnion("action", [
 		reference: line,
 		method: z.enum(["check", "external"]),
 	}),
+	z.strictObject({
+		action: z.literal("void"),
+		...version,
+		accountingDate: day,
+		reason: line,
+	}),
+	z.strictObject({
+		action: z.literal("voidPayment"),
+		...version,
+		paymentId: id,
+		accountingDate: day,
+		reason: line,
+	}),
 ]);
 export type Command = z.infer<typeof command>;
 export const selection = z.strictObject({

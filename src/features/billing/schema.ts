@@ -131,8 +131,18 @@ export const deposits = pgTable(
 		reference: text("reference").notNull(),
 		totalCents: money("total_cents"),
 		entryId: entry("entry_id").notNull(),
+		// A reversal releases the receipts for another deposit. The batch keeps
+		// the list of what it held.
+		reversalId: entry("reversal_id"),
+		reversedReceipts: uuid("reversed_receipts").array(),
 	},
-	(t) => [index("deposit_bank").on(t.bankId, t.depositedOn)],
+	(t) => [
+		index("deposit_bank").on(t.bankId, t.depositedOn),
+		check(
+			"deposit_reversed",
+			sql`(${t.reversalId} is null)=(${t.reversedReceipts} is null)`,
+		),
+	],
 );
 
 export const receipts = pgTable(

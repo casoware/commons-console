@@ -31,12 +31,14 @@ export function Intake({
 	mode,
 	bill,
 	message,
+	copy,
 }: {
 	data: Data;
 	save: Save;
 	mode: Mode;
 	bill?: Bill;
 	message?: string;
+	copy?: Bill;
 }) {
 	const [source, setSource] = useState(
 		message ? "mail" : mode === "edit" ? "keep" : "upload",
@@ -46,6 +48,7 @@ export function Intake({
 	const [error, setError] = useState("");
 	const credit = mode === "credit";
 	const existing = mode === "edit" ? bill : undefined;
+	const start = existing ?? copy;
 	const frozen = existing?.kind === "credit";
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		const element = event.currentTarget;
@@ -127,7 +130,12 @@ export function Intake({
 				<div className={split}>
 					<label>
 						Vendor
-						<select required name="vendorId" className={input} defaultValue="">
+						<select
+							required
+							name="vendorId"
+							className={input}
+							defaultValue={start?.vendorId ?? ""}
+						>
 							<option value="" disabled>
 								Choose an active vendor
 							</option>
@@ -142,7 +150,7 @@ export function Intake({
 					</label>
 					<label>
 						Record type
-						<select name="kind" className={input}>
+						<select name="kind" className={input} defaultValue={start?.kind}>
 							<option value="bill">Vendor bill</option>
 							<option value="expense">Expense</option>
 						</select>
@@ -150,7 +158,12 @@ export function Intake({
 				</div>
 			)}
 			{mode === "reimburse" && (
-				<Person data={data} name="claimantId" label="Claimant" />
+				<Person
+					data={data}
+					name="claimantId"
+					label="Claimant"
+					value={start?.claimantId}
+				/>
 			)}
 			<div className={split}>
 				<label>
@@ -160,10 +173,10 @@ export function Intake({
 						name="invoiceNumber"
 						className={input}
 						maxLength={120}
-						defaultValue={existing?.invoiceNumber}
+						defaultValue={start?.invoiceNumber}
 					/>
 				</label>
-				<Amount value={existing?.cents} />
+				<Amount value={start?.cents} />
 				<label>
 					Service date
 					<input
@@ -171,7 +184,7 @@ export function Intake({
 						required
 						type="date"
 						className={input}
-						defaultValue={existing?.serviceDate}
+						defaultValue={start?.serviceDate}
 					/>
 				</label>
 				{!credit && !frozen && (
@@ -182,7 +195,7 @@ export function Intake({
 								name="dueDate"
 								type="date"
 								className={input}
-								defaultValue={existing?.dueDate ?? ""}
+								defaultValue={start?.dueDate ?? ""}
 							/>
 						</label>
 						<label>
@@ -191,7 +204,7 @@ export function Intake({
 								required
 								className={input}
 								name="accountId"
-								defaultValue={existing?.accountId ?? ""}
+								defaultValue={start?.accountId ?? ""}
 							>
 								<option value="" disabled>
 									Choose account
@@ -211,7 +224,7 @@ export function Intake({
 								required
 								className={input}
 								name="fundId"
-								defaultValue={existing?.fundId ?? ""}
+								defaultValue={start?.fundId ?? ""}
 							>
 								<option value="" disabled>
 									Choose fund
@@ -234,7 +247,7 @@ export function Intake({
 					required
 					className={input}
 					name="description"
-					defaultValue={existing?.description}
+					defaultValue={start?.description}
 					maxLength={5000}
 				/>
 			</label>

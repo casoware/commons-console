@@ -4,7 +4,8 @@ import { rights, type Tx } from "./rights.server";
 export async function timeline(tx: Tx, a: Actor) {
 	const access = rights(a).bills;
 	// Only the posted cash side contributes to spend. An applied credit
-	// reduces the bill without creating another bank payment.
+	// reduces the bill without creating another bank payment. A voided payment
+	// comes off in the year its reversal posts, as it does in the ledger.
 	const years = (
 		await tx.execute<{
 			vendor: string;
@@ -15,10 +16,10 @@ export async function timeline(tx: Tx, a: Actor) {
 		}>(sql`
  select p.vendor_id as vendor,fp.year_end::text as through,
  (select min(starts_on)::text from fiscal_period calendar where calendar.year_end=fp.year_end) as starts,
- sum(l.cents)::text as cents,${can(a, "accounting.export")} as download
- from payable_payment pm join payable p on p.id=pm.payable_id join journal_entry j on j.id=pm.entry_id
+ sum(case when l.side='credit' then l.cents else -l.cents end)::text as cents,${can(a, "accounting.export")} as download
+ from payable_payment pm join payable p on p.id=pm.payable_id join journal_entry j on j.id in (pm.entry_id,pm.void_entry_id)
  join fiscal_period fp on fp.id=j.period_id
- join journal_line l on l.entry_id=pm.entry_id and l.side='credit'
+ join journal_line l on l.entry_id=j.id
  join bank_account b on b.id=pm.bank_id and b.account_id=l.account_id
  where p.vendor_id is not null and ${access}
  group by p.vendor_id,fp.year_end order by fp.year_end desc`)

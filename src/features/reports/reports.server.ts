@@ -209,7 +209,25 @@ export async function buildReport(
 		.from(payablePayments)
 		.where(vendor)
 		.orderBy(asc(payablePayments.id));
-	const billLink = new Map(billPayments.map((p) => [p.entryId, p.payableId]));
+	const billLink = new Map(
+		billPayments.flatMap((p) =>
+			[p.entryId, p.voidEntryId].map((id) => [id, p.payableId] as const),
+		),
+	);
+	// An entry and its reversal never reach the bank when neither was matched.
+	const settledEntries = new Set(
+		journal.filter((j) => lineMatched.has(j.line.id)).map((j) => j.entry.id),
+	);
+	const offset = new Set(
+		journal.flatMap(({ entry: e }) =>
+			e.reversalOf &&
+			known(e.reversalOf) &&
+			!settledEntries.has(e.id) &&
+			!settledEntries.has(e.reversalOf)
+				? [e.id, e.reversalOf]
+				: [],
+		),
+	);
 	for (const item of journal) {
 		const { entry: e, line: l, kind } = item;
 		const signed = debit(item);
@@ -240,7 +258,7 @@ export async function buildReport(
 			totals.liabilities = total([totals.liabilities, natural]);
 		if (cash.has(l.accountId)) {
 			totals.cash = total([totals.cash, signed]);
-			if (e.kind !== "opening" && !lineMatched.has(l.id))
+			if (e.kind !== "opening" && !lineMatched.has(l.id) && !offset.has(e.id))
 				exception(
 					signed > 0 ? "Deposits in transit" : "Outstanding withdrawals",
 					{
@@ -287,7 +305,8 @@ export async function buildReport(
 				kind === "expense" &&
 				e.kind !== "source" &&
 				!e.evidenceVersionId &&
-				!e.reversalOf
+				!e.reversalOf &&
+				e.sourceType !== "payable.void"
 			)
 				exception("Missing receipts", {
 					...row,
@@ -488,8 +507,12 @@ export async function buildReport(
 				entry: payment.reversalId ?? undefined,
 				amount: -payment.amount,
 			};
-			reports.payments.push({ ...r, label: "Reversed" });
-			exception("Returns and corrections", { ...r, action: "billing" });
+			const label = payment.returnId ? "Returned" : "Reversed";
+			reports.payments.push({ ...r, label });
+			exception(
+				payment.returnId ? "Returned payments" : "Returns and corrections",
+				{ ...r, action: "billing" },
+			);
 		}
 	}
 	const credits = new Map<string, number>();
@@ -516,25 +539,46 @@ export async function buildReport(
 		.from(deposits)
 		.where(view)
 		.orderBy(asc(deposits.id));
+	const held = (batch: (typeof batches)[number], payment: { id: string }) =>
+		batch.reversedReceipts?.includes(payment.id) ?? false;
 	for (const deposit of batches) {
-		if (!known(deposit.entryId) || !selected(deposit.depositedOn)) continue;
-		reports.deposits.push({
-			label: "Deposit batch",
-			detail: deposit.reference,
-			date: deposit.depositedOn,
-			amount: total(
-				paid
-					.filter((p) => p.depositId === deposit.id && known(p.entryId))
-					.map((p) => p.amount),
-			),
-			entry: deposit.entryId,
-		});
+		if (!known(deposit.entryId)) continue;
+		const amount = total(
+			paid
+				.filter(
+					(p) =>
+						(p.depositId === deposit.id || held(deposit, p)) &&
+						known(p.entryId),
+				)
+				.map((p) => p.amount),
+		);
+		if (selected(deposit.depositedOn))
+			reports.deposits.push({
+				label: "Deposit batch",
+				detail: deposit.reference,
+				date: deposit.depositedOn,
+				amount,
+				entry: deposit.entryId,
+			});
+		const day = deposit.reversalId && dates.get(deposit.reversalId);
+		if (day && selected(day))
+			reports.deposits.push({
+				label: "Deposit reversed",
+				detail: deposit.reference,
+				date: day,
+				amount: -amount,
+				entry: deposit.reversalId ?? undefined,
+			});
 	}
 	for (const r of valid.filter(
 		(r) =>
 			!r.imported &&
 			["external", "check", "cash"].includes(r.kind) &&
-			!batches.some((b) => b.id === r.depositId && known(b.entryId)),
+			!batches.some(
+				(b) =>
+					known(b.entryId) &&
+					(b.id === r.depositId || (held(b, r) && !known(b.reversalId))),
+			),
 	))
 		exception("Undeposited receipts", {
 			detail: r.reference,
@@ -649,22 +693,28 @@ export async function buildReport(
 				exception("Awaiting approval", { ...links, amount: bill.cents });
 			if (
 				!evidence.some((e) => e.id === bill.id) &&
-				!["rejected", "returned"].includes(bill.state)
+				!["rejected", "returned", "void"].includes(bill.state)
 			)
 				exception("Missing receipts", { ...links, amount: bill.cents });
 			if (!known(bill.entryId) || bill.kind === "credit") continue;
-			const payments = billPayments.filter(
-				(p) => p.payableId === bill.id && known(p.entryId),
+			const recorded = billPayments.filter((p) => p.payableId === bill.id);
+			const payments = recorded.filter(
+				(p) => known(p.entryId) && !known(p.voidEntryId),
 			);
 			const reductions = credits
 				.filter((c) => c.originalId === bill.id)
 				.map((c) => vendorBills.find((b) => b.id === c.payableId))
-				.flatMap((c) => (c && known(c.entryId) ? [c.cents] : []));
-			const amount = total([
-				bill.cents,
-				...payments.map((p) => -p.cents),
-				...reductions.map((n) => -n),
-			]);
+				.flatMap((c) =>
+					c && known(c.entryId) && !known(c.voidEntryId) ? [c.cents] : [],
+				);
+			// A voided bill owes nothing from the date of its reversal.
+			const amount = known(bill.voidEntryId)
+				? 0
+				: total([
+						bill.cents,
+						...payments.map((p) => -p.cents),
+						...reductions.map((n) => -n),
+					]);
 			if (amount) {
 				reports.payable.push({
 					...links,
@@ -682,14 +732,17 @@ export async function buildReport(
 				);
 			}
 			if (bill.vendorId)
-				for (const p of payments.filter((p) =>
-					selected(dates.get(p.entryId) ?? ""),
-				)) {
-					spend.set(
-						bill.vendorId,
-						total([spend.get(bill.vendorId) ?? 0, p.cents]),
-					);
-				}
+				// A void comes off in the period it posts, as in the ledger.
+				for (const p of recorded)
+					for (const [entry, cents] of [
+						[p.entryId, p.cents],
+						[p.voidEntryId, -p.cents],
+					] as const)
+						if (entry && selected(dates.get(entry) ?? ""))
+							spend.set(
+								bill.vendorId,
+								total([spend.get(bill.vendorId) ?? 0, cents]),
+							);
 		}
 		for (const [id, amount] of spend)
 			reports.vendors.push({

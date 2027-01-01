@@ -17,7 +17,12 @@ import {
 	voidInvoice,
 } from "./invoices.server";
 import { BillingError, type Change } from "./model";
-import { allocateReceipt, deposit, reverseReceipt } from "./settlement.server";
+import {
+	allocateReceipt,
+	deposit,
+	reverseDeposit,
+	reverseReceipt,
+} from "./settlement.server";
 
 export async function requestActor() {
 	setResponseHeader("Cache-Control", "private, no-store");
@@ -71,7 +76,11 @@ export async function change(actor: Actor, input: Change) {
 			case "deposit":
 				await deposit(tx, actor, input);
 				break;
+			case "undeposit":
+				await reverseDeposit(tx, actor, input);
+				break;
 			case "reverse":
+			case "returned":
 				await reverseReceipt(tx, actor, input);
 				break;
 		}

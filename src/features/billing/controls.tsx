@@ -237,7 +237,7 @@ export function Correction({
 	return (
 		<details>
 			<summary className="cursor-pointer font-medium">
-				{action === "void" ? "Void invoice" : "Return or reverse"}
+				{action === "void" ? "Void invoice" : "Reverse"}
 			</summary>
 			<form
 				className="mt-2 flex flex-wrap items-end gap-2"
@@ -258,7 +258,7 @@ export function Correction({
 				</label>
 				<label className="min-w-0">
 					Reason
-					<input name="reason" required maxLength={160} className={input} />
+					<input name="reason" required maxLength={120} className={input} />
 				</label>
 				<button type="submit" className={primary}>
 					Post reversal

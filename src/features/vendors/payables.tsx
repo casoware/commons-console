@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Correspondence } from "#/features/correspondence/panel";
+import { Correspondence, recordUrl } from "#/features/correspondence/panel";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { Intake } from "./intake";
@@ -99,6 +99,109 @@ function Payment({ data, save, b }: { data: Data; save: Save; b: Bill }) {
 				</button>
 			</form>
 		</details>
+	);
+}
+// Spells out the whole effect, so the button confirms something specific.
+function Void({
+	data,
+	save,
+	b,
+	payment,
+}: {
+	data: Data;
+	save: Save;
+	b: Bill;
+	payment?: Data["paid"][number]["payment"];
+}) {
+	const original = data.bills.find(
+		(v) => v.id === data.credits.find((c) => c.payableId === b.id)?.originalId,
+	);
+	const open = b.cents - b.settled;
+	const again = (bill: Bill, cents: number) =>
+		bill.state === "void"
+			? `${bill.invoiceNumber} is already void, so nothing becomes owed on it. Its remaining ${formatAmount(cents)} of expense is removed too.`
+			: `${bill.invoiceNumber} goes from ${formatAmount(bill.cents - bill.settled)} to ${formatAmount(bill.cents - bill.settled + cents)} owed.`;
+	const label = payment ? "Void payment" : `Void ${b.kind}`;
+	return (
+		<details>
+			<summary className="cursor-pointer">{label}</summary>
+			<form
+				className="mt-3 grid min-w-0 gap-3"
+				onSubmit={(e) => {
+					const d = form(e);
+					const base = {
+						id: b.id,
+						revision: b.revision,
+						accountingDate: field(d, "accountingDate"),
+						reason: field(d, "reason"),
+					};
+					void save(
+						payment
+							? { action: "voidPayment", ...base, paymentId: payment.id }
+							: { action: "void", ...base },
+					);
+				}}
+			>
+				<p>
+					{payment ? (
+						<>
+							Reverses the {formatAmount(payment.cents)} payment{" "}
+							{payment.reference} in the bank register.{" "}
+							{again(b, payment.cents)} This does not stop a check or recover
+							money already sent.
+						</>
+					) : original ? (
+						<>
+							Reverses the {formatAmount(b.cents)} credit {b.invoiceNumber}.{" "}
+							{again(original, b.cents)}
+						</>
+					) : (
+						<>
+							Reverses the {formatAmount(open)} still owed to {b.payee} and the
+							matching expense.{" "}
+							{b.settled > 0 &&
+								`The ${formatAmount(b.settled)} already paid or credited stays recorded. `}
+							Nothing more will be owed on {b.invoiceNumber}.
+						</>
+					)}{" "}
+					The original record stays visible as voided.
+				</p>
+				<div className={split}>
+					<label>
+						Accounting date in an open period
+						<input
+							name="accountingDate"
+							required
+							type="date"
+							className={input}
+							defaultValue={data.today}
+						/>
+					</label>
+					<label>
+						Reason
+						<input name="reason" required maxLength={120} className={input} />
+					</label>
+				</div>
+				<button className={primary} type="submit">
+					{label} ·{" "}
+					{formatAmount(payment?.cents ?? (original ? b.cents : open))}
+				</button>
+			</form>
+		</details>
+	);
+}
+function Voided({ data, entryId }: { data: Data; entryId: string }) {
+	const entry = data.voids.find((v) => v.entryId === entryId);
+	if (!entry) return null;
+	return (
+		<p>
+			Voided {formatAmount(entry.cents)} on {entry.accountingDate} by{" "}
+			{entry.actor}
+			{entry.office && ` · ${entry.office}`} · {entry.reason} ·{" "}
+			<a className="underline" href={recordUrl("entry", entryId)}>
+				Reversal
+			</a>
+		</p>
 	);
 }
 function Review({
@@ -200,7 +303,12 @@ function Review({
 export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 	const account = data.accounts.find((a) => a.id === b.accountId);
 	const fund = data.funds.find((f) => f.id === b.fundId);
-	const attention = data.attention.includes(b.id);
+	const matches = data.attention.filter((m) => m.id === b.id);
+	const attention = matches.some((m) => m.likely);
+	const other = (id: string) => {
+		const bill = data.bills.find((v) => v.id === id);
+		return bill && `${bill.payee} ${bill.invoiceNumber} (${bill.serviceDate})`;
+	};
 	const due = b.state === "approved" || b.state === "partial";
 	const original = data.credits.find((c) => c.payableId === b.id);
 	return (
@@ -233,12 +341,18 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					{data.bills.find((v) => v.id === original.originalId)?.invoiceNumber}
 				</p>
 			)}
-			{attention && (
-				<p className="rounded-md border p-2 font-medium">
-					Possible duplicate reference, amount or evidence. Review before
-					approval.
+			{matches.map((m) => (
+				<p
+					key={m.other}
+					className={m.likely ? "rounded-md border p-2 font-medium" : hint}
+				>
+					{m.likely ? "Likely duplicate" : "Similar record"} ·{" "}
+					<a className="underline" href={recordUrl("payable", m.other)}>
+						{other(m.other) ?? "Another record"}
+					</a>{" "}
+					has {m.why}.
 				</p>
-			)}
+			))}
 			{data.uploads
 				.filter((f) => f.payableId === b.id)
 				.map((f) => (
@@ -275,6 +389,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					</button>
 				</p>
 			)}
+			{b.voidEntryId && <Voided data={data} entryId={b.voidEntryId} />}
 			{data.paid
 				.filter((x) => x.payment.payableId === b.id)
 				.map(({ payment: p, clearedOn, accountingDate }) => (
@@ -284,10 +399,25 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 						</p>
 						<p>
 							{data.banks.find((x) => x.id === p.bankId)?.name} ·{" "}
-							{clearedOn ? `Cleared ${clearedOn}` : "Outstanding"} · Posted{" "}
-							{accountingDate}
+							{p.voidEntryId
+								? "Voided"
+								: clearedOn
+									? `Cleared ${clearedOn}`
+									: "Outstanding"}{" "}
+							· Posted {accountingDate}
 						</p>
-						<p className={hint}>Journal {p.entryId}</p>
+						<p className={hint}>
+							<a className="underline" href={recordUrl("entry", p.entryId)}>
+								Journal {p.entryId}
+							</a>
+						</p>
+						{p.voidEntryId ? (
+							<Voided data={data} entryId={p.voidEntryId} />
+						) : (
+							data.access.correct && (
+								<Void data={data} save={save} b={b} payment={p} />
+							)
+						)}
 					</div>
 				))}
 			<details>
@@ -297,7 +427,8 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					.map((e) => (
 						<p key={e.id} className="mt-2">
 							{e.createdAt.toLocaleString()} · {e.actor}{" "}
-							{e.office ? `· ${e.office}` : ""} · {e.action} {e.reason}
+							{e.office ? `· ${e.office}` : ""} · {e.action.replace("-", " ")}{" "}
+							{e.reason}
 						</p>
 					))}
 			</details>
@@ -332,6 +463,27 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 				<details>
 					<summary className="cursor-pointer">Apply vendor credit</summary>
 					<Intake data={data} save={save} mode="credit" bill={b} />
+				</details>
+			)}
+			{data.access.correct && (due || b.state === "applied") && (
+				<Void data={data} save={save} b={b} />
+			)}
+			{data.access.correct && b.state === "paid" && (
+				<p className={hint}>
+					To void this {b.kind}, void its payments or credits first.
+				</p>
+			)}
+			{data.access.draft && b.state === "void" && b.kind !== "credit" && (
+				<details>
+					<summary className="cursor-pointer">
+						Enter a corrected {b.kind}
+					</summary>
+					<Intake
+						data={data}
+						save={save}
+						mode={b.kind === "reimbursement" ? "reimburse" : "vendor"}
+						copy={b}
+					/>
 				</details>
 			)}
 		</article>
@@ -400,6 +552,7 @@ export function Payables({
 							"partial",
 							"paid",
 							"applied",
+							"void",
 						].map((x) => (
 							<option key={x}>{x}</option>
 						))}
