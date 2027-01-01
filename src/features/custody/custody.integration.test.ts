@@ -14,11 +14,13 @@ import { createPrivateFiles } from "#/lib/private-files.server";
 import { command } from "../matters/input";
 import { changeMatter } from "../matters/matters.server";
 import { hash } from "../migration/files.server";
-import { association } from "../migration/testing";
+import { associations } from "../migration/testing";
 import { command as ownershipCommand } from "../ownership/input";
 import { changeOwnership } from "../ownership/ownership.server";
 import { changeCustody, custody, download } from "./custody.server";
 import type { Change } from "./model";
+
+const association = associations();
 
 it("checks version and mailbox access on every delivery and holds packages until an adopted term expires", async () => {
 	const name = `preview_${randomUUID().replaceAll("-", "")}`;
@@ -401,6 +403,8 @@ it("packs ownership records and matters by the rules of their screens", () =>
 		const offered = (await custody(db, member)).list.map((p) => p.id);
 		expect(offered).not.toContain(all);
 		expect(offered).not.toContain(register);
+		const ready = (await custody(db, board)).list.filter((p) => p.downloadable);
+		expect(ready.map((p) => p.id)).toContain(all);
 		await db
 			.update(schema.accessGrants)
 			.set({ revokedAt: new Date() })

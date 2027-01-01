@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { afterAll, beforeAll } from "vitest";
 import * as schema from "#/db/schema";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
@@ -16,32 +17,69 @@ import { historyAction, type Options } from "./history-model";
 import { type Edit, edit, type Layout } from "./input";
 import { loadMigration, updateMigration } from "./preview.server";
 
-export async function association(
-	work: (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>,
-	// Starts before the schema migration with this ending, for upgrade tests.
-	before?: string,
-) {
-	const name = `sources_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
+async function manage(statement: string) {
+	const admin = new pg.Client({ connectionString: env.DATABASE_URL });
+	await admin.connect();
+	try {
+		await admin.query(statement);
+	} finally {
+		await admin.end();
+	}
+}
+function connect(name: string) {
 	const url = new URL(env.DATABASE_URL);
 	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
+	return new pg.Pool({ connectionString: url.toString() });
+}
+// Running every migration takes longer than most tests, so a file does it once
+// and each test gets a copy of the result. Call this at the top of the file: the
+// hooks belong to the file that calls it.
+export function associations() {
+	const template = `sources_${randomUUID().replaceAll("-", "")}`;
+	beforeAll(async () => {
+		await manage(`create database "${template}"`);
+		const pool = connect(template);
+		try {
+			await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+		} finally {
+			await pool.end();
+		}
+	}, 30000);
+	afterAll(() => manage(`drop database if exists "${template}"`));
+	return (work: Work) => association(work, undefined, template);
+}
+
+type Work = (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>;
+export async function association(
+	work: Work,
+	// Starts before the schema migration with this ending, for upgrade tests.
+	before?: string,
+	template?: string,
+) {
+	const name = `sources_${randomUUID().replaceAll("-", "")}`;
+	const pool = connect(name);
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
-		await admin.query(`create database "${name}"`);
-		await work(await prepare(pool, root, before));
+		await manage(
+			`create database "${name}"${template ? ` template "${template}"` : ""}`,
+		);
+		await work(await prepare(pool, root, before, template));
 	} finally {
 		await pool.end();
 		try {
-			await admin.query(`drop database if exists "${name}"`);
+			await manage(`drop database if exists "${name}"`);
 		} finally {
-			await admin.end();
 			await rm(root, { recursive: true, force: true });
 		}
 	}
 }
 
-async function prepare(pool: pg.Pool, root: string, before?: string) {
+async function prepare(
+	pool: pg.Pool,
+	root: string,
+	before?: string,
+	template?: string,
+) {
 	const db = drizzle(pool, { schema });
 	const upgrade = () => migrate(db, { migrationsFolder: "drizzle" });
 	if (before) {
@@ -56,7 +94,7 @@ async function prepare(pool: pg.Pool, root: string, before?: string) {
 		journal.entries = journal.entries.slice(0, target);
 		await writeFile(path, JSON.stringify(journal));
 		await migrate(db, { migrationsFolder: folder });
-	} else await upgrade();
+	} else if (!template) await upgrade();
 	const files = sourceStore(root);
 	const books = createPrivateFiles(["invoices"], root);
 	async function operator(actions: string[]) {

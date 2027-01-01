@@ -11,7 +11,9 @@ import { MigrationError } from "./files.server";
 import { type Options, options } from "./history-model";
 import { editPreset, listPresets } from "./presets.server";
 import { matchHeadings, type PublicPlan, type RowChoice } from "./public-model";
-import { association } from "./testing";
+import { associations } from "./testing";
+
+const association = associations();
 
 const roster = `Lot,Address,Owner,Start,Kind
 1,12 Alder Lane,Ana Rivera,2020-03-01,person
