@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQLWrapper, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { association } from "#/db/schema";
 import type { Actor } from "#/features/access/access-sql.server";
@@ -7,6 +7,14 @@ import { bankMatches } from "./finance-schema";
 import type { reverseSchema } from "./journal";
 import { reverseEntry } from "./journal.server";
 import { AccountingError, type LedgerTransaction } from "./setup.server";
+
+// An opening balance that a completed reconciliation starts from, directly or
+// through the statements before it.
+export const reliedOpening = (entryId: SQLWrapper | string) =>
+	sql<boolean>`exists(select 1 from journal_entry o join journal_line l on l.entry_id=o.id
+ join bank_account b on b.account_id=l.account_id
+ join bank_reconciliation r on r.bank_id=b.id and r.reopened_at is null and r.ends_on>=o.accounting_date
+ where o.id=${entryId} and o.kind='opening')`;
 
 // Call before reversing an entry that moved a bank register, holding the
 // association lock that completing a reconciliation also takes. A completed
@@ -46,6 +54,14 @@ export async function releaseBankLines(
 				clearedOn: null,
 			});
 	if (!rows.length) return;
+	const [opening] = await tx
+		.select({ relied: reliedOpening(entryId) })
+		.from(association)
+		.where(modify(actor));
+	if (opening?.relied)
+		throw new AccountingError(
+			"A completed reconciliation starts from this opening balance. Reopen that reconciliation first.",
+		);
 	const active = and(modify(actor), isNull(bankMatches.releasedAt));
 	const matches = await tx
 		.selectDistinct({ id: bankMatches.transactionId })

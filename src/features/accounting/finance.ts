@@ -126,7 +126,8 @@ export function register(
 	let running = 0n;
 	const openingOn =
 		bank.zeroOpeningOn ??
-		rows.find((row) => row.entry.kind === "opening")?.entry.accountingDate;
+		rows.find((row) => row.entry.kind === "opening" && !row.entry.reversedBy)
+			?.entry.accountingDate;
 	const activity = rows.map(({ entry, line }) => {
 		const change = BigInt(line.cents) * (line.side === "debit" ? 1n : -1n);
 		const known = openingOn && entry.accountingDate >= openingOn;

@@ -25,6 +25,7 @@ import {
 	signedInput,
 } from "./model";
 import { getStatement } from "./reports.functions";
+import { SettleImported } from "./settlement-view";
 import type { Workspace } from "./view";
 
 const sum = (rows: { amount: number }[] = []) =>
@@ -460,6 +461,15 @@ export function Reconcile({
 					Review statement
 				</button>
 			</form>
+			{access.correct && data.waiting.includes(bankId) && (
+				<SettleImported
+					key={`${bankId}/${prior?.id}`}
+					bankId={bankId}
+					evidence={books.evidence}
+					today={access.today}
+					save={saveReport}
+				/>
+			)}
 			{message && (
 				<p role="status" className="sticky top-1 z-10 bg-background p-2">
 					{message}
@@ -603,6 +613,7 @@ export function Reconcile({
 						{r.createdAt.toLocaleString()}
 						{r.reason && ` · ${r.reason}`}
 					</p>
+					{r.basis && <p>Imported history settled · {r.basis}</p>}
 					{!r.evidenceId && !r.importId && (
 						<p>No statement document attached</p>
 					)}

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { command, filters, period, reconciliation } from "./model";
+import { command, filters, period, reconciliation, settlement } from "./model";
 
 export const getOverview = createServerFn({ method: "POST" }).handler(
 	async () => {
@@ -39,6 +39,13 @@ export const getStatement = createServerFn({ method: "POST" })
 		const { action } = await import("../billing/actions.server");
 		const { previewStatement } = await import("./reconciliation.server");
 		return action((actor) => previewStatement(actor, data));
+	});
+export const getSettlement = createServerFn({ method: "POST" })
+	.validator(settlement)
+	.handler(async ({ data }) => {
+		const { action } = await import("../billing/actions.server");
+		const { previewSettlement } = await import("./reconciliation.server");
+		return action((actor) => previewSettlement(actor, data));
 	});
 export const getPeriod = createServerFn({ method: "POST" })
 	.validator(period)

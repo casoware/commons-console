@@ -39,6 +39,9 @@ export const reconciliations = pgTable(
 		// The imported file and the bank's own statement, when there are any.
 		importId: uuid("import_id").references(() => statementImports.id),
 		evidenceId: uuid("evidence_id").references(() => documentVersions.id),
+		// Set when imported ledger history was settled at a bank balance without
+		// the bank's own lines: why the officer accepted it.
+		basis: text("basis"),
 		statement: jsonb("statement").$type<Reconciliation>().notNull(),
 		snapshot: jsonb("snapshot").$type<Reconciled>().notNull(),
 	},

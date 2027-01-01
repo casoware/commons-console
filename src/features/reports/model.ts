@@ -31,7 +31,24 @@ export type StatementInput = z.infer<typeof reconciliation>;
 export type Reconciliation = StatementInput & {
 	matches: { transactionId: string; lineIds: string[] }[];
 };
+// Imported ledger rows that cleared before the move, settled together at a
+// balance the bank stated. Rows the bank had not seen yet are left outstanding.
+export const settlement = z.strictObject({
+	bankId: id,
+	through: date,
+	balance: z.int(),
+	outstanding: z.array(id).max(500),
+	evidenceId: id.optional(),
+});
+export type Settlement = z.infer<typeof settlement>;
 export const command = z.discriminatedUnion("action", [
+	z.strictObject({
+		action: z.literal("settle"),
+		id,
+		settlement,
+		basis: reason,
+		digest: z.string().length(64),
+	}),
 	z.strictObject({
 		action: z.literal("reconcile"),
 		id,

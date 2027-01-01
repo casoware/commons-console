@@ -15,7 +15,8 @@ export const openBankLine = sql<boolean>`(not ${bankTransactions.pending}
 
 // Register lines of one bank account that no bank line explains. An undone
 // entry and its reversal offset each other and explain nothing. Other reversed
-// pairs stay selectable, in case the bank did show both, but are marked.
+// pairs stay selectable, in case the bank did show both, but are marked. An
+// opening balance and its correction are never bank activity.
 export async function openBook(
 	tx: Tx,
 	allowed: SQL<boolean>,
@@ -43,6 +44,7 @@ export async function openBook(
 				allowed,
 				eq(lines.accountId, accountId),
 				ne(entries.kind, "opening"),
+				sql`not exists(select 1 from journal_entry o where o.id=${entries.reversalOf} and o.kind='opening')`,
 				isNull(stripePayouts.bankLineId),
 				sql`not exists(select 1 from ${bankMatches} where ${bankMatches.lineId}=${lines.id} and ${bankMatches.releasedAt} is null)`,
 				sql`not exists(select 1 from ${reconciliations} r cross join lateral jsonb_array_elements(r.statement->'matches') m where r.reopened_at is null and m->'lineIds' ? ${lines.id}::text)`,
