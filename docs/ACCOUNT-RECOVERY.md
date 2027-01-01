@@ -27,7 +27,7 @@ Under **Account security**, signed in:
 | Add, change or remove a password, or a Google or Facebook link | A fresh code. An account with an office keeps at least one of them. |
 | Sign out other devices | Nothing more |
 
-Every change to how an account signs in is recorded, and its owner is told by email.
+Every change to how an account signs in is recorded, and its owner is told by email. **Account history** lists these changes and every [setting that somebody else changed](guide/settings.md#set-up-an-account-for-somebody). Nobody can set a password, an authenticator or recovery codes for another person.
 
 ## Which recovery to use
 

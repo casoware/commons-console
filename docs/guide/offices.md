@@ -36,7 +36,7 @@ Nothing else ends a term. An officer’s position has one holder, so you cannot 
 
 ## Act for your offices
 
-**Acting as** at the top of the screen starts with **All my offices**. Somebody who is Treasurer and also holds a seat on the board then has the rights of both. An office whose term somebody ended no longer counts.
+**Acting as** at the top of the screen starts with **All my offices**. Somebody who is Treasurer and also holds a seat on the board then has the rights of both. An office whose term somebody ended no longer counts. Under **Account security**, **Acting as**, each person chooses what it is set to after signing in.
 
 - Every change records one office and the person who acted. It is the office whose right was used. If the change belongs to an office, such as a document that the Secretary keeps, it is that one.
 - Choose an office under **One office only** to act for that office and no other, for example to see exactly what the Treasurer may do.

@@ -11,7 +11,7 @@ Each grant names one mailbox.
 | `mailbox · view` | Read, search, assign, change the status, add internal notes, set follow-ups |
 | `mailbox · reply` | Reply to the people in the conversation, and have conversations assigned to you |
 | `mailbox · send` | Write new messages, forward, add people to a reply |
-| `mailbox · manage` | Connection, sync, saved replies, the text around signatures, messages set aside, hand over assignments |
+| `mailbox · manage` | Connection, sync, saved replies, the text around signatures, messages set aside, hand over assignments, and the signatures and notices of the people in this mailbox |
 
 Linked records also need `correspondence · view`, and `correspondence · manage` to log calls and letters.
 

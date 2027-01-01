@@ -82,6 +82,10 @@ Use **Invite a person without a home** for an accountant, a manager or an attorn
 
 Until the first sign-in, the person is listed under **Not signed in yet**, where you can send the invitation again.
 
+### Set people up
+
+Decide which notices a new account starts with under **Settings**, **Notices of a new account**, before you invite people. Afterwards, open a person under **Accounts** and press **Settings** to write their signature or choose their notices for them. [Set up an account for somebody](guide/settings.md#set-up-an-account-for-somebody) says what you can do for a person and what only they can.
+
 ## 6. Open the public site
 
 The website, public forms, public meetings and **Public records** stay closed to visitors until you grant the role **visitor** the action **site · view**. From then on the address of the installation opens the home page. Until then it opens the sign-in screen.

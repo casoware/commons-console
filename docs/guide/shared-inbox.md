@@ -6,12 +6,24 @@ How several people answer one mailbox without getting in each other's way. For s
 
 ## Once per person
 
-Open **Account security** and find **Shared mail**.
+Open **Account security**. An administrator, or whoever manages the mailbox, can also do this [for somebody who would rather not](#set-it-up-for-somebody).
 
-- Write your **signature**. It goes below every message you send from a shared mailbox, so the other side knows who answered. Write `{office}` where the title of your office belongs. Without a signature, your messages end with your name and your office.
-- Choose what you hear about: a new conversation nobody has taken, a conversation assigned to you, and new messages in conversations you follow. Each notice comes in the application and by email. It names the mailbox and links to the conversation. It does not quote the message.
+- Under **Signature**, write your **signature**. It goes below every message you send from a shared mailbox, so the other side knows who answered. Write `{office}` where the title of your office belongs. Without a signature, your messages end with your name and your office.
+- Under **Notices**, choose what you hear about: a new conversation nobody has taken, a conversation assigned to you, and new messages in conversations you follow. Each notice comes in the application and by email. It names the mailbox and links to the conversation. It does not quote the message. If one mailbox should be different from the others, tick **Different for the mailbox**.
+- Under **Inbox**, choose the mailbox and the folder that the inbox opens with.
 
-Nobody else can change your signature. Whoever manages the mailbox can read it.
+Whoever manages a mailbox you use, and an administrator, can read and change your signature. Your **Account history** then says who did it, and you can change it back.
+
+## Set it up for somebody
+
+Not everybody on a board wants to learn this. Whoever manages the mailbox can do it for them:
+
+1. In **Inbox**, select the mailbox and open **Mailbox settings and handoff**, then **People: notices and signatures**. It lists everybody who can read or answer here and what each of them hears about.
+2. Press **Turn notices off** or **Turn notices on** at a person. This counts for this mailbox only.
+3. Open **Notices and signature** for the single notices and for the signature. The preview shows exactly how a reply of that person ends. A person has one signature for all their mailboxes.
+4. To do it for several people, choose them. Click one, then hold Shift and click another to take everybody between them. Turn a notice on or off for all of them, or press **Fill in signatures** and write one text with `{name}` and `{office}`. The preview shows it for each person.
+
+An administrator does the same for every mailbox, and for everything else a person can set, under [Accounts](settings.md#set-up-an-account-for-somebody).
 
 ## The folders
 

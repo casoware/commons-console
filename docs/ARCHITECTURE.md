@@ -62,6 +62,22 @@ These grants carry no eligibility of their own. Each feature still checks the cu
 
 A manual grant must name a property in the register. One that adds no time to an existing grant is refused.
 
+### Settings of a person
+
+`settings` in `src/features/personal/model.ts` lists everything a person can set. The account screen, the same screen for an administrator and the server all follow it, so a new entry needs a field, a writer and a sample in the test, and is then manageable for somebody else too. `src/features/notifications/catalog.ts` does the same for notices. Whoever sends one asks `wants` in `choices.server.ts`, which looks at the choice for the mailbox, the choice in general and what the notice starts with.
+
+| Who | May change |
+| --- | --- |
+| The person | All of their own |
+| `access.manage`, held personally | All of anybody else with an open account |
+| `mailbox.manage` | The signature, and the notices of that mailbox, of people who hold a right on it |
+
+`reach` in `personal.server.ts` is this table in SQL. Every change is an audit event `account.settings` of the account, with the person who did it and never the text of a name or signature. The account history reads these events.
+
+Not manageable for somebody else: the address, which has its own reviewed path, password, linked sign-ins, authenticator, recovery codes and the list of devices (`kept`), and ballots, proxies, consents and payment authority (`keptElsewhere`). Nothing in this feature writes to their tables. `personal.test.ts` fails when a table or column about an account is neither a setting nor on its list of exceptions.
+
+`notice_default` holds what an installation starts people with. `startNotices` copies it into a new account, so a later change never reaches anybody who is here already.
+
 ## Shared records
 
 | Domain | Boundary |

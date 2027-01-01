@@ -11,7 +11,7 @@ Grant each person or office only the actions they need. Select the same mailbox 
 | `mailbox.view` | Read and search conversations and attachments, mark read for yourself, follow, assign, change the status, add internal notes, see who else is there |
 | `mailbox.reply` | With view access, reply to original participants, use saved replies and have conversations assigned to you |
 | `mailbox.send` | Draft and send a new message from the mailbox or its aliases. With view access, forward a message. With reply access, add other people to a reply |
-| `mailbox.manage` | Manage the connection, synchronization, saved replies, the text around signatures and messages set aside. With view access, transfer assignments and read how each person signs |
+| `mailbox.manage` | Manage the connection, synchronization, saved replies, the text around signatures and messages set aside. Set the signature, and the notices of this mailbox, for anybody who may read or write here. With view access, transfer assignments |
 
 ## Connect the provider
 
@@ -96,7 +96,7 @@ A draft belongs to its author. Others see that there is one. The app remembers t
 
 ### Notices
 
-New unassigned conversations go to everyone who could take them. Assignments go to the person. New messages go to those who follow the conversation: whoever has it, answered it or added a note, until they choose otherwise. Each person turns these off under **Account security**. Notices contain no subject, sender or text. They leave through the account mail server and obey the [mail limits](guide/settings.md#mail-while-you-prepare). Of the same kind, a person gets at most one unread notice in 15 minutes for each mailbox with new conversations, and for each conversation they follow. Mail that is older than a day when it is imported causes none.
+New unassigned conversations go to everyone who could take them. Assignments go to the person. New messages go to those who follow the conversation: whoever has it, answered it or added a note, until they choose otherwise. Each person turns these off under **Account security**, for all mailboxes or for one. An administrator can do it for them under **Accounts**, and whoever manages the mailbox for this mailbox. Notices contain no subject, sender or text. They leave through the account mail server and obey the [mail limits](guide/settings.md#mail-while-you-prepare). Of the same kind, a person gets at most one unread notice in 15 minutes for each mailbox with new conversations, and for each conversation they follow. Mail that is older than a day when it is imported causes none.
 
 While [mail is limited](guide/settings.md#mail-while-you-prepare), a message with any recipient who is not allowed, including in Cc or Bcc, is held for all of them. It reads **Held, mail is limited** and nobody received it. An administrator can release it in **Operations**, or in the conversation with view access of their own. The sender can return it to drafts or cancel it under **Review delivery**. Receiving and synchronizing mail works as usual.
 

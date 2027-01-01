@@ -1,6 +1,6 @@
 # Settings
 
-Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail and about limits for visitors. Who can sign in is under [Accounts](#accounts).
+Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail, about the notices of new accounts and about limits for visitors. Who can sign in is under [Accounts](#accounts).
 
 The header, the sign-in screen, the browser tab and email from the application can use a shorter **Community name**. It is set under [Website, Menu and footer](website-forms.md#menu-and-footer). Invoices and their PDF files keep the **Display name** from **Settings**.
 
@@ -89,5 +89,36 @@ Choose **Address to check** to find accounts whose address several people may re
 | Move an account to a person's own address | **Change address** |
 | End every session of an account | **Sign out everywhere** |
 | Stop an account from signing in | **Close account** |
+| Set up name, signature, notices and the rest for a person | **Settings** |
 
-[Close or move an account](../ACCOUNT-RECOVERY.md#close-or-move-an-account) explains what each one does.
+[Close or move an account](../ACCOUNT-RECOVERY.md#close-or-move-an-account) explains what the first three do.
+
+### Set up an account for somebody
+
+Use this for a board member who would rather not do it. Open the person under **Accounts** and press **Settings**. You see what they see under **Account security**, and you can change all of it, also before their first sign-in:
+
+| Setting | What it does |
+|---|---|
+| Name | Shown wherever the application says who did something |
+| Signature | Below every message from a shared mailbox. The preview shows how a reply ends for each of their mailboxes |
+| Notices | What they hear about, in the application and by email, for all mailboxes or for one |
+| Acting as | The office they act for after signing in |
+| Inbox | The mailbox and folder that the inbox opens with |
+
+The person gets one notice in the application that you changed something, at most once an hour. Their **Account history** lists every change with your name and the date, and they can change it back. Your own account is not among these. Change it under **Account security**.
+
+Some things only the person can do, and the screen lists them: the password, the authenticator and its recovery codes, Google and Facebook, votes, proxies, consents and payments. If somebody cannot sign in, the same screen says what helps.
+
+### Several accounts at once
+
+Tick people in the list. Click one, then hold Shift and click another to take everybody between them. Then:
+
+- turn a notice, or all notices about shared mail, on or off for all of them
+- press **Apply the defaults for notices**, which replaces every notice choice they have
+- press **Fill in signatures** and write one text with `{name}` and `{office}`. It replaces the signatures they have
+
+## Notices of a new account
+
+Under **Settings**, **Notices of a new account** says which notices somebody starts with. Saving changes nobody who already has an account. To give them the same, [apply the defaults](#several-accounts-at-once).
+
+For example, to keep the notices of shared mailboxes to yourself: turn the three notices about conversations off here. Then, under **Accounts**, tick **Choose everybody listed except yourself**, pick **All notices about shared mail** and press **Turn off**.

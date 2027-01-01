@@ -67,7 +67,7 @@ Daily refresh is off until enabled. The scheduled job rechecks the effective off
 | Reconnect needed | The stored access no longer works. Use a new setup token. |
 | Unreachable | SimpleFIN did not answer. The next refresh reads the same days. |
 
-Whoever saved the mapping is notified when the feed needs attention or a new connection, and also by email if the daily refresh found it. They are told only while they may still manage the feed. The notice names no bank and repeats nothing the provider said.
+Whoever saved the mapping is notified when the feed needs attention or a new connection, and also by email if the daily refresh found it. They are told only while they may still manage the feed. The notice names no bank and repeats nothing the provider said. They can turn it off, or only the email, under **Account security**. The state on this screen always shows.
 
 **Lines that could not be imported** lists what the feed set aside, with the reason: an amount of [zero](#import-and-review-statements), an unreadable amount or date, or an ID the bank used twice. The other lines are imported. If one moved money, add it by hand, then mark it as reviewed.
 
