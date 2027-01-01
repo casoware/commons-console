@@ -28,14 +28,28 @@ test("enabled capabilities are complete, opt-in and include their requirements",
 		expect(capability?.defaultInstalled).toBe(false);
 		expect(enabled).toEqual(expect.arrayContaining(capability?.requires ?? []));
 	}
-	// Password setup must await email delivery.
 	expect(pkg.dependencies.nodemailer).toBeTruthy();
-	expect(readFileSync("src/lib/auth.ts", "utf8")).toContain(
+	// Nobody may be told to check a mailbox when the message was not handed
+	// over. Better Auth hides a failed callback, so every one of them has to use
+	// requireMail, and every caller withMail. The account lifecycle test covers
+	// what happens when the hand-over fails.
+	const auth = readFileSync("src/lib/auth.ts", "utf8");
+	for (const callback of [
 		"sendResetPassword",
-	);
-	expect(readFileSync("src/lib/auth.ts", "utf8")).toContain(
-		"await getApplicationEmail().sendEmail",
-	);
+		"sendMagicLink",
+		"sendVerificationOTP",
+		"sendOTP",
+	])
+		expect(auth.split(`async ${callback}(`)[1]?.split("await ")[1]).toMatch(
+			/^requireMail\(/,
+		);
+	expect(auth).not.toMatch(/tryMail|queueMail|sendEmail|sendJob/);
+	for (const path of [
+		"src/lib/auth.ts",
+		"src/features/account/confirm.server.ts",
+		"scripts/provision-account.ts",
+	])
+		expect(readFileSync(path, "utf8")).toContain("await withMail(");
 });
 
 test("authorization is installed and enabled", () => {

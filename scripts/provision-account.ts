@@ -1,6 +1,7 @@
 // Operator-only. The recipient sets a password via email, then enrolls a factor.
 import { z } from "zod";
 import { db } from "../src/db";
+import { withMail } from "../src/features/account/mail.server";
 import { provision } from "../src/features/association/provision.server";
 import { auth } from "../src/lib/auth";
 import { closeApplicationEmail } from "../src/lib/email.server";
@@ -20,7 +21,9 @@ try {
 		.strict()
 		.parse(JSON.parse(input));
 	await provision(db,values);
-	await auth.api.requestPasswordReset({ body: { email: values.email } });
+	await withMail(() =>
+		auth.api.requestPasswordReset({ body: { email: values.email } }),
+	);
 	console.info("Password setup requested. Check the recipient’s mailbox.");
 } catch {
 	console.error(

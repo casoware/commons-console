@@ -36,6 +36,7 @@ Every change to how an account signs in is recorded, and its owner is told by em
 | Forgotten password | An emailed link or code, or **Forgot password?** |
 | Lost authenticator | A recovery code, or a password and an emailed code. Then replace the authenticator. |
 | Lost authenticator, codes and password | [A named custodian](#a-named-custodian) |
+| No message arrives | Ask for another one. If the page says email is not available, or **Operations** shows account mail as not configured or failed, the operator has to repair [email](DEPLOYMENT.md#first-start). |
 | Lost mailbox, still signed in | Change the email address under **Account security** |
 | Lost mailbox and signed out | For a resident, invite the new address. For an officer, invite the new address and appoint that account. |
 | No administrator can sign in, and no custodian can help | [Restore an administrator](#restore-an-administrator) on the server |

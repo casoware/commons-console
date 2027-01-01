@@ -459,7 +459,10 @@ export async function updateHousehold(
 				};
 			}
 		}
-		return { ok: true, message: invitation ? "Invitation sent." : "Saved." };
+		return {
+			ok: true,
+			message: invitation ? "Invitation queued for delivery." : "Saved.",
+		};
 	} catch (error) {
 		return {
 			ok: false,

@@ -35,7 +35,9 @@ export const Route = createFileRoute("/")({
 const slow = (error: { status?: number; message?: string }) =>
 	error.status === 429
 		? (error.message ?? "Too many attempts. Wait a minute and try again.")
-		: undefined;
+		: error.status === 503
+			? "Email is not available now. Try again later."
+			: undefined;
 
 const titles = {
 	start: "Sign in",

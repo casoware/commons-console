@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { user } from "#/db/schema";
 import { env } from "#/env";
+import { resolveEmailConfig } from "#/integrations/email/config.server";
 import { renderPasswordEmail } from "#/integrations/email/password.server";
 import { defineJob } from "#/integrations/jobs/types";
 import { getLogger } from "#/integrations/observability/runtime.server";
@@ -142,19 +144,51 @@ const seal = (mail: AccountMail) =>
 		data: JSON.stringify(content.parse(mail)),
 	});
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** Fails at once when nothing could deliver the message or the queue is down. */
 export async function queueMail(mail: AccountMail, tx?: Tx) {
+	resolveEmailConfig();
 	const payload = { sealed: await seal(mail) };
 	const jobs = await import("#/integrations/jobs/client.server");
 	if (tx) await jobs.sendJobInTransaction(tx, "account.email", payload);
 	else await jobs.sendJob("account.email", payload);
 }
-/** For answers that must not differ. A failed hand-off is only logged. */
-export async function tryMail(mail: AccountMail, queue = queueMail) {
+/** For a notice about a change that is already made. A failure is only logged. */
+export async function tryMail(mail: AccountMail) {
 	try {
-		await queue(mail);
+		await queueMail(mail);
 	} catch {
 		getLogger().error({}, "Account email could not be queued");
 	}
+}
+
+// Better Auth catches what a mail callback throws and still answers that it
+// sent the message. Note the failure here, so that the request itself fails.
+const requests = new AsyncLocalStorage<{ mailed: boolean; failed: boolean }>();
+export class MailUnavailable extends Error {
+	constructor() {
+		super("Email is not available now. Try again later.");
+	}
+}
+/** Hand over a message that somebody will wait for. withMail reports a failure. */
+export async function requireMail(mail: AccountMail, hand = queueMail) {
+	const request = requests.getStore();
+	if (request) request.mailed = true;
+	try {
+		await hand(mail);
+	} catch {
+		getLogger().error({}, "Account email could not be handed over");
+		if (!request) throw new MailUnavailable();
+		request.failed = true;
+	}
+}
+/** True while a request has not handed over a message. */
+export const nothingMailed = () => requests.getStore()?.mailed === false;
+/** Run a Better Auth call and throw MailUnavailable if its message was lost. */
+export async function withMail<T>(work: () => Promise<T>) {
+	const request = { mailed: false, failed: false };
+	const result = await requests.run(request, work);
+	if (request.failed) throw new MailUnavailable();
+	return result;
 }
 
 export async function deliverMail(mail: AccountMail) {

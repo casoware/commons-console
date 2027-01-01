@@ -168,7 +168,7 @@ function AccessPage() {
 			setInvited("");
 			setError(
 				value.kind === "invite" || value.kind === "remind"
-					? "Invitation sent."
+					? "Invitation queued for delivery."
 					: "Access register updated.",
 			);
 		} catch {
