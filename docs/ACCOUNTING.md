@@ -40,6 +40,8 @@ Use **Statements** with a selected bank register. Import a UTF-8 CSV or a single
 
 Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Replaying the same bytes and mapping does not add another import. A file with no transactions can still be kept as the document for a quiet month.
 
+A line of $0.00 is a memo from the bank. It moves no money, and a journal line needs an amount, so there is nothing to match or record. It is set aside under **Lines that could not be imported** and the other lines are imported. An empty amount is a mistake in the file or in the chosen columns, and refuses the file.
+
 Files and the feed may cover the same days. A row that is already held is recognized by its transaction ID, or by its date, amount and description, and is not added again. A file that lists the same row twice keeps both. Between a file and the feed, which number their rows differently, a posted line is the same when the register, day, amount and wording agree. Equal charges on one day stay as many as the bank lists. Different wording is accepted only if each side has a single line of that amount on that day, the texts share a word and no check numbers differ. Any other similar row from another source, up to three days apart, is proposed as a copy. Confirm that it is the same transaction, choosing which date to keep, or keep two. A copy is counted once and can be split again until its period is reconciled. A pending line becomes posted when the same transaction arrives as posted.
 
 Each bank line then needs one explanation. These actions are available under **Statements** and **Reconcile**:
@@ -65,9 +67,11 @@ Daily refresh is off until enabled. The scheduled job rechecks the effective off
 | Reconnect needed | The stored access no longer works. Use a new setup token. |
 | Unreachable | SimpleFIN did not answer. The next refresh reads the same days. |
 
-Whoever saved the mapping is notified when the feed needs attention or a new connection, and also by email if the daily refresh found it.
+Whoever saved the mapping is notified when the feed needs attention or a new connection, and also by email if the daily refresh found it. They are told only while they may still manage the feed. The notice names no bank and repeats nothing the provider said.
 
-**Lines the feed could not import** lists what was set aside, with the reason: an amount of zero, an unreadable amount or date, or an ID the bank used twice. The other lines are imported. A line of $0.00 is a memo from the bank. It moves no money, and a journal line needs an amount, so there is nothing to match or record. If another one moved money, add it by hand, then mark it as reviewed.
+**Lines that could not be imported** lists what the feed set aside, with the reason: an amount of [zero](#import-and-review-statements), an unreadable amount or date, or an ID the bank used twice. The other lines are imported. If one moved money, add it by hand, then mark it as reviewed.
+
+**Lines from before the first day** appear if an earlier version, or a connection with an earlier start date, brought some. Set all of them aside at once, or choose some. Shift and click takes a range. Lines that are matched, recorded, reconciled, decided or also listed by a file are not offered and never change. Each one set aside is in the audit log and can be counted again.
 
 **Pending lines** have their own list. They are not counted, matched or recorded until the bank posts them. The posted line takes the place of the pending one, also when its ID, date or amount changed. A pending line that the bank stops listing is set aside, and counts again if it returns.
 
