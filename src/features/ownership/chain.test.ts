@@ -235,6 +235,9 @@ it("names former owners and first days that only older deeds know", () => {
 	expect(starts("2020-02-20")).toBe(0);
 	expect(starts("2020-04-20")).toBe(1);
 	expect(starts("2018-02-20")).toBe(1);
+	// Somebody else sold it, so a deed is missing and the last day is unknown.
+	const gap = { ...sold, grantors: ["Mara Kane"] };
+	expect(examine([gap, older], []).former).toEqual([]);
 	// A seller who also buys owned the home before. No deed here says since when.
 	expect(examine([split], [owner("Jo Diaz", "2001-01-01")])).toMatchObject({
 		former: [],

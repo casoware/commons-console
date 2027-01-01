@@ -302,7 +302,11 @@ export type Title = {
 function departed(chain: readonly Transfer[], known: readonly string[]) {
 	const found: Former[] = [];
 	chain.forEach((left, at) => {
-		for (const name of at ? chain[at - 1].grantees : []) {
+		const before = at ? chain[at - 1].grantees : [];
+		// Sellers who never bought here mean that a deed in between is missing.
+		// Nobody knows then when the earlier owners left.
+		if (left.grantors.length && !shareName(before, left.grantors)) return;
+		for (const name of before) {
 			if (!left.grantees.length || listed(name, left.grantees)) continue;
 			let from = at - 1;
 			while (from > 0 && listed(name, chain[from - 1].grantees)) from--;

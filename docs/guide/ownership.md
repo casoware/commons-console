@@ -53,7 +53,7 @@ Filters show homes that changed this year, belong to a trust or company, get the
 
 On a home in **Properties**, **Ownership and public records** shows every transfer on file. Each date and price names the file it came from. The parcel, its assessed values, its recorded documents and its [matters](matters.md) are there too.
 
-![Ownership: a table of homes with the owner of record, the household's first year, the last transfer and marks for homes whose roster differs, above the transfers of each year](../images/ownership.png)
+![Ownership: a table of homes with the owners of record, since when they and their household are there, the last transfer and the owners on the roster. Three homes are marked because a recorded transfer is not applied](../images/ownership.png)
 
 ## Type in one deed
 
@@ -102,7 +102,7 @@ Clear the checkbox of anything that is wrong. To stop a home from being listed, 
 ## Limits
 
 - Only the latest batch can be undone, and only while nothing depends on it. Undo brings the former owners back, but not their sign-in access or automatic payments. Invite them again.
-- The seller on the oldest deed is not suggested as a former owner, because no deed on file says when they came.
+- The seller on the oldest deed is not suggested as a former owner, because no deed on file says when they came. If somebody else sells later than the deeds on file explain, a deed is missing and nobody is suggested for that gap.
 - Correcting a first day leaves past bills and votes as they are. The rehearsal counts the invoices it touches.
 - Public records can be wrong or late. The application does not judge title.
 
