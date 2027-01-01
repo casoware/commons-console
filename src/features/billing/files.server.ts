@@ -10,7 +10,7 @@ import { authorize, balances, hash, paymentTotal } from "./context.server";
 import { undelivered } from "./delivery.server";
 import { requireBilling, total } from "./model";
 import { invoicePaper, invoicePdf, originals } from "./paper.server";
-import { homeBilling } from "./read.server";
+import { homeBilling, homeInvoice } from "./read.server";
 import { allocations, deposits, invoices, receipts } from "./schema";
 
 const options = z.strictObject({
@@ -37,7 +37,7 @@ export async function billingPdf(
 							and(isNull(invoices.entryId), authorize(actor, "post")),
 							and(
 								isNotNull(invoices.entryId),
-								homeBilling(actor, invoices.propertyId, invoices.issueDate),
+								homeInvoice(actor),
 								ownsProfile(actor, invoices.payerId),
 							),
 						),
@@ -161,7 +161,7 @@ export async function billingPdf(
 			const pack = type === "pack" || type === "paper";
 			const scoped = pack
 				? sql<boolean>`${staff} and ${invoices.runId}=${id}`
-				: sql<boolean>`(${staff} or ${homeBilling(actor, invoices.propertyId, invoices.issueDate)}) and ${invoices.propertyId}=${id}`;
+				: sql<boolean>`(${staff} or ${homeInvoice(actor)}) and ${invoices.propertyId}=${id}`;
 			// The paper pack holds only the homes an email did not or cannot reach.
 			const unsent =
 				type === "paper"

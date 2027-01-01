@@ -202,6 +202,17 @@ export const issueAction = z.discriminatedUnion("action", [
 	z.strictObject({ action: z.literal("reverse"), ...correction }),
 	z.strictObject({ action: z.literal("returned"), ...correction }),
 	z.strictObject({ action: z.literal("undeposit"), ...correction }),
+	// Names the payer of imported payments. Without a person, each goes to the
+	// only owner of its home on that date.
+	z.strictObject({
+		action: z.literal("assign"),
+		ids: z
+			.array(id)
+			.min(1)
+			.max(1000)
+			.refine((ids) => new Set(ids).size === ids.length),
+		personId: id.optional(),
+	}),
 	z.strictObject({
 		action: z.literal("deposit"),
 		id,

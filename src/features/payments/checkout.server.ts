@@ -15,7 +15,7 @@ import {
 	type Tx,
 } from "../billing/context.server";
 import { allocate, requireBilling } from "../billing/model";
-import { homeBilling } from "../billing/read.server";
+import { homeInvoice } from "../billing/read.server";
 import {
 	merchantConfig,
 	payerAccess,
@@ -27,7 +27,7 @@ import { type Checkout, quote } from "./model";
 import { attempts, mandates } from "./schema";
 
 const visible = (actor: Actor) =>
-	sql<boolean>`${homeBilling(actor, invoices.propertyId, invoices.issueDate)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
+	sql<boolean>`${homeInvoice(actor)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
 async function quoteInvoice(tx: Tx, actor: Actor, invoiceId: string) {
 	const grant = visible(actor);
 	const [bill] = await balances(tx, grant, [invoiceId]);

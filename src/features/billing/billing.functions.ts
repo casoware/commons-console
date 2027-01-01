@@ -36,3 +36,10 @@ export const sendBilling = createServerFn({ method: "POST" })
 		const { deliver } = await import("./delivery.server");
 		return action((actor) => deliver(actor, data));
 	});
+export const getPropertyMoney = createServerFn({ method: "POST" })
+	.validator(z.uuid())
+	.handler(async ({ data }) => {
+		const { action } = await import("./actions.server");
+		const { propertyMoney } = await import("./imported.server");
+		return action((actor) => propertyMoney(actor, data));
+	});

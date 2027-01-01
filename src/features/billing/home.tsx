@@ -109,7 +109,7 @@ export function HomeBilling({
 						)}
 					</>
 				) : (
-					<p>No visible invoices.</p>
+					<p>Nothing due.</p>
 				)}
 			</div>
 			{children}

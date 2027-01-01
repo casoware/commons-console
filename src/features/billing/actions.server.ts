@@ -6,6 +6,7 @@ import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { AccountingError } from "#/features/accounting/setup.server";
 import { sendInvoices } from "./delivery.server";
+import { assignPayments } from "./imported.server";
 import {
 	createDraft,
 	discardDraft,
@@ -79,6 +80,8 @@ export async function change(actor: Actor, input: Change) {
 			case "undeposit":
 				await reverseDeposit(tx, actor, input);
 				break;
+			case "assign":
+				return assignPayments(tx, actor, input);
 			case "reverse":
 			case "returned":
 				await reverseReceipt(tx, actor, input);
