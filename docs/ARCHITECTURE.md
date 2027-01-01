@@ -65,7 +65,9 @@ News, FAQ, board contacts, closing information, urgent alerts and forms are publ
 
 Open forms can target visitors, signed-in accounts or a role with an explicit `forms.submit` grant. Owner and resident roles require a grant for a currently approved home. The server resolves property labels again when accepting the response. It checks conditional fields against earlier answers, rejects hidden or duplicate answers and stores the response against the immutable revision. A typed signature records evidence of what was entered.
 
-The intake endpoint accepts one bounded multipart submission. Each upload is limited to 8 MiB and the complete request to 16 MiB. PDF, JPEG and PNG checks cover extension, declared type and file markers. Keep uploads private and treat them as untrusted. Each submission has a time-limited challenge. Retrying the same challenge yields the same receipt while the form remains available.
+The intake endpoint accepts one bounded multipart submission. Each upload is limited to 8 MiB and the complete request to 16 MiB. PDF, JPEG and PNG checks cover extension, declared type and file markers. Keep uploads private and treat them as untrusted. Each opened form has a signed ticket, valid for two hours and only with the session or the visitor cookie it was made for. Sending the same ticket again yields the same receipt while the form remains available.
+
+`abuse.ts` decides whether a visitor's submission looks like a robot's. Such a one goes to `form_quarantine`, a table that no list, review, receipt or link reads. A release inserts it as a submission under the same reference, queues the receipt and the alerts and deletes the row in one transaction. Access follows the form's route, as for submissions.
 
 A form revision can route submissions to a named reviewer or a managed mailbox. `forms.assign` permits dispatch and due dates. Reading an assigned submission requires `forms.review` and either the named personal account or access to its mailbox. Decisions additionally require `forms.decide`, and record export requires `forms.export`. A submitter can review personal records and download the original response PDF. Assigning a submission confers no account or property access.
 
@@ -155,6 +157,14 @@ Production Compose runs the Node application and PostgreSQL. Before accepting re
 The registry in `src/integrations/jobs/registry.ts` selects `applicationQueues` for the development worker and the in-process production worker. Schedules cover billing, bank feeds, mailbox sync, reminders and announcements. Jobs also handle payment events and outbound messages. A transaction can write the source record, append an audit event and enqueue its job together. Realtime updates tell clients to refresh after commit.
 
 Mail leaves through two functions: `getApplicationEmail().sendEmail` in `src/lib/email.server.ts` for the account mail server and `sendSmtp` in `src/features/mail/smtp.server.ts` for the shared mailboxes. Each asks `admit` in `src/features/outbound/gate.server.ts` right before it connects and passes the kind of message and the record that sends it. While mail is limited, a message to anybody who is not allowed is held there. A new kind of message needs an entry in `src/features/outbound/model.ts` and, if it can be released, a case in `held.server.ts`. A test fails when other code imports a mail library.
+
+Requests from strangers pass these places:
+
+- `src/lib/client-address.server.ts` decides the visitor's address from `TRUSTED_PROXY_HOPS`. Every limit, the audit record and the session list use it. Never read a forwarded header anywhere else.
+- `server/middleware/requests.ts` bounds the size and the transfer time of a body, by path and by whether a session cookie is present.
+- `src/features/protection` counts in `account_attempt` with one atomic statement. A route asks `admit`, a server function asks `gate`, and account code asks `count`. A new public route or function needs one of them. `model.ts` holds the limits and their bounds, and the settings screen follows it. The job `protection.prune` removes counts that ended and submissions to check after 30 days.
+- `handleAuth` counts per network, passes only the address it decided to Better Auth and answers requests that could reveal an account in steps of 250 ms.
+- `src/features/protection/middleware.ts` gives each page a nonce and its policy, and hides error texts that no author wrote for a reader. `server/plugins/headers.ts` completes the headers of every response, files and errors included.
 
 `src/start.ts` registers telemetry before CSRF protection. Keep credentials, links, addresses, message bodies, ballots and job payloads out of logs. [Operations](DEPLOYMENT.md#operations-and-recovery-ownership) shows handler results, provider observations and manually recorded backup and restore checks. A handler can complete with no work if an integration is disabled.
 

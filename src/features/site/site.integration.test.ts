@@ -69,6 +69,8 @@ const tell: Alert = async (tx, submissionId, userIds) => {
 		.insert(schema.formAlerts)
 		.values(userIds.map((userId) => ({ submissionId, userId })));
 };
+let clock = Date.now();
+const visitor = "one browser";
 let service: ReturnType<typeof createIntake>;
 describe("reviewed publication and bounded form intake", () => {
 	beforeAll(async () => {
@@ -78,6 +80,8 @@ describe("reviewed publication and bounded form intake", () => {
 			createPrivateFiles(["forms"], root),
 			async () => {},
 			tell,
+			// Everybody takes five seconds to fill in a form.
+			() => (clock += 5000),
 		);
 		await admin.query(`CREATE DATABASE "${name}"`);
 		await migrate(db, { migrationsFolder: "drizzle" });
@@ -193,19 +197,27 @@ describe("reviewed publication and bounded form intake", () => {
 			fields: [flag, upload, acknowledgment, signed],
 		});
 		await release(id, true);
-		const open = await service.open(null, id);
+		const open = await service.open(null, id, visitor);
 		if (!open) throw new Error("Missing public form");
+		// The page learns nothing that would answer a check for the visitor.
+		expect(Object.keys(JSON.parse(open.payload)).sort()).toEqual([
+			"created",
+			"nonce",
+			"revisionId",
+		]);
 		const data = new FormData();
 		data.set("payload", open.payload);
 		data.set("signature", open.signature);
 		data.set("receiptEmail", "receipt@example.test");
-		data.set("check", "invalid");
 		data.set(acknowledgment.id, "Yes");
 		data.set(signed.id, "Test");
-		const send = () => service.submit(null, post(data));
-		expect((await send()).ok).toBe(false);
-		const { a, b } = JSON.parse(open.payload);
-		data.set("check", String(a + b));
+		const send = (who: string | null = visitor) =>
+			service.submit(null, post(data), who);
+		expect((await send()).ok).toBe(true);
+		await db.delete(schema.submissions);
+		// The ticket is of no use to another visitor or to one without a cookie.
+		for (const other of ["another browser", null])
+			expect((await send(other)).ok).toBe(false);
 		data.set(flag.id, "Yes");
 		expect((await send()).ok).toBe(false);
 		data.set(
@@ -383,16 +395,14 @@ describe("reviewed publication and bounded form intake", () => {
 		const id = await draft({ ...form, notify: [officer.userId] });
 		await release(id, true);
 		const submitted = async () => {
-			const open = await service.open(null, id);
+			const open = await service.open(null, id, visitor);
 			if (!open) throw new Error("Missing form");
-			const { a, b } = JSON.parse(open.payload);
 			const data = new FormData();
 			data.set("payload", open.payload);
 			data.set("signature", open.signature);
-			data.set("check", String(a + b));
 			data.set("receiptEmail", "receipt@example.test");
 			data.set(form.fields[0].id, "A private reason");
-			const result = await service.submit(null, post(data));
+			const result = await service.submit(null, post(data), visitor);
 			if (!result.ok) throw new Error(result.message);
 			const [alert] = await db
 				.select()

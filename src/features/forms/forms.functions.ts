@@ -3,6 +3,8 @@ import { z } from "zod";
 export const openForm = createServerFn({ method: "POST" })
 	.validator(z.uuid())
 	.handler(async ({ data }) => {
+		const { gate } = await import("../protection/guard.server");
+		await gate("lookup");
 		const { open } = await import("./request.server");
 		try {
 			return await open(data);
@@ -18,6 +20,23 @@ export const listRequests = createServerFn({ method: "POST" }).handler(
 		return withReview((review, actor) => review.list(actor));
 	},
 );
+export const listQuarantine = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { quarantine, withReview } = await import("./request.server");
+		return withReview((_, actor) => quarantine.list(actor));
+	},
+);
+export const decideQuarantine = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({ id: z.uuid(), action: z.enum(["release", "discard"]) }),
+	)
+	.handler(async ({ data }) => {
+		const { quarantine, withReview } = await import("./request.server");
+		return withReview(async (_, actor) => {
+			await quarantine.decide(actor, data.id, data.action);
+			return true;
+		});
+	});
 export const readRequest = createServerFn({ method: "POST" })
 	.validator(z.uuid())
 	.handler(async ({ data }) => {
@@ -48,6 +67,8 @@ export const reviewerChoices = createServerFn({ method: "POST" })
 export const externalFollowup = createServerFn({ method: "POST" })
 	.validator(input)
 	.handler(async ({ data }) => {
+		const { gate } = await import("../protection/guard.server");
+		await gate("lookup");
 		const { followup } = await import("./request.server");
 		return followup(data);
 	});

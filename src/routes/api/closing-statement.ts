@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
 import { downloadStatement } from "#/features/forms/processing.server";
+import { admit } from "#/features/protection/guard.server";
 import { fromOwnPage } from "#/lib/origin.server";
 export const Route = createFileRoute("/api/closing-statement")({
 	server: {
@@ -10,6 +11,8 @@ export const Route = createFileRoute("/api/closing-statement")({
 			POST: async ({ request }) => {
 				try {
 					if (!fromOwnPage(request)) throw new Error();
+					const limited = await admit(db, "lookup", request);
+					if (limited) return limited;
 					const { id, token } = z
 						.strictObject({
 							id: z.uuid(),

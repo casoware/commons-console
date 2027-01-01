@@ -78,9 +78,20 @@ The one public page of earlier versions becomes the home page when you update. I
 
 Under **Submissions**, assign each one with a due date, then approve, deny or ask for information. The person gets an email receipt and can follow the status. The link for somebody without an account lasts 24 hours and shows that one submission.
 
+## Submissions to check
+
+Some submissions look as if a robot sent them. They wait in **Forms** under **Submissions to check**, each with the reason. Nobody was told about them and the sender got no receipt. The section is absent when nothing waits.
+
+- **Release** makes it an ordinary submission. The sender gets the receipt and the reviewers get their message now.
+- **Discard** removes it and its files for good.
+
+The reviewer of the form can read the answers. Somebody who assigns submissions sees only the form and the reason, and can release or discard it too. What nobody decides about is removed after 30 days. [What the forms do with a suspected robot](open-to-internet.md#what-the-forms-do-with-a-suspected-robot) lists the reasons.
+
 ## Limits
 
 - Uploads are PDF, JPEG or PNG, 8 MiB each and 16 MiB per submission.
+- One form takes 200 submissions in 24 hours from people who did not sign in. It then asks them to come back. An administrator can [change this](settings.md#request-limits).
+- At most 100 submissions to check can wait for one form.
 - A survey is not a vote.
 - Assigning a submission gives nobody account or property access.
 

@@ -2,6 +2,7 @@ import { fileDelivery } from "@formless63/file-delivery";
 import { z } from "zod";
 import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
+import { admit } from "#/features/protection/guard.server";
 import { renderPdf } from "#/lib/pdf.server";
 import type { Database } from "../properties/access.server";
 import { resultLines } from "../voting/model";
@@ -123,6 +124,10 @@ export async function download({ request }: { request: Request }) {
 	try {
 		const url = new URL(request.url);
 		const actor = await requireActor(request.headers).catch(() => null);
+		if (!actor) {
+			const limited = await admit(db, "download", request);
+			if (limited) return limited;
+		}
 		return (
 			(await packet(
 				db,

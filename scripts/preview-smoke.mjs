@@ -184,7 +184,8 @@ async function verifyAccount() {
 	const browser = await chromium.launch();
 	try {
 		const page = await browser.newPage();
-		await page.goto(`${env.PREVIEW_BASE_URL}/api/health`);
+		// A page, because the policy of other responses lets no script fetch.
+		await page.goto(`${env.PREVIEW_BASE_URL}/sign-in`);
 		// Use the browser's cookie jar without putting setup URLs or secrets in logs.
 		const auth = (path, body) =>
 			page.evaluate(

@@ -55,4 +55,13 @@ describe("production environment validation", () => {
 		])
 			expect(parse("production", wrong).success).toBe(false);
 	});
+
+	it("trusts no proxy unless told how many there are", () => {
+		const parse = (value?: string) =>
+			serverSchemaFor("production").TRUSTED_PROXY_HOPS.safeParse(value);
+		expect(parse().data).toBe(0);
+		expect(parse("1").data).toBe(1);
+		for (const wrong of ["-1", "1.5", "6", "true", "10.0.0.1"])
+			expect(parse(wrong).success).toBe(false);
+	});
 });

@@ -5,6 +5,7 @@ import {
 import { z } from "zod";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
+import { admit } from "#/features/protection/guard.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createSiteImages } from "./images.server";
 import type { Page } from "./pages";
@@ -71,7 +72,15 @@ export async function imageRequest({ request }: { request: Request }) {
 		const actor = await requireActor(request.headers).catch(() => null);
 		if (request.method === "POST") {
 			if (!fromOwnPage(request)) return none(403);
-			return actor ? await images.add(actor, request) : none(401);
+			if (!actor) return none(401);
+			return (
+				(await admit(db, "upload", request, actor.userId)) ??
+				(await images.add(actor, request))
+			);
+		}
+		if (!actor) {
+			const limited = await admit(db, "download", request);
+			if (limited) return limited;
 		}
 		const query = new URL(request.url).searchParams;
 		if (query.has("logo")) return await images.logo(request);

@@ -94,6 +94,8 @@ The website, public forms, public meetings and **Public records** stay closed to
 
 [Website and forms](guide/website-forms.md) explains each step.
 
+Before you publish the address, go through [Before you open it to the internet](guide/open-to-internet.md).
+
 ## 7. Add homes and invite residents
 
 1. [Add properties and people](guide/properties.md), or [bring them in from old records](guide/handover.md#bring-in-old-records).

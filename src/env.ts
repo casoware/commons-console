@@ -64,6 +64,10 @@ export function serverSchemaFor(nodeEnv: string | undefined) {
 					})
 			: z.url().default(DEVELOPMENT_APP_URL),
 		APP_ADDITIONAL_ORIGINS: origins(production),
+		// How many proxies under the operator's control each request passes. They
+		// add what they saw to X-Forwarded-For. Without one, that header is only
+		// what the visitor claims.
+		TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 		GOOGLE_CLIENT_ID: optionalString,
 		GOOGLE_CLIENT_SECRET: optionalString,
 		FACEBOOK_CLIENT_ID: optionalString,

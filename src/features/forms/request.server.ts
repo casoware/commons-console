@@ -1,32 +1,60 @@
+import { randomBytes } from "node:crypto";
 import {
+	getCookie,
 	getRequestHeaders,
+	setCookie,
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
+import { env } from "#/env";
 import { requireActor } from "#/features/access/access.server";
 import { fromOwnPage } from "#/lib/origin.server";
+import { admit, tooMany } from "../protection/guard.server";
 import { createIntake } from "./intake.server";
 
 const service = createIntake(db);
+// A random value that ties a form to the browser it was opened in. It says
+// nothing about the visitor and ends with the browser session.
+const secure = env.NODE_ENV === "production";
+const visitorCookie = secure ? "__Host-visitor" : "visitor";
+function visitor() {
+	const known = getCookie(visitorCookie);
+	if (known && /^[\w-]{43}$/.test(known)) return known;
+	const value = randomBytes(32).toString("base64url");
+	setCookie(visitorCookie, value, {
+		httpOnly: true,
+		path: "/",
+		sameSite: "strict",
+		secure,
+	});
+	return value;
+}
 export async function open(id: string) {
 	setResponseHeader("Cache-Control", "private, no-store");
-	return service.open(
-		await requireActor(getRequestHeaders()).catch(() => null),
-		id,
-	);
+	const actor = await requireActor(getRequestHeaders()).catch(() => null);
+	return service.open(actor, id, actor ? null : visitor());
 }
 export async function submit({ request }: { request: Request }) {
 	const headers = { "Cache-Control": "private, no-store" };
 	if (!fromOwnPage(request))
 		return new Response(null, { headers, status: 403 });
+	const actor = await requireActor(request.headers).catch(() => null);
+	const limited = await admit(db, "form", request, actor?.userId);
+	if (limited) return limited;
 	const result = await service.submit(
-		await requireActor(request.headers).catch(() => null),
+		actor,
 		request,
+		actor ? null : (getCookie(visitorCookie) ?? null),
 	);
-	return Response.json(result, { status: result.ok ? 201 : 400, headers });
+	if (result.ok) return Response.json(result, { status: 201, headers });
+	const { ok, message, wait } = result;
+	return wait
+		? tooMany(wait, message)
+		: Response.json({ ok, message }, { status: 400, headers });
 }
 
 import type { Actor } from "#/features/access/access.server";
+import { createQuarantine } from "./quarantine.server";
 import { createReview } from "./review.server";
 import { destinations, notifiable } from "./routing.server";
 
@@ -41,6 +69,7 @@ export async function withReview<T>(
 		throw new Error("Submission unavailable");
 	}
 }
+export const quarantine = createQuarantine(db);
 export async function choices(permission: "forms.assign" | "forms.manage") {
 	return withReview((_, actor) => destinations(db, actor, permission));
 }

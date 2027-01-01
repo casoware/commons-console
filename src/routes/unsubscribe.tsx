@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { unsubscribe } from "#/features/meetings/events.functions";
+import { limitText } from "#/features/protection/model";
 import { heading, panel, primary } from "#/features/site/published";
 export const Route = createFileRoute("/unsubscribe")({
 	component: Unsubscribe,
@@ -23,13 +24,18 @@ function Unsubscribe() {
 						className={primary}
 						type="button"
 						onClick={async () => {
+							let limited: string | undefined;
 							const ok =
 								token.length === 43 &&
-								(await unsubscribe({ data: token }).catch(() => false));
+								(await unsubscribe({ data: token }).catch((error) => {
+									limited = limitText(error);
+									return false;
+								}));
 							setResult(
-								ok
-									? "Optional news emails stopped."
-									: "Link unavailable. Use contact preferences in My homes.",
+								limited ??
+									(ok
+										? "Optional news emails stopped."
+										: "Link unavailable. Use contact preferences in My homes."),
 							);
 						}}
 					>

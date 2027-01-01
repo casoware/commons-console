@@ -15,6 +15,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { limitText } from "../protection/model";
 import {
 	changeRelease,
 	exportDocuments,
@@ -280,6 +281,7 @@ const refusals: Record<number, string> = {
 	403: "The office you act in cannot add documents. Choose another one under Acting as, or ask the administrator.",
 	404: "You can no longer add a version to this document. Check the office you act in.",
 	413: "That file is larger than 16 MiB.",
+	429: "You added many files in a short time. Wait a few minutes, then add the rest.",
 };
 function Upload({
 	documentId,
@@ -603,7 +605,10 @@ export function Library({
 			{query.isPending ? (
 				<p role="status">Loading documents…</p>
 			) : query.isError ? (
-				<p role="alert">Documents unavailable. Refresh to try again.</p>
+				<p role="alert">
+					{limitText(query.error) ??
+						"Documents unavailable. Refresh to try again."}
+				</p>
 			) : (
 				data && (
 					<>

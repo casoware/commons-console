@@ -235,7 +235,7 @@ export async function startReplacement(
 	const { attempt } = await import("./throttle.server");
 	check(
 		await attempt("factor", a.userId, database),
-		"Too many attempts. Wait 15 minutes and try again.",
+		"Too many attempts. Wait a few minutes and try again.",
 	);
 	if (proof.kind === "email") {
 		check(await hasConfirmed(database, a), confirmFirst);
@@ -296,7 +296,7 @@ export async function finishReplacement(
 	const { attempt, forgive } = await import("./throttle.server");
 	check(
 		await attempt("factor", a.userId, database),
-		"Too many attempts. Wait 15 minutes and try again.",
+		"Too many attempts. Wait a few minutes and try again.",
 	);
 	const pending = await context.internalAdapter.findVerificationValue(
 		replacement(a),

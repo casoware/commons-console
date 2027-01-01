@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { externalFollowup } from "#/features/forms/forms.functions";
 import { Packet } from "#/features/forms/packet";
+import { limitText } from "#/features/protection/model";
 import { field, heading, panel, primary } from "#/features/site/published";
 export const Route = createFileRoute("/follow-up")({ component: Followup });
 function Followup() {
@@ -9,13 +10,18 @@ function Followup() {
 	const [row, setRow] =
 		useState<Awaited<ReturnType<typeof externalFollowup>>>();
 	const [busy, setBusy] = useState(false);
+	const [limited, setLimited] = useState<string>();
 	useEffect(() => {
 		if (!token.current) {
 			token.current = location.hash.slice(1);
 			history.replaceState(history.state, "", location.pathname);
 		}
-		void externalFollowup({ data: { token: token.current } }).then(setRow, () =>
-			setRow(null),
+		void externalFollowup({ data: { token: token.current } }).then(
+			setRow,
+			(error) => {
+				setLimited(limitText(error));
+				setRow(null);
+			},
 		);
 	}, []);
 	return (
@@ -29,8 +35,8 @@ function Followup() {
 					<p role="status">Checking your link…</p>
 				) : !row ? (
 					<p role="alert">
-						This link is unavailable. Open the latest email or contact the
-						board.
+						{limited ??
+							"This link is unavailable. Open the latest email or contact the board."}
 					</p>
 				) : (
 					<>
@@ -54,7 +60,8 @@ function Followup() {
 												data: { token: token.current, message },
 											}),
 										);
-									} catch {
+									} catch (error) {
+										setLimited(limitText(error));
 										setRow(null);
 									} finally {
 										setBusy(false);

@@ -11,6 +11,7 @@ import {
 	billingSchedule,
 	paymentEvent,
 } from "../../features/payments/jobs.server";
+import { protectionPrune } from "../../features/protection/jobs.server";
 import { vendorReminder } from "../../features/vendors/reminders.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 
@@ -31,6 +32,7 @@ export const jobRegistry = {
 	"bank.refresh": feedSync,
 	"documents.expiry": documentExpiry,
 	"vendors.remind": vendorReminder,
+	"protection.prune": protectionPrune,
 	...referenceStripeJobs,
 
 	...referenceTransferJobs,
@@ -77,6 +79,7 @@ export const applicationQueues = [
 	"bank.refresh",
 	"documents.expiry",
 	"vendors.remind",
+	"protection.prune",
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
 
@@ -96,6 +99,7 @@ export const applicationSchedules: readonly ScheduledJob[] = [
 	{ name: "bank.refresh", cron: "15 10 * * *", payload: {} },
 	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
 	{ name: "vendors.remind", cron: "0 * * * *", payload: {} },
+	{ name: "protection.prune", cron: "40 * * * *", payload: {} },
 ];
 export async function scheduleApplicationJobs(worker: PgBoss) {
 	try {

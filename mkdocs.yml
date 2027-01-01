@@ -47,6 +47,7 @@ nav:
       - Handover and records: guide/handover.md
       - Offices and rights: guide/offices.md
       - Settings and mail limits: guide/settings.md
+  - Before you open it to the internet: guide/open-to-internet.md
   - Limits: limits.md
   - Reference:
       - Architecture: ARCHITECTURE.md
