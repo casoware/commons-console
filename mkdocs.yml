@@ -43,6 +43,7 @@ nav:
       - Shared mail: guide/mail.md
       - Website and forms: guide/website-forms.md
       - Meetings and voting: guide/meetings-voting.md
+      - Secret ballot pilot: guide/secret-ballot-pilot.md
       - Handover and records: guide/handover.md
       - Settings and mail limits: guide/settings.md
   - Limits: limits.md
@@ -53,7 +54,7 @@ nav:
       - Vendors and payables: VENDORS.md
       - Shared mail: SHARED-MAIL.md
       - Meetings and communications: MEETINGS.md
-      - Recorded voting: VOTING.md
+      - Voting: VOTING.md
       - Fees and closing statements: CLOSINGS.md
       - Migration and records custody: MIGRATION-PREVIEWS.md
       - Account recovery: ACCOUNT-RECOVERY.md
