@@ -25,7 +25,7 @@ if (phase === "cleanup") {
 		if (existsSync(stateFile)) {
 			const state = JSON.parse(await readFile(stateFile, "utf8"));
 			assert.match(state.name, /^search_addon_[a-f0-9]{32}$/);
-			await admin.query(`DROP DATABASE IF EXISTS "${state.name}" WITH (FORCE)`);
+			await admin.query(`DROP DATABASE IF EXISTS "${state.name}"`);
 			await rm(stateFile);
 		}
 	} finally {

@@ -20,10 +20,11 @@ import { transfers } from '../src/integrations/import-export/schema';
 import { TransferError, type TransferContext } from '../src/integrations/import-export/validation';
 import { PrivateFileError } from '../src/lib/private-files.server';
 import { createTransferStorage } from '../src/integrations/import-export/artifacts.server';
+import { trackFixturePool } from './import-export-fixture-pool';
 assert(process.env.DATABASE_URL);
 const admin=new pg.Pool({connectionString:process.env.DATABASE_URL});
 const name=`transfer_fixture_${randomUUID().replaceAll('-','')}`; const url=new URL(process.env.DATABASE_URL);url.pathname=`/${name}`;
-const pool=new pg.Pool({connectionString:url.toString(),connectionTimeoutMillis:5000});
+const pool=new pg.Pool({connectionString:url.toString(),connectionTimeoutMillis:5000});const closePool=trackFixturePool(pool);
 const db=drizzle(pool); const root=await mkdtemp(join(tmpdir(),'csv-transfer-')); const storage=createTransferStorage(root); const boss=new PgBoss({connectionString:url.toString(),migrate:true,superviseIntervalSeconds:1,monitorIntervalSeconds:1,maintenanceIntervalSeconds:1});
 const owner:TransferContext={requesterId:'fixture-owner',scope:{kind:'user',id:'fixture-owner'}}; const foreign:TransferContext={requesterId:'fixture-other',scope:{kind:'user',id:'fixture-other'}};
 let allowed=true; let failSql=false; let failPut=false; let failRead=false; let sleepSql=false; let fatalSql=false; let getGate:(()=>Promise<void>)|undefined; let revokeAfterPut=false; let importGate:(()=>Promise<void>)|undefined; let snapshotGate:(()=>Promise<void>)|undefined;
@@ -109,5 +110,5 @@ try {
 } finally {
  // Explicit selected fixture-only artifact cleanup; no arbitrary prefix deletion.
  try { const rows=await db.select().from(transfers);for(const row of rows) {if(!['succeeded','failed','cancelled'].includes(row.status)) await db.update(transfers).set({status:'cancelled'}).where(eq(transfers.id,row.id));await service.purgeTransferArtifacts([row.id],{execute:true});} } catch { /* Original fixture failure remains visible. */ }
- await rm(root,{recursive:true,force:true});await boss.stop({graceful:false});await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);await admin.end();
+ await rm(root,{recursive:true,force:true});await boss.stop({graceful:false});try{await closePool();await admin.query(`DROP DATABASE IF EXISTS "${name}"`);}finally{await admin.end();}
 }

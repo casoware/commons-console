@@ -42,28 +42,33 @@ try {
 	run(["run", "jobs:doctor"]);
 	run(["run", "jobs:smoke"]);
 	run(["run", "notifications:smoke"]);
-	const pool = new pg.Pool({ connectionString: url.toString() });
+	// One dedicated session: its end() resolves only after the connection has closed.
+	const client = new pg.Client({ connectionString: url.toString() });
 	try {
-		const result = await pool.query(
+		await client.connect();
+		const result = await client.query(
 			"SELECT tablename FROM pg_tables WHERE schemaname='public'",
 		);
 		for (const table of ["user", "project", "audit_event", "notification"])
 			assert.ok(result.rows.some((row) => row.tablename === table));
-		const vector = await pool.query(
+		const vector = await client.query(
 			"SELECT attgenerated FROM pg_attribute WHERE attrelid = 'project'::regclass AND attname = 'search_vector'",
 		);
 		assert.equal(vector.rows[0].attgenerated, "s");
-		const index = await pool.query(
+		const index = await client.query(
 			"SELECT indexdef FROM pg_indexes WHERE indexname = 'project_search_vector_idx'",
 		);
 		assert.ok(index.rows[0].indexdef.includes("USING gin (search_vector)"));
 	} finally {
-		await pool.end();
+		await client.end();
 	}
 	console.info(
 		"Reviewed Audit + Jobs + Search + Notifications composition preserved all schemas and migration history",
 	);
 } finally {
-	await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-	await admin.end();
+	try {
+		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+	} finally {
+		await admin.end();
+	}
 }

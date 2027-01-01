@@ -5,7 +5,8 @@ import pg from 'pg';
 import * as schema from '../src/db/schema';
 import {createTransferTransactions} from '../src/integrations/import-export/database.server';
 import {TransferError} from '../src/integrations/import-export/validation';
-assert(process.env.DATABASE_URL);const name=`transfer_deadline_${randomUUID().replaceAll('-','')}`;const admin=new pg.Pool({connectionString:process.env.DATABASE_URL});const url=new URL(process.env.DATABASE_URL);url.pathname=`/${name}`;const pool=new pg.Pool({connectionString:url.toString()});
+import {trackFixturePool} from './import-export-fixture-pool';
+assert(process.env.DATABASE_URL);const name=`transfer_deadline_${randomUUID().replaceAll('-','')}`;const admin=new pg.Pool({connectionString:process.env.DATABASE_URL});const url=new URL(process.env.DATABASE_URL);url.pathname=`/${name}`;const pool=new pg.Pool({connectionString:url.toString()});const closePool=trackFixturePool(pool);
 const transaction=createTransferTransactions(()=>url.toString(),schema);
 try {
  await admin.query(`CREATE DATABASE "${name}"`);await pool.query('CREATE TABLE marker(value text)');
@@ -22,4 +23,4 @@ try {
  await assert.rejects(transaction(async tx=>{await tx.execute(sql`insert into marker values('swallowed-timeout')`);await tx.execute(sql`select set_config('statement_timeout','100ms',true)`);try{await tx.execute(sql`select pg_sleep(1)`);}catch{/* A domain adapter may hide the error; the owned driver still observed timeout. */}return 'ignored';},Date.now()+60000),(error:unknown)=>error instanceof TransferError&&error.code==='timeout');assert.equal((await pool.query("select * from marker where value='swallowed-timeout'")).rowCount,0);
  console.info('Statement timeout strictly below the30-second transaction cap preserves safe timeout/rollback with60-second attempt budget; actual25P04/rollback connection failure also remains timeout');
  console.info('Transfer-owned PostgreSQL connection deadline/abort closes active I/O, rolls back and does not replay writes');
-} finally {await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);await admin.end();}
+} finally {try{await closePool();await admin.query(`DROP DATABASE IF EXISTS "${name}"`);}finally{await admin.end();}}
