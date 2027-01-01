@@ -1,18 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import type { Finance, Setup } from "./finance";
 import type { FinanceProps } from "./finance-view";
 import { formatAmount } from "./journal";
 import {
 	digitsDiffer,
-	exceptionReasons,
 	type FeedAction,
 	feedState,
 	feedStates,
 	suggestMapping,
 } from "./simplefin";
 import { changeFeed, getFeed } from "./simplefin.functions";
-import { button, input, list, primary } from "./style";
+import { button, input, primary } from "./style";
 
 type Feed = NonNullable<Awaited<ReturnType<typeof getFeed>>>;
 const when = (at: Date | null) => at?.toLocaleString("en-US") ?? "Never";
@@ -55,7 +55,7 @@ export function FeedControls({
 							read: "Accounts read.",
 							map: "Accounts saved.",
 							sync: "Refresh complete.",
-							review: "Marked as reviewed.",
+							trim: "Set aside. They are under Set aside and can be counted again.",
 							disconnect: "Disconnected.",
 						}[input.operation],
 				);
@@ -67,7 +67,7 @@ export function FeedControls({
 		}
 	}
 	const state = feed && feedState(feed.failure, feed.notices);
-	const exceptions = feed?.exceptions.filter((row) => row.bankId === bank.id);
+	const early = data.early.filter((row) => row.bankId === bank.id);
 	return (
 		<fieldset
 			disabled={busy}
@@ -161,45 +161,19 @@ export function FeedControls({
 							</button>
 						</details>
 					</div>
-					{!!exceptions?.length && (
-						<div className="space-y-2">
-							<h3 className="font-semibold">
-								Lines the feed could not import · {exceptions.length}
-							</h3>
-							<p>
-								They count for nothing. If one moved money, add it by hand as a
-								bank line.
-							</p>
-							<ul className={list}>
-								{exceptions.map((row) => (
-									<li key={row.id} className="space-y-2 p-3">
-										<div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-											<span className="[overflow-wrap:anywhere]">
-												<span className="tabular-nums">
-													{row.occurredOn ?? "No date"}
-												</span>{" "}
-												· {row.description || "No description"}
-											</span>
-											<strong className="text-right tabular-nums [overflow-wrap:anywhere]">
-												{row.amount || "No amount"}
-											</strong>
-										</div>
-										<p className="text-muted-foreground">
-											{exceptionReasons[row.reason]}
-										</p>
-										<button
-											type="button"
-											className={button}
-											onClick={() =>
-												act({ operation: "review", exceptionId: row.id })
-											}
-										>
-											Mark as reviewed
-										</button>
-									</li>
-								))}
-							</ul>
-						</div>
+					{early.length > 0 && (
+						<Early
+							key={`${feed.id}/${bank.id}`}
+							rows={early}
+							startedOn={feed.startedOn}
+							aside={(transactionIds) =>
+								act({
+									operation: "trim",
+									connectionId: feed.id,
+									transactionIds,
+								})
+							}
+						/>
 					)}
 				</>
 			) : (
@@ -366,6 +340,77 @@ function Mapping({
 					{fresh ? "Confirm accounts" : "Save accounts"}
 				</button>
 			</form>
+		</details>
+	);
+}
+
+type EarlyLine = Finance["early"][number];
+const earlyId = (row: EarlyLine) => row.id;
+const earlyColumns: Column<EarlyLine>[] = [
+	{ title: "Date", value: (row) => row.occurredOn },
+	{ title: "Description", value: (row) => row.description },
+	{
+		title: "Amount",
+		value: (row) => row.cents,
+		show: (row) => formatAmount(row.cents),
+		amount: true,
+	},
+];
+
+/** Lines the feed brought from before its first day. Nobody has used them. */
+function Early({
+	rows,
+	startedOn,
+	aside,
+}: {
+	rows: EarlyLine[];
+	startedOn: string;
+	aside: (ids: string[]) => Promise<void>;
+}) {
+	const [picked, setPicked] = useState<string[]>([]);
+	const ids = rows.map(earlyId).filter((id) => picked.includes(id));
+	return (
+		<details>
+			<summary className="cursor-pointer underline">
+				Lines from before {startedOn}, the first day of the feed · {rows.length}
+			</summary>
+			<div className="mt-2 space-y-2">
+				<p>
+					Nothing has been matched to these, and no file lists them. Setting
+					them aside posts nothing, and each can be counted again.
+				</p>
+				<div className="flex flex-wrap gap-2">
+					<button
+						type="button"
+						className={button}
+						onClick={() => aside(rows.map(earlyId))}
+					>
+						Set aside {rows.length === 1 ? "the line" : `all ${rows.length}`}{" "}
+						before {startedOn}
+					</button>
+					<button
+						type="button"
+						className={button}
+						disabled={!ids.length}
+						onClick={() => aside(ids)}
+					>
+						Set aside selected · {ids.length}
+					</button>
+				</div>
+				<Listing
+					label="Lines from before the first day of the feed"
+					rows={rows}
+					columns={earlyColumns}
+					id={earlyId}
+					detail={() => null}
+					pick={{
+						ids,
+						change: setPicked,
+						can: () => true,
+						name: (row) => `${row.occurredOn} ${row.description}`,
+					}}
+				/>
+			</div>
 		</details>
 	);
 }

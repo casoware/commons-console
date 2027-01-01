@@ -11,7 +11,7 @@ import { modify } from "./finance.server";
 import { bankAccounts, statementImports } from "./finance-schema";
 import { parseStatement, readColumns } from "./parse-statement.server";
 import { AccountingError } from "./setup.server";
-import { importStatement } from "./statement-store.server";
+import { importStatement, saveExceptions } from "./statement-store.server";
 import { maxBytes, statementRequest } from "./statements";
 
 const files = createPrivateFiles(["statements"]);
@@ -144,8 +144,8 @@ export async function handleStatement({ request }: { request: Request }) {
 			bytes.length
 		)
 			throw new Error();
-		const result = await db.transaction((tx) =>
-			importStatement(tx, actor, allowed, {
+		const result = await db.transaction(async (tx) => {
+			const receipt = await importStatement(tx, actor, allowed, {
 				bankId: input.bankId,
 				format: input.format,
 				mapping: input.mapping,
@@ -153,8 +153,10 @@ export async function handleStatement({ request }: { request: Request }) {
 				byteCount: bytes.length,
 				lines: parsed.lines,
 				digest,
-			}),
-		);
+			});
+			await saveExceptions(tx, allowed, input.bankId, [], parsed.aside);
+			return receipt;
+		});
 		// Only a confirmed replay proves this new key has no committed reference.
 		if (result.replayed) await files.deleteObject(storageKey);
 		return Response.json(result, { headers });

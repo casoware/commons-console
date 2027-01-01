@@ -7,17 +7,7 @@ import {
 	randomUUID,
 } from "node:crypto";
 import { ProviderError } from "@formless63/provider-http";
-import {
-	and,
-	eq,
-	inArray,
-	isNull,
-	min,
-	notInArray,
-	or,
-	type SQL,
-	sql,
-} from "drizzle-orm";
+import { and, eq, inArray, isNull, min, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { association } from "#/db/schema";
@@ -37,7 +27,6 @@ import {
 	bankBalances,
 	bankFeed,
 	bankTransactions,
-	feedExceptions,
 } from "./finance-schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import {
@@ -58,9 +47,9 @@ import {
 	type ProviderAccount,
 	type ProviderNotice,
 	Reconnect,
-	type SetAside,
 } from "./simplefin-client.server";
-import { importStatement } from "./statement-store.server";
+import { earlyLine } from "./statement-book.server";
+import { importStatement, saveExceptions } from "./statement-store.server";
 import type { StatementLine } from "./statements";
 
 const connection = z.strictObject({
@@ -195,18 +184,6 @@ export async function feedStatus(actor: Actor, database: Io["db"] = db) {
 		syncedAt: feed.syncedAt,
 		failure,
 		notices,
-		exceptions: await database
-			.select({
-				id: feedExceptions.id,
-				bankId: feedExceptions.bankId,
-				reason: feedExceptions.reason,
-				occurredOn: feedExceptions.occurredOn,
-				amount: feedExceptions.amount,
-				description: feedExceptions.description,
-			})
-			.from(feedExceptions)
-			.where(and(modify(actor), isNull(feedExceptions.reviewedAt)))
-			.orderBy(feedExceptions.occurredOn, feedExceptions.createdAt),
 		stale:
 			!feed.syncedAt ||
 			Date.now() - feed.syncedAt.getTime() > 48 * 3600000 ||
@@ -342,6 +319,17 @@ function described(error: unknown): { failure: FeedFailure; text: string } {
 	};
 }
 
+const told = {
+	working: "",
+	unavailable: "SimpleFIN did not answer.",
+	attention:
+		"SimpleFIN sent a message, or one account could not be read. Everything that did arrive is kept.",
+	atBank:
+		"The bank asks for something, such as a new sign-in. Until then some lines may be missing.",
+	reconnect:
+		"The stored connection no longer works. The daily refresh waits until somebody reconnects the feed.",
+} satisfies Record<keyof typeof feedStates, string>;
+
 // Save the state, and tell whoever manages the connection when it gets worse
 // or says something new.
 async function saveState(
@@ -369,14 +357,29 @@ async function saveState(
 		(state.failure !== before.failure ||
 			said(state.notices) !== said(before.notices))
 	) {
+		// Whoever saved the mapping may have left the office since.
+		const owner = {
+			userId: before.actorId,
+			officeId: before.officeId ?? undefined,
+		};
+		const [manages] = await tx
+			.select({ id: association.singleton })
+			.from(association)
+			.where(
+				and(
+					canQueued(owner, "accounting.view"),
+					canQueued(owner, "accounting.correct"),
+				),
+			);
+		if (!manages) return true;
+		// It goes to a private address too and outlives access, so it names no
+		// bank and quotes nothing the provider said.
+		const shown = feedState(state.failure, state.notices);
 		const input = {
 			recipientId: before.actorId,
 			type: "accounting.bank-feed",
-			title: `Bank feed: ${feedStates[feedState(state.failure, state.notices)].toLowerCase()}`,
-			body: [
-				...state.notices.slice(0, 5).map((notice) => notice.text),
-				"Open Accounting, then Statements.",
-			].join("\n"),
+			title: `Bank feed: ${feedStates[shown].toLowerCase()}`,
+			body: `${told[shown]}\n\nOpen Accounting, then Statements: ${env.APP_BASE_URL.replace(/\/$/, "")}/app/accounting`,
 		};
 		// A message that cannot be sent must not undo the reading.
 		await tx
@@ -512,28 +515,6 @@ async function map(
 const earliest = (progress: Record<string, string>) =>
 	new Date(Math.min(...Object.values(progress).map((at) => Date.parse(at))));
 
-/** Somebody looked at a line the feed could not import. */
-async function reviewException(
-	tx: Tx,
-	actor: Actor,
-	allowed: SQL<boolean>,
-	id: string,
-) {
-	const [row] = await tx
-		.update(feedExceptions)
-		.set({ reviewedBy: actor.userId, reviewedAt: new Date() })
-		.where(
-			and(
-				allowed,
-				eq(feedExceptions.id, id),
-				isNull(feedExceptions.reviewedAt),
-			),
-		)
-		.returning({ bankId: feedExceptions.bankId });
-	if (!row) throw new AccountingError(unavailable);
-	await logChange(tx, actor, "bank", row.bankId, "review-feed-line", { id });
-}
-
 export async function configureFeed(
 	actor: Actor,
 	input: FeedAction,
@@ -573,10 +554,6 @@ export async function configureFeed(
 			.where(allowed)
 			.for("update");
 		if (!permit) throw new AccountingError(unavailable);
-		if (input.operation === "review") {
-			await reviewException(tx, actor, allowed, input.exceptionId);
-			return { updated: true };
-		}
 		const [current] = await tx
 			.select()
 			.from(bankFeed)
@@ -586,7 +563,10 @@ export async function configureFeed(
 		let id: string | undefined;
 		if (input.operation === "map")
 			id = await map(tx, actor, allowed, current, input);
-		else {
+		else if (input.operation === "trim") {
+			await trim(tx, actor, allowed, current.startedOn, input.transactionIds);
+			id = current.id;
+		} else {
 			const [row] = await tx
 				.delete(bankFeed)
 				.where(and(allowed, eq(bankFeed.id, current.id)))
@@ -594,9 +574,56 @@ export async function configureFeed(
 			id = row?.id;
 		}
 		if (!id) throw new AccountingError(unavailable);
-		await logChange(tx, actor, "feed", id, input.operation);
+		await logChange(
+			tx,
+			actor,
+			"feed",
+			id,
+			input.operation,
+			input.operation === "trim"
+				? { lines: new Set(input.transactionIds).size }
+				: undefined,
+		);
 		return { updated: true };
 	});
+}
+
+async function trim(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	startedOn: string,
+	ids: string[],
+) {
+	const chosen = [...new Set(ids)];
+	const reason = `Before the first day of the bank feed, ${startedOn}.`;
+	const changed = await tx
+		.update(bankTransactions)
+		.set({
+			resolution: "excluded",
+			reason,
+			decidedBy: actor.userId,
+			decidedAt: new Date(),
+		})
+		.where(
+			and(
+				allowed,
+				inArray(bankTransactions.id, chosen),
+				earlyLine(sql`${startedOn}::date`),
+			),
+		)
+		.returning({ id: bankTransactions.id });
+	// All of what the person saw, or nothing.
+	if (changed.length !== chosen.length)
+		throw new AccountingError(
+			"A chosen line was used or changed meanwhile. Nothing was set aside. Refresh and choose again.",
+		);
+	for (const { id } of changed)
+		await logChange(tx, actor, "transaction", id, "dismiss", {
+			as: "excluded",
+			candidateId: null,
+			reason,
+		});
 }
 
 // Read at most a month at a time, and the last week again, because banks post
@@ -604,37 +631,6 @@ export async function configureFeed(
 const spanDays = 30;
 const overlapDays = 7;
 const day = 86400000;
-
-async function saveExceptions(
-	tx: Tx,
-	allowed: SQL<boolean>,
-	bankId: string,
-	lines: { externalId: string | null }[],
-	aside: SetAside[],
-) {
-	const good = lines.flatMap(({ externalId }) =>
-		externalId ? [externalId] : [],
-	);
-	const keys = aside.map((item) => item.lineKey);
-	if (good.length)
-		await tx
-			.delete(feedExceptions)
-			.where(
-				and(
-					allowed,
-					eq(feedExceptions.bankId, bankId),
-					inArray(feedExceptions.lineKey, good),
-					keys.length ? notInArray(feedExceptions.lineKey, keys) : undefined,
-				),
-			);
-	for (const item of aside)
-		await tx.execute(sql`
- insert into ${feedExceptions} (bank_id,line_key,reason,occurred_on,amount,description)
- select ${bankId},${item.lineKey},${item.reason},${item.occurredOn}::date,${item.amount},${item.description} where ${allowed}
- on conflict (bank_id,line_key) do update set reason=excluded.reason,occurred_on=excluded.occurred_on,
- amount=excluded.amount,description=excluded.description,reviewed_by=null,reviewed_at=null
- where (${feedExceptions}.reason,${feedExceptions}.amount) is distinct from (excluded.reason,excluded.amount)`);
-}
 
 // The bank lines of one account. Nothing to add and nothing waiting to post
 // leaves no trace in the source history.

@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 import { parseAmount } from "./journal";
 import type { ExceptionReason } from "./simplefin";
-import { lineSchema, type StatementLine } from "./statements";
+import { lineSchema, type SetAside, type StatementLine } from "./statements";
 
 const hosts = new Set([
 	"https://bridge.simplefin.org",
@@ -347,14 +347,6 @@ export const dayIn = (timezone: string) => {
 		day: "2-digit",
 	});
 	return (at: Date) => format.format(at);
-};
-
-export type SetAside = {
-	lineKey: string;
-	reason: ExceptionReason;
-	occurredOn: string | null;
-	amount: string;
-	description: string;
 };
 
 /**

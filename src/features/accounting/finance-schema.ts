@@ -261,8 +261,8 @@ export const statementRows = pgTable(
 	],
 );
 
-// A line of the feed that could not become a bank line, as the bank wrote it.
-// It counts for nothing. A later sync that can use the line removes it.
+// A line of the feed or a file that could not become a bank line, as the bank
+// wrote it. It counts for nothing. A later sync that can use the line removes it.
 export const feedExceptions = pgTable(
 	"bank_feed_exception",
 	{

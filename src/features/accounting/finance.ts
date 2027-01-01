@@ -38,6 +38,8 @@ export const lineChange = z.discriminatedUnion("action", [
 		reason,
 	}),
 	z.strictObject({ action: z.literal("restore"), transactionId: id }),
+	// A line that could not be imported has been looked at.
+	z.strictObject({ action: z.literal("review"), exceptionId: id }),
 	z.strictObject({
 		action: z.literal("match"),
 		transactionId: id,

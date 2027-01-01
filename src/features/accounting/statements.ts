@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ExceptionReason } from "./simplefin";
 
 const header = z.string().trim().min(1).max(100);
 export const mappingSchema = z
@@ -55,6 +56,14 @@ export const lineSchema = z.strictObject({
 	rowNumber: z.int().positive(),
 });
 export type StatementLine = z.infer<typeof lineSchema>;
+/** A line that cannot be a bank line, as its source wrote it, and why. */
+export type SetAside = {
+	lineKey: string;
+	reason: ExceptionReason;
+	occurredOn: string | null;
+	amount: string;
+	description: string;
+};
 export type StatementColumns = {
 	columns: string[];
 	sample: string[][];
@@ -63,6 +72,8 @@ export type StatementColumns = {
 export type StatementPreview = {
 	confirmation: string;
 	lines: StatementLine[];
+	// Zero amounts. They move no money, so they are kept apart.
+	aside: SetAside[];
 	totalCents: number;
 	bankSuffix?: string;
 };

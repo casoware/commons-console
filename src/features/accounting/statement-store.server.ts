@@ -1,11 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	inArray,
+	notInArray,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import type { JobActor } from "#/features/access/access-sql.server";
 import { dayDistance } from "#/features/payments/model";
 import { logChange, unavailable } from "./finance.server";
 import {
 	bankAccounts,
 	bankTransactions,
+	feedExceptions,
 	statementImports,
 	statementRows,
 } from "./finance-schema";
@@ -21,6 +31,7 @@ import {
 	nearDays,
 	pairDays,
 	plainText,
+	type SetAside,
 	type StatementLine,
 	type StatementMapping,
 } from "./statements";
@@ -519,4 +530,44 @@ export async function importStatement(
 		count: lines.length,
 	});
 	return { id: receipt.id, replayed: false };
+}
+
+/**
+ * Keep the lines that could not be imported, with their reasons, until somebody
+ * has looked at them. One that is readable now leaves the list. A file and the
+ * feed number lines differently, so a memo one of them already showed is known
+ * by its day and wording.
+ */
+export async function saveExceptions(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	bankId: string,
+	lines: { externalId: string | null }[],
+	aside: SetAside[],
+) {
+	const good = lines.flatMap(({ externalId }) =>
+		externalId ? [externalId] : [],
+	);
+	const keys = aside.map((item) => item.lineKey);
+	if (good.length)
+		await tx
+			.delete(feedExceptions)
+			.where(
+				and(
+					allowed,
+					eq(feedExceptions.bankId, bankId),
+					inArray(feedExceptions.lineKey, good),
+					keys.length ? notInArray(feedExceptions.lineKey, keys) : undefined,
+				),
+			);
+	for (const item of aside)
+		await tx.execute(sql`
+ insert into ${feedExceptions} (bank_id,line_key,reason,occurred_on,amount,description)
+ select ${bankId},${item.lineKey},${item.reason},${item.occurredOn}::date,${item.amount},${item.description} where ${allowed}
+ and not exists(select 1 from ${feedExceptions} x where x.bank_id=${bankId} and x.reason='zero' and ${item.reason}='zero'
+ and (x.line_key like 'file/%')<>(${item.lineKey} like 'file/%') and x.occurred_on=${item.occurredOn}::date
+ and lower(x.description)=lower(${item.description}))
+ on conflict (bank_id,line_key) do update set reason=excluded.reason,occurred_on=excluded.occurred_on,
+ amount=excluded.amount,description=excluded.description,reviewed_by=null,reviewed_at=null
+ where (${feedExceptions}.reason,${feedExceptions}.amount) is distinct from (excluded.reason,excluded.amount)`);
 }

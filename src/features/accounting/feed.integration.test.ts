@@ -9,11 +9,13 @@ import {
 	type NotificationInput,
 } from "#/integrations/notifications/notifications.server";
 import { getLogger } from "#/integrations/observability/runtime.server";
+import { signed } from "#/lib/notification-email.server";
 import { associations } from "../migration/testing";
 import { previewStatement } from "../reports/reconciliation.server";
 import { explain } from "./bank-balance";
 import { modify, readFinance } from "./finance.server";
 import { postEntry } from "./journal.server";
+import { parseStatement } from "./parse-statement.server";
 import type { FeedAction } from "./simplefin";
 import {
 	configureFeed as configure,
@@ -22,8 +24,8 @@ import {
 } from "./simplefin.server";
 import { bridge } from "./simplefin-client.server";
 import { changeLine } from "./statement-lines.server";
-import { importStatement } from "./statement-store.server";
-import type { StatementLine } from "./statements";
+import { importStatement, saveExceptions } from "./statement-store.server";
+import type { StatementLine, StatementMapping } from "./statements";
 
 const secret = "fixture-secret-4f1c";
 const claimPath = "fixture-claim-9d27";
@@ -201,6 +203,24 @@ async function prepare(kit: Kit) {
 					asc(s.bankTransactions.cents),
 				),
 		status,
+		exceptions: async () => (await readFinance(a, db)).exceptions,
+		uploadFile: (text: string, mapping?: StatementMapping) =>
+			db.transaction(async (tx) => {
+				const { lines, aside } = parseStatement(
+					new TextEncoder().encode(text),
+					"checking",
+					mapping,
+				);
+				await importStatement(tx, a, modify(a), {
+					bankId: checking.id,
+					...(mapping ? { format: "csv", mapping } : { format: "ofx" }),
+					digest: randomUUID(),
+					storageKey: randomUUID(),
+					byteCount: 1,
+					lines,
+				});
+				await saveExceptions(tx, modify(a), checking.id, [], aside);
+			}),
 		upload: (lines: Omit<StatementLine, "rowNumber">[]) =>
 			db.transaction((tx) =>
 				importStatement(tx, a, modify(a), {
@@ -284,7 +304,8 @@ it("imports the good lines of every account and sets a bad one aside with its re
 			]),
 		);
 		expect(await f.held()).toHaveLength(4);
-		const { exceptions, failure } = await f.status();
+		const { failure } = await f.status();
+		const exceptions = await f.exceptions();
 		expect(failure).toBeNull();
 		expect(
 			exceptions.map((row) => [row.reason, row.amount, row.description]),
@@ -302,9 +323,14 @@ it("imports the good lines of every account and sets a bad one aside with its re
 		const other = await f.kit.operator(["accounting.view"]);
 		expect(await feedStatus(other, db)).toBeNull();
 		await expect(
-			configure(other, { operation: "review", exceptionId: zero }, f.io),
+			db.transaction((tx) =>
+				changeLine(tx, other, { action: "review", exceptionId: zero }),
+			),
 		).rejects.toThrow(/Access unavailable/);
-		await f.configure({ operation: "review", exceptionId: zero });
+		expect((await readFinance(other, db)).exceptions).toEqual([]);
+		await db.transaction((tx) =>
+			changeLine(tx, a, { action: "review", exceptionId: zero }),
+		);
 		// Another refresh neither asks again nor adds anything, and a line the bank
 		// has corrected meanwhile is imported and leaves the list.
 		f.simplefin.next = answer({
@@ -314,9 +340,10 @@ it("imports the good lines of every account and sets a bad one aside with its re
 			],
 		});
 		await f.sync();
-		expect(
-			(await f.status()).exceptions.map((row) => row.reason).sort(),
-		).toEqual(["repeated", "unreadable"]);
+		expect((await f.exceptions()).map((row) => row.reason).sort()).toEqual([
+			"repeated",
+			"unreadable",
+		]);
 		expect(await f.held()).toHaveLength(5);
 		const [review] = await db
 			.select()
@@ -436,9 +463,19 @@ it("shows what the provider says, keeps the data and reads the missing days late
 		expect(await told()).toMatchObject([
 			{
 				title: "Bank feed: needs attention at the bank",
-				body: expect.stringContaining("Maple Savings Bank"),
+				body: expect.stringContaining("/app/accounting"),
 			},
 		]);
+		// It also goes to a private address, so it repeats nothing of the message.
+		expect(JSON.stringify(await told())).not.toMatch(/Maple|Connection to/);
+		await db
+			.update(s.association)
+			.set({ displayName: "Maple Hollow", acceptedAt: new Date() });
+		const mail = await signed(db, (await told())[0]);
+		expect(mail.subject).toBe(
+			"Bank feed: needs attention at the bank · Maple Hollow",
+		);
+		expect(mail.text).toContain("Sent by Maple Hollow, because");
 		// The same message again is no news.
 		await f.scheduled();
 		expect(await told()).toHaveLength(1);
@@ -812,4 +849,169 @@ it("never lets the access or the setup token out", () =>
 			Buffer.from(`treasurer:${secret}`).toString("base64"),
 		])
 			expect(everything).not.toContain(hidden);
+	}));
+
+it("sets a zero line of an uploaded file aside and imports the rest", () =>
+	feed(async (f) => {
+		await f.connect();
+		f.simplefin.next = answer({
+			checking: [line("T-1", day(8), "0.00", "STATEMENT MAILED")],
+		});
+		await f.sync();
+		const mapping = {
+			date: "Date",
+			description: "Description",
+			amount: "Amount",
+			order: "iso" as const,
+		};
+		const csv = [
+			"Date,Description,Amount",
+			`${day(8)},Statement mailed,0.00`,
+			`${day(7)},Rate change,$0.00`,
+			`${day(6)},Stamps,-8.00`,
+		].join("\n");
+		await f.uploadFile(csv, mapping);
+		expect(summary(await f.held())).toEqual([[day(6), -800, false, null]]);
+		const shown = async () =>
+			(await f.exceptions()).map((row) => [row.reason, row.description]);
+		// The memo the feed already showed is not shown again.
+		expect(await shown()).toEqual([
+			["zero", "STATEMENT MAILED"],
+			["zero", "Rate change"],
+		]);
+		const date = (on: string) => on.replaceAll("-", "");
+		await f.uploadFile(`OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+SECURITY:NONE
+ENCODING:USASCII
+CHARSET:1252
+COMPRESSION:NONE
+OLDFILEUID:NONE
+NEWFILEUID:NONE
+
+<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>${date(day(0))}<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1><BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>4321<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>${date(day(9))}<DTEND>${date(day(1))}<STMTTRN><TRNTYPE>OTHER<DTPOSTED>${date(day(5))}<TRNAMT>0.00<FITID>F1<NAME>Address changed</STMTTRN><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>${date(day(4))}<TRNAMT>-5.00<FITID>F2<NAME>Service charge</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>0<DTASOF>${date(day(1))}</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`);
+		expect(await shown()).toContainEqual(["zero", "Address changed"]);
+		expect((await f.held()).map((row) => row.cents)).toEqual([-800, -500]);
+		// An empty amount is a mistake in the file or the chosen columns.
+		await expect(
+			f.uploadFile(`Date,Description,Amount\n${day(3)},Stamps,`, mapping),
+		).rejects.toThrow(/row 2/);
+	}));
+
+it("sets aside only unused feed lines from before the first day", () =>
+	feed(async (f) => {
+		const { db, a } = f.kit;
+		await f.connect(day(28));
+		f.simplefin.next = answer({
+			checking: [
+				line("T-1", day(27), "-1.00", "Early one"),
+				line("T-2", day(26), "-2.00", "Early two"),
+				line("T-3", day(25), "-3.00", "Matched"),
+				line("T-4", day(24), "-4.00", "Also in a file"),
+				line("T-5", day(23), "-5.00", "Decided"),
+				line("T-6", day(5), "-6.00", "In range"),
+			],
+		});
+		await f.sync();
+		const held = await f.held();
+		const id = (text: string) =>
+			held.find((row) => row.description === text)?.id ?? "";
+		const entry = await f.post(day(25), -300, "Check 1044");
+		const [registerLine] = await db
+			.select()
+			.from(s.journalLines)
+			.where(eq(s.journalLines.entryId, entry));
+		await db.transaction((tx) =>
+			changeLine(tx, a, {
+				action: "match",
+				transactionId: id("Matched"),
+				lineIds: [registerLine.id],
+			}),
+		);
+		await f.upload([
+			{
+				occurredOn: day(24),
+				cents: -400,
+				description: "Also in a file",
+				externalId: null,
+				pending: false,
+			},
+		]);
+		await db.transaction((tx) =>
+			changeLine(tx, a, {
+				action: "dismiss",
+				transactionIds: [id("Decided")],
+				reason: "Another account",
+			}),
+		);
+		await db.update(s.bankFeed).set({ startedOn: day(10) });
+		const { id: connectionId } = await f.status();
+		const early = async () => (await readFinance(a, db)).early;
+		expect((await early()).map((row) => row.description)).toEqual([
+			"Early one",
+			"Early two",
+		]);
+		const before = await f.held();
+		const trim = (...texts: string[]) => ({
+			operation: "trim" as const,
+			connectionId,
+			transactionIds: texts.map(id),
+		});
+		// One line that does not qualify refuses the whole choice.
+		for (const other of ["Matched", "Also in a file", "Decided", "In range"])
+			await expect(f.configure(trim("Early one", other))).rejects.toThrow(
+				/Nothing was set aside/,
+			);
+		await expect(
+			configure(
+				await f.kit.operator(["accounting.view"]),
+				trim("Early one"),
+				f.io,
+			),
+		).rejects.toThrow(/Access unavailable/);
+		expect(await f.held()).toEqual(before);
+		await f.configure(trim("Early one", "Early two"));
+		expect(await early()).toEqual([]);
+		const after = await f.held();
+		expect(after.filter((row) => row.resolution === "excluded")).toHaveLength(
+			3,
+		);
+		const changed = ["Early one", "Early two"].map(id);
+		expect(after.filter((row) => !changed.includes(row.id))).toEqual(
+			before.filter((row) => !changed.includes(row.id)),
+		);
+		const events = await db.select().from(s.auditEvents);
+		expect(
+			events.find((row) => row.action === "accounting.feed.trim")?.metadata,
+		).toMatchObject({ lines: 2 });
+		expect(
+			events.filter((row) => row.action === "accounting.transaction.dismiss"),
+		).toHaveLength(3);
+		expect(await db.select().from(s.journalEntries)).toHaveLength(1);
+		await db.transaction((tx) =>
+			changeLine(tx, a, { action: "restore", transactionId: id("Early one") }),
+		);
+		expect(await early()).toHaveLength(1);
+	}));
+
+it("tells only somebody who may still manage the feed", () =>
+	feed(async (f) => {
+		const { db, a } = f.kit;
+		await f.connect(day(20), true);
+		const colleague = await f.kit.operator([
+			"accounting.view",
+			"accounting.correct",
+		]);
+		await db
+			.update(s.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(eq(s.accessGrants.userId, a.userId));
+		f.simplefin.status = 403;
+		const id = (await feedStatus(colleague, db))?.id ?? "";
+		await expect(
+			configure(colleague, { operation: "sync", connectionId: id }, f.io),
+		).rejects.toThrow(/Reconnect/);
+		expect((await feedStatus(colleague, db))?.failure).toBe("reconnect");
+		expect(await db.select().from(s.notifications)).toEqual([]);
 	}));

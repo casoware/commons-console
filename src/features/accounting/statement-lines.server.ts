@@ -7,7 +7,12 @@ import { shareFee } from "./fees";
 import { linkFees } from "./fees.server";
 import type { LineChange } from "./finance";
 import { logChange, modify, unavailable } from "./finance.server";
-import { bankAccounts, bankMatches, bankTransactions } from "./finance-schema";
+import {
+	bankAccounts,
+	bankMatches,
+	bankTransactions,
+	feedExceptions,
+} from "./finance-schema";
 import type { LineInput } from "./journal";
 import { postEntry, reverseEntry } from "./journal.server";
 import {
@@ -272,6 +277,28 @@ async function dismiss(
 			reason: input.reason,
 		});
 	}
+}
+
+/** Somebody looked at a line that could not be imported. */
+async function reviewException(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	id: string,
+) {
+	const [row] = await tx
+		.update(feedExceptions)
+		.set({ reviewedBy: actor.userId, reviewedAt: new Date() })
+		.where(
+			and(
+				allowed,
+				eq(feedExceptions.id, id),
+				isNull(feedExceptions.reviewedAt),
+			),
+		)
+		.returning({ bankId: feedExceptions.bankId });
+	if (!row) throw new AccountingError(unavailable);
+	await logChange(tx, actor, "bank", row.bankId, "review-feed-line", { id });
 }
 
 async function restore(
@@ -706,6 +733,8 @@ export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
 			return resolve(tx, actor, allowed, input);
 		case "dismiss":
 			return dismiss(tx, actor, allowed, input);
+		case "review":
+			return reviewException(tx, actor, allowed, input.exceptionId);
 		case "restore":
 			return restore(tx, actor, allowed, input.transactionId);
 		case "match":

@@ -17,7 +17,13 @@ export const feedAction = z.discriminatedUnion("operation", [
 		daily: z.boolean(),
 	}),
 	z.strictObject({ operation: z.literal("sync"), connectionId: z.uuid() }),
-	z.strictObject({ operation: z.literal("review"), exceptionId: z.uuid() }),
+	// Set aside lines from before the first day, which the feed should not have
+	// brought.
+	z.strictObject({
+		operation: z.literal("trim"),
+		connectionId: z.uuid(),
+		transactionIds: z.array(z.uuid()).min(1).max(10000),
+	}),
 	z.strictObject({
 		operation: z.literal("disconnect"),
 		connectionId: z.uuid(),

@@ -1,7 +1,21 @@
-import { and, asc, eq, isNull, ne, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	isNull,
+	ne,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import { reconciliations, stripePayouts } from "#/db/schema";
 import type { BookLine } from "#/features/reports/model";
-import { bankMatches, bankTransactions } from "./finance-schema";
+import {
+	bankMatches,
+	bankTransactions,
+	statementImports,
+	statementRows,
+} from "./finance-schema";
 import { journalEntries as entries, journalLines as lines } from "./schema";
 import type { LedgerTransaction as Tx } from "./setup.server";
 
@@ -12,6 +26,21 @@ export const lineSource = "bank-line";
 export const openBankLine = sql<boolean>`(not ${bankTransactions.pending}
  and (${bankTransactions.resolution}='distinct' or (${bankTransactions.resolution} is null and ${bankTransactions.candidateId} is null))
  and not exists(select 1 from ${bankMatches} where ${bankMatches.transactionId}=${bankTransactions.id} and ${bankMatches.releasedAt} is null))`;
+
+// Lines from before the first day that only the feed brought and nobody has
+// decided or used: no match, payout, recorded entry, reconciliation or file, and no other
+// line that was merged into it or waits to be compared with it.
+export const earlyLine = (startedOn: SQLWrapper) => {
+	const t = bankTransactions;
+	return sql<boolean>`(${t.occurredOn}<${startedOn} and ${t.resolution} is null
+ and exists(select 1 from ${statementRows} r where r.transaction_id=${t.id})
+ and not exists(select 1 from ${statementRows} r join ${statementImports} i on i.id=r.import_id where r.transaction_id=${t.id} and i.format<>'feed')
+ and not exists(select 1 from ${bankMatches} m where m.transaction_id=${t.id} and m.released_at is null)
+ and not exists(select 1 from ${stripePayouts} p where p.bank_line_id=${t.id})
+ and not exists(select 1 from ${bankTransactions} other where other.candidate_id=${t.id} and (other.resolution is null or other.resolution in ('duplicate','advance')))
+ and not exists(select 1 from ${reconciliations} c cross join lateral jsonb_array_elements(c.statement->'matches') used
+ where c.reopened_at is null and used->>'transactionId'=${t.id}::text))`;
+};
 
 // Register lines of one bank account that no bank line explains. An undone
 // entry and its reversal offset each other and explain nothing. Other reversed

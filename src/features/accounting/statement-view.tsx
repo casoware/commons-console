@@ -5,6 +5,7 @@ import { FeedControls } from "./feed-view";
 import type { Finance } from "./finance";
 import type { FinanceProps } from "./finance-view";
 import { formatAmount } from "./journal";
+import { exceptionReasons } from "./simplefin";
 import { sendStatement } from "./statement-file";
 import {
 	Amount,
@@ -92,6 +93,10 @@ export function Statements(props: Props) {
 			{data.access.correct && <FeedControls {...props} />}
 			{data.access.correct && <Uploader {...props} />}
 			{data.access.correct && <EnterLine bankId={bank.id} save={save} />}
+			<Exceptions
+				rows={data.exceptions.filter((row) => row.bankId === bank.id)}
+				save={save}
+			/>
 			<h2 className="font-semibold">Bank lines</h2>
 			<p>
 				A bank line never posts by itself. Match it to the register, record it
@@ -317,6 +322,55 @@ export function Statements(props: Props) {
 				</ul>
 			)}
 		</>
+	);
+}
+
+/** What a source listed and a register cannot hold, until somebody looked. */
+function Exceptions({
+	rows,
+	save,
+}: {
+	rows: Finance["exceptions"];
+	save: Props["save"];
+}) {
+	if (!rows.length) return null;
+	return (
+		<section className="space-y-2">
+			<h2 className="font-semibold">
+				Lines that could not be imported · {rows.length}
+			</h2>
+			<p>
+				They count for nothing. If one moved money, add it by hand as a bank
+				line.
+			</p>
+			<ul className={list}>
+				{rows.map((row) => (
+					<li key={row.id} className="space-y-2 p-3">
+						<div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+							<span className="[overflow-wrap:anywhere]">
+								<span className="tabular-nums">
+									{row.occurredOn ?? "No date"}
+								</span>{" "}
+								· {row.description || "No description"}
+							</span>
+							<strong className="text-right tabular-nums [overflow-wrap:anywhere]">
+								{row.amount || "No amount"}
+							</strong>
+						</div>
+						<p className="text-muted-foreground">
+							{exceptionReasons[row.reason]}
+						</p>
+						<button
+							type="button"
+							className={button}
+							onClick={() => save({ action: "review", exceptionId: row.id })}
+						>
+							Mark as reviewed
+						</button>
+					</li>
+				))}
+			</ul>
+		</section>
 	);
 }
 
@@ -730,7 +784,15 @@ function Uploader({ bank, data, refresh }: Props) {
 							{preview.lines.length === 1 ? "row" : "rows"} · Net{" "}
 							{formatAmount(preview.totalCents)}
 						</p>
-						{!preview.lines.length && (
+						{preview.aside.length > 0 && (
+							<p>
+								{preview.aside.length === 1
+									? "1 line of $0.00 is"
+									: `${preview.aside.length} lines of $0.00 are`}{" "}
+								set aside as a bank memo, because no money moved.
+							</p>
+						)}
+						{!preview.lines.length && !preview.aside.length && (
 							<p>
 								This file lists no transactions. You can keep it as the document
 								for a quiet month.

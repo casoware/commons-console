@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	column,
 	date,
@@ -7,13 +8,16 @@ import {
 } from "@formless63/messy-table";
 import { parse } from "csv-parse/sync";
 import { parseStrict } from "ofx-js";
+import type { z } from "zod";
 import { parseAmount } from "./journal";
 import { AccountingError } from "./setup.server";
 import {
 	lineSchema,
+	type SetAside,
 	type StatementColumns,
 	type StatementLine,
 	type StatementMapping,
+	type StatementPreview,
 } from "./statements";
 
 const invalid = "Check the statement format and column names.";
@@ -26,6 +30,35 @@ export function signedCents(value: string) {
 	const amount = parseAmount(normalized.replace(/^[-+]/, ""));
 	if (!amount) return fail("Use a nonzero USD amount in exact cents.");
 	return normalized.startsWith("-") ? -amount : amount;
+}
+
+const isZero = (value: string) => /^[-+]?0+(\.0+)?$/.test(value);
+// A memo of $0.00 moves no money, and a journal line needs an amount. It is set
+// aside instead of refusing the file it came in. Its day and text still have to
+// be readable, because that is all it says.
+const memoSchema = lineSchema.omit({ cents: true });
+function memos() {
+	const found = new Map<string, SetAside>();
+	const copies = new Map<string, number>();
+	return {
+		found,
+		add(amount: string, line: z.input<typeof memoSchema>) {
+			const { externalId, occurredOn, description } = memoSchema.parse(line);
+			// Without an ID, the same memo in an overlapping file has the same key,
+			// and two in one file have two.
+			const own = JSON.stringify([occurredOn, description]);
+			const copy = (copies.get(own) ?? 0) + 1;
+			copies.set(own, copy);
+			const lineKey = `file/${externalId ?? createHash("sha256").update(`${own}/${copy}`).digest("hex")}`;
+			found.set(lineKey, {
+				lineKey,
+				reason: "zero",
+				occurredOn,
+				amount,
+				description,
+			});
+		},
+	};
 }
 
 function decode(bytes: Uint8Array) {
@@ -129,6 +162,7 @@ function csvRows(source: string, mapping: StatementMapping) {
 	const readDate = date(order === "iso" ? {} : { order });
 	const money = decimal();
 	const lines: StatementLine[] = [];
+	const aside = memos();
 	for (let index = header.row + 1; index < grid.length; index++) {
 		const cells = grid[index];
 		if (cells.every((value) => !value.trim())) continue;
@@ -144,38 +178,36 @@ function csvRows(source: string, mapping: StatementMapping) {
 				)
 			)
 				fail(invalid);
+			// An empty amount is a mistake. Only a written zero is a memo.
+			let written = "";
 			const read = (value: string) => {
 				if (!value || value === "-") return 0;
 				const parsed = money(value);
 				if (parsed.value === null || parsed.problem) return fail(invalid);
-				return /^[-+]?0+(\.0+)?$/.test(parsed.value)
-					? 0
-					: signedCents(parsed.value);
+				if (!isZero(parsed.value)) return signedCents(parsed.value);
+				written ||= parsed.value;
+				return 0;
 			};
 			const debit = read(get("debit")),
 				credit = read(get("credit"));
 			if ((debit && credit) || debit < 0 || credit < 0) fail(invalid);
 			const cents = mapping.amount ? read(get("amount")) : credit - debit;
-			lines.push(
-				lineSchema.parse({
-					rowNumber: index + 1,
-					description: [
-						get("description"),
-						mapping.reference && get("reference"),
-					]
-						.filter(Boolean)
-						.join(" · "),
-					occurredOn: readDate(get("date")).value,
-					externalId: get("externalId") || null,
-					cents,
-					pending: status === "pending",
-				}),
-			);
+			const line = {
+				rowNumber: index + 1,
+				description: [get("description"), mapping.reference && get("reference")]
+					.filter(Boolean)
+					.join(" · "),
+				occurredOn: readDate(get("date")).value ?? "",
+				externalId: get("externalId") || null,
+				pending: status === "pending",
+			};
+			if (!cents && written) aside.add(written, line);
+			else lines.push(lineSchema.parse({ ...line, cents }));
 		} catch {
 			fail(`Check date, amount, description and status on row ${index + 1}.`);
 		}
 	}
-	return { lines };
+	return { lines, aside: [...aside.found.values()] };
 }
 
 function array<T>(value: T | T[] | undefined) {
@@ -193,34 +225,45 @@ function ofxRows(source: string, kind: string) {
 		fail("Check the bank account type and USD currency.");
 	const posted = array(statement.BANKTRANLIST?.STMTTRN);
 	const pending = array(statement.BANKTRANLISTP?.STMTTRNP);
-	const lines = [...posted, ...pending].map((line, index) => {
+	const aside = memos();
+	const lines = [...posted, ...pending].flatMap((line, index) => {
 		const isPosted = "DTPOSTED" in line;
 		if (line.CURRENCY || "CORRECTACTION" in line || "CORRECTFITID" in line)
 			fail("Foreign currency and correction records require manual review.");
 		const raw = isPosted ? line.DTPOSTED : line.DTTRAN;
 		if (!/^\d{8}(?:\d{6})?(?:\.\d+)?(?:\[[^\]]+\])?$/.test(raw)) fail(invalid);
-		return lineSchema.parse({
+		const values = {
 			rowNumber: index + 1,
-			cents: signedCents(line.TRNAMT),
 			occurredOn: `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`,
 			description:
 				[line.NAME, line.MEMO, line.REFNUM].filter(Boolean).join(" · ") ||
 				line.TRNTYPE,
 			externalId: isPosted ? line.FITID : (line.REFNUM ?? null),
 			pending: !isPosted,
-		});
+		};
+		if (isZero(line.TRNAMT)) {
+			aside.add(line.TRNAMT, values);
+			return [];
+		}
+		return [lineSchema.parse({ ...values, cents: signedCents(line.TRNAMT) })];
 	});
-	return { lines, bankSuffix: statement.BANKACCTFROM.ACCTID.slice(-4) };
+	return {
+		lines,
+		aside: [...aside.found.values()],
+		bankSuffix: statement.BANKACCTFROM.ACCTID.slice(-4),
+	};
 }
 
 export function parseStatement(
 	bytes: Uint8Array,
 	kind: string,
 	mapping?: StatementMapping,
-): { lines: StatementLine[]; totalCents: number; bankSuffix?: string } {
+): Omit<StatementPreview, "confirmation"> {
 	try {
 		const source = decode(bytes);
 		const parsed = mapping ? csvRows(source, mapping) : ofxRows(source, kind);
+		if (parsed.lines.length + parsed.aside.length > 2000)
+			fail("Use a statement with at most 2,000 transactions.");
 		return { ...parsed, totalCents: controlTotal(parsed.lines) };
 	} catch (error) {
 		if (error instanceof AccountingError) throw error;

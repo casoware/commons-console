@@ -33,16 +33,18 @@ import { compareBalances } from "./bank-balance.server";
 import { type FinanceChange, priorYear } from "./finance";
 import {
 	bankAccounts,
+	bankFeed,
 	bankMatches,
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
+	feedExceptions,
 	statementImports,
 	statementRows,
 } from "./finance-schema";
 import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
-import { openBook } from "./statement-book.server";
+import { earlyLine, openBook } from "./statement-book.server";
 
 export const modify = (actor: Actor) =>
 	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
@@ -154,6 +156,32 @@ export async function readFinance(
 					.from(bankTransactions)
 					.where(view)
 					.orderBy(desc(bankTransactions.occurredOn)),
+				// Lines that could not be imported and nobody has looked at yet.
+				exceptions: await tx
+					.select({
+						id: feedExceptions.id,
+						bankId: feedExceptions.bankId,
+						reason: feedExceptions.reason,
+						occurredOn: feedExceptions.occurredOn,
+						amount: feedExceptions.amount,
+						description: feedExceptions.description,
+					})
+					.from(feedExceptions)
+					.where(and(modify(actor), isNull(feedExceptions.reviewedAt)))
+					.orderBy(feedExceptions.occurredOn, feedExceptions.createdAt),
+				// What the feed brought from before its first day, for the clean-up.
+				early: await tx
+					.select({
+						id: bankTransactions.id,
+						bankId: bankTransactions.bankId,
+						occurredOn: bankTransactions.occurredOn,
+						cents: bankTransactions.cents,
+						description: bankTransactions.description,
+					})
+					.from(bankTransactions)
+					.innerJoin(bankFeed, earlyLine(bankFeed.startedOn))
+					.where(modify(actor))
+					.orderBy(bankTransactions.occurredOn, bankTransactions.cents),
 				observations: await tx
 					.select({
 						transactionId: statementRows.transactionId,
