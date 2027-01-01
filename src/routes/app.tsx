@@ -1,4 +1,9 @@
-import { IconBuildingCommunity, IconLogout } from "@tabler/icons-react";
+import {
+	IconBuildingCommunity,
+	IconChevronDown,
+	IconLogout,
+	IconMenu2,
+} from "@tabler/icons-react";
 import {
 	createFileRoute,
 	Link,
@@ -43,6 +48,35 @@ function AppShell() {
 	const groups = navigationFor(access, administration);
 	const path = useLocation({ select: (at) => at.pathname.replace(/\/$/, "") });
 	const refusal = screenRefusal(path, access.actions);
+	const here =
+		groups
+			.flatMap((group) => group.items)
+			.find(({ to }) => path === to || path.startsWith(`${to}/`))?.label ??
+		(path === "/app" ? "Overview" : "Menu");
+	const links = (
+		<>
+			<Link
+				to="/app"
+				activeOptions={{ exact: true }}
+				className="workspace-link"
+			>
+				<span>Overview</span>
+			</Link>
+			{groups.map((group) => (
+				<section key={group.title}>
+					<h2 className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+						{group.title}
+					</h2>
+					{group.items.map(({ to, label, icon: Icon }) => (
+						<Link key={to} to={to} className="workspace-link">
+							<Icon size={17} aria-hidden />
+							{label}
+						</Link>
+					))}
+				</section>
+			))}
+		</>
+	);
 	// Refresh the entire view when authority changes. Discard cached records
 	// even when a replacement office still has some of the same actions.
 	useEffect(() => {
@@ -116,31 +150,32 @@ function AppShell() {
 				</div>
 			</header>
 			<div className="mx-auto grid max-w-7xl grid-cols-1 md:grid-cols-[224px_minmax(0,1fr)]">
-				<aside className="border-b p-3 md:min-h-[calc(100vh-5rem)] md:border-r md:border-b-0 md:p-4">
+				{/* On a phone the page comes first, and the menu opens over it. */}
+				<details
+					// A new page starts with a closed menu.
+					key={path}
+					className="relative z-10 border-b bg-sidebar md:hidden"
+				>
+					<summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+						<IconMenu2 size={18} aria-hidden />
+						<span className="sr-only">Menu, now on</span>
+						{here}
+						<IconChevronDown
+							size={16}
+							aria-hidden
+							className="ml-auto text-muted-foreground"
+						/>
+					</summary>
 					<nav
 						aria-label="Workspace"
-						className="flex flex-wrap gap-1 md:block md:space-y-5"
+						className="absolute inset-x-0 top-full max-h-[75vh] space-y-4 overflow-y-auto border-b bg-sidebar p-3 shadow-lg"
 					>
-						<Link
-							to="/app"
-							activeOptions={{ exact: true }}
-							className="workspace-link"
-						>
-							<span>Overview</span>
-						</Link>
-						{groups.map((group) => (
-							<section className="contents md:block" key={group.title}>
-								<h2 className="sr-only px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground md:not-sr-only">
-									{group.title}
-								</h2>
-								{group.items.map(({ to, label, icon: Icon }) => (
-									<Link key={to} to={to} className="workspace-link">
-										<Icon size={17} aria-hidden />
-										{label}
-									</Link>
-								))}
-							</section>
-						))}
+						{links}
+					</nav>
+				</details>
+				<aside className="hidden min-h-[calc(100vh-5rem)] border-r p-4 md:block">
+					<nav aria-label="Workspace" className="space-y-5">
+						{links}
 					</nav>
 				</aside>
 				<main

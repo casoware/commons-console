@@ -31,4 +31,4 @@ body { --rich-primary: var(--primary-ink); --rich-warning-ink: var(--warning); }
 .workspace-link:hover, .workspace-link[aria-current="page"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
 .workspace-link[aria-current="page"] { font-weight: 650; }
 @media (prefers-reduced-motion: reduce) { button, a { transition: none; } }
-@media print { header:has(.workspace-link), aside:has(.workspace-link) { display: none; } }
+@media print { header:has(.workspace-link), aside:has(.workspace-link), details:has(.workspace-link) { display: none; } }
