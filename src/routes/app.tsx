@@ -21,7 +21,7 @@ export const Route = createFileRoute("/app")({
 		const user = await getCurrentUser();
 		if (!user)
 			throw redirect({
-				to: "/",
+				to: "/sign-in",
 				search: { redirect: safeInternalRedirect(location.href) },
 			});
 		const [administration, access] = await Promise.all([
@@ -66,7 +66,7 @@ function AppShell() {
 			>
 				Skip to content
 			</a>
-			<header className="border-b bg-card">
+			<header className="theme-strip border-b bg-sidebar">
 				<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
 					<Link
 						to="/app"

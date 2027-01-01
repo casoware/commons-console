@@ -53,7 +53,13 @@ The server creates opaque file names under `private/` outside the web root. The 
 
 ## Website and forms
 
-Editors use `site.publish` for the fixed website sections and `forms.manage` for form definitions. Every save creates a revision. Review and publication are separate operations. A scheduled revision replaces the preceding version at its opening time. Closing or withdrawing a replacement leaves the earlier revision in history. Public content requires visitor access. Only a published contact entry can supply a public contact address.
+Editors use `site.publish` for the website and `forms.manage` for form definitions.
+
+The website has seven pages with fixed addresses, and a menu with a footer. Each keeps its versions in `site_revision`. The newest published version is live, and at most one draft waits beside it. A page holds sections of a fixed set of kinds. List sections store only what to list. Each page view asks the meetings, announcements, documents and forms features for those lists as a visitor, so their access rules in SQL decide what appears, in the preview too. Going back to an earlier version publishes a copy of it. Every change is in the audit history.
+
+Photos are private files. A visitor can read one only while a live page shows it. The server takes only JPEG files without camera data, which the browser makes before it sends them.
+
+News, FAQ, board contacts, closing information, urgent alerts and forms are publications. Every save creates a revision. Review and publication are separate operations. A scheduled revision replaces the preceding version at its opening time. Closing or withdrawing a replacement leaves the earlier revision in history. Public content requires visitor access. Only a published contact entry can supply a public contact address.
 
 Open forms can target visitors, signed-in accounts or a role with an explicit `forms.submit` grant. Owner and resident roles require a grant for a currently approved home. The server resolves property labels again when accepting the response. It checks conditional fields against earlier answers, rejects hidden or duplicate answers and stores the response against the immutable revision. A typed signature records evidence of what was entered.
 

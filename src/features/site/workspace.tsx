@@ -66,7 +66,8 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 			setBusy(false);
 		}
 	}
-	const rows = query.data;
+	// The home page has an editor of its own. Its earlier entries stay on record.
+	const rows = query.data?.filter((row) => row.section !== "home");
 	if (query.isError) return <p role="alert">Editor unavailable.</p>;
 	if (!rows) return <p role="status">Loading revisions…</p>;
 	if (editing)
@@ -83,7 +84,9 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
 			<header className="flex flex-wrap items-center justify-between gap-3">
-				<h2 className={heading}>{forms ? "Form editor" : "Website"}</h2>
+				<h2 className={heading}>
+					{forms ? "Form editor" : "Posts and alerts"}
+				</h2>
 				<button
 					className={primary}
 					type="button"
@@ -92,7 +95,7 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 						setEditing("new");
 					}}
 				>
-					{forms ? "New form" : "New entry"}
+					{forms ? "New form" : "New post"}
 				</button>
 			</header>
 			{forms && (
@@ -117,7 +120,9 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 					</div>
 				</details>
 			)}
-			{rows.length === 0 && <p className={panel}>No revisions yet.</p>}
+			{rows.length === 0 && (
+				<p className={panel}>{forms ? "No forms yet." : "No posts yet."}</p>
+			)}
 			{rows.map((row) => {
 				const latest = !rows.some(
 					(r) => r.familyId === row.familyId && r.revision > row.revision,
@@ -286,7 +291,7 @@ function Editor({
 			}}
 		>
 			<h2 className={heading}>
-				{previous ? "New revision" : forms ? "New form" : "New website entry"}
+				{previous ? "New revision" : forms ? "New form" : "New post"}
 			</h2>
 			<fieldset disabled={busy} className="grid min-w-0 gap-3">
 				{forms ? (
@@ -314,7 +319,7 @@ function Editor({
 							onChange={(e) => setSection(e.target.value as Section)}
 						>
 							{Object.entries(sections)
-								.filter(([key]) => key !== "form")
+								.filter(([key]) => key !== "form" && key !== "home")
 								.map(([key, label]) => (
 									<option key={key} value={key}>
 										{label}

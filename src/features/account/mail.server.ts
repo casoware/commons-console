@@ -40,7 +40,7 @@ export function signInLink(
 	token: string,
 	destination: string,
 ): AccountMail {
-	const link = new URL("/", env.APP_BASE_URL);
+	const link = new URL("/sign-in", env.APP_BASE_URL);
 	link.hash = new URLSearchParams({
 		link: token,
 		to: safeInternalRedirect(destination),
@@ -90,7 +90,7 @@ export function codeMail(
 	};
 }
 export function passwordMail(to: string, token: string): AccountMail {
-	const link = new URL("/", env.APP_BASE_URL);
+	const link = new URL("/sign-in", env.APP_BASE_URL);
 	link.hash = new URLSearchParams({ reset: token }).toString();
 	return {
 		to,

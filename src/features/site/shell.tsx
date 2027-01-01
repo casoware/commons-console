@@ -1,0 +1,216 @@
+import {
+	IconAlertTriangle,
+	IconArrowRight,
+	IconBuildingCommunity,
+	IconMenu2,
+} from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { ThemeSelector } from "#/components/theme-selector";
+import type { Shell } from "./pages.server";
+import { Body, primary } from "./published";
+
+// Sizes follow the container, not the window, so the editor can show a page as
+// a phone would.
+const width = "mx-auto w-full max-w-6xl px-4 @2xl:px-6";
+const menuLink =
+	"site-link block rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-card";
+
+// The header, menu, alerts and footer around every public screen. Without a
+// shell the public site is closed, and only the product name shows.
+export function SiteShell({
+	shell,
+	signedIn,
+	current,
+	children,
+}: {
+	shell: Shell | null;
+	signedIn: boolean;
+	// The preview has no address of its own.
+	current?: string;
+	children: ReactNode;
+}) {
+	const name = shell?.name || "Commons Console";
+	const account = signedIn
+		? { to: "/app" as const, label: "Member area" }
+		: { to: "/sign-in" as const, label: "Sign in" };
+	const links = shell?.menu.map((row) => (
+		<Link
+			key={row.page}
+			to={row.path}
+			className={menuLink}
+			aria-current={current === row.path ? "page" : undefined}
+		>
+			{row.label}
+		</Link>
+	));
+	return (
+		<div className="@container flex min-h-dvh flex-col bg-background text-foreground [overflow-wrap:anywhere]">
+			<a
+				href="#main"
+				className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-20 focus:rounded-lg focus:bg-card focus:p-3"
+			>
+				Skip to content
+			</a>
+			<header className="theme-strip relative z-10 border-b bg-sidebar">
+				<div
+					className={`${width} flex items-center justify-between gap-4 py-3`}
+				>
+					<Link
+						to="/"
+						className="inline-flex min-w-0 items-center gap-2.5 text-sidebar-foreground"
+					>
+						{shell?.logo ? (
+							<img
+								src="/api/site-image?logo"
+								alt=""
+								className="size-10 shrink-0 rounded-md object-contain"
+							/>
+						) : (
+							<span className="grid size-10 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+								<IconBuildingCommunity size={24} aria-hidden />
+							</span>
+						)}
+						<span className="font-serif text-lg font-bold leading-tight">
+							{name}
+						</span>
+					</Link>
+					{!!links?.length && (
+						<nav
+							aria-label="Website"
+							className="ml-auto hidden shrink-0 @5xl:flex"
+						>
+							{links}
+						</nav>
+					)}
+					<div className="flex shrink-0 items-center gap-2">
+						<Link to={account.to} className={primary}>
+							{account.label}
+						</Link>
+						{!!links?.length && (
+							<details className="@5xl:hidden">
+								<summary className="grid size-10 cursor-pointer list-none place-items-center rounded-lg border bg-card [&::-webkit-details-marker]:hidden">
+									<IconMenu2 size={20} aria-hidden />
+									<span className="sr-only">Menu</span>
+								</summary>
+								<nav
+									// A new page starts with a closed menu.
+									key={current}
+									aria-label="Website"
+									className="absolute inset-x-0 top-full space-y-1 border-y bg-sidebar p-4 shadow-lg"
+								>
+									{links}
+								</nav>
+							</details>
+						)}
+					</div>
+				</div>
+			</header>
+			{shell?.alerts.map((row) => (
+				<aside
+					key={row.id}
+					aria-label="Urgent notice"
+					className="alert-bar border-b"
+				>
+					<div className={`${width} flex gap-3 py-3 text-sm`}>
+						<IconAlertTriangle
+							className="mt-0.5 shrink-0"
+							size={20}
+							aria-hidden
+						/>
+						<div className="min-w-0">
+							<p className="font-bold">{row.title}</p>
+							<Body text={row.body} />
+							{row.until && <p className="opacity-90">Until {row.until}</p>}
+						</div>
+					</div>
+				</aside>
+			))}
+			<main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+				{children}
+			</main>
+			<footer className="mt-12 border-t bg-sidebar text-sm text-sidebar-foreground">
+				<div
+					className={`${width} grid gap-8 py-8 @2xl:grid-cols-[minmax(0,1fr)_auto]`}
+				>
+					<div className="space-y-2">
+						<p className="font-serif text-lg font-bold">{name}</p>
+						{shell?.footer.text && <Body text={shell.footer.text} />}
+						{shell?.footer.address && (
+							<address className="whitespace-pre-line not-italic">
+								{shell.footer.address}
+							</address>
+						)}
+						{shell?.footer.email && (
+							<a
+								className="inline-block text-primary underline"
+								href={`mailto:${shell.footer.email}`}
+							>
+								{shell.footer.email}
+							</a>
+						)}
+					</div>
+					<nav aria-label="Footer" className="@2xl:min-w-56">
+						<ul className="grid grid-cols-2 gap-x-8 gap-y-2">
+							{shell?.menu.map((row) => (
+								<li key={row.page}>
+									<Link to={row.path} className="hover:underline">
+										{row.label}
+									</Link>
+								</li>
+							))}
+							<li>
+								<Link to={account.to} className="hover:underline">
+									{account.label}
+								</Link>
+							</li>
+						</ul>
+						<div className="mt-5 inline-block">
+							<ThemeSelector />
+						</div>
+					</nav>
+				</div>
+			</footer>
+		</div>
+	);
+}
+// The title and the lead of a public page.
+export function PageHeading({
+	title,
+	children,
+}: {
+	title: string;
+	children?: ReactNode;
+}) {
+	return (
+		<div className="space-y-3">
+			<h1 className="text-3xl font-bold leading-tight tracking-tight @2xl:text-4xl">
+				{title}
+			</h1>
+			{children}
+		</div>
+	);
+}
+// A public screen outside the editable pages keeps the same frame and width.
+export function PublicScreen({
+	frame,
+	current,
+	narrow,
+	children,
+}: {
+	frame: { shell: Shell | null; signedIn: boolean };
+	current?: string;
+	narrow?: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<SiteShell {...frame} current={current}>
+			<div
+				className={`mx-auto w-full space-y-4 px-4 py-8 @2xl:px-6 ${narrow ? "max-w-2xl" : "max-w-6xl"}`}
+			>
+				{children}
+			</div>
+		</SiteShell>
+	);
+}
+export const arrow = <IconArrowRight size={17} aria-hidden />;

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("public landing and protected return-after-login", async ({ page }) => {
 	await page.goto("/app/security?view=recent");
 	await expect(page).toHaveURL(
-		"/?redirect=%2Fapp%2Fsecurity%3Fview%3Drecent",
+		"/sign-in?redirect=%2Fapp%2Fsecurity%3Fview%3Drecent",
 	);
 	await expect(page.getByRole("heading", {name:"Sign in"})).toBeVisible();
  await expect(page.getByLabel("Email address")).toBeVisible();

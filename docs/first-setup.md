@@ -79,7 +79,15 @@ Until the first sign-in, the person is listed under **Not signed in yet**, where
 
 ## 6. Open the public site
 
-The website, public forms, public meetings and **Public records** stay closed to visitors until you grant the role **visitor** the action **site · view**. Then [publish your pages](guide/website-forms.md).
+The website, public forms, public meetings and **Public records** stay closed to visitors until you grant the role **visitor** the action **site · view**. From then on the address of the installation opens the home page. Until then it opens the sign-in screen.
+
+1. Open **Website** and look at each page first. They work with standard text.
+2. Put in your own welcome, words about the community and photos, and press **Publish**.
+3. Turn off the pages you do not need under **Menu and footer**.
+4. Publish the forms people look for on the website: *Contact the board*, *Closing information request* and *New owner registration*. Start each from its template and choose the audience **Public**.
+5. Release your rules, minutes and budgets to the public under **Documents**.
+
+[Website and forms](guide/website-forms.md) explains each step.
 
 ## 7. Add homes and invite residents
 

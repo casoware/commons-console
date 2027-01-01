@@ -74,7 +74,7 @@ const invitation = (to: { name: string; email: string }): AccountMail => ({
 	subject: "Your Commons Console invitation",
 	text: [
 		`${to.name}, you have been invited to use Commons Console.`,
-		`Open ${invitationLink("/", to.email)}`,
+		`Open ${invitationLink("/sign-in", to.email)}`,
 		`Sign in with this email address, ${to.email}. Choose a sign-in link or a code, and it arrives by email. You then set up an authenticator app on your phone.`,
 		"If you did not expect this invitation, ignore this message.",
 	].join("\n\n"),
