@@ -605,3 +605,61 @@ it("asks who owes a charge that is older than the ownership, and shows it to who
 		expect(await seen("Ada Birch")).toHaveLength(0);
 	});
 }, 60000);
+
+it("ties payments to the ledger row they name, up to the amount of that row", async () => {
+	await association(async (kit) => {
+		await kit.addRoster(members, roster);
+		const { owed, net } = await books(kit);
+		// Money in and money out in their own columns, with an ID for each row.
+		const sheet1 = moves(
+			await kit.stage(
+				"ID,Date,Category,In,Out\nL1,2025-01-20,Dues,300.00,\nL2,2025-01-25,Mowing,,45.00\nL3,2025-01-26,Dues,5.00,5.00\n",
+			),
+		);
+		if (sheet1.plan.type !== "records") throw new Error();
+		const { category, fund } = sheet1.plan.mapping;
+		sheet1.plan.mapping = {
+			category,
+			fund,
+			id: 0,
+			date: 1,
+			bank: fixed("1000"),
+			contra: words(2, { dues: "4000", mowing: "5000" }),
+			inflow: 3,
+			outflow: 4,
+		};
+		expect((await kit.rehearse(sheet1)).blockers).toEqual([
+			"Row 4: Give either money in or money out, in dollars and cents.",
+		]);
+		sheet1.plan.rows = [{ row: 4, skip: "Both sides" }];
+		await kit.apply(sheet1);
+		expect((await net("account_code"))["1000"]).toBe(25500);
+		await kit.apply(
+			bills(
+				await kit.stage(
+					"Home,Year,Type,Charged,Due,Billed,Open\n12 Oak Drive,2025,Dues,2025-01-01,2025-01-31,200.00,0.00\n14 Oak Drive,2025,Dues,2025-01-01,2025-01-31,200.00,100.00\n",
+				),
+			),
+		);
+		const paid = async (second: string) => {
+			const options = receipts(
+				await kit.stage(
+					`Paid,Home,Amount,For,Payer,Row\n2025-06-01,12 Oak Drive,200.00,2025,,L1\n2025-06-01,14 Oak Drive,${second},2025,,L1\n`,
+				),
+			);
+			if (options.plan.type !== "records") throw new Error();
+			options.plan.mapping.deposit = 5;
+			return options;
+		};
+		expect(
+			(await kit.rehearse(await paid("150.00"))).blockers.join(),
+		).toContain('The payments for ledger row "L1" exceed its $300.00');
+		await kit.apply(await paid("100.00"));
+		expect(await owed()).toMatchObject({
+			"12 Oak Drive": 0,
+			"14 Oak Drive": 10000,
+		});
+		expect((await net("account_code"))["1000"]).toBe(25500);
+		expect(await kit.imbalance()).toEqual([]);
+	});
+}, 60000);

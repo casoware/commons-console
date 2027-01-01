@@ -43,9 +43,10 @@ export function ImportedPayment({
 				· {[home, who, row.label, row.reference].filter(Boolean).join(" · ")}{" "}
 				<span className={tag}>Imported</span>
 			</p>
-			{row.details && row.details !== `Paid by ${row.payerName}` && (
-				<p className="text-muted-foreground">{row.details}</p>
-			)}
+			{row.details &&
+				row.details !== `Paid by ${row.payerName ?? row.payer}` && (
+					<p className="text-muted-foreground">{row.details}</p>
+				)}
 			{row.compared && (
 				<p className="text-muted-foreground">
 					{row.ledger

@@ -96,7 +96,8 @@ export function importedPayments(
 			date: archiveRecords.day,
 			amount: archiveRecords.cents,
 			label: archiveRecords.label,
-			reference: archiveRecords.external,
+			// Empty when the file gave no ID of its own.
+			reference: sql<string>`case when ${migrationRuns.options}->'plan'->'mapping' ? 'id' then ${archiveRecords.external} else '' end`,
 			details: archiveRecords.details,
 			personId: archiveRecords.personId,
 			payer: people.name,

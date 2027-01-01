@@ -57,7 +57,7 @@ const hints: Partial<Record<Column, string>> = {
 	open: "What the earlier system still shows as owed. Payments never reduce the charge below it.",
 	bank: "The bank account the money moved in or out of.",
 	contra:
-		"Choose an account for each category. Use one transfer account for both sides of a transfer.",
+		"Choose an account for each category. Use one transfer account for both sides of a transfer. For payments, the account the ledger used when no ledger row matches.",
 	inflow: "Only if the file has separate columns for money in and money out.",
 	deposit: "If the file says which ledger row holds the payment.",
 	lateAccount: "Late fees post here on every basis.",
@@ -134,12 +134,14 @@ export function RecordsForm({
 	const full = (basis?.strategy ?? strategy) === "full";
 	// The record types in this sheet, by the words as they are translated now.
 	const kind = mapping.category;
-	const types = new Set([
-		...(typeof kind === "object"
-			? [kind.otherwise, ...Object.values(kind.values ?? {})]
-			: []),
-		...(trial?.result?.fields.category?.words.map((w) => w.value) ?? []),
-	]);
+	const types = new Set(
+		[
+			...(typeof kind === "object"
+				? [kind.otherwise, ...Object.values(kind.values ?? {})]
+				: []),
+			...(trial?.result?.fields.category?.words.map((w) => w.value) ?? []),
+		].filter((type) => type && type !== "skip"),
+	);
 	const lists: Partial<Record<Column, Record<string, string>>> = {
 		category: choices.category,
 		charge: choices.charge,
@@ -306,9 +308,29 @@ export function RecordsForm({
 							that post.
 						</p>
 					)}
-					<div className={grid}>{posting.map(picker)}</div>
+					<div className={grid}>
+						{posting
+							.filter(
+								(field) =>
+									field === "fund" ||
+									mapping[field] !== undefined ||
+									types.size !== 1 ||
+									!(
+										types.has("bank") ||
+										(types.has("payment") && full && payments === "ledger")
+									),
+							)
+							.map(picker)}
+					</div>
 					{section("Bank and ledger rows", moves, types.has("bank"))}
-					{section("Charges", charge, types.has("invoice"))}
+					{section(
+						"Charges",
+						// On a payment the invoice belongs with the payment.
+						charge.filter(
+							(field) => types.has("invoice") || !full || field !== "invoice",
+						),
+						types.has("invoice"),
+					)}
 					{full && types.has("invoice") && (
 						<label>
 							<input

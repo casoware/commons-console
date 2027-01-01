@@ -158,7 +158,7 @@ async function post(c: Context, row: Row, line: Line, p: Posting) {
 			...common,
 			entryId: entry.id,
 			kind: "external",
-			reference: row.external,
+			reference: p.reference ?? row.external,
 			receivedOn: row.day,
 			amount: cents,
 			creditDelta: cents,
@@ -182,7 +182,16 @@ async function post(c: Context, row: Row, line: Line, p: Posting) {
 				kind: "other" as const,
 				description:
 					part.text ??
-					`${part.charge === "assessment" ? "Imported balance" : charges[part.charge]} · ${row.external} · ${row.label}`,
+					[
+						part.charge === "assessment"
+							? "Imported balance"
+							: charges[part.charge],
+						p.reference ? "" : row.external,
+						row.label,
+					]
+						.filter(Boolean)
+						.join(" · ")
+						.slice(0, 160),
 				quantity: 1000,
 				unitCents: part.cents,
 				accountId: part.account ?? p.credit,
@@ -219,6 +228,8 @@ async function post(c: Context, row: Row, line: Line, p: Posting) {
 	row.invoiceId = id;
 }
 
+const numbers = ({ plan }: Context["options"]) =>
+	plan.type === "records" && plan.mapping.id !== undefined;
 // A payment whose money the imported ledger already holds. It settles the
 // charges of its home and moves no cash.
 async function settle(c: Context, row: Row, line: Line, s: Settlement) {
@@ -228,6 +239,10 @@ async function settle(c: Context, row: Row, line: Line, s: Settlement) {
 		tx,
 		allowed,
 		row.personId ?? s.bills[0].payerId,
+	);
+	const reference = (numbers(c.options) ? row.external : row.label).slice(
+		0,
+		120,
 	);
 	const dimensions = {
 		fundId: s.fundId,
@@ -241,7 +256,7 @@ async function settle(c: Context, row: Row, line: Line, s: Settlement) {
 		accountingDate: s.day,
 		paymentDate: row.day,
 		importDate: today,
-		reference: row.external,
+		reference,
 		lines: [
 			{ ...dimensions, side: "debit", cents: s.cents, accountId: s.debit },
 			...s.bills.map((bill) => ({
@@ -262,7 +277,7 @@ async function settle(c: Context, row: Row, line: Line, s: Settlement) {
 		payer,
 		imported: true,
 		kind: "external",
-		reference: row.external,
+		reference,
 		receivedOn: row.day,
 		amount: s.cents,
 		creditDelta: 0,
@@ -345,6 +360,8 @@ export async function records(c: Context): Promise<Batch> {
 	});
 	check(lines.length, "No data rows.");
 	const opening = strategy === "opening";
+	// Without IDs in the file, what a record says stands in for its number.
+	const numbered = numbers(options);
 	const held = !opening && plan.payments === "ledger";
 	const posts = (kind: string) =>
 		["invoice", "credit", "opening", "bank", "journal"].includes(kind) ||
@@ -525,7 +542,9 @@ export async function records(c: Context): Promise<Batch> {
 		let { id } = line;
 		const outcome: Outcome = {
 			row: number,
-			label: [id, line.street || lot, label].filter(Boolean).join(" · "),
+			label: [numbered && id, line.street || lot, label]
+				.filter(Boolean)
+				.join(" · "),
 			outcome: "",
 			notes: [],
 			issues: [],
@@ -919,7 +938,8 @@ export async function records(c: Context): Promise<Batch> {
 					})),
 					installments: [{ dueOn: until ?? when, cents }],
 					property: home ? `${home.lotId} · ${home.streetAddress}` : undefined,
-					reference: moved ? text.slice(0, 120) : undefined,
+					reference:
+						moved || !numbered ? text.slice(0, 120) || undefined : undefined,
 				};
 				outcome.outcome = invoice
 					? `Bills ${formatAmount(cents)} to ${name ?? "the owner"} at ${home?.streetAddress ?? "the home"}, due ${until}${split ? ` · ${parts.map((p) => `${charges[p.charge]} ${formatAmount(p.cents)}`).join(" · ")}` : ""}`

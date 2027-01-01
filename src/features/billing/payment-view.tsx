@@ -520,17 +520,24 @@ function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 						>
 							{row.receiptId && (
 								<>
-									{books.allocations
-										.filter((r) => r.receiptId === row.receiptId)
-										.map((r) => (
-											<p key={`${r.invoiceId}/${r.position}`}>
-												{
-													books.invoices.find((i) => i.id === r.invoiceId)
-														?.displayNumber
-												}{" "}
-												· {formatAmount(r.cents)}
-											</p>
-										))}
+									{books.invoices.flatMap((invoice) => {
+										const cents = total(
+											books.allocations
+												.filter(
+													(r) =>
+														r.receiptId === row.receiptId &&
+														r.invoiceId === invoice.id,
+												)
+												.map((r) => r.cents),
+										);
+										return cents
+											? [
+													<p key={invoice.id}>
+														{invoice.displayNumber} · {formatAmount(cents)}
+													</p>,
+												]
+											: [];
+									})}
 									{books.access.correct && (
 										<Correction
 											action="reverse"

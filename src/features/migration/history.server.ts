@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	getTableColumns,
+	ilike,
+	isNull,
+	or,
+	sql,
+} from "drizzle-orm";
 import {
 	archiveRecords as archive,
 	association,
@@ -320,8 +330,13 @@ export async function archiveData(db: Database, a: Actor, query: string) {
 				? await yearsAt(db, a, basis.cutover)
 				: [],
 		rows: await db
-			.select()
+			.select({
+				...getTableColumns(archive),
+				// Whether the source gave the ID, or only the row tells them apart.
+				numbered: sql<boolean>`not (${runs.options}->'plan'->>'type'='records' and not ${runs.options}->'plan'->'mapping' ? 'id')`,
+			})
 			.from(archive)
+			.innerJoin(runs, eq(runs.id, archive.runId))
 			.where(
 				and(
 					gate,

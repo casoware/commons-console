@@ -340,7 +340,7 @@ export function ArchiveSearch({
 						{r.details && <p className="whitespace-pre-wrap">{r.details}</p>}
 						<p className={small}>
 							{[
-								`Record ${r.external}`,
+								r.numbered && `Record ${r.external}`,
 								r.lot && `Lot ${r.lot}`,
 								r.person && `Person ${r.person}`,
 								`Row ${r.row} of the source`,
