@@ -87,6 +87,7 @@ export const session = pgTable(
 		signedInBy: text("signed_in_by", { enum: ["email", "password", "social"] }),
 		// The last emailed code, link or second factor accepted in this session.
 		verifiedAt: timestamp("verified_at", { mode: "date", withTimezone: true }),
+		// Unused. Existing databases have the column.
 		activeOrganizationId: text("active_organization_id"),
 		ipAddress: text("ip_address"),
 		userAgent: text("user_agent"),
@@ -176,52 +177,7 @@ export const verification = pgTable(
 	(table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const apikey = pgTable(
-	"apikey",
-	{
-		id: text("id").primaryKey(),
-		configId: text("config_id").default("default").notNull(),
-		name: text("name"),
-		start: text("start"),
-		referenceId: text("reference_id").notNull(),
-		prefix: text("prefix"),
-		key: text("key").notNull(),
-		refillInterval: integer("refill_interval"),
-		refillAmount: integer("refill_amount"),
-		lastRefillAt: timestamp("last_refill_at", {
-			mode: "date",
-			withTimezone: true,
-		}),
-		enabled: boolean("enabled").default(true),
-		rateLimitEnabled: boolean("rate_limit_enabled").default(true),
-		rateLimitTimeWindow: integer("rate_limit_time_window").default(60_000),
-		rateLimitMax: integer("rate_limit_max").default(1_000),
-		requestCount: integer("request_count").default(0),
-		remaining: integer("remaining"),
-		lastRequest: timestamp("last_request", {
-			mode: "date",
-			withTimezone: true,
-		}),
-		expiresAt: timestamp("expires_at", {
-			mode: "date",
-			withTimezone: true,
-		}),
-		createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
-			.defaultNow()
-			.notNull(),
-		updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
-			.defaultNow()
-			.notNull(),
-		permissions: text("permissions"),
-		metadata: text("metadata"),
-	},
-	(table) => [
-		index("apikey_config_id_idx").on(table.configId),
-		index("apikey_reference_id_idx").on(table.referenceId),
-		index("apikey_key_idx").on(table.key),
-	],
-);
-
+// Used only by the integration examples in fixtures/projects.
 export const projects = pgTable(
 	"project",
 	{
@@ -247,41 +203,17 @@ export const projects = pgTable(
 	],
 );
 
-export { organizationNotes } from "../features/organizations/schema";
 export { auditEvents } from "../integrations/audit-log/schema";
 export { authorizationAssignments } from "../integrations/authorization/schema";
-export {
-	flagDefinitions,
-	flagOverrides,
-} from "../integrations/feature-flags/schema";
 export { transfers } from "../integrations/import-export/schema";
-export {
-	bindings as invoiceNinjaBindings,
-	clients as invoiceNinjaClients,
-	inbox as invoiceNinjaInbox,
-	invoices as invoiceNinjaInvoices,
-	operations as invoiceNinjaOperations,
-} from "../integrations/invoice-ninja/schema";
-export {
-	medusaBindings,
-	medusaInbox,
-	medusaOperations,
-	medusaProjections,
-} from "../integrations/medusa/schema";
 export { notifications } from "../integrations/notifications/schema";
-export {
-	invitation,
-	member,
-	organization,
-} from "../integrations/organizations/schema";
 export {
 	stripeBindings,
 	stripeInbox,
 	stripeOperations,
 	stripeProjections,
 } from "../integrations/stripe/schema";
-
-export { fileUiFiles } from "./file-ui-schema";
+export * from "./retired-schema";
 
 export const documents = pgTable(
 	"document",
