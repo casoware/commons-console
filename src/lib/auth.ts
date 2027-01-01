@@ -36,7 +36,16 @@ import { cancelPending } from "#/features/account/pending.server";
 import { recordChange } from "#/features/account/record.server";
 import { confirmFirst } from "#/features/account/step-up";
 import { recentlyConfirmed } from "#/features/account/step-up.server";
-import { attempt, forgive } from "#/features/account/throttle.server";
+import { count, forgive, ruleOf } from "#/features/account/throttle.server";
+import {
+	admit,
+	network,
+	refused,
+	steady,
+	tooMany,
+} from "#/features/protection/guard.server";
+import { type Rule, waitText } from "#/features/protection/model";
+import { boundedBody } from "#/integrations/import-export/csv.server";
 import {
 	additionalOrigins,
 	atAdditionalOrigin,
@@ -105,12 +114,30 @@ const factorPaths = new Set([
 function deny(message = "Sign-in required."): never {
 	throw new APIError("FORBIDDEN", { message });
 }
-function slowDown(): never {
-	throw new APIError("TOO_MANY_REQUESTS", {
-		message: "Too many attempts. Wait 15 minutes and try again.",
-	});
-}
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+// `handleAuth` writes the visitor's address here and drops what came with the
+// request. Better Auth keeps it with the session.
+const addressHeader = "x-client-address";
+/** Refuse once the limit for this account or address is spent. */
+async function within(
+	ctx: HookContext,
+	kind: Parameters<typeof count>[0],
+	subject: string,
+) {
+	const result = await count(kind, subject);
+	if (result.allowed) return;
+	await refused(
+		db,
+		ruleOf(kind),
+		ctx.request?.headers.get(addressHeader) ?? "unknown",
+		result,
+	);
+	throw new APIError(
+		"TOO_MANY_REQUESTS",
+		{ message: waitText(result.wait) },
+		{ "Retry-After": String(result.wait) },
+	);
+}
 
 // Residents need a session. An account with more authority also needs the
 // second factor in this exact session. Another tab, a social login or an
@@ -299,16 +326,13 @@ export const auth = betterAuth({
 		},
 		encryptOAuthTokens: true,
 	},
-	advanced: { useSecureCookies: env.NODE_ENV === "production" },
-	rateLimit: {
-		// Per client address. Neighbors at a meeting can share one.
-		customRules: {
-			"/sign-in/magic-link": { window: 60, max: 10 },
-			"/email-otp/send-verification-otp": { window: 60, max: 10 },
-			"/sign-in/email-otp": { window: 60, max: 10 },
-			"/magic-link/verify": { window: 60, max: 10 },
-		},
+	advanced: {
+		useSecureCookies: env.NODE_ENV === "production",
+		ipAddress: { ipAddressHeaders: [addressHeader] },
 	},
+	// `handleAuth` counts per network in PostgreSQL, where a restart or a second
+	// process cannot reset it. The hook below counts per account.
+	rateLimit: { enabled: false },
 	plugins: [
 		magicLink({
 			disableSignUp: true,
@@ -362,18 +386,18 @@ export const auth = betterAuth({
 			const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
 			switch (ctx.path) {
 				case "/sign-in/email":
-					if (!(await attempt("password", email))) slowDown();
+					await within(ctx, "password", email);
 					return;
 				case "/email-otp/send-verification-otp":
 					if (ctx.body.type !== "sign-in") deny();
-					if (!(await attempt("mail", email))) slowDown();
+					await within(ctx, "mail", email);
 					return;
 				case "/sign-in/magic-link":
 				case "/request-password-reset":
-					if (!(await attempt("mail", email))) slowDown();
+					await within(ctx, "mail", email);
 					return;
 				case "/sign-in/email-otp":
-					if (!(await attempt("code", email))) slowDown();
+					await within(ctx, "code", email);
 					return;
 				case "/two-factor/send-otp": {
 					if (!(await emailedCodeAllowed(ctx)))
@@ -382,7 +406,7 @@ export const auth = betterAuth({
 						);
 					const current = await getSessionFromCtx(ctx);
 					const id = current?.user.id ?? (await pendingUser(ctx));
-					if (id && !(await attempt("confirm", id))) slowDown();
+					if (id) await within(ctx, "confirm", id);
 					return;
 				}
 				case "/two-factor/verify-otp":
@@ -390,8 +414,7 @@ export const auth = betterAuth({
 				case "/two-factor/verify-backup-code": {
 					const current = await getSessionFromCtx(ctx);
 					// Better Auth locks out repeated failures only during sign-in.
-					if (current && !(await attempt("factor", current.user.id)))
-						slowDown();
+					if (current) await within(ctx, "factor", current.user.id);
 					if (ctx.path === "/two-factor/verify-otp") {
 						if (!(await emailedCodeAllowed(ctx))) deny();
 					} else if (current && !current.user.twoFactorEnabled)
@@ -424,11 +447,8 @@ export const auth = betterAuth({
 			if (sensitivePaths.has(ctx.path) && !(await isRecent(current.session.id)))
 				deny(confirmFirst);
 			// This one writes to any address the account owner types.
-			if (
-				ctx.path === "/email-otp/request-email-change" &&
-				!(await attempt("mail", current.user.id))
-			)
-				slowDown();
+			if (ctx.path === "/email-otp/request-email-change")
+				await within(ctx, "mail", current.user.id);
 		}),
 		after: createAuthMiddleware(async (ctx) => {
 			const result = ctx.context.returned;
@@ -586,20 +606,80 @@ async function verifyLink(request: Request, handler: typeof auth.handler) {
 	return response.ok || response.status === 429 ? response : expired();
 }
 
+// What a request costs. Everything not named here is a step of signing in.
+const sends = new Set([
+	"/sign-in/magic-link",
+	"/email-otp/send-verification-otp",
+	"/email-otp/request-email-change",
+	"/request-password-reset",
+	"/two-factor/send-otp",
+]);
+const free = new Set(["/get-session", "/sign-out"]);
+// An account and an address without one take different work here.
+const even = new Set([
+	...sends,
+	"/sign-in/email",
+	"/sign-in/email-otp",
+	"/reset-password",
+]);
+const authPath = (request: Request) =>
+	new URL(request.url).pathname.replace(/^\/api\/auth/, "").replace(/\/+$/, "");
+
+/** The same request with the address we believe and a small, complete body. */
+async function checked(request: Request) {
+	const headers = new Headers(request.headers);
+	headers.set(addressHeader, network(request));
+	if (!request.body || request.method === "GET" || request.method === "HEAD")
+		return new Request(request.url, { method: request.method, headers });
+	const { bytes } = await boundedBody(
+		request.body as unknown as AsyncIterable<Uint8Array>,
+		64 * 1024,
+		AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
+	);
+	headers.delete("content-length");
+	headers.delete("transfer-encoding");
+	return new Request(request.url, {
+		method: request.method,
+		headers,
+		body: new Uint8Array(bytes),
+	});
+}
+const answer = (status: number, message: string) =>
+	Response.json(
+		{ message },
+		{ status, headers: { "Cache-Control": "no-store" } },
+	);
+
 // Enrollment may replace an unfinished setup. Serialize it with confirmation
 // so a stale enrollment cannot overwrite the newly confirmed authenticator.
 // Only a single app process handles HTTP in this installation.
 const verifying = new Set<string>();
 export async function handleAuth(request: Request, handler = auth.handler) {
-	try {
-		return await withMail(() => route(request, handler));
-	} catch (error) {
-		if (!(error instanceof MailUnavailable)) throw error;
-		return Response.json(
-			{ message: error.message },
-			{ status: 503, headers: { "Cache-Control": "no-store" } },
-		);
+	const path = authPath(request);
+	if (!free.has(path)) {
+		const rule: Rule = sends.has(path) ? "mail" : "signIn";
+		const limited = await admit(db, rule, request);
+		if (limited) return limited;
 	}
+	let inner: Request;
+	try {
+		inner = await checked(request);
+	} catch {
+		return answer(400, "The request could not be read.");
+	}
+	const work = async () => {
+		try {
+			const response = await withMail(() => route(inner, handler));
+			// Whoever refused, the answer is the same.
+			return response.status === 429
+				? tooMany(Number(response.headers.get("Retry-After")) || 900)
+				: response;
+		} catch (error) {
+			if (!(error instanceof MailUnavailable)) throw error;
+			return answer(503, error.message);
+		}
+	};
+	return even.has(path) ? steady(work) : work();
 }
 // The provider's answer says in the address why it was refused, which would tell
 // an account that was closed from one that never existed.

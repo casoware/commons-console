@@ -421,6 +421,13 @@
       "when": 1798796193489,
       "tag": "0059_payout_fees_and_presets",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798798116513,
+      "tag": "0060_public_hardening",
+      "breakpoints": true
     }
   ]
 }

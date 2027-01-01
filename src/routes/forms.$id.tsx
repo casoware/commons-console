@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { FeeText } from "#/features/forms/fee-editor";
 import { openForm } from "#/features/forms/forms.functions";
+import { limitText } from "#/features/protection/model";
 import { visible } from "#/features/site/input";
 import {
 	Body,
@@ -44,7 +45,10 @@ function FormView() {
 			{page.isPending ? (
 				<p role="status">Loading…</p>
 			) : !page.data ? (
-				<p role="alert">Form unavailable. Sign in to check restricted forms.</p>
+				<p role="alert">
+					{limitText(page.error) ??
+						"Form unavailable. Sign in to check restricted forms."}
+				</p>
 			) : (
 				<Questionnaire key={page.data.id} form={page.data} />
 			)}
@@ -249,33 +253,26 @@ function Questionnaire({ form }: { form: Form }) {
 						</label>
 					);
 				})}
-				<label hidden>
-					Website
-					<input tabIndex={-1} autoComplete="off" name="website" />
-				</label>
-				{form.question && (
-					<label>
-						Receipt email
-						<input
-							type="email"
-							name="receiptEmail"
-							required
-							maxLength={254}
-							className={field}
-						/>
-					</label>
-				)}
-				{form.question && (
-					<label>
-						{form.question}
-						<input
-							type="text"
-							inputMode="numeric"
-							className={field}
-							name="check"
-							required
-						/>
-					</label>
+				{form.guest && (
+					<>
+						<div aria-hidden="true" className="sr-only">
+							<label>
+								Website
+								<input tabIndex={-1} autoComplete="off" name="website" />
+							</label>
+						</div>
+						<label className="min-w-0 font-medium">
+							Receipt email
+							<input
+								type="email"
+								name="receiptEmail"
+								autoComplete="email"
+								required
+								maxLength={254}
+								className={field}
+							/>
+						</label>
+					</>
 				)}
 			</fieldset>
 			{error && (

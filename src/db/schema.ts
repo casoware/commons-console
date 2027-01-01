@@ -565,6 +565,7 @@ export * from "../features/outbound/schema";
 export * from "../features/ownership/schema";
 export * from "../features/payments/schema";
 export * from "../features/properties/transfer-schema";
+export * from "../features/protection/schema";
 export * from "../features/reports/schema";
 export * from "../features/site/schema";
 export * from "../features/vendors/schema";

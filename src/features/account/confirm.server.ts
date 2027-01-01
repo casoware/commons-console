@@ -5,7 +5,7 @@ import { auth } from "#/lib/auth";
 import { MailUnavailable, withMail } from "./mail.server";
 import { attempt, forgive } from "./throttle.server";
 
-const slow = "Too many attempts. Wait 15 minutes and try again.";
+const slow = "Too many attempts. Wait a few minutes and try again.";
 
 export async function sendConfirmationCode(headers: Headers) {
 	const current = await auth.api.getSession({ headers });

@@ -1,5 +1,6 @@
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
+import { admit } from "#/features/protection/guard.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createDocuments } from "./documents.server";
 import { DocumentRefusal } from "./publications.server";
@@ -33,7 +34,13 @@ export async function documentRequest({ request }: { request: Request }) {
 		const actor = await documentActor(request.headers);
 		if (!actor && request.method === "POST")
 			return new Response(null, { status: 401, headers });
-		return await library.handle(actor, request);
+		const limited =
+			request.method === "POST"
+				? await admit(db, "upload", request, actor?.userId)
+				: actor
+					? null
+					: await admit(db, "download", request);
+		return limited ?? (await library.handle(actor, request));
 	} catch {
 		return new Response(null, { status: 503, headers });
 	}

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { Quarantine } from "#/features/forms/quarantine";
 import { Requests } from "#/features/forms/review";
 import { FormsList, heading, panel } from "#/features/site/published";
 import { availableForms } from "#/features/site/site.functions";
@@ -32,6 +33,10 @@ function Forms() {
 					"No open forms."
 				)}
 			</section>
+			{(access.actions.includes("forms.review") ||
+				access.actions.includes("forms.assign")) && (
+				<Quarantine key={`quarantine-${scope}`} scope={scope} />
+			)}
 			<Requests
 				key={scope}
 				scope={scope}

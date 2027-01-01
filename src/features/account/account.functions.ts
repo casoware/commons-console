@@ -120,6 +120,8 @@ export const confirmNewAddress = createServerFn({ method: "POST" })
 	.validator(z.strictObject({ token: z.string().min(16).max(128) }))
 	.handler(async ({ data }) => {
 		setResponseHeader("Cache-Control", "private, no-store");
+		const { gate } = await import("../protection/guard.server");
+		await gate("signIn");
 		const { confirmAddress } = await import("./address.server");
 		return confirmAddress(data.token).catch(() => false);
 	});

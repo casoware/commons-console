@@ -28,6 +28,8 @@ export const listDocuments = createServerFn({ method: "POST" })
 export const listPublicDocuments = createServerFn({ method: "POST" })
 	.validator(listInput)
 	.handler(async ({ data }) => {
+		const { gate } = await import("../protection/guard.server");
+		await gate("lookup");
 		try {
 			const { library } = await context();
 			return await library.list(null, data);

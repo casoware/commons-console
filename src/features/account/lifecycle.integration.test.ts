@@ -11,6 +11,7 @@ import {
 	auditEvents,
 	heldMail,
 	mailRestriction,
+	protectionSettings,
 	session,
 	user,
 	verification,
@@ -290,6 +291,87 @@ describe("account lifecycle", () => {
 		}
 		expect((await mailFor(email)).length).toBe(3);
 		expect(await mailFor(unknown)).toEqual([]);
+	}, 60000);
+
+	it("answers at the same beat, and counts a network whatever a request claims", async () => {
+		const { email } = await person();
+		const unknown = `${randomUUID()}@example.test`;
+		const ask = (
+			path: string,
+			body: object,
+			ip: string,
+			headers: Record<string, string> = {},
+		) =>
+			handleAuth(
+				Object.assign(
+					new Request(`${base}/api/auth/${path}`, {
+						method: "POST",
+						headers: {
+							"content-type": "application/json",
+							origin: base,
+							...headers,
+						},
+						body: JSON.stringify(body),
+					}),
+					{ ip },
+				),
+			);
+		const shape = async (path: string, body: object) => {
+			const start = performance.now();
+			const response = await ask(path, body, "192.0.2.10");
+			const spent = performance.now() - start;
+			return {
+				status: response.status,
+				body: await response.text(),
+				headers: [...response.headers.keys()].sort(),
+				// Never sooner than one beat, so the work inside does not show.
+				even: spent >= 245,
+			};
+		};
+		for (const [path, body] of [
+			["sign-in/magic-link", {}],
+			["email-otp/send-verification-otp", { type: "sign-in" }],
+			["request-password-reset", { redirectTo: "/sign-in" }],
+			["sign-in/email-otp", { otp: "000000" }],
+			["sign-in/email", { password: "wrong password" }],
+		] as [string, object][]) {
+			const known = await shape(path, { ...body, email });
+			expect(known.even).toBe(true);
+			expect(await shape(path, { ...body, email: unknown })).toEqual(known);
+		}
+
+		await db.update(protectionSettings).set({ limits: { signIn: 10 } });
+		try {
+			const attempt = (i: number, ip = "192.0.2.20") =>
+				ask(
+					"sign-in/email",
+					{ email: `${randomUUID()}@example.test`, password: "wrong" },
+					ip,
+					{
+						"x-forwarded-for": `203.0.113.${i}`,
+						"x-real-ip": `203.0.113.${i}`,
+						"x-client-address": `203.0.113.${i}`,
+					},
+				);
+			// At the same time, so none of them may slip past the count.
+			const all = await Promise.all(
+				Array.from({ length: 16 }, (_, i) => attempt(i)),
+			);
+			const refused = all.filter((response) => response.status === 429);
+			expect(refused).toHaveLength(6);
+			for (const response of refused) {
+				expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+				expect(await response.json()).toEqual({
+					ok: false,
+					message: expect.stringMatching(
+						/^Too many requests\. Wait \d+ minutes/,
+					),
+				});
+			}
+			expect((await attempt(99, "192.0.2.21")).status).toBe(401);
+		} finally {
+			await db.update(protectionSettings).set({ limits: {} });
+		}
 	}, 60000);
 
 	it("limits attempts per account, whether or not it exists", async () => {

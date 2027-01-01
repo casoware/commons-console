@@ -9,6 +9,7 @@ import {
 } from "#/features/association/association.functions";
 import { channels, logoLimit, settings } from "#/features/association/settings";
 import { MailLimits, SharedAddresses } from "#/features/outbound/settings";
+import { RequestLimits } from "#/features/protection/settings";
 
 export const Route = createFileRoute("/app/settings")({
 	component: SettingsPage,
@@ -310,6 +311,7 @@ function SettingsPage() {
 			</form>
 			<MailLimits />
 			<SharedAddresses />
+			<RequestLimits />
 		</section>
 	);
 }

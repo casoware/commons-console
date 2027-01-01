@@ -1,6 +1,8 @@
 import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-// Attempts per account or address in the current period. The key is a digest.
+// Requests counted in the current period, for an account, an email address, a
+// form or the network a request came from. The key is a digest of the limit and
+// its subject.
 export const accountAttempts = pgTable(
 	"account_attempt",
 	{

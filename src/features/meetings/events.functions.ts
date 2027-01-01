@@ -49,6 +49,8 @@ export const changeNotice = createServerFn({ method: "POST" })
 export const unsubscribe = createServerFn({ method: "POST" })
 	.validator(z.string().length(43))
 	.handler(async ({ data }) => {
+		const { gate } = await import("../protection/guard.server");
+		await gate("lookup");
 		try {
 			return await (await import("./request.server")).stop(data);
 		} catch {

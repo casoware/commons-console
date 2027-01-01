@@ -53,6 +53,8 @@ export const finishRecovery = createServerFn({ method: "POST" })
 	)
 	.handler(async ({ data }) => {
 		setResponseHeader("Cache-Control", "private, no-store");
+		const { gate } = await import("../protection/guard.server");
+		await gate("signIn");
 		const { completeRecovery } = await import("./recovery.server");
 		try {
 			await completeRecovery(data.token, data.password);

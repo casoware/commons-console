@@ -1,7 +1,6 @@
 import {
 	createHash,
 	createHmac,
-	randomInt,
 	randomUUID,
 	timingSafeEqual,
 } from "node:crypto";
@@ -26,6 +25,10 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { network, refused } from "../protection/guard.server";
+import { consume } from "../protection/limiter.server";
+import { waitText } from "../protection/model";
+import { doubtful } from "./abuse";
 import { quote } from "./fee";
 import {
 	type Alert,
@@ -33,47 +36,76 @@ import {
 	notify,
 	type Queue,
 } from "./notice.server";
-import { type Answer, submissionFiles, submissions } from "./schema";
+import { quarantine } from "./quarantine.server";
+import {
+	type Answer,
+	formQuarantine,
+	submissionFiles,
+	submissions,
+} from "./schema";
 
 const maxBytes = 16 * 1024 * 1024;
+// A form has at most 80 fields. Anything beyond that was not filled in here.
+const maxParts = 100;
+// Long enough to gather papers, too short to keep a stock of them.
+const ticketHours = 2;
 const ticket = z.strictObject({
 	nonce: z.uuid(),
 	revisionId: z.uuid(),
 	created: z.int(),
-	a: z.int().min(1).max(9),
-	b: z.int().min(1).max(9),
 });
-function sign(value: z.infer<typeof ticket>, actor: Actor | null) {
+type Ticket = z.infer<typeof ticket>;
+// A ticket works only with the session, or the visitor's cookie, it was made for.
+function sign(value: Ticket, actor: Actor | null, visitor: string | null) {
 	return createHmac("sha256", env.BETTER_AUTH_SECRET)
 		.update(
-			JSON.stringify(["form-intake", value, actor?.sessionId, actor?.officeId]),
+			JSON.stringify([
+				"form-ticket",
+				value,
+				actor ? ["member", actor.sessionId, actor.officeId] : visitor,
+			]),
 		)
 		.digest();
 }
-function challenge(revisionId: string, actor: Actor | null) {
-	const value = ticket.parse({
-		nonce: randomUUID(),
-		revisionId,
-		created: Date.now(),
-		a: randomInt(1, 10),
-		b: randomInt(1, 10),
-	});
+function issue(
+	revisionId: string,
+	actor: Actor | null,
+	visitor: string | null,
+	created: number,
+) {
+	const value = { nonce: randomUUID(), revisionId, created };
 	return {
 		payload: JSON.stringify(value),
-		signature: sign(value, actor).toString("hex"),
-		question: actor ? null : `What is ${value.a} plus ${value.b}?`,
+		signature: sign(value, actor, visitor).toString("hex"),
+		guest: !actor,
 	};
 }
-class Invalid extends Error {}
+class Invalid extends Error {
+	constructor(
+		message: string,
+		readonly wait?: number,
+	) {
+		super(message);
+	}
+}
 function ensure(
 	ok: unknown,
 	message = "This form is unavailable. Refresh before trying again.",
 ): asserts ok {
 	if (!ok) throw new Invalid(message);
 }
-function verify(actor: Actor | null, form: FormData) {
+function verify(
+	actor: Actor | null,
+	visitor: string | null,
+	form: FormData,
+	now: number,
+) {
 	const raw = form.get("payload"),
 		digest = form.get("signature");
+	ensure(
+		actor || visitor,
+		"This form needs a cookie for this site. Allow it, then reload the page.",
+	);
 	ensure(
 		typeof raw === "string" &&
 			raw.length <= 512 &&
@@ -81,15 +113,10 @@ function verify(actor: Actor | null, form: FormData) {
 			/^[a-f0-9]{64}$/.test(digest),
 	);
 	const value = ticket.parse(JSON.parse(raw));
-	ensure(timingSafeEqual(sign(value, actor), Buffer.from(digest, "hex")));
 	ensure(
-		Date.now() - value.created <= 2 * 60 * 60 * 1000 && !form.get("website"),
+		timingSafeEqual(sign(value, actor, visitor), Buffer.from(digest, "hex")),
 	);
-	if (!actor)
-		ensure(
-			form.get("check") === String(value.a + value.b),
-			"Check your answer to the addition question.",
-		);
+	ensure(now - value.created <= ticketHours * 60 * 60 * 1000);
 	return value;
 }
 
@@ -102,7 +129,13 @@ and (${p.audience} not in ('owner','resident') or exists(select 1 from ${grants}
 	);
 }
 
-async function read(db: Database, actor: Actor | null, id: string) {
+async function read(
+	db: Database,
+	actor: Actor | null,
+	id: string,
+	visitor: string | null,
+	now: number,
+) {
 	const [row] = await db
 		.select({
 			id: p.id,
@@ -128,7 +161,11 @@ async function read(db: Database, actor: Actor | null, id: string) {
 					.from(properties)
 					.where(formHome(actor, id))
 			: [];
-	return { ...row, homes: namedHomes(homes), ...challenge(id, actor) };
+	return {
+		...row,
+		homes: namedHomes(homes),
+		...issue(id, actor, visitor, now),
+	};
 }
 
 function parseField(f: Field, value: string) {
@@ -214,9 +251,8 @@ async function validate(
 	const allowed = new Set([
 		"payload",
 		"signature",
-		"website",
-		"check",
-		"receiptEmail",
+		// Only visitors are asked these. The first is the one nobody can see.
+		...(actor ? [] : ["website", "receiptEmail"]),
 	]);
 	for (const f of fields) {
 		if (!visible(f, state) || structural(f.type)) continue;
@@ -294,7 +330,21 @@ async function multipart(request: Request) {
 			chunks.push(new Uint8Array(value));
 		}
 		signal.throwIfAborted();
-		return await new Response(new Blob(chunks), {
+		// Count the parts first. The parser would build an object for each of them.
+		const boundary = /boundary="?([^";]+)/i.exec(type)?.[1];
+		ensure(boundary);
+		const bytes = Buffer.concat(chunks);
+		let parts = 0;
+		for (
+			let at = bytes.indexOf(`--${boundary}`);
+			at >= 0;
+			at = bytes.indexOf(`--${boundary}`, at + boundary.length + 2)
+		)
+			ensure(
+				++parts <= maxParts,
+				"Some fields changed. Review the visible questions and try again.",
+			);
+		return await new Response(bytes, {
 			headers: { "content-type": type },
 		}).formData();
 	} finally {
@@ -307,15 +357,43 @@ export function createIntake(
 	files = createPrivateFiles(["forms"]),
 	queue: Queue = notify,
 	alert: Alert = alertReviewers,
+	now: () => number = Date.now,
 ) {
-	async function submit(actor: Actor | null, request: Request) {
+	// For visitors only. Nobody knows who they are, so the address they typed and
+	// the form itself each have a limit.
+	async function bound(request: Request, familyId: string, email: string) {
+		for (const [rule, subject, message] of [
+			["inbox", `receipt:${email}`, waitText],
+			[
+				"daily",
+				`form:${familyId}`,
+				() =>
+					"This form cannot take more submissions today. Try again tomorrow, or contact the association.",
+			],
+		] as const) {
+			const result = await consume(db, rule, subject);
+			if (result.allowed) continue;
+			await refused(db, rule, network(request), result);
+			throw new Invalid(message(result.wait), result.wait);
+		}
+	}
+	async function submit(
+		actor: Actor | null,
+		request: Request,
+		visitor: string | null = null,
+	) {
 		const keys: string[] = [];
 		let committing = false;
 		try {
 			const form = await multipart(request);
-			const { nonce, revisionId } = verify(actor, form);
+			const { nonce, revisionId, created } = verify(
+				actor,
+				visitor,
+				form,
+				now(),
+			);
 			const [revision] = await db
-				.select({ fields: p.fields })
+				.select({ fields: p.fields, familyId: p.familyId })
 				.from(p)
 				.where(intake(actor, revisionId));
 			ensure(revision);
@@ -326,6 +404,22 @@ export function createIntake(
 				revision.fields,
 				form,
 			);
+			const typed = form.get("receiptEmail");
+			if (!actor) {
+				ensure(
+					typeof typed === "string" &&
+						z.email().max(254).safeParse(typed).success,
+					"Provide a valid receipt email.",
+				);
+				await bound(request, revision.familyId, typed);
+			}
+			const reasons = actor
+				? []
+				: doubtful({
+						trap: !!form.get("website"),
+						seconds: (now() - created) / 1000,
+						answers,
+					});
 			const attachments: Omit<
 				typeof submissionFiles.$inferInsert,
 				"submissionId"
@@ -376,6 +470,21 @@ export function createIntake(
 						),
 					);
 				if (existing) return existing;
+				if (!actor) {
+					const [waiting] = await tx
+						.select({
+							id: formQuarantine.id,
+							createdAt: formQuarantine.createdAt,
+						})
+						.from(formQuarantine)
+						.where(
+							and(
+								eq(formQuarantine.nonce, nonce),
+								eq(formQuarantine.revisionId, revisionId),
+							),
+						);
+					if (waiting) return waiting;
+				}
 				for (const answer of answers) {
 					if (!answer.propertyId) continue;
 					ensure(actor);
@@ -398,12 +507,22 @@ export function createIntake(
 								.from(user)
 								.where(and(eq(user.id, actor.userId), verified(actor)))
 						)[0]?.email
-					: form.get("receiptEmail");
+					: typed;
 				ensure(
 					z.email().max(254).safeParse(receiptEmail).success &&
 						typeof receiptEmail === "string",
 					"Provide a valid receipt email.",
 				);
+				if (reasons.length) {
+					const held = await quarantine(tx, {
+						familyId: revision.familyId,
+						row: { nonce, revisionId, answers, receiptEmail, reasons },
+						files: attachments,
+					});
+					ensure(held);
+					committing = true;
+					return held;
+				}
 				const [saved] = await tx
 					.insert(submissions)
 					.values({
@@ -444,6 +563,7 @@ export function createIntake(
 					error instanceof Invalid
 						? error.message
 						: "Unable to confirm submission. Review the form and try again.",
+				wait: error instanceof Invalid ? error.wait : undefined,
 			};
 		} finally {
 			if (!committing)
@@ -452,6 +572,7 @@ export function createIntake(
 	}
 	return {
 		submit,
-		open: (actor: Actor | null, id: string) => read(db, actor, id),
+		open: (actor: Actor | null, id: string, visitor: string | null = null) =>
+			read(db, actor, id, visitor, now()),
 	};
 }

@@ -20,6 +20,7 @@ import {
 	user,
 } from "#/db/schema";
 import { publications } from "../site/schema";
+import type { Doubt } from "./abuse";
 export type Answer = {
 	field: string;
 	value: string;
@@ -81,6 +82,47 @@ export const submissionFiles = pgTable(
 		sha256: text("sha256").notNull(),
 	},
 	(t) => [index("submission_file_idx").on(t.submissionId)],
+);
+
+// What a visitor sent and the checks doubted. It is no submission: no list,
+// review, receipt or link reads this table. A reviewer makes it one, under the
+// same reference, or removes it.
+export const formQuarantine = pgTable(
+	"form_quarantine",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		nonce: uuid("nonce").notNull().unique(),
+		revisionId: uuid("revision_id")
+			.notNull()
+			.references(() => publications.id),
+		receiptEmail: text("receipt_email").notNull(),
+		answers: jsonb("answers").$type<Answer[]>().notNull(),
+		reasons: text("reasons").array().$type<Doubt[]>().notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		index("form_quarantine_revision_idx").on(t.revisionId, t.createdAt),
+		index("form_quarantine_age_idx").on(t.createdAt),
+		check("form_quarantine_reasons", sql`cardinality(${t.reasons})>0`),
+	],
+);
+export const formQuarantineFiles = pgTable(
+	"form_quarantine_file",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		quarantineId: uuid("quarantine_id")
+			.notNull()
+			.references(() => formQuarantine.id, { onDelete: "cascade" }),
+		field: uuid("field").notNull(),
+		name: text("name").notNull(),
+		storageKey: text("storage_key").notNull().unique(),
+		byteCount: integer("byte_count").notNull(),
+		contentType: text("content_type").notNull(),
+		sha256: text("sha256").notNull(),
+	},
+	(t) => [index("form_quarantine_file_idx").on(t.quarantineId)],
 );
 
 const submitted = () =>
