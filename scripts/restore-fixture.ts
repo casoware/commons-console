@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "../src/db";
@@ -15,6 +16,7 @@ import { createDocuments } from "../src/features/documents/documents.server";
 import { track } from "../src/features/operations/health.server";
 import { save, status } from "../src/features/operations/status.server";
 import { createJobsBoss } from "../src/integrations/jobs/boss.server";
+import { jobRegistry } from "../src/integrations/jobs/registry";
 import { auth } from "../src/lib/auth";
 import { createPrivateFiles } from "../src/lib/private-files.server";
 
@@ -39,6 +41,8 @@ const fixture = async () =>
 		]),
 	);
 async function user(name: string) {
+	const password = randomUUID(),
+		factor = randomUUID();
 	const account = { userId: randomUUID(), sessionId: randomUUID() };
 	const { userId } = account;
 	await db
@@ -66,18 +70,21 @@ async function user(name: string) {
 			userId,
 			providerId: "credential",
 			accountId: userId,
-			password: randomUUID(),
+			password: await (await auth.$context).password.hash(password),
 		});
 	await db
 		.insert(s.twoFactor)
 		.values({
 			id: randomUUID(),
 			userId,
-			secret: randomUUID(),
+			secret: await symmetricEncrypt({
+				key: env.BETTER_AUTH_SECRET,
+				data: factor,
+			}),
 			backupCodes: randomUUID(),
 			verified: true,
 		});
-	return account;
+	return { ...account, password, factor };
 }
 async function seed() {
 	await migrate(db, { migrationsFolder: "drizzle" });
@@ -91,6 +98,7 @@ async function seed() {
 	await user("member");
 	const createdBy = manager.userId,
 		documentId = randomUUID(),
+		versionId = randomUUID(),
 		storageKey = files.createKey("documents");
 	const bytes = Buffer.from(await fixture());
 	await files.putObject(storageKey, bytes);
@@ -100,7 +108,7 @@ async function seed() {
 	await db
 		.insert(s.documentVersions)
 		.values({
-			id: randomUUID(),
+			id: versionId,
 			documentId,
 			version: 1,
 			createdBy,
@@ -153,6 +161,96 @@ async function seed() {
 		}),
 	);
 	await track(db, "calendar.remind", async () => true);
+	// What a restored installation has to bring along: balanced books, the limit
+	// on mail and a job that is still due.
+	await db.transaction(async (tx) => {
+		const [fund] = await tx
+			.insert(s.funds)
+			.values({ code: "OP", name: "Operating", kind: "operating" })
+			.returning();
+		const accounts = await tx
+			.insert(s.ledgerAccounts)
+			.values([
+				{ code: "1000", name: "Checking", kind: "asset" },
+				{ code: "4000", name: "Assessments", kind: "income" },
+			])
+			.returning();
+		const [period] = await tx
+			.insert(s.fiscalPeriods)
+			.values({
+				startsOn: "2026-01-01",
+				endsOn: "2026-12-31",
+				yearEnd: "2026-12-31",
+			})
+			.returning();
+		const [entry] = await tx
+			.insert(s.journalEntries)
+			.values({
+				sourceType: "rehearsal",
+				sourceId: documentId,
+				lineCount: 2,
+				fingerprint: digest(documentId),
+				kind: "manual",
+				currency: "USD",
+				periodId: period.id,
+				accountingDate: "2026-03-01",
+				reference: "Rehearsal",
+				actorId: createdBy,
+			})
+			.returning();
+		await tx.insert(s.journalLines).values(
+			accounts.map((account, index) => ({
+				entryId: entry.id,
+				position: index + 1,
+				fundId: fund.id,
+				fundCode: fund.code,
+				fundName: fund.name,
+				accountId: account.id,
+				accountCode: account.code,
+				accountName: account.name,
+				side: index ? ("credit" as const) : ("debit" as const),
+				cents: 125_050,
+			})),
+		);
+		const limit = {
+			limited: true,
+			addresses: ["custodian@example.test"],
+			revision: 3,
+			changedBy: createdBy,
+		};
+		await tx
+			.insert(s.mailRestriction)
+			.values(limit)
+			.onConflictDoUpdate({
+				target: s.mailRestriction.singleton,
+				set: limit,
+			});
+	});
+	const queue = createJobsBoss("admin");
+	try {
+		await queue.start();
+		await queue.createQueue("documents.expiry");
+		assert.ok(
+			await queue.send(
+				"documents.expiry",
+				{},
+				jobRegistry["documents.expiry"].queue,
+			),
+		);
+	} finally {
+		await queue.stop({ graceful: true, timeout: 10000 });
+	}
+	// For the sign-in through the proxy. This stays out of the backup.
+	await writeFile(
+		join(directory, "sign-in.json"),
+		JSON.stringify({
+			email: "custodian@example.test",
+			password: manager.password,
+			factor: manager.factor,
+			version: versionId,
+			sha256: digest(bytes),
+		}),
+	);
 }
 async function verify() {
 	const boss = createJobsBoss("admin");
@@ -166,6 +264,10 @@ async function verify() {
 		.select({ name: s.user.name, userId: s.user.id, sessionId: s.session.id })
 		.from(s.user)
 		.innerJoin(s.session, eq(s.session.userId, s.user.id));
+	const [limit] = await db.select().from(s.mailRestriction);
+	assert.ok(limit.limited && limit.revision === 3);
+	const lines = await db.select().from(s.journalLines);
+	assert.ok(lines.length === 2 && lines[0].cents === lines[1].cents);
 	const custodian = users.find((row) => row.name === "custodian"),
 		member = users.find((row) => row.name === "member");
 	assert.ok(users.length === 2 && custodian && member);
