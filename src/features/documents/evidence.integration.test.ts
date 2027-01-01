@@ -303,6 +303,12 @@ describe("evidence for a record", () => {
 				["accounting.view"],
 				["properties.view"],
 			],
+			[
+				"statement",
+				["accounting.correct"],
+				["accounting.view", "accounting.export"],
+				["accounting.view"],
+			],
 			["invoice", ["accounting.post"], ["accounting.view"], ["home.view"]],
 			["proxy", ["voting.register"], ["voting.register"], ["voting.observe"]],
 			[

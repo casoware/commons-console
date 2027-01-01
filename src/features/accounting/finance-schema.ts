@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { offices, user } from "../../db/schema";
 import { funds, journalLines, ledgerAccounts } from "./schema";
-import type { StatementMapping } from "./statements";
+import type { RecordKind, StatementMapping } from "./statements";
 
 function author() {
 	return {
@@ -96,6 +96,7 @@ export const statementImports = pgTable(
 		bankId: uuid("bank_id")
 			.notNull()
 			.references(() => bankAccounts.id),
+		// A PDF is evidence for a reconciliation and holds no readable rows.
 		format: text("format").$type<"csv" | "ofx" | "feed">().notNull(),
 		mapping: jsonb("mapping").$type<StatementMapping>(),
 		digest: text("digest").notNull(),
@@ -134,14 +135,58 @@ export const bankTransactions = pgTable(
 		candidateId: uuid("candidate_id").references(
 			(): AnyPgColumn => bankTransactions.id,
 		),
+		// Only an open line counts toward a statement: no candidate and no
+		// resolution, or a candidate confirmed as a separate transaction.
 		resolution: text("resolution").$type<
-			"distinct" | "duplicate" | "advance"
+			"distinct" | "duplicate" | "advance" | "excluded"
 		>(),
+		reason: text("reason"),
+		decidedBy: text("decided_by").references(() => user.id),
+		decidedAt: timestamp("decided_at", { withTimezone: true }),
 	},
 	(t) => [
+		check(
+			"bank_line_excluded",
+			sql`${t.resolution}<>'excluded' or ${t.reason} is not null`,
+		),
 		index("bank_transaction_date").on(t.bankId, t.occurredOn),
 		index("bank_transaction_id").on(t.bankId, t.externalId),
 		index("bank_candidate").on(t.candidateId),
+	],
+);
+
+// The register lines that explain a bank line. Releasing keeps the history.
+// Positions start at one, so an active row blocks a second posting or match.
+export const bankMatches = pgTable(
+	"bank_match",
+	{
+		...author(),
+		transactionId: uuid("transaction_id")
+			.notNull()
+			.references(() => bankTransactions.id),
+		lineId: uuid("line_id")
+			.notNull()
+			.references(() => journalLines.id),
+		position: integer("position").notNull(),
+		recorded: text("recorded").$type<RecordKind>(),
+		releasedAt: timestamp("released_at", { withTimezone: true }),
+	},
+	(t) => [
+		uniqueIndex("bank_match_line")
+			.on(t.lineId)
+			.where(sql`${t.releasedAt} is null`),
+		uniqueIndex("bank_match_transaction")
+			.on(t.transactionId, t.position)
+			.where(sql`${t.releasedAt} is null`),
+		index("bank_match_history").on(t.transactionId),
+		check(
+			"bank_match_position",
+			sql`${t.position}>0 and (${t.recorded} is null or ${t.position}=1)`,
+		),
+		check(
+			"bank_match_recorded",
+			sql`${t.recorded} in ('fee','interest','transfer','other')`,
+		),
 	],
 );
 

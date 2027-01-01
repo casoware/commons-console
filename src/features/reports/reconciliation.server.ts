@@ -4,16 +4,22 @@ import {
 	desc,
 	eq,
 	gte,
+	inArray,
+	isNotNull,
 	isNull,
 	lte,
+	or,
 	type SQL,
 	sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "#/db";
 import {
 	bankAccounts,
+	bankMatches,
 	bankTransactions,
 	clearanceEvents,
+	documentVersions,
 	journalEntries as entries,
 	journalLines as lines,
 	payablePayments,
@@ -24,6 +30,13 @@ import {
 	stripePayouts,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
+import { openBook } from "../accounting/statement-book.server";
+import {
+	isOpen,
+	isUndecided,
+	keptLine,
+	lateDays,
+} from "../accounting/statements";
 import {
 	fingerprint,
 	logChange,
@@ -31,13 +44,17 @@ import {
 	type Tx,
 } from "../billing/context.server";
 import { requireBilling, total } from "../billing/model";
+import { attachable } from "../documents/publications.server";
+import { plusDays } from "../payments/model";
 import { rights } from "../vendors/rights.server";
 import {
+	type BankLine,
 	type BookLine,
 	type Command,
 	calculate,
 	isBalanced,
 	type Reconciliation,
+	type StatementInput,
 } from "./model";
 import { closings, reconciliations as history } from "./schema";
 
@@ -63,31 +80,119 @@ export async function checkUnlocked(
 		"Reopen the financial period before changing reconciliations.",
 	);
 }
+// Everything known about the bank lines of one account: which ones count, the
+// sources that described each, and what explains them.
+async function bankActivity(tx: Tx, allowed: SQL<boolean>, bankId: string) {
+	const rows = await tx
+		.select()
+		.from(bankTransactions)
+		.where(and(allowed, eq(bankTransactions.bankId, bankId)))
+		.orderBy(asc(bankTransactions.occurredOn), asc(bankTransactions.id));
+	const seen = await tx
+		.selectDistinct({
+			id: statementRows.transactionId,
+			format: statementImports.format,
+		})
+		.from(statementRows)
+		.innerJoin(
+			statementImports,
+			eq(statementImports.id, statementRows.importId),
+		)
+		.where(and(allowed, eq(statementImports.bankId, bankId)));
+	const matches = await tx
+		.select({
+			transactionId: bankMatches.transactionId,
+			lineId: bankMatches.lineId,
+			recorded: bankMatches.recorded,
+		})
+		.from(bankMatches)
+		.innerJoin(
+			bankTransactions,
+			eq(bankTransactions.id, bankMatches.transactionId),
+		)
+		.where(
+			and(
+				allowed,
+				eq(bankTransactions.bankId, bankId),
+				isNull(bankMatches.releasedAt),
+			),
+		)
+		.orderBy(asc(bankMatches.transactionId), asc(bankMatches.position));
+	const payouts = await tx
+		.select({ id: stripePayouts.bankLineId, entryId: stripePayouts.entryId })
+		.from(stripePayouts)
+		.where(and(allowed, isNotNull(stripePayouts.bankLineId)));
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	const sources = new Map<string, Set<string>>();
+	for (const row of rows) {
+		const kept = keptLine(byId, row).id;
+		const names = sources.get(kept) ?? new Set();
+		const own = seen.filter((item) => item.id === row.id);
+		for (const { format } of own)
+			names.add(format === "feed" ? "Bank feed" : "File");
+		if (!own.length) names.add("Entered by hand");
+		sources.set(kept, names);
+	}
+	const describe = (row: (typeof rows)[number]): BankLine => ({
+		id: row.id,
+		day: row.occurredOn,
+		description: row.description,
+		amount: row.cents,
+		pending: row.pending || undefined,
+		payoutEntry: payouts.find((p) => p.id === row.id)?.entryId ?? undefined,
+		sources: [...(sources.get(row.id) ?? [])].sort(),
+		recorded:
+			matches.find((m) => m.transactionId === row.id)?.recorded ?? undefined,
+	});
+	return { rows, byId, matches, describe };
+}
+
 async function preview(
 	tx: Tx,
 	actor: Actor,
 	allowed: SQL<boolean>,
-	statement: Reconciliation,
+	input: StatementInput,
 ) {
-	const { bankId, startsOn, endsOn, importId } = statement;
+	const { bankId, startsOn, endsOn, importId, evidenceId } = input;
 	const [bank] = await tx
 		.select()
 		.from(bankAccounts)
 		.where(and(allowed, eq(bankAccounts.id, bankId)));
-	const [source] = await tx
-		.select()
-		.from(statementImports)
-		.where(
-			and(
-				allowed,
-				eq(statementImports.id, importId),
-				eq(statementImports.bankId, bankId),
-			),
+	requireBilling(bank, "Choose a bank register.");
+	let sourceDigest: string | null = null;
+	if (importId) {
+		const [source] = await tx
+			.select()
+			.from(statementImports)
+			.where(
+				and(
+					allowed,
+					eq(statementImports.id, importId),
+					eq(statementImports.bankId, bankId),
+				),
+			);
+		requireBilling(
+			source?.storageKey,
+			"Choose a saved document for this register.",
 		);
-	requireBilling(
-		bank && source?.storageKey,
-		"Choose a saved statement for this register.",
-	);
+		sourceDigest = source.digest;
+	}
+	if (evidenceId) {
+		const [file] = await tx
+			.select({ id: documentVersions.id })
+			.from(documentVersions)
+			.where(
+				and(
+					allowed,
+					eq(documentVersions.id, evidenceId),
+					attachable(actor, "statement"),
+				),
+			);
+		requireBilling(
+			file,
+			"The attached statement is no longer available to you. Add it again.",
+		);
+	}
 	const previous = await tx
 		.select()
 		.from(history)
@@ -101,40 +206,59 @@ async function preview(
 	const used = new Set(
 		previous.flatMap((r) => r.statement.matches.flatMap((m) => m.lineIds)),
 	);
-	const transactions = await tx
-		.select({
-			id: bankTransactions.id,
-			day: bankTransactions.occurredOn,
-			description: bankTransactions.description,
-			amount: bankTransactions.cents,
-			payout: stripePayouts.entryId,
-			candidate: bankTransactions.candidateId,
-			resolution: bankTransactions.resolution,
-		})
-		.from(bankTransactions)
-		.leftJoin(stripePayouts, eq(stripePayouts.bankLineId, bankTransactions.id))
-		.where(
-			and(
-				allowed,
-				eq(bankTransactions.bankId, bankId),
-				eq(bankTransactions.pending, false),
-				gte(bankTransactions.occurredOn, startsOn),
-				lte(bankTransactions.occurredOn, endsOn),
-				sql`(${bankTransactions.resolution} is null or ${bankTransactions.resolution}='distinct')`,
-			),
-		)
-		.orderBy(asc(bankTransactions.occurredOn), asc(bankTransactions.id));
-	const observations = await tx
-		.select()
-		.from(statementRows)
-		.where(and(allowed, eq(statementRows.importId, source.id)));
-	const bankLines = transactions.map((row) => ({
-		id: row.id,
-		day: row.day,
-		description: row.description,
-		amount: row.amount,
-		payoutEntry: row.payout ?? undefined,
-	}));
+	const reconciled = new Set(
+		previous.flatMap((r) => r.statement.matches.map((m) => m.transactionId)),
+	);
+	const activity = await bankActivity(tx, allowed, bankId);
+	const { describe } = activity;
+	const posted = activity.rows.filter((row) => !row.pending);
+	const counts = (row: (typeof posted)[number]) =>
+		isOpen(row) || isUndecided(row);
+	const within = (day: string) => day >= startsOn && day <= endsOn;
+	// Lines between two statements belong to neither. Never skip them.
+	const skipped = posted.filter(
+		(row) =>
+			prior &&
+			counts(row) &&
+			!reconciled.has(row.id) &&
+			row.occurredOn > prior.endsOn &&
+			row.occurredOn < startsOn,
+	);
+	requireBilling(
+		!prior || !skipped.length,
+		`Start this statement on ${prior && plusDays(prior.endsOn, 1)}. The bank shows activity between the last statement and this one.`,
+	);
+	const late = posted.filter(
+		(row) =>
+			prior &&
+			counts(row) &&
+			!reconciled.has(row.id) &&
+			row.occurredOn <= prior.endsOn,
+	).length;
+	const bankLines = posted
+		.filter((row) => isOpen(row) && within(row.occurredOn))
+		.map(describe);
+	// A possible duplicate counts for nothing until someone decides it.
+	const undecided = posted
+		.filter((row) => isUndecided(row) && within(row.occurredOn))
+		.map((row) => {
+			const other = activity.byId.get(row.candidateId ?? "");
+			return { ...describe(row), other: other ? describe(other) : undefined };
+		});
+	const excluded = posted
+		.filter((row) => row.resolution === "excluded" && within(row.occurredOn))
+		.map((row) => ({ ...describe(row), reason: row.reason ?? "" }));
+	const pending = activity.rows.filter(
+		(row) => row.pending && counts(row) && within(row.occurredOn),
+	).length;
+	const matches = bankLines.flatMap((line) => {
+		const lineIds = activity.matches
+			.filter((m) => m.transactionId === line.id)
+			.map((m) => m.lineId);
+		return lineIds.length ? [{ transactionId: line.id, lineIds }] : [];
+	});
+	const linked = new Set(matches.flatMap((m) => m.lineIds));
+	const reversed = alias(entries, "original_entry");
 	const recorded = await tx
 		.select({
 			id: lines.id,
@@ -146,17 +270,31 @@ async function preview(
 			source: entries.sourceType,
 			sourceId: entries.sourceId,
 			day: entries.accountingDate,
+			reverses: reversed.id,
 		})
 		.from(lines)
 		.innerJoin(entries, eq(entries.id, lines.entryId))
+		.leftJoin(reversed, eq(reversed.id, entries.reversalOf))
 		.where(
 			and(
 				allowed,
 				eq(lines.accountId, bank.accountId),
-				lte(entries.accountingDate, endsOn),
+				or(
+					lte(entries.accountingDate, endsOn),
+					linked.size ? inArray(lines.id, [...linked]) : undefined,
+				),
 			),
 		)
 		.orderBy(asc(entries.accountingDate), asc(lines.id));
+	// A verified processor payout already names the entry for its bank line.
+	for (const line of bankLines) {
+		if (!line.payoutEntry || matches.some((m) => m.transactionId === line.id))
+			continue;
+		const lineIds = recorded
+			.filter((r) => r.entryId === line.payoutEntry && !used.has(r.id))
+			.map((r) => r.id);
+		if (lineIds.length) matches.push({ transactionId: line.id, lineIds });
+	}
 	const opening = recorded.filter(
 		(r) => r.type === "opening" && r.day <= startsOn,
 	);
@@ -182,24 +320,19 @@ async function preview(
 			type: row.type === "source" ? row.source : row.type,
 			party: "",
 			day: row.day,
+			reverses: row.reverses,
+			later: row.day > endsOn,
 			clearedOn: clearances.find((c) => c.lineId === row.id)?.clearedOn ?? null,
 		}));
+	const statement: Reconciliation = { ...input, matches };
 	const result = calculate(statement, bankLines, book, start, start);
 	requireBilling(
 		result,
-		"Select journal lines that equal each bank amount without reusing lines.",
+		"A matched register line is no longer available. Undo the match and choose again.",
 	);
-	const unresolved = transactions.filter(
-		(r) => r.candidate && !r.resolution,
-	).length;
-	const missing = transactions.filter(
-		(r) => !observations.some((o) => o.transactionId === r.id),
-	).length;
-	const outside = observations.filter(
-		(r) => !r.pending && (r.occurredOn < startsOn || r.occurredOn > endsOn),
-	).length;
-	const ready = isBalanced(result) && !unresolved && !missing && !outside;
-	const digest = fingerprint({ statement, result, source: source.digest });
+	result.excluded = excluded;
+	const ready = isBalanced(result) && !undecided.length;
+	const digest = fingerprint({ statement, result, source: sourceDigest });
 	// Suggestions are ephemeral. A saved bank statement never contains vendor contact data.
 	const parties = await tx
 		.select({ id: payablePayments.entryId, name: payables.payee })
@@ -210,23 +343,41 @@ async function preview(
 		.select({ id: receipts.depositId, payer: receipts.payer })
 		.from(receipts)
 		.where(allowed);
-	for (const line of result.book) {
+	const options = await openBook(
+		tx,
+		allowed,
+		bank.accountId,
+		plusDays(endsOn, lateDays),
+	);
+	const name = (line: BookLine, sourceId?: string) => {
 		const vendor = parties.find((p) => p.id === line.entryId);
 		if (vendor) line.party = vendor.name;
-		const sourceId = recorded.find((r) => r.id === line.id)?.sourceId;
 		if (line.type === "deposit")
 			line.party = checks
 				.filter((r) => r.id === sourceId)
 				.map((r) => r.payer.name)
 				.join(" ");
-	}
-	return { result, ready, unresolved, missing, outside, digest };
+	};
+	for (const line of result.book)
+		name(line, recorded.find((r) => r.id === line.id)?.sourceId);
+	for (const line of options) name(line, line.sourceId);
+	return {
+		statement,
+		result,
+		ready,
+		undecided,
+		pending,
+		late,
+		options,
+		digest,
+	};
 }
 export async function previewStatement(
 	actor: Actor,
-	statement: Reconciliation,
+	statement: StatementInput,
+	database: Pick<typeof db, "transaction"> = db,
 ) {
-	return db.transaction(
+	return database.transaction(
 		(tx) => preview(tx, actor, can(actor, "accounting.view"), statement),
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
@@ -263,10 +414,10 @@ export async function completeStatement(
 		requireBilling(existing.digest === input.digest);
 		return;
 	}
-	const { statement, id, digest } = input;
-	const { bankId, importId, startsOn, endsOn } = statement;
+	const { id, digest } = input;
+	const { bankId, importId, evidenceId, startsOn, endsOn } = input.statement;
 	await checkUnlocked(tx, allowed, startsOn, endsOn);
-	const current = await preview(tx, actor, allowed, statement);
+	const current = await preview(tx, actor, allowed, input.statement);
 	requireBilling(
 		current.ready && current.digest === digest,
 		"Resolve differences or refresh the statement before completing.",
@@ -279,9 +430,10 @@ export async function completeStatement(
 			digest,
 			bankId,
 			importId,
+			evidenceId,
 			startsOn,
 			endsOn,
-			statement,
+			statement: current.statement,
 			snapshot: current.result,
 			...provenance(actor),
 		})
@@ -289,7 +441,8 @@ export async function completeStatement(
 	await clear(tx, actor, allowed, stored.snapshot, false);
 	await logChange(tx, actor, "reconciliation", id, "complete", {
 		bankId,
-		importId,
+		importId: importId ?? null,
+		evidenceId: evidenceId ?? null,
 	});
 }
 export async function reopenStatement(

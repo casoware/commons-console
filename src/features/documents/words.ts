@@ -7,6 +7,7 @@ export const evidenceNames: Record<EvidenceKind, string> = {
 	recovery: "Account recovery",
 	property: "Property records",
 	journal: "Journal entries",
+	statement: "Bank reconciliations",
 	invoice: "Invoices",
 	proxy: "Proxies",
 	contact: "Calls and letters",

@@ -9,6 +9,7 @@ export const mappingSchema = z
 		amount: header.optional(),
 		debit: header.optional(),
 		credit: header.optional(),
+		reference: header.optional(),
 		externalId: header.optional(),
 		status: header.optional(),
 	})
@@ -16,17 +17,34 @@ export const mappingSchema = z
 		m.amount ? !m.debit && !m.credit : Boolean(m.debit && m.credit),
 	);
 export type StatementMapping = z.infer<typeof mappingSchema>;
+export const mappingColumns = {
+	date: "Date",
+	description: "Description",
+	amount: "Signed amount",
+	debit: "Money out",
+	credit: "Money in",
+	reference: "Reference or check number",
+	externalId: "Transaction ID",
+	status: "Status",
+} satisfies Record<Exclude<keyof StatementMapping, "order">, string>;
+// Inspecting reads the columns of a CSV before a mapping exists.
 export const statementRequest = z
 	.strictObject({
 		bankId: z.uuid(),
 		format: z.enum(["csv", "ofx"]),
+		inspect: z.literal(true).optional(),
 		mapping: mappingSchema.optional(),
 		confirmation: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
 			.optional(),
 	})
-	.refine((input) => (input.format === "csv") === Boolean(input.mapping));
+	.refine((input) =>
+		input.inspect
+			? input.format === "csv" && !input.mapping && !input.confirmation
+			: (input.format === "csv") === Boolean(input.mapping),
+	);
+export type StatementRequest = z.infer<typeof statementRequest>;
 export const maxBytes = 2 * 1024 * 1024;
 export const lineSchema = z.strictObject({
 	occurredOn: z.iso.date().refine((d) => !d.startsWith("0000")),
@@ -37,9 +55,73 @@ export const lineSchema = z.strictObject({
 	rowNumber: z.int().positive(),
 });
 export type StatementLine = z.infer<typeof lineSchema>;
+export type StatementColumns = {
+	columns: string[];
+	sample: string[][];
+	guess: Partial<StatementMapping>;
+};
 export type StatementPreview = {
 	confirmation: string;
 	lines: StatementLine[];
 	totalCents: number;
 	bankSuffix?: string;
 };
+
+export const recordKinds = {
+	fee: "Bank fee",
+	interest: "Interest earned",
+	transfer: "Transfer between our accounts",
+	other: "Something else",
+} as const;
+export type RecordKind = keyof typeof recordKinds;
+// How far apart two dates can be for the same event, and how late an entry
+// can be recorded after the bank shows it.
+export const nearDays = 3;
+export const pairDays = 10;
+export const lateDays = 31;
+
+type Decided = {
+	id: string;
+	candidateId: string | null;
+	resolution: string | null;
+};
+export const isUndecided = (row: Decided) =>
+	Boolean(row.candidateId) && !row.resolution;
+export const isOpen = (row: Decided) =>
+	row.resolution === "distinct" || (!row.resolution && !row.candidateId);
+export const isMerged = (row: Decided) =>
+	row.resolution === "duplicate" || row.resolution === "advance";
+// Several sources can describe one bank line. Follow merges to the kept one.
+export function keptLine<T extends Decided>(rows: Map<string, T>, row: T) {
+	let current = row;
+	for (let steps = 0; isMerged(current) && steps < rows.size; steps++) {
+		const next = rows.get(current.candidateId ?? "");
+		if (!next) break;
+		current = next;
+	}
+	return current;
+}
+
+export const plainText = (value: string) =>
+	value.trim().toLowerCase().replace(/\s+/g, " ");
+const words = (value: string) =>
+	plainText(value)
+		.split(/[^a-z0-9]+/)
+		.filter((word) => word.length > 2);
+// Two checks for one amount are different events when their numbers differ.
+export function compatibleText(a: string, b: string) {
+	const left = words(a),
+		right = words(b);
+	const number = (list: string[]) => list.filter((w) => /^\d{3,}$/.test(w));
+	const checks = [a, b].every((text) => /\b(check|chk|ck)\b/i.test(text));
+	if (
+		checks &&
+		number(left).length &&
+		number(right).length &&
+		!number(left).some((w) => right.includes(w))
+	)
+		return false;
+	return (
+		!left.length || !right.length || left.some((word) => right.includes(word))
+	);
+}

@@ -7,7 +7,7 @@ import { can, requireActor } from "#/features/access/access.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { modify } from "./finance.server";
 import { bankAccounts, statementImports } from "./finance-schema";
-import { parseStatement } from "./parse-statement.server";
+import { parseStatement, readColumns } from "./parse-statement.server";
 import { AccountingError } from "./setup.server";
 import { importStatement } from "./statement-store.server";
 import { maxBytes, statementRequest } from "./statements";
@@ -20,7 +20,11 @@ const headers = {
 const hash = (bytes: Uint8Array | string) =>
 	createHash("sha256").update(bytes).digest("hex");
 
-async function readUpload(request: Request, signal: AbortSignal) {
+async function readUpload(
+	request: Request,
+	signal: AbortSignal,
+	limit: number,
+) {
 	if (!request.body) throw new AccountingError("Choose a nonempty statement.");
 	const reader = request.body.getReader();
 	const chunks: Uint8Array[] = [];
@@ -33,8 +37,10 @@ async function readUpload(request: Request, signal: AbortSignal) {
 			const part = await reader.read();
 			if (part.done) break;
 			length += part.value.length;
-			if (length > maxBytes)
-				throw new AccountingError("Choose a statement of at most 2 MB.");
+			if (length > limit)
+				throw new AccountingError(
+					`Choose a statement of at most ${limit / 1024 / 1024} MB.`,
+				);
 			chunks.push(part.value);
 		}
 		signal.throwIfAborted();
@@ -104,7 +110,13 @@ export async function handleStatement({ request }: { request: Request }) {
 				.where(and(allowed, eq(bankAccounts.id, input.bankId)));
 		const [bank] = await lookup();
 		if (!bank) return new Response(null, { status: 403, headers });
-		const bytes = await readUpload(request, signal);
+		const bytes = await readUpload(request, signal, maxBytes);
+		if (input.inspect) {
+			const columns = readColumns(bytes);
+			if (!(await lookup()).length)
+				return new Response(null, { status: 403, headers });
+			return Response.json(columns, { headers });
+		}
 		const parsed = parseStatement(bytes, bank.kind, input.mapping);
 		const digest = hash(bytes);
 		const confirmation = hash(
@@ -126,7 +138,9 @@ export async function handleStatement({ request }: { request: Request }) {
 			throw new Error();
 		const result = await db.transaction((tx) =>
 			importStatement(tx, actor, allowed, {
-				...input,
+				bankId: input.bankId,
+				format: input.format,
+				mapping: input.mapping,
 				storageKey,
 				byteCount: bytes.length,
 				lines: parsed.lines,

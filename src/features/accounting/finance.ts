@@ -11,6 +11,62 @@ const date = z.iso.date().refine((value) => !value.startsWith("0000"));
 const revision = z.int().nonnegative();
 const budget = { fundId: id, yearEnd: date };
 
+const reason = z.string().trim().min(1).max(240);
+const text = z.string().trim().max(160).optional();
+export const lineChange = z.discriminatedUnion("action", [
+	// Enter a line by hand when a statement has no file to import.
+	z.strictObject({
+		action: z.literal("line"),
+		bankId: id,
+		occurredOn: date,
+		cents: z.int().refine((n) => n !== 0),
+		description: z.string().trim().min(1).max(300),
+	}),
+	// Decide a possible duplicate. Merging keeps the earlier record unless the
+	// new one is chosen.
+	z.strictObject({
+		action: z.literal("resolve"),
+		transactionId: id,
+		resolution: z.enum(["distinct", "duplicate", "advance"]),
+		keep: z.literal("this").optional(),
+	}),
+	// Set lines aside: a copy of another line, or not ours.
+	z.strictObject({
+		action: z.literal("dismiss"),
+		transactionIds: z.array(id).min(1).max(2000),
+		duplicateOf: id.optional(),
+		reason,
+	}),
+	z.strictObject({ action: z.literal("restore"), transactionId: id }),
+	z.strictObject({
+		action: z.literal("match"),
+		transactionId: id,
+		lineIds: z.array(id).min(1).max(500),
+	}),
+	z.strictObject({ action: z.literal("unmatch"), transactionId: id }),
+	// Post the entry that explains a bank line nobody has recorded yet.
+	z.strictObject({
+		action: z.literal("record"),
+		transactionId: id,
+		fundId: id,
+		memo: text,
+		separate: z.boolean().optional(),
+		entry: z.discriminatedUnion("kind", [
+			z.strictObject({
+				kind: z.enum(["fee", "interest", "other"]),
+				accountId: id,
+			}),
+			z.strictObject({
+				kind: z.literal("transfer"),
+				bankId: id,
+				fundId: id,
+				transactionId: id.optional(),
+			}),
+		]),
+	}),
+]);
+export type LineChange = z.infer<typeof lineChange>;
+
 export const financeChange = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("bank"),
@@ -33,13 +89,10 @@ export const financeChange = z.discriminatedUnion("action", [
 		reason: z.string().trim().min(1).max(300),
 	}),
 	z.strictObject({ action: z.literal("copy"), ...budget }),
-	z.strictObject({
-		action: z.literal("resolve"),
-		transactionId: id,
-		resolution: z.enum(["distinct", "duplicate", "advance"]),
-	}),
 ]);
 export type FinanceChange = z.infer<typeof financeChange>;
+export const accountingChange = z.union([financeChange, lineChange]);
+export type AccountingChange = z.infer<typeof accountingChange>;
 
 export function priorYear(yearEnd: string) {
 	return (

@@ -5,6 +5,7 @@ import {
 	journalEntries,
 	propertyRecords,
 	proxies,
+	reconciliations,
 	workItems,
 	workUpdates,
 } from "#/db/schema";
@@ -45,6 +46,15 @@ const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 		record: (version, actor) => ({
 			from: sql`${journalEntries} where ${journalEntries.evidenceVersionId}=${version}`,
 			see: can(actor, "accounting.view"),
+		}),
+	},
+	// The bank's own statement. It opens like the other original statements, which
+	// takes more than reading the reconciliation.
+	statement: {
+		add: ["accounting.correct"],
+		record: (version, actor) => ({
+			from: sql`${reconciliations} where ${reconciliations.evidenceId}=${version}`,
+			see: sql`(${can(actor, "accounting.view")} and ${can(actor, "accounting.export")})`,
 		}),
 	},
 	// Staff only. Residents see their invoice, and its attachment is not on it.

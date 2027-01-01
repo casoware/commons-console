@@ -1,26 +1,218 @@
-import { type FormEvent, useState } from "react";
+import { useRef, useState } from "react";
+import type { BankLine } from "#/features/reports/model";
 import { FeedControls } from "./feed-view";
 import type { Finance } from "./finance";
 import type { FinanceProps } from "./finance-view";
 import { formatAmount } from "./journal";
-import { mappingSchema, maxBytes, type StatementPreview } from "./statements";
+import { sendStatement } from "./statement-file";
+import {
+	Amount,
+	Decision,
+	EnterLine,
+	LineActions,
+} from "./statement-line-view";
+import {
+	isMerged,
+	isOpen,
+	isUndecided,
+	mappingColumns,
+	mappingSchema,
+	maxBytes,
+	plainText,
+	recordKinds,
+	type StatementColumns,
+	type StatementMapping,
+	type StatementPreview,
+} from "./statements";
 import { button, input, list, primary } from "./style";
 
 type Props = FinanceProps & { bank: Finance["banks"][number] };
+type Row = Finance["transactions"][number];
+const outcomes = {
+	new: "new",
+	existing: "already held",
+	advanced: "now posted",
+	review: "possible copies",
+};
+const filters = {
+	todo: "Needs attention",
+	matched: "Matched",
+	aside: "Set aside",
+	all: "All lines",
+};
 
 export function Statements(props: Props) {
 	const { data, bank, save } = props;
+	const [filter, setFilter] = useState<keyof typeof filters>("todo");
+	const [shown, setShown] = useState(50);
 	const imports = data.imports.filter((row) => row.bankId === bank.id);
-	const rows = data.transactions.filter(
-		(row) =>
-			row.bankId === bank.id &&
-			row.resolution !== "duplicate" &&
-			row.resolution !== "advance",
-	);
+	const formats = new Map(imports.map((row) => [row.id, row.format]));
+	const rows = data.transactions.filter((row) => row.bankId === bank.id);
+	const explained = new Set([
+		...data.matches.map((row) => row.transactionId),
+		...data.payouts.map((row) => row.transactionId),
+	]);
+	const waiting = (row: Row) =>
+		isUndecided(row) || (isOpen(row) && !explained.has(row.id));
+	const groups = {
+		todo: rows.filter(waiting),
+		matched: rows.filter((row) => explained.has(row.id)),
+		aside: rows.filter((row) => isMerged(row) || row.resolution === "excluded"),
+		all: rows,
+	};
+	const visible = groups[filter];
+	const describe = (row: Row): BankLine => {
+		const sources = new Set(
+			data.observations
+				.filter((item) => item.transactionId === row.id)
+				.map((item) =>
+					formats.get(item.importId) === "feed" ? "Bank feed" : "File",
+				),
+		);
+		return {
+			id: row.id,
+			day: row.occurredOn,
+			description: row.description,
+			amount: row.cents,
+			pending: row.pending,
+			sources: sources.size ? [...sources] : ["Entered by hand"],
+		};
+	};
+	const through = data.reconciled.find((r) => r.bankId === bank.id)?.through;
 	return (
 		<>
 			{data.access.correct && <FeedControls {...props} />}
 			{data.access.correct && <Uploader {...props} />}
+			{data.access.correct && <EnterLine bankId={bank.id} save={save} />}
+			<h2 className="font-semibold">Bank lines</h2>
+			<p>
+				A bank line never posts by itself. Match it to the register, record it
+				or set it aside.
+			</p>
+			<div className="flex flex-wrap gap-2">
+				{(Object.keys(filters) as (keyof typeof filters)[]).map((key) => (
+					<button
+						type="button"
+						key={key}
+						aria-pressed={filter === key}
+						className={filter === key ? primary : button}
+						onClick={() => {
+							setFilter(key);
+							setShown(50);
+						}}
+					>
+						{filters[key]} · {groups[key].length}
+					</button>
+				))}
+			</div>
+			{!visible.length ? (
+				<p>{filter === "todo" ? "Nothing is waiting." : "No lines."}</p>
+			) : (
+				<ul className={list}>
+					{visible.slice(0, shown).map((row) => {
+						const line = describe(row);
+						const other = rows.find((item) => item.id === row.candidateId);
+						const match = data.matches.find(
+							(item) => item.transactionId === row.id,
+						);
+						return (
+							<li className="space-y-2 p-3" key={row.id}>
+								{isUndecided(row) && data.access.correct ? (
+									<Decision
+										line={line}
+										other={other && describe(other)}
+										save={save}
+									/>
+								) : (
+									<Amount day={row.occurredOn} amount={row.cents}>
+										{row.description}
+									</Amount>
+								)}
+								<p className="text-muted-foreground">
+									{row.pending ? "Pending" : "Posted"} ·{" "}
+									{line.sources?.join(", ")}
+									{match &&
+										` · ${match.recorded ? `Recorded as ${recordKinds[match.recorded].toLowerCase()}` : "Matched"}`}
+									{isMerged(row) &&
+										other &&
+										` · Copy of ${other.occurredOn} ${other.description}`}
+									{row.resolution === "excluded" && " · Not counted"}
+									{row.reason && ` · ${row.reason}`}
+								</p>
+								{data.access.correct &&
+									!row.pending &&
+									isOpen(row) &&
+									!explained.has(row.id) &&
+									(through && row.occurredOn <= through ? (
+										<>
+											<p>
+												This account is reconciled through {through}. Set the
+												line aside, or reopen that reconciliation.
+											</p>
+											<Aside ids={[row.id]} save={save} />
+										</>
+									) : (
+										<LineActions
+											setup={props.setup}
+											finance={data}
+											bankId={bank.id}
+											line={line}
+											options={data.book[bank.id] ?? []}
+											save={save}
+										/>
+									))}
+								{data.access.correct && row.pending && isOpen(row) && (
+									<details>
+										<summary className="cursor-pointer underline">
+											Set aside
+										</summary>
+										<Aside ids={[row.id]} save={save} />
+									</details>
+								)}
+								{data.access.correct && (
+									<div className="flex flex-wrap gap-2">
+										{match && !(through && row.occurredOn <= through) && (
+											<button
+												type="button"
+												className={button}
+												onClick={() =>
+													save({ action: "unmatch", transactionId: row.id })
+												}
+											>
+												{match.recorded ? "Reverse the entry" : "Undo match"}
+											</button>
+										)}
+										{(row.resolution === "duplicate" ||
+											row.resolution === "excluded") &&
+											!(through && row.occurredOn <= through) && (
+												<button
+													type="button"
+													className={button}
+													onClick={() =>
+														save({ action: "restore", transactionId: row.id })
+													}
+												>
+													{row.resolution === "duplicate"
+														? "Split into two lines"
+														: "Count it again"}
+												</button>
+											)}
+									</div>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+			{visible.length > shown && (
+				<button
+					type="button"
+					className={button}
+					onClick={() => setShown(shown + 100)}
+				>
+					Show more
+				</button>
+			)}
 			<h2 className="font-semibold">Source history</h2>
 			{imports.length === 0 ? (
 				<p>No statements yet.</p>
@@ -30,40 +222,75 @@ export function Statements(props: Props) {
 						const source = data.observations.filter(
 							(row) => row.importId === receipt.id,
 						);
+						const ids = new Set(source.map((row) => row.transactionId));
+						// Lines nothing else lists and nobody has used.
+						const only = rows.filter(
+							(row) =>
+								ids.has(row.id) &&
+								waiting(row) &&
+								!data.observations.some(
+									(item) =>
+										item.transactionId === row.id &&
+										item.importId !== receipt.id,
+								),
+						);
 						return (
-							<li className="p-3" key={receipt.id}>
+							<li className="space-y-1 p-3" key={receipt.id}>
 								<div className="flex flex-wrap justify-between gap-2">
 									<strong>
 										{receipt.createdAt.toISOString().slice(0, 10)} ·{" "}
-										{receipt.format.toUpperCase()}
+										{receipt.format === "feed"
+											? "Bank feed"
+											: receipt.format.toUpperCase()}
 									</strong>
 									<span className="tabular-nums">
-										{receipt.rowCount} rows · {formatAmount(receipt.totalCents)}
+										{`${receipt.rowCount} rows · ${formatAmount(receipt.totalCents)}`}
 									</span>
 								</div>
-								<p>
-									{["new", "existing", "advanced", "review"]
-										.map(
-											(outcome) =>
-												`${source.filter((row) => row.outcome === outcome).length} ${outcome}`,
-										)
-										.join(" · ")}
-								</p>
+								{source.length > 0 && (
+									<p>
+										{(Object.keys(outcomes) as (keyof typeof outcomes)[])
+											.map((key) => ({
+												key,
+												count: source.filter((row) => row.outcome === key)
+													.length,
+											}))
+											.filter(({ count }) => count)
+											.map(({ key, count }) => `${count} ${outcomes[key]}`)
+											.join(" · ")}
+									</p>
+								)}
 								{receipt.mapping && (
 									<details>
 										<summary className="cursor-pointer underline">
 											Applied columns
 										</summary>
 										<dl>
-											{Object.entries(receipt.mapping).map(([key, value]) => (
-												<div className="flex flex-wrap gap-2" key={key}>
-													<dt>{key}</dt>
-													<dd>{value}</dd>
-												</div>
-											))}
+											{Object.entries(mappingColumns).map(([key, label]) => {
+												const name =
+													receipt.mapping?.[key as keyof StatementMapping];
+												return (
+													name && (
+														<div className="flex flex-wrap gap-2" key={key}>
+															<dt>{label}</dt>
+															<dd>{name}</dd>
+														</div>
+													)
+												);
+											})}
 										</dl>
 									</details>
 								)}
+								{data.access.correct &&
+									receipt.format !== "feed" &&
+									only.length > 0 && (
+										<details>
+											<summary className="cursor-pointer underline">
+												Wrong file? Set aside its {only.length} unused lines
+											</summary>
+											<Aside ids={only.map((row) => row.id)} save={save} />
+										</details>
+									)}
 								{data.access.export && receipt.format !== "feed" && (
 									<a
 										href={`/api/statements?id=${receipt.id}`}
@@ -77,179 +304,158 @@ export function Statements(props: Props) {
 					})}
 				</ul>
 			)}
-			<h2 className="font-semibold">Bank activity for review</h2>
-			<p>Imports do not post to the journal or clear register lines.</p>
-			<ul className={list}>
-				{rows.map((row) => {
-					const original =
-						row.candidateId && !row.resolution
-							? rows.find((t) => t.id === row.candidateId)
-							: undefined;
-					return (
-						<li className="space-y-2 p-3 [overflow-wrap:anywhere]" key={row.id}>
-							<div className="flex flex-wrap justify-between gap-2">
-								<span>
-									{row.occurredOn} · {row.pending ? "Pending" : "Posted"}
-								</span>
-								<strong className="tabular-nums">
-									{formatAmount(row.cents)}
-								</strong>
-							</div>
-							<p>
-								{row.description}
-								{row.externalId && ` · ${row.externalId}`}
-							</p>
-							{original && (
-								<div className="space-y-2 rounded-md border p-2">
-									<p>
-										Possible duplicate of {original.occurredOn} ·{" "}
-										{original.description} · {formatAmount(original.cents)} ·{" "}
-										{original.pending ? "Pending" : "Posted"}
-									</p>
-									{data.access.correct && (
-										<div className="flex flex-wrap gap-2">
-											{original.pending &&
-												!row.pending &&
-												row.cents === original.cents && (
-													<button
-														className={button}
-														type="button"
-														onClick={() =>
-															save({
-																action: "resolve",
-																transactionId: row.id,
-																resolution: "advance",
-															})
-														}
-													>
-														Replace pending
-													</button>
-												)}
-											<button
-												className={button}
-												type="button"
-												onClick={() =>
-													save({
-														action: "resolve",
-														transactionId: row.id,
-														resolution: "duplicate",
-													})
-												}
-											>
-												Mark duplicate
-											</button>
-											<button
-												className={button}
-												type="button"
-												onClick={() =>
-													save({
-														action: "resolve",
-														transactionId: row.id,
-														resolution: "distinct",
-													})
-												}
-											>
-												Keep separate
-											</button>
-										</div>
-									)}
-								</div>
-							)}
-						</li>
-					);
-				})}
-			</ul>
 		</>
 	);
 }
 
+function Aside({ ids, save }: { ids: string[]; save: Props["save"] }) {
+	return (
+		<form
+			className="flex flex-wrap items-end gap-3"
+			onSubmit={(event) => {
+				event.preventDefault();
+				void save({
+					action: "dismiss",
+					transactionIds: ids,
+					reason: String(new FormData(event.currentTarget).get("reason") ?? ""),
+				});
+			}}
+		>
+			<label className="min-w-0 flex-1">
+				Reason
+				<input name="reason" className={input} required maxLength={240} />
+			</label>
+			<button type="submit" className={button}>
+				Set aside
+			</button>
+		</form>
+	);
+}
+
+type Draft = Partial<StatementMapping>;
 function Uploader({ bank, data, refresh }: Props) {
-	const [format, setFormat] = useState("csv");
-	const [saved, setSaved] = useState("");
+	const [format, setFormat] = useState<"csv" | "ofx">("csv");
+	const [file, setFile] = useState<File>();
+	const [found, setFound] = useState<StatementColumns>();
+	const [mapping, setMapping] = useState<Draft>({});
 	const [preview, setPreview] = useState<StatementPreview>();
 	const [error, setError] = useState("");
 	const [status, setStatus] = useState("");
 	const [busy, setBusy] = useState(false);
+	const form = useRef<HTMLFormElement>(null);
+	// Only the answer to the latest choice may change the screen.
+	const latest = useRef(0);
 	const profiles = data.imports.filter(
 		(row) => row.bankId === bank.id && row.mapping,
 	);
-	const profile = profiles.find((row) => row.id === saved)?.mapping;
-	const columns = {
-		date: "Date",
-		description: "Description",
-		amount: "Signed amount",
-		debit: "Debit",
-		credit: "Credit",
-		externalId: "Transaction ID",
-		status: "Status",
+	const usable = (columns: string[]) => {
+		const names = columns.map(plainText);
+		return profiles.filter((row) =>
+			Object.entries(row.mapping ?? {}).every(
+				([key, name]) => key === "order" || names.includes(plainText(name)),
+			),
+		);
 	};
-	async function submit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
+	const clear = () => {
+		latest.current += 1;
+		setPreview(undefined);
 		setError("");
 		setStatus("");
-		const form = event.currentTarget;
-		const fields = new FormData(form);
-		const file = fields.get("statement");
-		if (!(file instanceof File) || !file.size || file.size > maxBytes) {
-			setError("Select a file of at most 2 MB.");
-			return;
-		}
-		fields.delete("statement");
-		const mapping = mappingSchema.safeParse(
-			Object.fromEntries([...fields].filter(([, value]) => Boolean(value))),
-		);
-		if (format === "csv" && !mapping.success) {
-			setError(
-				"Specify the date and description headers and either one signed amount or both debit and credit headers.",
-			);
-			return;
-		}
-		setBusy(true);
+	};
+	async function work(job: (current: () => boolean) => Promise<void>) {
+		clear();
+		const ticket = latest.current;
+		const current = () => latest.current === ticket;
 		try {
-			const response = await fetch("/api/statements", {
-				method: "POST",
-				body: file,
-				headers: {
-					"X-Statement": encodeURIComponent(
-						JSON.stringify({
-							bankId: bank.id,
-							format,
-							mapping: format === "csv" ? mapping.data : undefined,
-							confirmation: preview?.confirmation,
-						}),
-					),
-				},
-			});
-			const result = await response.json();
-			if (!response.ok) {
-				setError(result.error ?? "Could not read this statement.");
-				return;
-			}
-			if (preview) {
-				setStatus(
-					result.replayed
-						? "This statement was already imported."
-						: "Imported for review.",
+			await job(current);
+		} catch (reason) {
+			if (current())
+				setError(
+					reason instanceof Error
+						? reason.message
+						: "Could not read this statement.",
 				);
-				setPreview(undefined);
-				form.reset();
-				await refresh();
-			} else setPreview(result);
-		} catch {
-			setError(
-				"Unable to confirm the result. Review source history and retry with the same file.",
-			);
-		} finally {
-			setBusy(false);
 		}
 	}
+	async function read(
+		source: File,
+		kind: typeof format,
+		draft: Draft,
+		current: () => boolean,
+	) {
+		const parsed = mappingSchema.safeParse(draft);
+		if (kind === "csv" && !parsed.success) return;
+		const result = await sendStatement<StatementPreview>(source, {
+			bankId: bank.id,
+			format: kind,
+			mapping: kind === "csv" ? parsed.data : undefined,
+		});
+		if (current()) setPreview(result);
+	}
+	const choose = (source: File | undefined, kind: typeof format) => {
+		setFile(source);
+		setFound(undefined);
+		setMapping({});
+		if (!source) return clear();
+		void work(async (current) => {
+			if (!source.size || source.size > maxBytes)
+				throw new Error("Select a file of at most 2 MB.");
+			if (kind === "ofx") return read(source, kind, {}, current);
+			const columns = await sendStatement<StatementColumns>(source, {
+				bankId: bank.id,
+				format: "csv",
+				inspect: true,
+			});
+			if (!current()) return;
+			const draft = usable(columns.columns)[0]?.mapping ?? columns.guess;
+			setFound(columns);
+			setMapping(draft);
+			await read(source, kind, draft, current);
+		});
+	};
+	const change = (draft: Draft) => {
+		setMapping(draft);
+		if (file) void work((current) => read(file, format, draft, current));
+	};
+	async function confirm() {
+		if (!file || !preview) return;
+		const parsed = mappingSchema.safeParse(mapping);
+		const { confirmation } = preview;
+		setBusy(true);
+		await work(async () => {
+			const result = await sendStatement<{ replayed: boolean }>(file, {
+				bankId: bank.id,
+				format,
+				mapping: format === "csv" ? parsed.data : undefined,
+				confirmation,
+			});
+			form.current?.reset();
+			setFile(undefined);
+			setFound(undefined);
+			setMapping({});
+			setStatus(
+				result.replayed
+					? "This statement was already imported."
+					: "Imported for review.",
+			);
+			await refresh();
+		});
+		setBusy(false);
+	}
+	const signed =
+		mapping.amount !== undefined || !(mapping.debit || mapping.credit);
+	const columnKeys = (
+		Object.keys(mappingColumns) as (keyof typeof mappingColumns)[]
+	).filter((key) =>
+		signed ? key !== "debit" && key !== "credit" : key !== "amount",
+	);
+	const ready = mappingSchema.safeParse(mapping).success;
 	return (
 		<form
-			onSubmit={submit}
-			onChange={() => {
-				setPreview(undefined);
-				setStatus("");
-				setError("");
+			ref={form}
+			onSubmit={(event) => {
+				event.preventDefault();
+				void confirm();
 			}}
 			className="rounded-xl border bg-card p-3"
 		>
@@ -259,112 +465,207 @@ function Uploader({ bank, data, refresh }: Props) {
 						Format
 						<select
 							value={format}
-							onChange={(event) => setFormat(event.target.value)}
+							onChange={(event) => {
+								const kind = event.target.value === "ofx" ? "ofx" : "csv";
+								setFormat(kind);
+								form.current?.reset();
+								choose(undefined, kind);
+							}}
 							className={input}
 						>
 							<option value="csv">CSV</option>
-							<option value="ofx">OFX</option>
+							<option value="ofx">OFX or QFX</option>
 						</select>
 					</label>
 					<label>
-						Private statement
+						Statement file
 						<input
 							type="file"
 							className={input}
-							name="statement"
 							accept={format === "csv" ? ".csv" : ".ofx,.qfx"}
 							required
+							onChange={(event) => choose(event.target.files?.[0], format)}
 						/>
 					</label>
 				</div>
-				{format === "csv" && (
+				{format === "csv" && found && (
 					<>
-						{profiles.length > 0 && (
-							<label className="block">
-								Saved column mappings
+						{usable(found.columns).length > 0 && (
+							<label className="block max-w-sm">
+								Start from
 								<select
 									className={input}
-									value={saved}
-									onChange={(event) => setSaved(event.target.value)}
+									onChange={(event) =>
+										change(
+											profiles.find((row) => row.id === event.target.value)
+												?.mapping ?? found.guess,
+										)
+									}
 								>
-									<option value="">New mapping</option>
-									{profiles.map((row) => (
+									{usable(found.columns).map((row) => (
 										<option key={row.id} value={row.id}>
-											{row.createdAt.toISOString().slice(0, 10)} ·{" "}
-											{row.mapping?.date} · {row.mapping?.description} ·{" "}
-											{row.mapping?.amount ?? row.mapping?.credit}
+											Columns used on {row.createdAt.toISOString().slice(0, 10)}
 										</option>
 									))}
+									<option value="">Suggested columns</option>
 								</select>
 							</label>
 						)}
-						<p>
-							Enter header names. Use a signed amount or separate positive debit
-							and credit columns.
-						</p>
-						<div
-							className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
-							key={saved}
-						>
-							{Object.entries(columns).map(([key, label]) => (
-								<label key={key}>
-									{label}
-									<input
-										className={input}
-										name={key}
-										defaultValue={
-											profile?.[key as keyof typeof columns] ??
-											(key === "description" || key === "date" ? label : "")
-										}
-										maxLength={100}
-										required={key === "date" || key === "description"}
-									/>
-								</label>
-							))}
+						<div className="overflow-x-auto rounded-lg border">
+							<table className="w-full text-left text-sm">
+								<caption className="p-2 text-left">
+									First rows as written
+								</caption>
+								<thead>
+									<tr className="border-t">
+										{found.columns.map((name, position) => (
+											<th
+												scope="col"
+												className="whitespace-nowrap p-2"
+												// biome-ignore lint/suspicious/noArrayIndexKey: A file may repeat a column name.
+												key={position}
+											>
+												{name}
+											</th>
+										))}
+									</tr>
+								</thead>
+								<tbody>
+									{found.sample.map((row, index) => (
+										<tr
+											className="border-t"
+											// biome-ignore lint/suspicious/noArrayIndexKey: The sample never changes order.
+											key={index}
+										>
+											{row.map((cell, position) => (
+												<td
+													className="whitespace-nowrap p-2"
+													// biome-ignore lint/suspicious/noArrayIndexKey: The sample never changes order.
+													key={position}
+												>
+													{cell}
+												</td>
+											))}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+						<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
 							<label>
-								Date order
+								Amounts
 								<select
-									name="order"
 									className={input}
-									defaultValue={profile?.order ?? "iso"}
+									value={signed ? "one" : "two"}
+									onChange={(event) => {
+										const { amount, debit, credit, ...rest } = mapping;
+										change(
+											event.target.value === "one"
+												? { ...rest, amount: found.guess.amount ?? "" }
+												: {
+														...rest,
+														debit: found.guess.debit ?? debit ?? "",
+														credit: found.guess.credit ?? credit ?? "",
+													},
+										);
+									}}
 								>
-									<option value="iso">ISO</option>
-									<option value="mdy">Month first</option>
-									<option value="dmy">Day first</option>
+									<option value="one">One signed column</option>
+									<option value="two">Separate out and in columns</option>
+								</select>
+							</label>
+							{columnKeys.map((key) => {
+								const needed = [
+									"date",
+									"description",
+									"amount",
+									"debit",
+									"credit",
+								].includes(key);
+								return (
+									<label key={key}>
+										{mappingColumns[key]}
+										<select
+											className={input}
+											required={needed}
+											value={
+												found.columns.find(
+													(name) =>
+														plainText(name) === plainText(mapping[key] ?? ""),
+												) ?? ""
+											}
+											onChange={(event) =>
+												change({
+													...mapping,
+													[key]:
+														event.target.value || (needed ? "" : undefined),
+												})
+											}
+										>
+											<option value="">
+												{needed ? "Choose column" : "Not in this file"}
+											</option>
+											{found.columns.map((name) => (
+												<option key={name}>{name}</option>
+											))}
+										</select>
+									</label>
+								);
+							})}
+							<label>
+								Dates are written
+								<select
+									className={input}
+									value={mapping.order ?? "mdy"}
+									onChange={(event) =>
+										change({
+											...mapping,
+											order: event.target.value as StatementMapping["order"],
+										})
+									}
+								>
+									<option value="mdy">Month first, 3/31/2025</option>
+									<option value="dmy">Day first, 31/3/2025</option>
+									<option value="iso">Year first, 2025-03-31</option>
 								</select>
 							</label>
 						</div>
+						{!ready && <p>Choose the date, description and amount columns.</p>}
 					</>
 				)}
 				{preview && (
 					<>
 						<p className="font-semibold tabular-nums">
 							{preview.bankSuffix && `Account ending ${preview.bankSuffix} · `}
-							{preview.lines.length} rows · Net{" "}
+							{preview.lines.length}{" "}
+							{preview.lines.length === 1 ? "row" : "rows"} · Net{" "}
 							{formatAmount(preview.totalCents)}
 						</p>
+						{!preview.lines.length && (
+							<p>
+								This file lists no transactions. You can keep it as the document
+								for a quiet month.
+							</p>
+						)}
 						<ul className={`${list} max-h-80 overflow-auto`}>
 							{preview.lines.map((row) => (
-								<li
-									className="flex flex-wrap justify-between gap-2 p-2 [overflow-wrap:anywhere]"
-									key={row.rowNumber}
-								>
-									<span>
-										{row.rowNumber} · {row.occurredOn} · {row.description} ·{" "}
-										{row.pending ? "Pending" : "Posted"}
-									</span>
-									<span className="tabular-nums">
-										{formatAmount(row.cents)}
-									</span>
+								<li className="p-2" key={row.rowNumber}>
+									<Amount day={row.occurredOn} amount={row.cents}>
+										{row.description}
+										{row.externalId && ` · ${row.externalId}`}
+										{row.pending && " · Pending"}
+									</Amount>
 								</li>
 							))}
 						</ul>
 					</>
 				)}
 				{error && <p role="alert">{error}</p>}
-				<p role="status">{busy ? "Working…" : status}</p>
-				<button type="submit" className={primary}>
-					{preview ? "Confirm import" : "Preview statement"}
+				<p role="status" className="empty:hidden">
+					{busy ? "Working…" : status}
+				</p>
+				<button type="submit" className={primary} disabled={!preview}>
+					Import statement
 				</button>
 			</fieldset>
 		</form>

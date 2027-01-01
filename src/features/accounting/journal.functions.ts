@@ -33,16 +33,15 @@ export const submitJournal = createServerFn({ method: "POST" })
 		);
 		const { requireActor } = await import("#/features/access/access.server");
 		const { db } = await import("#/db");
-		const { postEntry, reverseEntry, repeatEntry } = await import(
-			"./journal.server"
-		);
+		const { postEntry, repeatEntry } = await import("./journal.server");
+		const { reverseFromJournal } = await import("./corrections.server");
 		const { AccountingError } = await import("./setup.server");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			const actor = await requireActor(getRequestHeaders());
 			const result = await db.transaction((tx) => {
 				if (data.action === "reverse")
-					return reverseEntry(tx, actor, data.entry);
+					return reverseFromJournal(tx, actor, data.entry);
 				if (data.action === "repeat") return repeatEntry(tx, actor, data.entry);
 				const { requestId, ...entry } = data.entry;
 				return postEntry(tx, actor, {

@@ -16,6 +16,7 @@ import { tsvector, weightedSearchVector } from "../integrations/search/schema";
 export {
 	bankAccounts,
 	bankFeed,
+	bankMatches,
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
@@ -282,6 +283,7 @@ export const documents = pgTable(
 				"recovery",
 				"property",
 				"journal",
+				"statement",
 				"invoice",
 				"proxy",
 				"contact",
@@ -297,7 +299,7 @@ export const documents = pgTable(
 		index("document_held_idx").on(t.evidence).where(sql`${t.held}`),
 		check(
 			"document_evidence",
-			sql`${t.evidence} is null or (${t.evidence} in ('recovery','property','journal','invoice','proxy','contact','task') and ${t.officeId} is null)`,
+			sql`${t.evidence} is null or (${t.evidence} in ('recovery','property','journal','statement','invoice','proxy','contact','task') and ${t.officeId} is null)`,
 		),
 		index("document_office_idx").on(t.officeId),
 		index("document_updated_idx").on(t.updatedAt, t.id),

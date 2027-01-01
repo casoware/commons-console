@@ -36,6 +36,12 @@ export async function attach(
 				[id, randomUUID(), version, by],
 			],
 		],
+		statement: [
+			[
+				"insert into bank_reconciliation(id,actor_id,digest,bank_id,starts_on,ends_on,statement,snapshot,evidence_id) values ($1,$2,'x',$3,'2024-01-01','2024-01-31','{\"matches\":[]}','{}',$4)",
+				[id, by, randomUUID(), version],
+			],
+		],
 		invoice: [
 			[
 				"insert into invoice(id,actor_id,fund_id,payer_id,issue_date,items,installments,total_cents,snapshot,fingerprint,attachment_id) values ($1,$2,$3,$3,'2024-01-01','[]','[]',100,'{}',$1::uuid::text,$4)",

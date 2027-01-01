@@ -10,7 +10,7 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { offices, user } from "../../db/schema";
+import { documentVersions, offices, user } from "../../db/schema";
 import { bankAccounts, statementImports } from "../accounting/finance-schema";
 import type { Reconciled, Reconciliation, Report, Totals } from "./model";
 
@@ -36,17 +36,16 @@ export const reconciliations = pgTable(
 		bankId: uuid("bank_id")
 			.notNull()
 			.references(() => bankAccounts.id),
-		importId: uuid("import_id")
-			.notNull()
-			.references(() => statementImports.id),
+		// The imported file and the bank's own statement, when there are any.
+		importId: uuid("import_id").references(() => statementImports.id),
+		evidenceId: uuid("evidence_id").references(() => documentVersions.id),
 		statement: jsonb("statement").$type<Reconciliation>().notNull(),
 		snapshot: jsonb("snapshot").$type<Reconciled>().notNull(),
 	},
 	(t) => [
 		index("reconciled_bank").on(t.bankId, t.endsOn),
-		uniqueIndex("active_statement")
-			.on(t.importId)
-			.where(sql`${t.reopenedAt} is null`),
+		index("reconciled_statement").on(t.importId),
+		index("reconciled_evidence").on(t.evidenceId),
 		check("reconciled_range", sql`${t.startsOn}<=${t.endsOn}`),
 	],
 );

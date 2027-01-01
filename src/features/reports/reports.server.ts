@@ -5,6 +5,7 @@ import {
 	association,
 	attempts,
 	bankAccounts,
+	bankMatches,
 	bankTransactions,
 	budgetRevisions,
 	deposits,
@@ -129,7 +130,7 @@ export async function buildReport(
 				detail: r.startsOn + " · " + r.endsOn,
 				date: r.endsOn,
 				amount: r.statement.closing,
-				statement: r.importId,
+				statement: r.importId ?? undefined,
 				reconciliation: r.id,
 			});
 			for (const [label, list] of [
@@ -148,6 +149,28 @@ export async function buildReport(
 					});
 		}
 	}
+	// Matches made while working on the next statement, as of the closing date.
+	const working = await tx
+		.select({
+			transactionId: bankMatches.transactionId,
+			lineId: bankMatches.lineId,
+		})
+		.from(bankMatches)
+		.innerJoin(
+			bankTransactions,
+			eq(bankTransactions.id, bankMatches.transactionId),
+		)
+		.where(
+			and(
+				view,
+				isNull(bankMatches.releasedAt),
+				lte(bankTransactions.occurredOn, to),
+			),
+		);
+	for (const m of working) {
+		bankMatched.add(m.transactionId);
+		lineMatched.add(m.lineId);
+	}
 	const exception = (label: string, row: Omit<Row, "label">) =>
 		reports.exceptions.push({ label, ...row });
 	if (!fundId) {
@@ -160,6 +183,7 @@ export async function buildReport(
 			if (
 				r.resolution === "advance" ||
 				r.resolution === "duplicate" ||
+				r.resolution === "excluded" ||
 				bankMatched.has(r.id)
 			)
 				continue;
@@ -215,18 +239,20 @@ export async function buildReport(
 		),
 	);
 	// An entry and its reversal never reach the bank when neither was matched.
+	// Each register decides for itself: a transfer may be matched in just one.
+	const register = (entryId: string, accountId: string) =>
+		`${entryId}/${accountId}`;
 	const settledEntries = new Set(
-		journal.filter((j) => lineMatched.has(j.line.id)).map((j) => j.entry.id),
+		journal
+			.filter((j) => lineMatched.has(j.line.id))
+			.map((j) => register(j.entry.id, j.line.accountId)),
 	);
 	const offset = new Set(
-		journal.flatMap(({ entry: e }) =>
-			e.reversalOf &&
-			known(e.reversalOf) &&
-			!settledEntries.has(e.id) &&
-			!settledEntries.has(e.reversalOf)
-				? [e.id, e.reversalOf]
-				: [],
-		),
+		journal.flatMap(({ entry: e, line: l }) => {
+			if (!e.reversalOf || !known(e.reversalOf)) return [];
+			const pair = [e.id, e.reversalOf].map((id) => register(id, l.accountId));
+			return pair.some((key) => settledEntries.has(key)) ? [] : pair;
+		}),
 	);
 	for (const item of journal) {
 		const { entry: e, line: l, kind } = item;
@@ -258,7 +284,11 @@ export async function buildReport(
 			totals.liabilities = total([totals.liabilities, natural]);
 		if (cash.has(l.accountId)) {
 			totals.cash = total([totals.cash, signed]);
-			if (e.kind !== "opening" && !lineMatched.has(l.id) && !offset.has(e.id))
+			if (
+				e.kind !== "opening" &&
+				!lineMatched.has(l.id) &&
+				!offset.has(register(e.id, l.accountId))
+			)
 				exception(
 					signed > 0 ? "Deposits in transit" : "Outstanding withdrawals",
 					{
@@ -304,6 +334,7 @@ export async function buildReport(
 			if (
 				kind === "expense" &&
 				e.kind !== "source" &&
+				!(e.kind === "fee" && e.sourceType === "bank-line") &&
 				!e.evidenceVersionId &&
 				!e.reversalOf &&
 				e.sourceType !== "payable.void"

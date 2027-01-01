@@ -1,7 +1,17 @@
-import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	getTableColumns,
+	gte,
+	isNotNull,
+	isNull,
+	lte,
+	sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "#/db";
-import { association, fiscalPeriods } from "#/db/schema";
+import { association, documentVersions, fiscalPeriods } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
 import {
 	authorize,
@@ -12,6 +22,7 @@ import {
 	type Tx,
 } from "../billing/context.server";
 import { requireBilling } from "../billing/model";
+import { visibleVersion } from "../documents/publications.server";
 import { plusDays } from "../payments/model";
 import { hasHome, today } from "../properties/access.server";
 import { rights } from "../vendors/rights.server";
@@ -39,7 +50,11 @@ export async function overview(actor: Actor) {
 			.where(view(actor));
 		requireBilling(access);
 		const history = await tx
-			.select()
+			.select({
+				...getTableColumns(reconciliations),
+				// Whether the person can open the attached statement.
+				attached: sql<boolean>`exists(select 1 from ${documentVersions} where ${documentVersions.id}=${reconciliations.evidenceId} and ${visibleVersion(actor, "statement")})`,
+			})
 			.from(reconciliations)
 			.where(view(actor))
 			.orderBy(desc(reconciliations.createdAt));
