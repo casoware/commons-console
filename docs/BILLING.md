@@ -41,7 +41,7 @@ Map receivables, unapplied payments, processor clearing and processor fees. An o
 
 Choose **My homes**. If you hold an office, choose **Homeowner** at the top of the screen first. Select a property by street address to see its balance, earliest unpaid installment, check instructions and statement. The outstanding total includes payments still processing. Wait for those payments to clear before paying that portion again. Confirm the property before continuing to online checkout.
 
-Approved co-owners see the same household obligation. Each person sees only their own receipts and the original invoices addressed to them. Switching properties clears any payment form in progress. Use **Forms and submission status** to follow requests and **Profile and notification settings** to review delivery preferences.
+Approved co-owners see the same household obligation. Each person sees only their own receipts and the original invoices addressed to them. Switching properties clears any payment form in progress. Use **Forms → Submissions** to follow requests and **Profile and notification settings** to review delivery preferences.
 
 ## Schedules and collections
 

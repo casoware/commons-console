@@ -30,7 +30,7 @@ Anybody with an account. Balances and invoices appear after your invitation to a
 
 ## Ask for something
 
-Use **Forms and submission status** to send a request and follow it. **Published records**, **Meetings** and **Messages and notifications** are linked from the same page.
+Open **Forms** in the menu to send a request. **Submissions** shows what became of it. **Documents**, **Meetings** and **Voting** are in the menu too, and the bell at the top has your notifications.
 
 ## Your account
 

@@ -4,7 +4,7 @@ Volunteers change. This is how the next one gets the work and the records.
 
 ## Change officers
 
-![Offices and access: the Treasurer’s term with the 25 rights the office holds, grouped by area](../images/offices-and-access.png)
+![Offices and access: the Treasurer’s term with the 22 rights the office holds, grouped by area](../images/offices-and-access.png)
 
 Needs `access · manage`.
 
@@ -37,17 +37,17 @@ Files from the assessor, the recording office and the state have their own types
 
 You can undo the latest batch in **Import history** while nothing depends on it.
 
-When all balances are in, open **Declare the opening complete** and enter each balance from your statements. They must equal the ledger. Give the date of each bank statement. An older one needs your acceptance. After that no batch can post.
+When all balances are in, open **Declare the opening complete** under **Import history** and enter each balance from your statements. They must equal the ledger. Give the date of each bank statement. An older one needs your acceptance. After that no batch can post.
 
-**Homes with no current owner** lists the homes that still need one.
+**Homes with no current owner**, in the same place, lists the homes that still need one.
 
 ## Export records
 
-With `custody · export` and the rights for the records themselves, open **Records custody**, choose a scope and dates, and press **Prepare package**. You get a ZIP with data, attachments and checksums. Holds and retention periods apply to saved packages.
+With `custody · export` and the rights for the records themselves, open **Records custody → Prepare a package**, choose a scope and dates, and press **Prepare package**. You get a ZIP with data, attachments and checksums under **Packages**. Holds and retention periods apply to saved packages.
 
 ## Check backups and jobs
 
-With `operations · view`, **Operations** shows background jobs, integrations and who is responsible for recovery. After you test a [backup and a restore](../DEPLOYMENT.md#back-up), record the result there. These records are your own statement; the application does not make the backup.
+With `operations · view`, **Operations** shows background work, integrations and who is responsible for recovery. After you test a [backup and a restore](../DEPLOYMENT.md#back-up), record the result there. These records are your own statement; the application does not make the backup.
 
 ## Limits
 

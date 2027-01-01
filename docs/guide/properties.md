@@ -50,7 +50,7 @@ A merge is refused when both records have an account, or when both voted in the 
 
 ## Delivery and access
 
-On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. The **Delivery** tab lists homes without a primary recipient or an approved login. If a person has no mailing address, paper mail goes to their home and is marked **Home address**. An owner recorded as absentee needs a mailing address of their own. **Delivery issues** on a person records bounced email and returned mail.
+On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. **Delivery** in the sidebar lists homes without a primary recipient or an approved login. If a person has no mailing address, paper mail goes to their home and is marked **Home address**. An owner recorded as absentee needs a mailing address of their own. **Delivery issues** on a person records bounced email and returned mail.
 
 ## Record a sale
 

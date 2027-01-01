@@ -59,7 +59,7 @@ Visitors have no puzzle to solve, and nothing is sent to another company. A subm
 - it arrived within 3 seconds after the form was opened, or
 - the answers hold more than 3 web addresses.
 
-The sender sees the usual confirmation. Nobody is told, no receipt is sent and the submission is not in the list. Reviewers find it in **Forms** under [**Submissions to check**](website-forms.md#submissions-to-check).
+The sender sees the usual confirmation. Nobody is told, no receipt is sent and the submission is not in the list. Reviewers find it in **Forms** under [**Set aside**](website-forms.md#submissions-to-check).
 
 A form is also tied to the browser it was opened in, with a cookie that holds a random value and ends with the browser session. It can be sent for 2 hours.
 

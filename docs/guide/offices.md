@@ -39,7 +39,7 @@ The last superuser cannot be removed, and nobody ends their own superuser right.
 
 1. **Create a position**, for example *Treasurer*, or a committee.
 2. **Appoint a person** with an expected end, such as the day of the next election.
-3. In the **Officer and committee register**, press **Apply a preset** at the office, choose one and press **Review changes**.
+3. Under **Offices and terms**, open the office, press **Apply a preset**, choose one and press **Review changes**.
 4. Read what it adds, what the office already holds and what it leaves alone. Press **Apply to Treasurer**.
 
 Nothing changes before the last step. If somebody changed the access of the office in the meantime, you review again.
@@ -51,7 +51,7 @@ Nothing changes before the last step. If somebody changed the access of the offi
 
 ## Decisions due
 
-A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every superuser. A superuser who works as board member sees it there too, and the button opens it as **Superuser**. Superusers also get a notification and an email, and again every 30 days until somebody decides.
+A term past its expected end is marked **Past its expected end**. It is listed under **Decisions due**, with which **Offices and access** opens while something waits, and on the **Overview** of every superuser. A superuser who works as board member sees it there too, and the button opens it as **Superuser**. Superusers also get a notification and an email, and again every 30 days until somebody decides.
 
 | Choose | What happens |
 |---|---|
@@ -125,7 +125,7 @@ A right has no end. Two kinds of rights can have one, because somebody chose it 
 
 A right for a board member has an expected end like a term, and is listed under **Decisions due** when that day has passed.
 
-![A Treasurer’s term with the 25 rights the office holds, grouped by area](../images/offices-and-access.png)
+![A Treasurer’s term with the 22 rights the office holds, grouped by area](../images/offices-and-access.png)
 
 Open **Holds … rights** at an office to see its rights by area and the ones that stop by themselves. **Revoke** under **All grants** ends one at once.
 
