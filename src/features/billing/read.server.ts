@@ -6,17 +6,20 @@ import {
 	getTableColumns,
 	isNotNull,
 	isNull,
+	type SQL,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
 import { db } from "#/db";
 import {
+	archiveRecords,
 	association,
 	bankAccounts,
 	documentVersions,
 	funds,
 	journalEntries,
 	ledgerAccounts,
+	migrationRuns,
 	people,
 	user,
 } from "#/db/schema";
@@ -28,7 +31,7 @@ import {
 } from "#/features/properties/access.server";
 import { attachable } from "../documents/publications.server";
 import { pending } from "../payments/authorization.server";
-import { balances, policy, roster } from "./context.server";
+import { balances, policy, roster, type Tx } from "./context.server";
 import { undelivered } from "./delivery.server";
 import { requireBilling } from "./model";
 import {
@@ -59,6 +62,41 @@ export function homeBilling(
  and not exists(select 1 from title_participant t join title_change sale on sale.id=t.transfer_id where t.relationship_id=holder.id and t.role='incoming' and sale.created_at>${recorded})
  and holder.starts_on<=${issue} and holder.starts_on<=${today} and (holder.ends_on is null or holder.ends_on>${today}))`;
 }
+
+// Payments taken before the move to this application. They are history: no
+// receipt, no allocation and no deposit stands behind them here.
+export function importedPayments(tx: Pick<Tx, "select">, visible: SQL) {
+	return tx
+		.select({
+			id: archiveRecords.id,
+			propertyId: archiveRecords.propertyId,
+			lot: archiveRecords.lot,
+			date: archiveRecords.day,
+			amount: archiveRecords.cents,
+			label: archiveRecords.label,
+			reference: archiveRecords.external,
+			details: archiveRecords.details,
+		})
+		.from(archiveRecords)
+		.innerJoin(migrationRuns, eq(migrationRuns.id, archiveRecords.runId))
+		.where(
+			and(
+				visible,
+				eq(archiveRecords.category, "payment"),
+				isNotNull(archiveRecords.cents),
+				isNull(archiveRecords.undoneAt),
+			),
+		)
+		.orderBy(desc(archiveRecords.day), asc(archiveRecords.external));
+}
+// A resident sees the payments of their own profile for a home they may view.
+export const ownImported = (actor: Actor) =>
+	sql<boolean>`${homeBilling(
+		actor,
+		archiveRecords.propertyId,
+		archiveRecords.day,
+		migrationRuns.createdAt,
+	)} and ${ownsProfile(actor, archiveRecords.personId)}`;
 
 export async function residentBilling(actor: Actor) {
 	const visible = sql<boolean>`${homeBilling(actor, invoices.propertyId, invoices.issueDate)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
@@ -96,6 +134,15 @@ export async function residentBilling(actor: Actor) {
 				);
 			return {
 				payments,
+				imported: (await importedPayments(tx, ownImported(actor))).map(
+					({ id, propertyId, date, amount, label }) => ({
+						id,
+						propertyId,
+						date,
+						amount: amount ?? 0,
+						label,
+					}),
+				),
 				rows: rows.map((row) => ({
 					id: row.id,
 					propertyId: row.propertyId,
@@ -192,6 +239,7 @@ export async function readBilling(actor: Actor) {
 					.from(receipts)
 					.where(view)
 					.orderBy(desc(receipts.createdAt)),
+				imported: await importedPayments(tx, view),
 				allocations: await tx.select().from(allocations).where(view),
 				deliveries: await tx
 					.select()

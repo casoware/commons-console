@@ -56,6 +56,9 @@ export function HomeBilling({
 	const history = data.payments
 		.filter((payment) => payment.propertyId === home.id)
 		.sort((a, b) => b.date.localeCompare(a.date));
+	const imported = data.imported.filter(
+		(payment) => payment.propertyId === home.id,
+	);
 	const open = bills.filter((row) => row.remaining > 0);
 	const outstanding = total(open.map((row) => row.remaining));
 	const processing = total(bills.map((row) => row.processing));
@@ -200,7 +203,7 @@ export function HomeBilling({
 			)}
 			<section className={card}>
 				<h3 className="text-base font-semibold">My payment history</h3>
-				{history.length ? (
+				{history.length || imported.length ? (
 					history.map((row) => (
 						<p key={row.id}>
 							<Pdf
@@ -213,6 +216,12 @@ export function HomeBilling({
 				) : (
 					<p>No receipts for this property.</p>
 				)}
+				{imported.map((row) => (
+					<p key={row.id} className="tabular-nums">
+						{row.date} · {formatAmount(row.amount)} · {row.label} · Imported
+						from earlier records
+					</p>
+				))}
 			</section>
 		</section>
 	);

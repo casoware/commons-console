@@ -348,8 +348,15 @@
     {
       "idx": 49,
       "version": "7",
-      "when": 1798772749727,
-      "tag": "0049_account_lifecycle",
+      "when": 1798773034878,
+      "tag": "0049_sticky_quicksilver",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798774082967,
+      "tag": "0050_account_lifecycle",
       "breakpoints": true
     }
   ]

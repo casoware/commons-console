@@ -1,35 +1,94 @@
 # Migration and records custody
 
-Open Migration with association-wide migration.manage and properties.view in the same context. Only operators with both grants can see or download originals, row details and decisions. These grants cover every staged source, including financial originals. Limit them to named migration staff.
+Open **Migration** with association-wide migration.manage and properties.view in the same context. Only operators with both grants can see or download originals, row details and decisions. These grants cover every staged source, including financial originals. Limit them to named migration staff.
 
-1. Stage each original with its source label. UTF-8 CSV and XLSX tables can be mapped. Preserve PDFs, unconverted exports and other supporting files as references. Keep a reference copy of any original you need to convert. The private store verifies the SHA-256 digest. Uploading identical content of the same kind returns the same record.
-2. Choose the sheet, header and last row. Check the suggested columns. Map stable person, lot and source row IDs wherever available and store IDs as text to retain leading zeroes. Review addresses, co-owners and source totals. Each mapping retains its original.
-3. Resolve each conflict explicitly. Compare normalized names and addresses to the current roster. Link a known person, correct the proposed identity or exclude a duplicate with a reason. Preserve separate identities for co-owners. Decisions have a revision, actor and office context.
-4. Independently enter counts for source records, distinct lots, distinct people and exclusions. Include the control amount if mapped. Resolve disagreements and refresh if the roster changed. Confirming the preview records the comparison. It never applies roster changes, creates accounts, posts balances or sends messages.
+The order that works: homes and people, the chart of accounts, open charges and balances, then history. Each file goes through the same steps: add it, choose the columns, rehearse, apply.
 
-A table can contain up to 5,000 rows and 64 columns per sheet, 4,096 characters per cell, and 4 MiB of input. Workbooks support up to 32 sheets, 200,000 cells, 384 archive entries and 16 MiB expanded. Reference files can be up to 16 MiB. Split larger exports into labeled parts and reconcile the parts to the source.
+## Add files
 
-## Apply the migration
+Add the exports as the earlier system wrote them. Tables are UTF-8 CSV or XLSX. Everything else, such as PDF statements, is kept as a supporting file. Give files that belong together the same source, and add supporting files with the export that names them. The private store records a SHA-256 digest. Adding identical content of the same kind returns the same record.
 
-Choose an agreed cutover date and cite the approval or source reference. The first applied batch fixes the date and strategy for this installation. Prepare and reconcile a disposable rehearsal before importing live records.
+A table can contain up to 5,000 rows and 64 columns per sheet, 4,096 characters per cell, and 4 MiB of input. Workbooks support up to 32 sheets, 200,000 cells, 384 archive entries and 16 MiB expanded. Supporting files can be up to 16 MiB. Split larger exports into labeled parts and compare the parts with the source.
 
-1. Under **Import and archive**, select a confirmed roster mapping, the kind of new legal parties and an effective start for missing dates. Split distinct party kinds into separate batches. Include all co-owners together. Use a stable source row ID and person ID across files. Applying requires `properties.correct` as well as both migration grants. The application rechecks the roster snapshot and creates people, lots and dated ownership links. It preserves existing contacts when linking a known person. Confirm the billing recipient, delivery preferences, contact permissions and invitation eligibility separately.
-2. Map historical sheets using the original column headings. Include a category, stable ID unique within category, ISO date through cutover, and label. Put narrative content in details. Attach a staged reference file by its SHA-256 digest in the attachment column. The server verifies attachments before applying, up to 256 MiB per batch. Use gap rows to record omissions.
-3. Combine all money postings into **one worksheet**, with an active fund code, debit and credit account codes and positive whole USD cents per pair. The posting period must be open. An existing entry on or before cutover blocks this import. Obtain `accounting.view` and `accounting.post`. Confirm the association name, remittance, billing policy and posting mappings first.
-4. Compare preview counts and each side of the journal to independent source totals. Confirm included rows, debit cents and distinct attachments. The server rechecks the source, permissions, current setup and totals. Each batch commits together. If interrupted, reopen the source and retry the same settings. A saved receipt identifies completed work.
+## Choose the columns
 
-| Category | Treatment |
+Common headings are recognized. For each field, choose one of these:
+
+- a column
+- several columns combined, such as first and last name or street, city, state and ZIP
+- a part of a column, before or after a separator
+- the same value for every row, such as a fund or a start date
+
+A date or a choice can also have a value for blank cells. Fields with fixed choices, such as relationship or record type, list every word in the file so that you can say what it means. Choose the order of day and month for the file. Dates with the year first are always read.
+
+Below each field are values as the import will read them and the number of rows that fail. A warning appears if rows have more values than headings, which usually means that the headings are one column off.
+
+## Homes and people
+
+1. Map the street address. A row without a name adds the home without an owner, and the home stays in **Homes with no current owner** until it has one.
+2. Map the relationship (owner, tenant, other resident) and the party type (individual, trust, company or other entity), or leave them out if every row is an individual owner. One row can hold up to four people.
+3. People know a home by its address. The lot ID is an internal key. Map it if the file has one. Otherwise homes are numbered in the order of the file, from the number you choose.
+4. Review the rows. A row that is already on record adds nothing. One more owner for a home that has an owner needs a decision for that row. So does a name or address that resembles a record. Link the person, correct the row, or leave it out with a reason. Each decision keeps its actor and office.
+5. Count the rows, homes, people, homes with no owner and rows left out in the source, and enter them. Include the control amount if you mapped one. Confirming saves the comparison and adds nothing to the roster.
+6. Rehearse and apply the batch. This needs `properties.correct`. If the roster changed after you confirmed, review the rows again first.
+
+The batch can make the first owner of each home its billing contact and record contact preferences. It never creates an account, an invitation, a charge or a message.
+
+## Chart of accounts
+
+Map the name and type of each account. Accounts without a code get a suggested one. An account that others name as their parent is a heading and is left out, and so is a name that is already in the chart. This needs `accounting.view` and `accounting.correct`.
+
+## Charges, payments and other records
+
+First set up the association's name and remittance address, funds, accounts, posting rules, billing settings and an open accounting period. Rows that post need `accounting.view` and `accounting.post`.
+
+Choose **Agreed opening balances** or **Full history**, and the cutover, which is the last day kept in the earlier system. Batches with money must agree on both. Homes, people and documents fix neither. You can import as many worksheets as you need until you declare the opening complete. Other postings on or before the cutover block the import.
+
+Every row needs a record type, an ID that is unique within the type, and a date through the cutover. Use the due date if the file has no other. Amounts can have a currency sign and separators. Homes are matched by address or lot ID. An open charge goes to the person named in the row, else to the billing contact, else to the only owner. If a home has several owners, you can choose the first one listed.
+
+| Record type | Treatment |
 | --- | --- |
-| invoice | Open amount only. Match lot and person IDs from the roster. Supply original date and due date. Debit mapped receivables and credit equity for opening balances or income for history. |
-| credit | Unapplied credit for the matched person and lot. Debit equity for opening balances or the source asset for history. Credit mapped unapplied payments. |
-| opening | Opening strategy only. Enter the bank and other agreed balances at cutover against equity. Exclude separately imported open balances. |
-| journal | Full history only. Enter remaining historical postings as balanced pairs, excluding the amounts already represented by invoice, credit and payment rows. |
-| payment | Settled payments. Under full history, post each pair. Under opening balances, omit the account and fund codes to preserve payment history in the archive. |
-| vendor | The label becomes the legal and display name. Details become vendor notes. Requires vendors.view and vendors.correct. Keep private banking information out of notes. |
-| budget, statement, document, notice | Searchable private records, optionally with original evidence. No publication or notification. |
-| request, gap | Track open work and record a resolution, or explain a missing part of the source. |
+| Open charge | The open amount only. Debits receivables and credits equity for opening balances or income for full history. |
+| Credit held for an owner | Debits equity for opening balances or the source asset for full history. Credits unapplied payments. |
+| Opening balance | Opening balances only. Bank and other agreed balances against equity. Leave out receivables and credits that you import as their own rows. |
+| Past journal posting | Full history only. The remaining postings as balanced pairs, without amounts already in charges, credits and payments. |
+| Payment received | Under full history, posts each pair. Under opening balances, it is kept as history and posts nothing. |
+| Vendor | The description becomes the name and the details become notes. Needs `vendors.view` and `vendors.correct`. Keep bank details out of notes. |
+| Budget, statement, document, notice | Private records you can search, with an optional supporting file. Nothing is published or sent. |
+| Request, gap | Open work with a recorded resolution, or an explanation of a missing part of the source. |
 
-Under opening balances, the ledger uses the cutover date while preserving original billing dates. Under full history the date is the posting date. Use dedicated rows for open receivables and held credit controls. Imported invoices have private balance copies, retain the original reference and can be settled in Billing. Scheduled reminders, automatic penalties, recurrence and autopay enrollment are disabled for them. Imported credits cannot be deposited a second time.
+A charge can be split into assessment, late fees and legal cost, from columns or for one row in the rehearsal. Each part becomes its own line on the invoice. A row with a zero amount, or a word you marked **Leave out**, is left out and counted.
+
+To attach a supporting file, map the column with its name. A batch can attach up to 256 MiB.
+
+Under opening balances the ledger uses the cutover date and the invoice keeps its original dates. Under full history the original date is the posting date. Imported invoices can be paid in Billing. They get no reminders, penalties, recurrence or automatic payment. Imported credits cannot be deposited again.
+
+Imported payments appear in **Billing**, under **Payments**, marked as imported. Residents with approved access see their own in the history of their home.
+
+## Rehearse and apply
+
+A rehearsal runs the whole batch and then discards it. It shows the records it would add, the postings by fund and account, and the outcome of every row. Problems are listed by row. You can leave a row out with a reason and rehearse again.
+
+To apply, enter the totals of your source. The server checks the source, permissions, setup and totals again. A batch is applied completely or not at all. If the connection breaks, try the same step again: a batch is applied only once.
+
+## Undo a batch
+
+Only the latest batch can be undone, with a reason, by a person who may correct the records it added. Each posting gets its own reversal on the original date, and the invoices are voided. Nothing posted is changed or removed. Records that were never posted are removed, and the audit trail keeps what was undone.
+
+Undo is refused, with the reason, in these cases:
+
+- a later batch exists
+- a payment is applied to an invoice, or a credit is used
+- an entry is matched to the bank
+- the accounting period is closed
+- the opening is declared complete and the batch posted
+- something else uses a record of the batch
+
+Posted history names its homes and people. After a batch with charges, the homes batch before it therefore stays, even if the charges are undone.
+
+## Declare the opening complete
+
+Enter the balance of each account in each fund at the cutover, from bank statements and the reports of the earlier system. Under opening balances, equity is the offset and is not asked for. Every balance must equal the ledger. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post. Record corrections in Billing or Accounting.
 
 ## Records custody
 

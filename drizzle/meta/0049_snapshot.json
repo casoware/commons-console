@@ -1,5 +1,5 @@
 {
-  "id": "38edd862-64f2-4382-b8eb-3857e2374d5a",
+  "id": "c81fce44-e936-43e1-a067-5fca626eb362",
   "prevId": "92b7409b-369a-434f-82ff-21f244e616ae",
   "version": "7",
   "dialect": "postgresql",
@@ -6395,18 +6395,6 @@
           "notNull": true,
           "default": false
         },
-        "signed_in_by": {
-          "name": "signed_in_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "active_organization_id": {
           "name": "active_organization_id",
           "type": "text",
@@ -7848,13 +7836,6 @@
         },
         "email_verified": {
           "name": "email_verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "password_by_mail": {
-          "name": "password_by_mail",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -9526,53 +9507,6 @@
           "value": "\"account_recovery\".\"target_id\"<>\"account_recovery\".\"custodian_id\" and \"account_recovery\".\"expires_at\">\"account_recovery\".\"approved_at\" and (\"account_recovery\".\"completed_at\" is null or \"account_recovery\".\"cancelled_at\" is null)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.account_attempt": {
-      "name": "account_attempt",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "count": {
-          "name": "count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resets_at": {
-          "name": "resets_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "account_attempt_reset": {
-          "name": "account_attempt_reset",
-          "columns": [
-            {
-              "expression": "resets_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.receipt_allocation": {
@@ -16514,6 +16448,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -16534,6 +16474,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"archive_record\".\"undone_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -16573,6 +16514,27 @@
           "columns": [
             {
               "expression": "attachment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "archive_property": {
+          "name": "archive_property",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "category",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -16709,6 +16671,101 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.migration_opening": {
+      "name": "migration_opening",
+      "schema": "",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "office_id": {
+          "name": "office_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "strategy": {
+          "name": "strategy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cutover": {
+          "name": "cutover",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agreement": {
+          "name": "agreement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "controls": {
+          "name": "controls",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "migration_opening_actor_id_user_id_fk": {
+          "name": "migration_opening_actor_id_user_id_fk",
+          "tableFrom": "migration_opening",
+          "tableTo": "user",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "migration_opening_office_id_office_id_fk": {
+          "name": "migration_opening_office_id_office_id_fk",
+          "tableFrom": "migration_opening",
+          "tableTo": "office",
+          "columnsFrom": [
+            "office_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "migration_opening_single": {
+          "name": "migration_opening_single",
+          "value": "\"migration_opening\".\"singleton\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.migration_run": {
       "name": "migration_run",
       "schema": "",
@@ -16774,6 +16831,30 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
+        },
+        "created": {
+          "name": "created",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undone_by": {
+          "name": "undone_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undo_reason": {
+          "name": "undo_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -16794,22 +16875,23 @@
             }
           ],
           "isUnique": true,
+          "where": "\"migration_run\".\"undone_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "migration_financial": {
-          "name": "migration_financial",
+        "migration_snapshot": {
+          "name": "migration_snapshot",
           "columns": [
             {
-              "expression": "financial",
+              "expression": "snapshot",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"migration_run\".\"financial\"",
+          "where": "\"migration_run\".\"undone_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -16854,20 +16936,30 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "migration_run_undone_by_user_id_fk": {
+          "name": "migration_run_undone_by_user_id_fk",
+          "tableFrom": "migration_run",
+          "tableTo": "user",
+          "columnsFrom": [
+            "undone_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "migration_run_snapshot_unique": {
-          "name": "migration_run_snapshot_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "snapshot"
-          ]
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "migration_undone": {
+          "name": "migration_undone",
+          "value": "num_nonnulls(\"migration_run\".\"undone_at\",\"migration_run\".\"undone_by\",\"migration_run\".\"undo_reason\") in (0,3)"
         }
       },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.migration_source": {

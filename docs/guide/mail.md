@@ -17,6 +17,8 @@ Linked records also need `correspondence · view`, and `correspondence · manage
 
 ## Set up a mailbox
 
+![Mailbox settings for a shared address that is not connected yet: the name shown to recipients, IMAP and SMTP servers, sign-in, folders, and buttons to test and save the connection](../images/mailbox-setup.png)
+
 1. In **Offices and access**, open **Shared addresses** and create the mailbox with its address and aliases. Everybody with access to a mailbox sees all of its aliases.
 2. In **Inbox**, select the mailbox and open **Mailbox settings and handoff**. Enter the servers, user name and password your mail provider gave you.
 3. Press **Test connection**. When every line says OK, press **Save connection**. Mail arrives within five minutes and then every five minutes.
@@ -26,7 +28,7 @@ Whoever runs the server can also [connect it from the command line](../SHARED-MA
 
 ## Daily work
 
-![The shared inbox: a queue of open conversations beside one resident message about a street light, with status, linked records and reply actions](../images/shared-inbox.png)
+![The shared inbox: a queue of open conversations beside one resident message about a street light, with status, linked records and the last sync of each mailbox](../images/shared-inbox.png)
 
 1. Open **Inbox**, pick a mailbox and a queue such as *Assigned to me* or *Follow-up due*.
 2. Open a conversation, set its status, assignee, tags and follow-up date.
