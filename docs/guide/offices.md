@@ -74,7 +74,7 @@ A third choice holds the rights that were granted to the person instead of an of
 
 After signing in, somebody in office starts as board member, everybody else as homeowner, and a superuser as superuser. Under **Account security**, **Acting as**, each person can choose another start. It counts as long as they have it. An office whose term somebody ended no longer does.
 
-Every change records one office and the person who acted. The application takes the office whose right was used. If the change belongs to an office, such as a document that the Secretary keeps, it is that one.
+Every change records one office and the person who acted. The application takes the office whose right was used. If the change belongs to an office, such as a matter that the Secretary handles, it is that one.
 
 Rules that need two people look at the person. Two offices held by one person never count as two.
 

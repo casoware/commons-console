@@ -70,7 +70,7 @@ The menu shows only the areas you have a grant for. If you grant rights one by o
 | Accounting and Billing | `accounting · view`, then `post`, `correct` and others as needed |
 | Vendors | `vendors · view`, and `payables` actions for bills |
 | Shared mail | `mailbox · view` and others, for one mailbox each |
-| Documents | `documents · correct` to upload, `documents · publish` to release, `documents · view` to read releases |
+| Documents | `documents · view` to read everything on the board, `documents · correct` to add files and arrange folders, `documents · publish` to open them to members or the public |
 | Website and forms | `site · publish`, `forms · manage`, `forms · review` |
 
 ### People without a home
@@ -100,7 +100,7 @@ The website, public forms, public meetings and **Public records** stay closed to
 2. Put in your own welcome, words about the community and photos, and press **Publish**.
 3. Turn off the pages you do not need under **Menu and footer**.
 4. Publish the forms people look for on the website: *Contact the board*, *Closing information request* and *New owner registration*. Start each from its template and choose the audience **Public**.
-5. Release your rules, minutes and budgets to the public under **Documents**.
+5. Put your rules, minutes and budgets in folders under **Documents** and make those **Public** that everybody may read.
 
 [Website and forms](guide/website-forms.md) explains each step.
 

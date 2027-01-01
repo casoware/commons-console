@@ -24,7 +24,7 @@ One installation holds one association. It serves three kinds of people:
 | [Billing](guide/billing.md) | Issue assessments and invoices, record payments and deposits, follow up on overdue balances |
 | [Accounting](guide/accounting.md) | Post by fund, budget, reconcile bank statements, close a period |
 | [Vendors](guide/vendors.md) | Compare bids, track service and renewals, approve bills, record payments |
-| [Documents](guide/documents.md) | Keep every revision and publish to selected audiences |
+| [Documents](guide/documents.md) | Folders that show who can open each file |
 | [Shared mail](guide/mail.md) | Work a common mailbox, assign conversations, record calls and letters |
 | [Website and forms](guide/website-forms.md) | Publish pages, collect requests, review them and follow up |
 | [Meetings and voting](guide/meetings-voting.md) | Agendas, minutes, notices and votes |
