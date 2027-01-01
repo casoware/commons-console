@@ -31,13 +31,25 @@ Tokens cover background/foreground, card/popover and their foregrounds, primary/
 | Part | Where | Holds |
 |---|---|---|
 | Tokens | `src/theme.css`, generated | Every color, font, radius and shadow |
-| Character | `src/themes/<name>.css`, written by hand | Panel rules, control states and the strip under the header. Only tokens, no colors |
+| Character | `src/themes/<name>.css`, written by hand | The frame of `theme-panel`, control states and the strip under the header. Only tokens, no colors |
 
 `<html data-theme>` names the active theme, from `activeTheme` in the generated policy. A character file applies only under its own name, so a theme without one shows plain panels. A theme picker would change that attribute and the token set, and nothing else.
 
 Use tokens in components. `bg-primary` is a fill. `text-primary` is `--primary-ink`, a shade dark or light enough to read. When an import has no `primary-ink`, it uses its own primary. Success and warning have tokens of their own.
 
 The drawings in `public/site` ship with the application. Pages show a part of one by its view box: autumn by day in light mode, winter by night in dark mode.
+
+## Surfaces
+
+The signed-in application is quiet. Dividers are `--hairline`, a light share of `--border`. Controls keep the full `--input` color, so they stay easy to see.
+
+| Need | Use |
+|---|---|
+| A part of a page | `surface`: a divider and space above. On a public page it is a plain card. |
+| Rows | `divide-y`, with `border-y` around the list |
+| A real boundary, such as a dialog or an editor | `rounded-lg border bg-card` |
+| The one thing that must not be missed | `Frame`, at most once on a screen. Only this and `theme-panel` carry the frame of the theme. |
+| A control in a toolbar | `field` or `icon-button`, with a `title` and an accessible name |
 
 ## Color mode and hydration
 

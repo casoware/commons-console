@@ -11,7 +11,7 @@ Needs `access · manage`.
 1. In **[Offices and access](offices.md)**, **Appoint a person** to the same position and tick **End the term of …**. The former officer keeps access until the new term starts and loses it then. Grants belong to the position, so the successor gets them.
 2. If nobody follows yet, decide whether the former officer stays for now or press **End term**. A term does not run out by itself. [Decisions due](offices.md#decisions-due) lists the ones past their expected end.
 3. Revoke any personal grants the former officer still holds.
-4. In **Inbox**, open **Mailbox settings and handoff** and transfer open conversations.
+4. In **Inbox**, open **Mailbox settings** and transfer open conversations.
 5. Have the new officer save the settings that run under an officer's authority, such as the bank feed and online payments. Mail sync continues by itself.
 
 To transfer administration, grant the successor the role **administrator** with **access · manage**. The successor then revokes yours. You cannot revoke your own.

@@ -102,7 +102,7 @@ Use this for a board member who would rather not do it. Open the person under **
 | Name | Shown wherever the application says who did something |
 | Signature | Below every message from a shared mailbox. The preview shows how a reply ends for each of their mailboxes |
 | Notices | What they hear about, in the application and by email, for all mailboxes or for one |
-| Acting as | The office they act for after signing in |
+| Acting as | Whether they start as board member or as homeowner after signing in. For an administrator, as administrator. |
 | Inbox | The mailbox and folder that the inbox opens with |
 
 The person gets one notice in the application that you changed something, at most once an hour. Their **Account history** lists every change with your name and the date, and they can change it back. Your own account is not among these. Change it under **Account security**.

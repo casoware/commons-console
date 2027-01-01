@@ -4,7 +4,7 @@ A library that keeps every version and shows each one only to the people it was 
 
 ## Who can do what
 
-Documents belong to an office, not to the person who uploaded them. Act for your offices, not for your personal account, under **Acting as** first.
+Documents belong to an office, not to the person who uploaded them. Choose **Board member** at the top of the screen first.
 
 | Task | Who |
 |---|---|
