@@ -4,8 +4,10 @@ import {
 	desc,
 	eq,
 	inArray,
+	isNotNull,
 	isNull,
 	ne,
+	or,
 	type SQL,
 	type SQLWrapper,
 	sql,
@@ -15,6 +17,8 @@ import type { db } from "#/db";
 import {
 	auditEvents,
 	accessGrants as grants,
+	invitations,
+	propertyRelationships as links,
 	mailboxes,
 	mailPeople,
 	noticeChoices,
@@ -57,6 +61,7 @@ import {
 	turned,
 } from "../notifications/catalog";
 import { wants } from "../notifications/choices.server";
+import { invitedHomes } from "../properties/access.server";
 import { readName } from "../site/name.server";
 import {
 	type As,
@@ -75,7 +80,7 @@ import {
 
 type Database = typeof db;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-type Reader = Pick<Database, "select">;
+type Reader = Pick<Database, "select" | "selectDistinct">;
 const unavailable =
 	"These settings are not available. The person may have left, or your access has changed.";
 function ensure(ok: unknown, message = unavailable): asserts ok {
@@ -213,6 +218,8 @@ const concerns: Record<NoticeKey, SQL> = {
 	"matters.added": elevated(person),
 	"access.review": holdsAny("access.manage"),
 	"properties.review": holdsAny("properties.correct"),
+	"homes.request": sql`(${holdsAny("properties.approve")} or ${holdsAny("properties.correct")})`,
+	"homes.decision": sql`exists(select 1 from home_invitation i where i.user_id=${person})`,
 	"accounting.bank-feed": holdsAny("accounting.correct"),
 	"meeting.reminder": holdsAny("meetings.view"),
 	"vendor.reminder": holdsAny("vendors.view"),
@@ -307,7 +314,7 @@ export async function readSettings(
 			mailboxId: boxes.find((b) => b.id === row.mailboxId)?.id ?? null,
 			folder: row.folder ?? "open",
 		} satisfies InboxStart,
-		history: await history(database, allowed, userId),
+		history: await history(database, a, allowed, userId),
 	};
 }
 export type PersonalSettings = NonNullable<
@@ -337,6 +344,14 @@ const events: Record<string, string> = {
 	"account.close": "Account closed",
 	"account.reopen": "Account opened again",
 };
+// Requests for a home are about an invitation. The history names the home.
+const homeEvents: Record<string, (home: string) => string> = {
+	"household.invite": (home) => `Invited to ${home}`,
+	"household.claim": (home) => `Access to ${home} asked for`,
+	"household.approve": (home) => `Access to ${home} approved`,
+	"household.refuse": (home) => `Access to ${home} not approved`,
+	"household.revoke": (home) => `Invitation or access to ${home} withdrawn`,
+};
 type Stored =
 	| Exclude<Changed, { setting: "notices" }>
 	| ({
@@ -346,7 +361,7 @@ type Stored =
 	  } & Choice)
 	| { setting: "notices"; mailboxId: string; same: true };
 const actor = alias(user, "actor");
-async function history(reader: Reader, allowed: SQL, userId: string) {
+async function history(reader: Reader, a: Actor, allowed: SQL, userId: string) {
 	const rows = await reader
 		.select({
 			id: auditEvents.id,
@@ -355,18 +370,40 @@ async function history(reader: Reader, allowed: SQL, userId: string) {
 			by: actor.name,
 			self: sql<boolean>`coalesce(${auditEvents.actorId}=${userId},false)`,
 			metadata: auditEvents.metadata,
+			homeId: links.propertyId,
 		})
 		.from(auditEvents)
 		.leftJoin(
 			actor,
 			and(eq(auditEvents.actorType, "user"), eq(actor.id, auditEvents.actorId)),
 		)
+		.leftJoin(
+			invitations,
+			and(
+				eq(auditEvents.subjectType, "invitation"),
+				sql`${invitations.id}::text=${auditEvents.subjectId}`,
+				eq(invitations.userId, userId),
+			),
+		)
+		.leftJoin(links, eq(links.id, invitations.relationshipId))
 		.where(
 			and(
 				allowed,
-				eq(auditEvents.subjectType, "user"),
-				eq(auditEvents.subjectId, userId),
-				inArray(auditEvents.action, Object.keys(events)),
+				or(
+					and(
+						eq(auditEvents.subjectType, "user"),
+						eq(auditEvents.subjectId, userId),
+						inArray(auditEvents.action, Object.keys(events)),
+					),
+					and(
+						isNotNull(invitations.id),
+						// Helping with an account does not show somebody's homes.
+						userId === a.userId
+							? undefined
+							: can(a, "properties.view", { propertyId: links.propertyId }),
+						inArray(auditEvents.action, Object.keys(homeEvents)),
+					),
+				),
 			),
 		)
 		.orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
@@ -384,15 +421,23 @@ async function history(reader: Reader, allowed: SQL, userId: string) {
 				.from(mailboxes)
 				.where(and(allowed, inArray(mailboxes.id, [...new Set(ids)])))
 		: [];
-	return rows.map(({ metadata, action, ...row }) => ({
+	const homes = rows.some((row) => row.homeId)
+		? await invitedHomes(reader, userId)
+		: undefined;
+	return rows.map(({ metadata, action, homeId, ...row }) => ({
 		...row,
+		// The board decides about homes, whoever acted for it. The audit record
+		// has the name.
+		by: homeId ? null : row.by,
 		as: (metadata.as ?? null) as As | null,
 		text:
-			action === "access.level"
-				? metadata.level
-					? "Made an Administrator"
-					: "No longer an Administrator"
-				: events[action],
+			homeId && action in homeEvents
+				? homeEvents[action](homes?.get(homeId) ?? "a home")
+				: action === "access.level"
+					? metadata.level
+						? "Made an Administrator"
+						: "No longer an Administrator"
+					: events[action],
 		changes: stored(metadata).map((c): Changed => {
 			if (!("mailboxId" in c) || !c.mailboxId) return c as Changed;
 			const { mailboxId, ...rest } = c;

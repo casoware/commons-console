@@ -1,18 +1,21 @@
 import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import { type Actor, can, verified } from "#/features/access/access.server";
-import { enrolled } from "#/features/access/access-sql.server";
 import { PublicError } from "#/lib/public-error";
 import {
 	canViewHome,
 	currentLink,
 	type Database,
+	globalManager,
 	hasHome,
 	homeAddress,
+	invitedHomes,
 	ownsProfile,
+	pendingCheck,
 	today,
 } from "./access.server";
 import { namedHomes } from "./address";
+import { capacities } from "./capacity";
 import {
 	contactChoices as choices,
 	deliveryContacts as contacts,
@@ -23,12 +26,6 @@ import {
 	people,
 	properties,
 } from "./schema";
-
-export const globalManager = (actor: Actor) =>
-	and(can(actor, "properties.view"), can(actor, "properties.correct"));
-export const pendingCheck = sql<boolean>`${invites.revokedAt} is null and ${invites.approvedAt} is null and ${invites.expiresOn}>${today}
- and ${enrolled(user.id)} and lower(${user.email})=${invites.email} and lower(${people.email})=${invites.email}
- and ${currentLink} and ${properties.status}='active'`;
 
 async function profiles(db: Database, actor: Actor, staff: boolean) {
 	const authorized = staff
@@ -64,6 +61,8 @@ async function profiles(db: Database, actor: Actor, staff: boolean) {
 			mailingAddress: corrections.mailingAddress,
 			accepted: corrections.accepted,
 			createdAt: corrections.createdAt,
+			// Nobody decides about their own.
+			own: sql<boolean>`${corrections.createdBy}=${actor.userId}`,
 		})
 		.from(corrections)
 		.innerJoin(people, eq(people.id, corrections.personId))
@@ -115,6 +114,7 @@ export async function delivery(
 			relationshipId: invites.relationshipId,
 			propertyId: links.propertyId,
 			expiresOn: invites.expiresOn,
+			own: sql<boolean>`${invites.userId}=${actor.userId}`,
 			status: sql<
 				"revoked" | "expired" | "approved" | "claimed" | "invited"
 			>`case
@@ -182,9 +182,11 @@ export async function directory(db: Database, actor: Actor) {
 
 export async function resident(db: Database, actor: Actor) {
 	if (actor.officeId) throw new PublicError("Choose Homeowner at the top");
-	const invitations = await db
+	const invited = await db
 		.select({
 			id: invites.id,
+			propertyId: links.propertyId,
+			role: links.role,
 			expiresOn: invites.expiresOn,
 			claimedAt: invites.claimedAt,
 		})
@@ -195,6 +197,7 @@ export async function resident(db: Database, actor: Actor) {
 		.innerJoin(properties, eq(properties.id, links.propertyId))
 		.where(and(eq(invites.userId, actor.userId), verified(actor), pendingCheck))
 		.orderBy(asc(invites.createdAt));
+	const names = await invitedHomes(db, actor.userId);
 	const homes = await db
 		.select({
 			id: properties.id,
@@ -220,8 +223,15 @@ export async function resident(db: Database, actor: Actor) {
 		.from(sql`(values(1)) as scope`)
 		.where(verified(actor));
 	return {
-		invitations,
-		homes: namedHomes(homes),
+		invitations: invited.map(({ propertyId, role, ...invite }) => ({
+			...invite,
+			home: names.get(propertyId) ?? "",
+			capacity: capacities[role],
+		})),
+		homes: namedHomes(homes).map(({ id, name }) => ({
+			id,
+			name: names.get(id) ?? name,
+		})),
 		profile,
 		today: calendar.date,
 		...(await profiles(db, actor, false)),

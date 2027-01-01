@@ -12,14 +12,22 @@ export function HomeOverview({ data, scope }: { data: Data; scope: string }) {
 	return (
 		<>
 			<OpenVotes scope={scope} />
-			{invitations > 0 && (
-				<p>
-					<Link to="/app/resident" className="font-semibold underline">
-						{invitations === 1
-							? "An invitation to a home waits for you"
-							: `${invitations} invitations to homes wait for you`}
-					</Link>
-				</p>
+			{invitations.length > 0 && (
+				<Part title="Access to your homes">
+					<ul className="divide-y">
+						{invitations.map(({ id, home, claimed }) => (
+							<li key={id}>
+								<Link to="/app/resident" className={line}>
+									<span className="min-w-0 flex-1 break-words">
+										{claimed ? "Waiting for approval: " : "Invitation: "}
+										<strong className="font-medium">{home}</strong>
+									</span>
+									{!claimed && <span className="underline">Claim it</span>}
+								</Link>
+							</li>
+						))}
+					</ul>
+				</Part>
 			)}
 			<Part
 				title={homes.length > 1 ? "Your homes" : "Your home"}

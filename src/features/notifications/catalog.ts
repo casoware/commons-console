@@ -38,6 +38,16 @@ const catalog = {
 		title: "Tenancy or other relationship past its expected end",
 		...both,
 	},
+	"homes.request": {
+		title: "Request about a home or its people to approve",
+		...both,
+	},
+	// The notice in the application cannot be turned off: somebody asked and
+	// waits for the answer.
+	"homes.decision": {
+		title: "Decision on your request for a home or your contact details",
+		email: true,
+	},
 	"accounting.bank-feed": {
 		title: "Bank feed needs attention or a new connection",
 		...both,

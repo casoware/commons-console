@@ -56,6 +56,20 @@ export function WaitingWork({
 				)}
 			</Link>,
 		]);
+	if (w.ownRequests)
+		rows.push([
+			"own",
+			<Link to="/app/approvals" className={line} key="own">
+				{inside(
+					w.ownRequests,
+					many(
+						w.ownRequests,
+						"request of your own waits for somebody else",
+						"requests of your own wait for somebody else",
+					),
+				)}
+			</Link>,
+		]);
 	if (w.otherBills)
 		rows.push([
 			"bills",

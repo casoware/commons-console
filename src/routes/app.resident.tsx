@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PageHeader } from "#/components/section";
 import { HomeBilling } from "#/features/billing/home";
 import { ResidentUpdates } from "#/features/meetings/community";
+import { displayDay } from "#/features/ownership/model";
 import { finder } from "#/features/properties/address";
 import { field, primary } from "#/features/properties/editor";
 import {
@@ -89,15 +90,22 @@ function Resident() {
 			<MemberPackets scope={user.id} />
 			{data.invitations.length > 0 && (
 				<section className={panel}>
-					<h2 className={heading}>Invitations</h2>
+					<h2 className={heading}>Access to your homes</h2>
 					{data.invitations.map((invite) => (
 						<div
 							key={invite.id}
 							className="flex flex-wrap items-center justify-between gap-3"
 						>
-							<p>Invitation expires {invite.expiresOn}</p>
+							<p>
+								<strong>{invite.home}</strong> · {invite.capacity}
+								<span className="block text-muted-foreground">
+									{invite.claimedAt
+										? "You asked for access. A board member approves it, and you get a notice then."
+										: `The invitation ends on ${displayDay(invite.expiresOn)}.`}
+								</span>
+							</p>
 							{invite.claimedAt ? (
-								<strong>Awaiting approval</strong>
+								<strong>Waiting for approval</strong>
 							) : (
 								<ActionForm
 									values={{ action: "claim", invitationId: invite.id }}

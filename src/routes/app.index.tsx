@@ -41,7 +41,11 @@ function Overview() {
 			<div className="grid gap-x-10 gap-y-7 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
 				<div className="min-w-0 space-y-7">
 					{reads && <MailWork mail={mine.mail} open={open} />}
-					<Tasks work={mine} />
+					<Tasks
+						work={mine}
+						requests={work.requests}
+						scope={`${user.id} ${access.officeId}`}
+					/>
 				</div>
 				<div className="min-w-0 space-y-7">
 					<Notices rows={data.notices} thread={reads ? open : undefined} />

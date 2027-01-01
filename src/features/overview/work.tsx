@@ -1,8 +1,9 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useRouter } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
 import { formatAmount } from "../accounting/journal";
 import { age, minor, stamp } from "../mail/view";
 import { displayDay } from "../ownership/model";
+import { ApprovalsSheet } from "../properties/approvals";
 import type { AssignedWork } from "./overview.server";
 import { line, none, Part } from "./parts";
 
@@ -99,7 +100,18 @@ export function MailWork({
 }
 
 /** Everything else with this person's name on it, by the day it is due. */
-export function Tasks({ work }: { work: AssignedWork }) {
+export function Tasks({
+	work,
+	requests,
+	scope,
+}: {
+	work: AssignedWork;
+	// Of people about their homes, for any of those who may decide.
+	requests: number;
+	scope: string;
+}) {
+	const [deciding, setDeciding] = useState(false);
+	const router = useRouter();
 	const rows: {
 		key: string;
 		what: string;
@@ -167,9 +179,29 @@ export function Tasks({ work }: { work: AssignedWork }) {
 		})),
 	].sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
 	return (
-		<Part title="Your tasks" count={rows.length}>
-			{rows.length ? (
+		<Part title="Your tasks" count={rows.length + requests}>
+			{rows.length || requests ? (
 				<ul className="divide-y">
+					{requests > 0 && (
+						<li>
+							<button
+								type="button"
+								className={line}
+								onClick={() => setDeciding(true)}
+							>
+								<span className="min-w-0 flex-1">
+									<span className="block break-words font-semibold">
+										{requests === 1
+											? "1 request to approve"
+											: `${requests} requests to approve`}
+									</span>
+									<span className={`${minor} block break-words`}>
+										Access to homes and contact details
+									</span>
+								</span>
+							</button>
+						</li>
+					)}
 					{rows.map((row) => (
 						<li key={row.key}>
 							{row.link(
@@ -193,7 +225,16 @@ export function Tasks({ work }: { work: AssignedWork }) {
 					))}
 				</ul>
 			) : (
-				<p className={none}>No task, form or bill waits for you.</p>
+				<p className={none}>No task, request, form or bill waits for you.</p>
+			)}
+			{deciding && (
+				<ApprovalsSheet
+					scope={scope}
+					close={() => {
+						setDeciding(false);
+						void router.invalidate();
+					}}
+				/>
 			)}
 		</Part>
 	);

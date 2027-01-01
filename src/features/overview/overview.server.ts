@@ -36,6 +36,7 @@ import { glance } from "../mail/inbox.server";
 import { right } from "../mail/rights.server";
 import { readable, staff, works } from "../meetings/meetings.server";
 import { type Database, today, zone } from "../properties/access.server";
+import { requestCounts } from "../properties/requests.server";
 import { approvalProblem } from "../vendors/approval";
 import { standing } from "../vendors/approval.server";
 import { rights } from "../vendors/rights.server";
@@ -135,7 +136,10 @@ export async function waiting(db: Database, a: Actor) {
 					inArray(mailQuarantine.state, ["waiting", "retry"]),
 				),
 			);
+		const requests = await requestCounts(tx, a);
 		return {
+			requests: requests.open,
+			ownRequests: requests.own,
 			forms: forms.n,
 			bank: bank.n,
 			bills: bills.open.length,

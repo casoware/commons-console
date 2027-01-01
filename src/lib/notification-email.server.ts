@@ -7,14 +7,19 @@ import type { ApplicationEmail } from "./email.server";
 /** What goes out by email: the reminder, and who sent it why. */
 export async function signed(
 	database: Parameters<typeof mailName>[0],
-	{ title, body }: { title: string; body: string },
+	{ title, body, type }: { title: string; body: string; type?: string },
 ) {
 	const name = await mailName(database);
 	return {
 		subject: excerpt(`${title} · ${name}`, 200),
 		text: [
 			body,
-			sentBy(name, "you hold an office or a right that this concerns"),
+			sentBy(
+				name,
+				type === "homes.decision"
+					? "you asked the association for this"
+					: "you hold an office or a right that this concerns",
+			),
 		].join("\n\n"),
 	};
 }
@@ -28,6 +33,7 @@ export function notificationEmailAdapter(options: {
 	compose?(notification: {
 		title: string;
 		body: string;
+		type: string;
 	}): Promise<{ subject: string; text: string }>;
 	email(): ApplicationEmail;
 }): NotificationAdapter {

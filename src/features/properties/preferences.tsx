@@ -5,6 +5,7 @@ import { SharedCheck } from "../access/shared";
 import { contactLabels } from "./contact";
 import { button, field, type Party, primary, type Register } from "./editor";
 import { updateHousehold } from "./register.functions";
+import { ownRequest } from "./requests";
 
 export const panel = "surface space-y-3 text-sm";
 export const heading = "text-lg font-semibold tracking-tight";
@@ -154,7 +155,8 @@ export function Preferences({
 					<p className="whitespace-pre-line">
 						{pending.mailingAddress || "No mailing address"}
 					</p>
-					{staff && (
+					{staff && pending.own && <p>{ownRequest}</p>}
+					{staff && !pending.own && (
 						<div className="flex flex-wrap gap-2">
 							{(["accept", "reject"] as const).map((decision) => (
 								<ActionForm
