@@ -4,6 +4,7 @@ import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { renderPdf } from "#/lib/pdf.server";
 import type { Database } from "../properties/access.server";
+import { resultLines } from "../voting/model";
 import { calendar } from "./meetings.server";
 
 const stamp = (d: Date) =>
@@ -49,6 +50,7 @@ export async function packet(
 		agenda,
 		minutes,
 		decisions,
+		results,
 		fileName,
 		zone,
 	} = event;
@@ -71,6 +73,8 @@ export async function packet(
 			heading: decision.title,
 			body: `${decision.decision}\n${decision.rationale}`,
 		});
+	for (const result of results)
+		sections.push({ heading: result.title, body: resultLines(result) });
 	const bytes =
 		format === "pdf"
 			? await renderPdf({

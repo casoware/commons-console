@@ -185,7 +185,7 @@ After this, [settle the imported bank history](ACCOUNTING.md#settle-imported-his
 
 ## Records custody
 
-Grant `custody.export` and the applicable source actions in the same context. Choose an inclusive range in **Records custody**. Each ZIP contains JSON tables, a manifest with row counts and SHA-256 digests, and attachments by record ID. Match each attachment to its name through the manifest. Export dates for timestamps use UTC. Split ranges exceeding 20,000 rows, 1,000 messages, 1,000 attachments or 64 MiB.
+Grant `custody.export` and the applicable source actions in the same context. Choose an inclusive range in **Records custody**. Each ZIP contains JSON tables, a manifest with row counts and SHA-256 digests, and attachments by record ID. Match each attachment to its name through the manifest. Export dates for timestamps use UTC. The scope for votes needs `voting.certify` and [leaves every choice out](VOTING.md#what-goes-into-a-records-package). Split ranges exceeding 20,000 rows, 1,000 messages, 1,000 attachments or 64 MiB.
 
 | Scope | Additional authority and content |
 | --- | --- |

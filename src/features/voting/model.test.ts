@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+	answerSheet,
+	certified,
+	consistent,
 	describeThreshold,
 	type Fraction,
 	fraction,
+	input,
 	meets,
 	type Question,
+	question,
 	type Rules,
+	refusal,
+	settled,
+	shareKnown,
 	tally,
 	turnout,
+	validSelection,
 } from "./model";
+import { certificateFigures, onlineResult, pilot } from "./pilot.fixture";
 
 const at = (
 	numerator: number,
@@ -190,5 +200,217 @@ describe("counting", () => {
 		expect(represented({ abstentionCounts: false })).toBe(2);
 		expect(represented({ presence: "checked in" })).toBe(1);
 		expect(represented({ presence: "either" })).toBe(4);
+	});
+});
+
+const cumulative = (names: string[], seats: number): Question => ({
+	...election(names, seats),
+	cumulative: true,
+});
+const open = at(0, 1);
+describe("cumulative voting", () => {
+	const q = cumulative(["A", "B", "C", "D"], 3);
+	it("spreads the seats times the votes of an entitlement and no more", () => {
+		expect(validSelection(q, [0, 0, 0])).toBe(true);
+		expect(validSelection(q, [0, 1, 1])).toBe(true);
+		expect(validSelection(q, [2])).toBe(true);
+		expect(validSelection(q, [-1])).toBe(true);
+		expect(validSelection(q, [0, 0, 0, 0])).toBe(false);
+		expect(validSelection(q, [-1, 0])).toBe(false);
+		expect(validSelection(q, [4])).toBe(false);
+		expect(validSelection(q, [0, 0, 0, 1, 1, 1], 2)).toBe(true);
+		expect(validSelection(q, [0, 0, 0, 1, 1, 1, 1], 2)).toBe(false);
+		// Without the setting a nominee gets one mark from a ballot.
+		expect(validSelection(election(["A", "B"], 1), [0, 0])).toBe(false);
+	});
+	it("counts the votes, fills the seats and leaves a tie open", () => {
+		const r = rules({ threshold: open, tie: "chair" });
+		expect(
+			tally(r, q, [ballot(0, 0, 0), ballot(1, 1, 2), ballot(-1)]),
+		).toMatchObject({
+			totals: [
+				{ name: "A", votes: 3 },
+				{ name: "B", votes: 2 },
+				{ name: "C", votes: 1 },
+				{ name: "D", votes: 0 },
+			],
+			winners: ["A", "B", "C"],
+			tie: [],
+			abstentions: 1,
+		});
+		const level = tally(r, q, [
+			ballot(0, 0, 0),
+			ballot(1, 1, 2),
+			ballot(2, 3, 3),
+		]);
+		expect(level).toMatchObject({ winners: ["A"], tie: ["B", "C", "D"] });
+		const decision = { tied: ["D", "C", "B"], chosen: ["D", "B"] };
+		expect(settled(level, [])).toMatchObject({
+			selected: ["A"],
+			undecided: ["B", "C", "D"],
+		});
+		expect(settled(level, [decision])).toMatchObject({
+			selected: ["A", "D", "B"],
+			undecided: [],
+		});
+		// A decision about another tie, or without a quorum, changes nothing.
+		for (const [result, made] of [
+			[level, { tied: ["B", "C"], chosen: ["B"] }],
+			[{ ...level, quorum: false, winners: [] }, decision],
+		] as [Parameters<typeof settled>[0], typeof decision][])
+			expect(settled(result, [{ ...made }]).undecided).toHaveLength(3);
+	});
+	it("is off unless the contest sets it, and needs a chair for ties", () => {
+		const mode = "recorded" as const;
+		const chair = rules({ threshold: open, tie: "chair" });
+		expect(consistent({ mode, question: q, rules: chair })).toBe(true);
+		expect(
+			consistent({ mode, question: q, rules: { ...chair, tie: "runoff" } }),
+		).toBe(false);
+		expect(
+			consistent({
+				mode,
+				question: q,
+				rules: { ...chair, threshold: at(1, 2) },
+			}),
+		).toBe(false);
+		expect(question.safeParse({ ...q, kind: "choice", seats: 1 }).success).toBe(
+			false,
+		);
+		expect(
+			question.safeParse(election(["A", "B"], 1)).data?.cumulative,
+		).toBeUndefined();
+	});
+	it("weighs the votes an entitlement carries", () => {
+		const rows = [
+			{ ...ballot(0), votes: 3 },
+			{ ...ballot(1), votes: 1 },
+			ballot(1),
+		];
+		expect(tally(rules(), resolution, rows)).toMatchObject({
+			base: 5,
+			voted: 3,
+			winners: ["Yes"],
+		});
+	});
+});
+describe("a certificate counted outside", () => {
+	const homes = (count: number, votes = 1) => Array<number>(count).fill(votes);
+	const figures = {
+		totals: [6, 3],
+		issued: 12,
+		returned: 11,
+		spoiled: 1,
+		abstained: 1,
+	};
+	it("accepts figures that add up and names what does not", () => {
+		const refused = (changes: Partial<typeof figures>, votes = homes(12)) =>
+			refusal(resolution, votes, { ...figures, ...changes });
+		expect(refused({})).toBeNull();
+		expect(refused({ totals: [6, 4] })).toContain(
+			"10 votes is more than the 9",
+		);
+		expect(refused({ issued: 13 })).toContain("more than the 12 entitled");
+		expect(refused({ returned: 13 })).toContain("more than the 12 issued");
+		expect(refused({ spoiled: 11, totals: [0, 0] })).toContain("Spoiled");
+		expect(refused({ totals: [6] })).toContain("every option");
+		// Fewer votes than ballots is possible. Somebody left a question out.
+		expect(refused({ totals: [0, 3] })).toBeNull();
+	});
+	it("limits one option to one mark from each ballot unless cumulative", () => {
+		const votes = homes(3);
+		const all = { issued: 3, returned: 3, spoiled: 0, abstained: 0 };
+		const two = election(["A", "B", "C"], 2);
+		expect(
+			refusal({ ...two, limit: 2 }, votes, { ...all, totals: [4, 0, 0] }),
+		).toContain("A has more votes");
+		const spread = cumulative(["A", "B", "C"], 2);
+		expect(refusal(spread, votes, { ...all, totals: [6, 0, 0] })).toBeNull();
+		expect(refusal(spread, votes, { ...all, totals: [6, 1, 0] })).toContain(
+			"7 votes",
+		);
+	});
+	it("bounds unequal votes by the heaviest ballots that can be in the box", () => {
+		const votes = [5, 1, 1];
+		const some = { issued: 2, returned: 2, spoiled: 0, abstained: 0 };
+		expect(refusal(resolution, votes, { ...some, totals: [6, 0] })).toBeNull();
+		expect(refusal(resolution, votes, { ...some, totals: [6, 1] })).toContain(
+			"7 votes",
+		);
+		expect(shareKnown(rules(), votes)).toBe(false);
+		expect(shareKnown(rules({ denominator: "eligible" }), votes)).toBe(true);
+		expect(shareKnown(rules({ threshold: open }), votes)).toBe(true);
+		expect(shareKnown(rules(), homes(3, 2))).toBe(true);
+	});
+	it("takes the quorum from the register and the outcome from the totals", () => {
+		const rows = Array.from({ length: 12 }, (_, i) => ({
+			voted: i < 11,
+			abstain: false,
+			present: false,
+			contested: false,
+			votes: 1,
+		}));
+		expect(
+			certified(rules({ quorum: 11 }), resolution, rows, figures),
+		).toMatchObject({
+			voted: 11,
+			quorum: true,
+			base: 9,
+			abstentions: 1,
+			winners: ["Yes"],
+		});
+		expect(
+			certified(rules({ quorum: 12 }), resolution, rows, figures).winners,
+		).toEqual([]);
+		expect(
+			certified(
+				rules({ threshold: at(2, 3, "more than") }),
+				resolution,
+				rows,
+				figures,
+			).winners,
+		).toEqual([]);
+	});
+	it("counts the invented pilot election the same way twice", () => {
+		const sheet = answerSheet(pilot.question);
+		expect(sheet.answers).toHaveLength(12);
+		expect(sheet.answers[1]).toBe("Ann Alder, vote 2");
+		expect(sheet.most).toBe(3);
+		const first = certificateFigures();
+		expect(certificateFigures()).toEqual(first);
+		expect(onlineResult().reduce((a, b) => a + b, 0)).toBe(15);
+		expect(first).toEqual({
+			totals: [7, 8, 6, 3],
+			issued: 12,
+			returned: 10,
+			spoiled: 1,
+			abstained: 1,
+		});
+		expect(refusal(pilot.question, homes(12), first)).toBeNull();
+	});
+	it("has no place for a choice in any step about one home", () => {
+		const id = "00000000-0000-4000-8000-000000000000";
+		for (const step of [
+			{ action: "issue", id, seatIds: [id], channel: "paper" },
+			{ action: "return", id, issueIds: [id], receivedOn: "2030-01-01" },
+			{
+				action: "void issue",
+				id,
+				issueIds: [id],
+				reason: "marked by mistake",
+			},
+		]) {
+			expect(input.safeParse(step).success).toBe(true);
+			for (const extra of [{ note: "x" }, { choices: [0] }, { choice: "Yes" }])
+				expect(input.safeParse({ ...step, ...extra }).success).toBe(false);
+		}
+		expect(
+			input.safeParse({
+				action: "void issue",
+				id,
+				issueIds: [id],
+				reason: "voted Yes",
+			}).success,
+		).toBe(false);
 	});
 });

@@ -122,7 +122,9 @@ function Custody() {
 											? "Days of transfers, recorded documents and state filings, and roll years. Includes every parcel and the association record."
 											: scope === "matters"
 												? "Matters opened or logged in the period, each with its whole log and the files you can open."
-												: "Document version creation dates."}{" "}
+												: scope === "voting"
+													? "Votes drafted in the period, with their registers, participation, results, and signed certificates. No choices."
+													: "Document version creation dates."}{" "}
 						Timestamps use UTC.
 					</p>
 					<p>

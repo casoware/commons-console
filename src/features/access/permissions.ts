@@ -217,6 +217,12 @@ export const preset = z
 		actions: z.array(z.enum(actions)).min(1).max(actions.length),
 	})
 	.refine((x) => x.actions.every((action) => allowed(x.kind, action)));
+// The tellers' certificate of a secret ballot is entered by one person and
+// confirmed by another. One set of rights must not hand out both.
+export const presetError = (set: readonly string[]) =>
+	set.includes("voting.count") && set.includes("voting.certify")
+		? "One person enters the tellers’ certificate and another confirms it. Leave out the right to count or the right to certify."
+		: null;
 export const presetChange = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("add"), preset }),
 	z.strictObject({

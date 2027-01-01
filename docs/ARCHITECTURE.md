@@ -46,7 +46,7 @@ A manual grant must name a property in the register. One that adds no time to an
 | Finance | [Billing](BILLING.md) and [payables](VENDORS.md) post to the same [journal](ACCOUNTING.md#integration) in the source transaction. Stable source IDs guard against duplicate posting. PostgreSQL checks balanced entries per fund. Corrections preserve the originals. |
 | Settlement | `/api/stripe` verifies the original payload. The transaction records a receipt and queues supported events for a provider refresh. A browser redirect cannot settle a balance. A bank import supplies observations for [reconciliation](ACCOUNTING.md#reconcile-bank-statements). |
 | Correspondence | Transactional SMTP handles account mail. [Shared mail](SHARED-MAIL.md) uses per-mailbox IMAP and SMTP connections. Linked mail requires current access to the mailbox and the target record plus `correspondence.view`. Attachments retain their own access checks. |
-| Meetings and voting | [Meeting](MEETINGS.md) attendance and [voting](VOTING.md) entitlement are separate records. A contest freezes the register and rules. Paper, online and in-person channels share a transactional check against repeat voting. These are recorded ballots. |
+| Meetings and voting | [Meeting](MEETINGS.md) attendance and [voting](VOTING.md) entitlement are separate records. A contest freezes the register and rules. Paper, online and in-person channels share a transactional check against repeat voting. Ballots cast here are recorded. A contest counted outside keeps participation and a certificate that two people entered and confirmed. Composite foreign keys on the method of the contest make a stored choice impossible there. |
 | Migration and custody | [Migration](MIGRATION-PREVIEWS.md) separates immutable originals, reviewed mappings and applied batches. A custody export includes a digest manifest. Download checks current source authority. Holds and disposition apply to saved packages. |
 
 ## Private storage
@@ -109,6 +109,7 @@ A file added as evidence belongs to one kind of record, not to the library. `doc
 | A bank reconciliation | `accounting.view` and `accounting.export`, as for an imported statement | `accounting.correct` |
 | An invoice | `accounting.view`. Residents see the invoice, not its attachment. | `accounting.post` |
 | A proxy | `voting.register` | The same |
+| An election certificate | `voting.count` or `voting.certify` | `voting.count` |
 | A logged call or letter | `correspondence.view` and the right to see the linked record | `correspondence.manage` |
 | A checklist update | `checklists.manage`, or `checklists.work` in the office that has the task. For the next action of a matter, also the right to read the matter. | `checklists.manage` or `checklists.work` |
 | An entry in a matter | The right to read that matter | `matters.manage`, or a person added to a matter who may write |

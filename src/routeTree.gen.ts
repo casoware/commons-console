@@ -42,6 +42,7 @@ import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
 import { Route as ApiVendorRecordRouteImport } from './routes/api/vendor-record'
 import { Route as ApiVoteEventsRouteImport } from './routes/api/vote-events'
 import { Route as ApiVoteResultsRouteImport } from './routes/api/vote-results'
+import { Route as ApiVoteRollRouteImport } from './routes/api/vote-roll'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
@@ -233,6 +234,11 @@ const ApiVoteResultsRoute = ApiVoteResultsRouteImport.update({
   path: '/api/vote-results',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVoteRollRoute = ApiVoteRollRouteImport.update({
+  id: '/api/vote-roll',
+  path: '/api/vote-roll',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -393,6 +399,7 @@ export interface FileRoutesByFullPath {
   '/api/vendor-record': typeof ApiVendorRecordRoute
   '/api/vote-events': typeof ApiVoteEventsRoute
   '/api/vote-results': typeof ApiVoteResultsRoute
+  '/api/vote-roll': typeof ApiVoteRollRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/accounts': typeof AppAccountsRoute
@@ -452,6 +459,7 @@ export interface FileRoutesByTo {
   '/api/vendor-record': typeof ApiVendorRecordRoute
   '/api/vote-events': typeof ApiVoteEventsRoute
   '/api/vote-results': typeof ApiVoteResultsRoute
+  '/api/vote-roll': typeof ApiVoteRollRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/accounts': typeof AppAccountsRoute
@@ -513,6 +521,7 @@ export interface FileRoutesById {
   '/api/vendor-record': typeof ApiVendorRecordRoute
   '/api/vote-events': typeof ApiVoteEventsRoute
   '/api/vote-results': typeof ApiVoteResultsRoute
+  '/api/vote-roll': typeof ApiVoteRollRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
   '/app/accounts': typeof AppAccountsRoute
@@ -575,6 +584,7 @@ export interface FileRouteTypes {
     | '/api/vendor-record'
     | '/api/vote-events'
     | '/api/vote-results'
+    | '/api/vote-roll'
     | '/app/access'
     | '/app/accounting'
     | '/app/accounts'
@@ -634,6 +644,7 @@ export interface FileRouteTypes {
     | '/api/vendor-record'
     | '/api/vote-events'
     | '/api/vote-results'
+    | '/api/vote-roll'
     | '/app/access'
     | '/app/accounting'
     | '/app/accounts'
@@ -694,6 +705,7 @@ export interface FileRouteTypes {
     | '/api/vendor-record'
     | '/api/vote-events'
     | '/api/vote-results'
+    | '/api/vote-roll'
     | '/app/access'
     | '/app/accounting'
     | '/app/accounts'
@@ -755,6 +767,7 @@ export interface RootRouteChildren {
   ApiVendorRecordRoute: typeof ApiVendorRecordRoute
   ApiVoteEventsRoute: typeof ApiVoteEventsRoute
   ApiVoteResultsRoute: typeof ApiVoteResultsRoute
+  ApiVoteRollRoute: typeof ApiVoteRollRoute
   FormsIdRoute: typeof FormsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -990,6 +1003,13 @@ declare module '@tanstack/react-router' {
       path: '/api/vote-results'
       fullPath: '/api/vote-results'
       preLoaderRoute: typeof ApiVoteResultsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/vote-roll': {
+      id: '/api/vote-roll'
+      path: '/api/vote-roll'
+      fullPath: '/api/vote-roll'
+      preLoaderRoute: typeof ApiVoteRollRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -1258,6 +1278,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVendorRecordRoute: ApiVendorRecordRoute,
   ApiVoteEventsRoute: ApiVoteEventsRoute,
   ApiVoteResultsRoute: ApiVoteResultsRoute,
+  ApiVoteRollRoute: ApiVoteRollRoute,
   FormsIdRoute: FormsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

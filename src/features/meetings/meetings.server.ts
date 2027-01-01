@@ -47,6 +47,7 @@ import {
 } from "#/features/properties/access.server";
 import { readable as matterReadable } from "../matters/access.server";
 import { shortAddress } from "../properties/address";
+import { meetingResults } from "../voting/outcome.server";
 import { change, topics } from "./input";
 import {
 	meetingAttendance as attendance,
@@ -142,7 +143,15 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 		.from(m)
 		.where(and(readable(a), id ? eq(m.id, id) : undefined))
 		.orderBy(asc(m.startsAt));
-	return withFiles(db, rows, libraryVersion(a));
+	const results = await meetingResults(
+		db,
+		a,
+		rows.map((row) => row.id),
+	);
+	return (await withFiles(db, rows, libraryVersion(a))).map((row) => ({
+		...row,
+		results: results.filter((result) => result.meetingId === row.id),
+	}));
 }
 const manages = (a: Actor) => can(a, "checklists.manage");
 // The next step of a matter also needs the right to open that matter.
@@ -177,6 +186,14 @@ export async function workspace(db: Database, a: Actor) {
 			minutesApprovedAt: m.minutesApprovedAt,
 			// Name the tables. Drizzle leaves them out of single-table selections.
 			openVotes: sql<number>`(select count(*)::int from vote_contest c where c.meeting_id=meeting.id and c.status='open')`,
+			// Homes present at the meeting or taking part in one of its votes, each
+			// counted once. A returned secret ballot counts like a recorded one.
+			representedHomes: sql<number>`(select count(*)::int from (
+ select present.property_id from meeting_attendance present where present.meeting_id=meeting.id and present.property_id is not null
+ union select interest.property_id from voting_seat interest join vote_contest c on c.id=interest.contest_id
+ where c.meeting_id=meeting.id and c.status in ('open','locked','certified') and interest.state='eligible' and interest.property_id is not null
+ and (exists(select 1 from vote_participation used where used.seat_id=interest.id and used.voided_at is null)
+ or exists(select 1 from vote_ballot_issue given where given.seat_id=interest.id and given.voided_at is null and given.returned_on is not null))) homes)`,
 			preparedVotes: sql<number>`(select count(*)::int from vote_contest c where c.meeting_id=meeting.id and c.status in ('draft','review') and c.meeting_revision>=meeting.terms_revision)`,
 			evidenceId: m.evidenceId,
 		})
@@ -244,8 +261,14 @@ export async function workspace(db: Database, a: Actor) {
 			and(attachable(a, "task"), or(manages(a), can(a, "checklists.work"))),
 		)
 		.orderBy(desc(files.createdAt));
+	const results = await meetingResults(
+		db,
+		a,
+		rows.map((row) => row.id),
+	);
 	return {
 		rows,
+		results,
 		attendees: attendees.map((row) => ({
 			...row,
 			property: row.property && shortAddress(row.property),

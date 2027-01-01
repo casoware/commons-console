@@ -28,11 +28,13 @@ A preset is a named set of rights. The ones in a new installation are examples t
 |---|---|
 | President | Sees the accounts, approves invoices, documents, meetings and votes, decides forms, manages matters |
 | Vice president | Sees what the president sees, approves meetings, reviews forms |
-| Secretary | Homes and ownership, documents, notices, website, meetings, forms, the voter register |
+| Secretary | Homes and ownership, documents, notices, website, meetings, forms, the register of voters and ballots |
 | Treasurer | Posts and corrects entries, sends invoices, publishes reports, enters and pays bills, prepares closing statements |
 | Director at large | Sees accounts, bills, homes, vendors and matters, without changing them |
 | Manager | Homes, vendors, bills to enter, notices, meetings and forms, without posting or approving |
 | Committee member | Assigned tasks, released documents, members’ meetings and the forms to review |
+
+No preset includes counting or certifying votes. Grant those rights for one vote, with an end date, to people who are not on the ballot. One person [enters the tellers’ certificate](../VOTING.md) of a secret ballot and another confirms it, so a preset can hold only one of the two. This holds for the presets you make, too.
 
 No preset holds both the right to post and the right to approve in Accounting, or administration itself.
 

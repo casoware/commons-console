@@ -124,6 +124,12 @@ describe("office presets", () => {
 			expect(
 				["accounting.approve", "payables.pay"].every((a) => has.includes(a)),
 			).toBe(false);
+		// A certificate needs one person to enter it and another to confirm it.
+		// Who does either is decided for each vote, so neither is in the start set.
+		for (const { actions: has } of rows) {
+			expect(has).not.toContain("voting.count");
+			expect(has).not.toContain("voting.certify");
+		}
 		expect(await db.select().from(s.accessGrants)).toHaveLength(1);
 	});
 
@@ -310,6 +316,31 @@ describe("office presets", () => {
 			/end after/,
 		);
 		expect(await live(officeId)).toEqual([]);
+	});
+
+	it("never puts entering and confirming a certificate in one preset", async () => {
+		const preset = (...list: (typeof actions)[number][]) => ({
+			name: "Tellers",
+			kind: "officer" as const,
+			actions: list,
+		});
+		const both = preset("voting.count", "voting.certify");
+		await expect(
+			changePreset(db, chief, { kind: "add", preset: both }),
+		).rejects.toThrow(/another confirms it/);
+		const id = await changePreset(db, chief, {
+			kind: "add",
+			preset: preset("voting.count"),
+		});
+		const edit = { kind: "edit" as const, id, revision: 1 };
+		await expect(
+			changePreset(db, chief, { ...edit, preset: both }),
+		).rejects.toThrow(/another confirms it/);
+		const [row] = await db
+			.select()
+			.from(s.officePresets)
+			.where(eq(s.officePresets.id, id));
+		expect(row).toMatchObject({ revision: 1, actions: ["voting.count"] });
 	});
 
 	it("keeps grants when a preset changes, and refuses an old review", async () => {

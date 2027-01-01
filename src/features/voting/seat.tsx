@@ -10,10 +10,111 @@ import {
 	Save,
 	type Seat,
 	value,
+	Why,
+	why,
 } from "./controls";
-import { type Rules, validSelection } from "./model";
+import {
+	maxVotes,
+	perBallot,
+	type Question,
+	type Rules,
+	validSelection,
+} from "./model";
 
-type Props = { data: Data; row: Contest; seat: Seat; register: boolean };
+type Props = {
+	data: Data;
+	row: Contest;
+	seat: Seat;
+	register: boolean;
+	// Shown inside the register, which already names the home.
+	inside?: boolean;
+};
+// Cumulative voting: the votes of one entitlement spread freely.
+function Spread({
+	q,
+	total,
+	choices,
+	change,
+}: {
+	q: Question;
+	total: number;
+	choices: number[];
+	change: (choices: number[]) => void;
+}) {
+	const given = (i: number) => choices.filter((c) => c === i).length;
+	const left = total - choices.filter((c) => c >= 0).length;
+	const give = (i: number, votes: number) =>
+		change([
+			...choices.filter((c) => c !== i && c !== -1),
+			...Array<number>(Math.max(0, Math.min(votes, total * 10))).fill(i),
+		]);
+	return (
+		<fieldset className="space-y-2">
+			<legend>
+				{total} votes to spread freely. Give one nominee several, or abstain.
+			</legend>
+			<p
+				role="status"
+				className={`font-semibold tabular-nums ${left < 0 ? "text-destructive" : ""}`}
+			>
+				{left < 0
+					? `${-left} too many`
+					: `${left} ${left === 1 ? "vote" : "votes"} left`}
+			</p>
+			{q.options.map((option, i) => (
+				<div
+					key={option.name}
+					className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-t pt-2"
+				>
+					<label htmlFor={`votes-${i}`}>
+						{option.name}
+						<span className="block whitespace-pre-line text-muted-foreground">
+							{option.biography}
+						</span>
+					</label>
+					<span className="flex items-center gap-1">
+						<button
+							type="button"
+							className={button}
+							aria-label={`One vote less for ${option.name}`}
+							disabled={!given(i)}
+							onClick={() => give(i, given(i) - 1)}
+						>
+							−
+						</button>
+						<input
+							id={`votes-${i}`}
+							type="number"
+							inputMode="numeric"
+							min={0}
+							max={total}
+							className="w-16 rounded-lg border bg-background px-2 py-2 text-center tabular-nums"
+							value={given(i)}
+							onChange={(e) => give(i, Math.trunc(Number(e.target.value) || 0))}
+						/>
+						<button
+							type="button"
+							className={button}
+							aria-label={`One vote more for ${option.name}`}
+							disabled={left <= 0}
+							onClick={() => give(i, given(i) + 1)}
+						>
+							+
+						</button>
+					</span>
+				</div>
+			))}
+			<label className="block border-t pt-2">
+				<input
+					type="checkbox"
+					checked={choices.includes(-1)}
+					onChange={(e) => change(e.target.checked ? [-1] : [])}
+				/>{" "}
+				Abstain
+			</label>
+		</fieldset>
+	);
+}
 function Cast({
 	row,
 	seat,
@@ -33,6 +134,18 @@ function Cast({
 	const person = authorities.find((t) => t.id === authority);
 	if (!channels.length || !person) return null;
 	const labels = [...q.options.map((o) => o.name), "Abstain"];
+	const total = perBallot(q, seat.votes);
+	const used = choices.length;
+	const summary = q.cumulative
+		? [...new Set(choices)]
+				.sort((a, b) => a - b)
+				.map((n) =>
+					n === -1
+						? "Abstain"
+						: `${labels[n]} · ${choices.filter((c) => c === n).length}`,
+				)
+				.join(", ")
+		: choices.map((n) => labels.at(n)).join(", ");
 	return (
 		<div className="space-y-3 rounded-lg border p-3">
 			<p className="font-semibold">
@@ -63,7 +176,12 @@ function Cast({
 						<p>
 							{person.name} · {channel} · {q.title}
 						</p>
-						<p>{choices.map((n) => labels.at(n)).join(", ")}</p>
+						<p>{summary}</p>
+						{q.cumulative && choices[0] !== -1 && used < total && (
+							<p className="font-semibold">
+								{total - used} of {total} votes stay unused.
+							</p>
+						)}
 						<p>
 							This will use the entitlement for {seat.label}.{" "}
 							{channel === "online"
@@ -113,39 +231,46 @@ function Cast({
 							))}
 						</select>
 					</label>
-					<fieldset className="space-y-2">
-						<legend>Choose up to {q.limit}, or abstain</legend>
-						{labels.map((label, index) => {
-							const i = index === q.options.length ? -1 : index;
-							return (
-								<label className="block" key={label}>
-									<input
-										type="checkbox"
-										checked={choices.includes(i)}
-										onChange={(e) => {
-											setChoices(
-												!e.target.checked
-													? choices.filter((x) => x !== i)
-													: i === -1 || q.limit === 1
-														? [i]
-														: [...choices.filter((x) => x !== -1), i],
-											);
-										}}
-									/>{" "}
-									{label}
-									{i >= 0 && q.options[i].biography && (
-										<span className="block whitespace-pre-line pl-6 text-muted-foreground">
-											{q.options[i].biography}
-										</span>
-									)}
-								</label>
-							);
-						})}
-					</fieldset>
+					{q.cumulative ? (
+						<Spread q={q} total={total} choices={choices} change={setChoices} />
+					) : (
+						<fieldset className="space-y-2">
+							<legend>
+								Choose up to {q.limit}, or abstain
+								{seat.votes > 1 && ` · Each choice counts ${seat.votes} votes`}
+							</legend>
+							{labels.map((label, index) => {
+								const i = index === q.options.length ? -1 : index;
+								return (
+									<label className="block" key={label}>
+										<input
+											type="checkbox"
+											checked={choices.includes(i)}
+											onChange={(e) => {
+												setChoices(
+													!e.target.checked
+														? choices.filter((x) => x !== i)
+														: i === -1 || q.limit === 1
+															? [i]
+															: [...choices.filter((x) => x !== -1), i],
+												);
+											}}
+										/>{" "}
+										{label}
+										{i >= 0 && q.options[i].biography && (
+											<span className="block whitespace-pre-line pl-6 text-muted-foreground">
+												{q.options[i].biography}
+											</span>
+										)}
+									</label>
+								);
+							})}
+						</fieldset>
+					)}
 					<button
 						className={button}
 						type="button"
-						disabled={!validSelection(q, choices)}
+						disabled={!validSelection(q, choices, seat.votes)}
 						onClick={() => setConfirm(true)}
 					>
 						Review choices
@@ -155,12 +280,15 @@ function Cast({
 		</div>
 	);
 }
-export function SeatView({ row, seat, data, register }: Props) {
+export function SeatView({ row, seat, data, register, inside }: Props) {
+	const outside = row.method === "outside";
 	const ref = { id: row.id, seatId: seat.id };
 	const actors = data.actors.filter((t) => t.seatId === seat.id);
 	const proxy = data.proxies.find((p) => p.seatId === seat.id);
 	const open = row.status === "open";
-	const available = open && !seat.voted && seat.state === "eligible";
+	// A ballot in the holder's hands uses the entitlement like one that was cast.
+	const available =
+		open && !seat.voted && !seat.issued && seat.state === "eligible";
 	const principals = actors.filter(
 		(c) => !seat.designated || seat.designated === c.id,
 	);
@@ -171,11 +299,47 @@ export function SeatView({ row, seat, data, register }: Props) {
 	const offer = available && !seat.checkedIn && row.rules.proxy !== "disabled";
 	const volunteers = data.volunteers.filter((v) => v.contestId === row.id);
 	return (
-		<details className={panel}>
-			<summary className="cursor-pointer font-semibold">
+		<details className={inside ? "space-y-3" : panel} open={inside}>
+			<summary className={inside ? "sr-only" : "cursor-pointer font-semibold"}>
 				{seat.label} · {seat.state} {seat.checkedIn && "· Checked in"}{" "}
-				{seat.voted && "· Recorded"} {proxy && "· Proxy"}
+				{seat.voted
+					? outside
+						? "· Ballot returned"
+						: "· Recorded"
+					: seat.issued && "· Ballot issued"}{" "}
+				{proxy && "· Proxy"} {seat.votes > 1 && `· ${seat.votes} votes`}
 			</summary>
+			{outside && !inside && (
+				<p>
+					This is a secret ballot. It is cast and counted outside this
+					application, which shows only whether the ballot for {seat.label} was
+					issued and returned.
+				</p>
+			)}
+			{register && row.status === "review" && !inside && (
+				<Save
+					label="Set votes"
+					create={(d) => ({
+						action: "weigh",
+						id: row.id,
+						seatIds: [seat.id],
+						votes: Number(value(d, "votes")),
+					})}
+				>
+					<label>
+						Votes this entitlement carries
+						<input
+							name="votes"
+							type="number"
+							min={1}
+							max={maxVotes}
+							required
+							defaultValue={seat.votes}
+							className={field}
+						/>
+					</label>
+				</Save>
+			)}
 			{seat.receipt && <p>Confirmation · {seat.receipt}</p>}
 			{seat.entryId && (
 				<p>
@@ -224,7 +388,7 @@ export function SeatView({ row, seat, data, register }: Props) {
 									| "eligible"
 									| "excluded"
 									| "contested",
-								note: value(d, "note"),
+								...why(row, d),
 								designated: value(d, "designated") || undefined,
 							})}
 						>
@@ -254,7 +418,7 @@ export function SeatView({ row, seat, data, register }: Props) {
 									</select>
 								</label>
 							)}
-							<Note />
+							<Why row={row} about="decide" />
 						</Save>
 					</details>
 				)}
@@ -297,10 +461,10 @@ export function SeatView({ row, seat, data, register }: Props) {
 									action: "verify",
 									...ref,
 									proxyId: proxy.id,
-									note: value(d, "note"),
+									...why(row, d),
 								})}
 							>
-								<Note />
+								<Why row={row} about="paper" />
 							</Save>
 						)}
 					{proxy.granted && row.upcoming ? (
@@ -316,10 +480,10 @@ export function SeatView({ row, seat, data, register }: Props) {
 									action: "revoke",
 									...ref,
 									proxyId: proxy.id,
-									note: value(d, "note"),
+									...why(row, d),
 								})}
 							>
-								<Note />
+								<Why row={row} about="revoke" />
 							</Save>
 						)
 					)}
@@ -341,7 +505,7 @@ export function SeatView({ row, seat, data, register }: Props) {
 							delegateId: value(d, "delegate") || undefined,
 							receivedAt: time(value(d, "receivedAt")),
 							evidenceId: value(d, "evidence") || undefined,
-							note: value(d, "note"),
+							...why(row, d),
 						})}
 					>
 						<label>
@@ -382,7 +546,11 @@ export function SeatView({ row, seat, data, register }: Props) {
 							options={data.documents}
 							className={field}
 						/>
-						<Note label="Evidence reference, such as where the paper is filed" />
+						<Why
+							row={row}
+							about="paper"
+							label="Evidence reference, such as where the paper is filed"
+						/>
 					</Save>
 				</details>
 			)}
@@ -415,7 +583,7 @@ export function SeatView({ row, seat, data, register }: Props) {
 							action: "checkin",
 							...ref,
 							authorityId: value(d, "actor"),
-							note: value(d, "note"),
+							...why(row, d),
 						})}
 					>
 						<label>
@@ -428,14 +596,14 @@ export function SeatView({ row, seat, data, register }: Props) {
 								))}
 							</select>
 						</label>
-						<Note />
+						<Why row={row} about="checkin" />
 						<p className="w-full text-muted-foreground">
 							Counts for every open question of this meeting and adds the person
 							to its attendance.
 						</p>
 					</Save>
 				)}
-			{available && row.recordable && (
+			{!outside && available && row.recordable && (
 				<>
 					{row.active &&
 						mine.length > 0 &&

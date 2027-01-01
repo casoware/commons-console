@@ -411,8 +411,15 @@
     {
       "idx": 58,
       "version": "7",
-      "when": 1798794488185,
-      "tag": "0058_payout_fees_and_presets",
+      "when": 1798793042453,
+      "tag": "0058_outside_ballots",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798796193489,
+      "tag": "0059_payout_fees_and_presets",
       "breakpoints": true
     }
   ]

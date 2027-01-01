@@ -7,6 +7,7 @@ export const labels = {
 	offices: "Office terms and audit",
 	ownership: "Ownership and public records",
 	matters: "Matters with their logs and files",
+	voting: "Votes, registers and certificates",
 };
 export type Scope = keyof typeof labels;
 const scope = z.enum(Object.keys(labels) as Scope[]);

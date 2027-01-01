@@ -1,6 +1,6 @@
 # Meetings and voting
 
-The calendar, agendas, minutes, annual tasks, notices and recorded votes.
+The calendar, agendas, minutes, annual tasks, notices and votes.
 
 ## Who can do what
 
@@ -37,12 +37,31 @@ Readers can add the meeting to their calendar or print a packet. **Annual checkl
 3. **Approve rules and open on schedule**. Members vote online, on paper or in person. One vote per property.
 4. **Close and lock all channels**, **Count recorded votes**, review and **Certify outcome**.
 
+Recorded ballots can be traced in the database. For a secret vote, use the steps below.
+
+### Elect directors with cumulative votes
+
+Choose **Election** and set **Votes per ballot** to **Cumulative**. Each home gets one vote for each open seat and can give several to one nominee. The ballot shows the votes left. If the last seat is tied, somebody with `voting · certify` records whom the chair chose. Use it only if your rules provide for it.
+
+### Hold a secret vote
+
+The ballots are cast and counted outside the application, by tellers. Here you keep the list of who received and returned one, and the tellers' certificate.
+
+1. Create the contest with **Ballots** set to **Secret**. Freeze the register and open it as above.
+2. Hand out or mail the ballots. Select the homes in the ballot register and **Mark issued**.
+3. **Mark returned** as envelopes arrive. Keep them closed.
+4. **Close and lock all channels**. The tellers count and sign a certificate.
+5. Somebody with `voting · count` enters the totals and adds the signed file.
+6. Somebody else with `voting · certify` compares the two and confirms. The result is then final and appears on the meeting.
+
+An association that wants online secret ballots can rehearse one with a [separate election server](secret-ballot-pilot.md). That is a pilot for invented elections.
+
 ## Limits
 
-- **Recorded votes only. Ballots can be traced in the database. Never use it for a secret vote.**
+- **The application never casts a secret ballot. A recorded ballot can be traced in the database.**
 - A binding vote needs the adopted rule and approval. The application cannot judge whether the rule is sufficient.
 - Advisory polls cannot be certified.
 - Meeting attendance gives nobody a vote.
 - Online voting and members-only meetings need an [approved owner or representative](../first-setup.md#7-add-homes-and-invite-residents).
 
-More detail: [Meetings and communications](../MEETINGS.md) and [Recorded voting](../VOTING.md).
+More detail: [Meetings and communications](../MEETINGS.md) and [Voting](../VOTING.md).

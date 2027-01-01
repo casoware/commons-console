@@ -9,6 +9,7 @@ import {
 	proxies,
 	reconciliations,
 	documentVersions as versions,
+	voteCertificates,
 	workItems,
 	workUpdates,
 } from "#/db/schema";
@@ -106,6 +107,14 @@ const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 			from: sql`${matterFiles} join ${matterEntries} on ${matterEntries.id}=${matterFiles.entryId}`,
 			file: matterFiles.versionId,
 			see: readable(actor, matterEntries.matterId),
+		}),
+	},
+	certificate: {
+		add: ["voting.count"],
+		record: (actor) => ({
+			file: voteCertificates.evidenceId,
+			from: sql`${voteCertificates}`,
+			see: sql`(${can(actor, "voting.count")} or ${can(actor, "voting.certify")})`,
 		}),
 	},
 };

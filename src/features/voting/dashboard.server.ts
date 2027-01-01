@@ -6,7 +6,8 @@ import { readable } from "../meetings/meetings.server";
 import { meetings } from "../meetings/schema";
 import type { Database } from "../properties/access.server";
 import { sortHomes } from "../properties/address";
-import { progress } from "./ballot.server";
+import { type Channel, pseudonym } from "./model";
+import { chairDecisions } from "./outcome.server";
 import {
 	inWindow,
 	mySeat,
@@ -23,6 +24,7 @@ import {
 import { entitlement } from "./roll.server";
 import {
 	votingAuthorities as auth,
+	ballotIssues as ballots,
 	votingCheckins as checked,
 	voteTallies as counts,
 	votingDelegates as delegates,
@@ -31,7 +33,9 @@ import {
 	votingSeats as s,
 	votingParticipation as used,
 	votes as v,
+	voteCertificates,
 } from "./schema";
+import { progress } from "./turnout.server";
 export async function dashboard(db: Database, a: Actor) {
 	const events = await db
 		.select({
@@ -47,6 +51,7 @@ export async function dashboard(db: Database, a: Actor) {
 			meetingId: v.meetingId,
 			status: v.status,
 			binding: v.binding,
+			method: v.method,
 			question: v.question,
 			rules: v.rules,
 			revision: v.revision,
@@ -67,8 +72,23 @@ export async function dashboard(db: Database, a: Actor) {
 			label: s.label,
 			state: s.state,
 			designated: s.designated,
+			votes: s.votes,
 			checkedIn: sql<boolean>`${checked.seatId} is not null`,
-			voted: sql<boolean>`${used.id} is not null`,
+			voted: sql<boolean>`(${used.id} is not null or ${ballots.returnedOn} is not null)`,
+			// A home sees that a ballot went out and came back. The register also
+			// shows the registrar which ballot and when.
+			issued: sql<boolean>`${ballots.id} is not null`,
+			issueId: sql<
+				string | null
+			>`case when ${registration(a)} then ${ballots.id} end`,
+			ballot: sql<Channel | null>`case when ${registration(a)} then ${ballots.channel} end`,
+			issuedAt: sql<
+				string | null
+			>`case when ${registration(a)} then to_json(${ballots.createdAt})#>>'{}' end`,
+			returnedOn: sql<
+				string | null
+			>`case when ${registration(a)} then ${ballots.returnedOn}::text end`,
+			voided: sql<number>`case when ${registration(a)} then (select count(*)::int from vote_ballot_issue gone where gone.seat_id=${s.id} and gone.voided_at is not null) else 0 end`,
 			receipt: sql<
 				string | null
 			>`case when ${used.createdBy}=${a.userId} then ${used.id} end`,
@@ -87,6 +107,7 @@ export async function dashboard(db: Database, a: Actor) {
 		.from(s)
 		.innerJoin(v, eq(v.id, s.contestId))
 		.leftJoin(used, and(eq(used.seatId, s.id), isNull(used.voidedAt)))
+		.leftJoin(ballots, and(eq(ballots.seatId, s.id), isNull(ballots.voidedAt)))
 		.leftJoin(checked, eq(checked.seatId, s.id))
 		.where(
 			or(
@@ -102,6 +123,10 @@ export async function dashboard(db: Database, a: Actor) {
 		seats.map(({ propertyId, ...seat }) => ({
 			...seat,
 			label: entitlement({ propertyId, label: seat.label }),
+			credential:
+				seat.issueId && seat.ballot === "online"
+					? pseudonym(seat.issueId)
+					: null,
 		})),
 		(seat) => seat.label,
 	);
@@ -186,6 +211,7 @@ export async function dashboard(db: Database, a: Actor) {
 			seatId: history.seatId,
 			action: history.action,
 			note: history.note,
+			reason: history.reason,
 			actor: user.name,
 			at: history.createdAt,
 		})
@@ -197,7 +223,9 @@ export async function dashboard(db: Database, a: Actor) {
 		.select({
 			id: counts.id,
 			contestId: counts.contestId,
+			certificateId: counts.certificateId,
 			result: counts.result,
+			decisions: chairDecisions,
 			at: counts.createdAt,
 		})
 		.from(counts)
@@ -214,6 +242,62 @@ export async function dashboard(db: Database, a: Actor) {
 			),
 		)
 		.orderBy(desc(counts.createdAt));
+	const counting = or(right(a, "count"), right(a, "certify"));
+	// Members see what was certified. The people who count and certify also see
+	// the certificate that waits, the rejected ones and the signed file.
+	const entered = await db
+		.select({
+			id: voteCertificates.id,
+			contestId: voteCertificates.contestId,
+			correctsId: voteCertificates.correctsId,
+			totals: voteCertificates.totals,
+			issued: voteCertificates.issued,
+			returned: voteCertificates.returned,
+			spoiled: voteCertificates.spoiled,
+			abstained: voteCertificates.abstained,
+			tellers: voteCertificates.tellers,
+			procedure: voteCertificates.procedure,
+			countedAt: voteCertificates.countedAt,
+			note: voteCertificates.note,
+			createdAt: voteCertificates.createdAt,
+			confirmedAt: voteCertificates.confirmedAt,
+			rejectedAt: voteCertificates.rejectedAt,
+			rejection: sql<
+				string | null
+			>`case when ${counting} then ${voteCertificates.rejection} end`,
+			mine: sql<boolean>`${voteCertificates.createdBy}=${a.userId}`,
+			enteredBy: sql<
+				string | null
+			>`case when ${counting} then ${user.name} end`,
+			confirmedBy: sql<
+				string | null
+			>`case when ${counting} then (select other.name from "user" other where other.id=${voteCertificates.confirmedBy}) end`,
+			evidenceId: files.id,
+			evidenceName: files.name,
+		})
+		.from(voteCertificates)
+		.innerJoin(v, eq(v.id, voteCertificates.contestId))
+		.innerJoin(user, eq(user.id, voteCertificates.createdBy))
+		.leftJoin(
+			files,
+			and(
+				eq(files.id, voteCertificates.evidenceId),
+				counting,
+				visibleVersion(a, "certificate"),
+			),
+		)
+		.where(
+			or(
+				counting,
+				and(visible(a), sql`${voteCertificates.confirmedAt} is not null`),
+			),
+		)
+		.orderBy(desc(voteCertificates.createdAt));
+	const certificateFiles = await db
+		.select({ id: files.id, name: files.name, version: files.version })
+		.from(files)
+		.where(and(right(a, "count"), attachable(a, "certificate")))
+		.orderBy(desc(files.createdAt));
 	const view = await db
 		.select({ id: v.id, rules: v.rules })
 		.from(v)
@@ -234,6 +318,8 @@ export async function dashboard(db: Database, a: Actor) {
 		documents,
 		archive,
 		tally,
+		certificates: entered,
+		certificateFiles,
 		live,
 	};
 }
@@ -242,6 +328,7 @@ export function summary(db: Database, a: Actor) {
 		.select({
 			id: v.id,
 			binding: v.binding,
+			method: v.method,
 			title: sql<string>`${v.question}->>'title'`,
 			meetingId: v.meetingId,
 		})

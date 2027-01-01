@@ -27,7 +27,9 @@ What Commons Console does not do, and the sizes it accepts.
 
 ## Voting
 
-- Recorded votes only. Ballots can be traced to the voter in the database. There are no secret ballots.
+- Ballots cast in the application are recorded and can be traced to the home in the database.
+- It does not cast secret ballots. Tellers count those outside, and you enter their signed certificate. The [pilot with a separate election server](guide/secret-ballot-pilot.md) has not been independently reviewed and is for invented elections only.
+- It does not know your voting rules. Votes per home, quorum, proxies, deadlines, cumulative voting and the effect of a past-due balance are settings you supply.
 - Advisory surveys are identified form submissions, not elections.
 
 ## Messages

@@ -308,6 +308,9 @@ it("adds fees to payments that are already imported, without changing a posting"
 		});
 
 		const before = await journal();
+		// What homes still owe stays too, so nobody becomes past due by a fee.
+		const paid = await db.select().from(schema.allocations);
+		expect(paid.length).toBeGreaterThan(0);
 		const later = (fee: boolean): Options => ({
 			sourceId: source,
 			agreement: "Treasurer",
@@ -330,6 +333,7 @@ it("adds fees to payments that are already imported, without changing a posting"
 		const after = await journal();
 		const old = new Set(before.map((line) => line.id));
 		expect(after.filter((line) => old.has(line.id))).toEqual(before);
+		expect(await db.select().from(schema.allocations)).toEqual(paid);
 		expect(
 			new Set(
 				after.filter((line) => !old.has(line.id)).map((line) => line.entry_id),

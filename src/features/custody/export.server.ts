@@ -50,6 +50,7 @@ import {
 	sourceStore,
 } from "../migration/files.server";
 import { ownershipRecords } from "../ownership/ownership.server";
+import { votingReader, votingRecords } from "../voting/records.server";
 import type { Change, Scope } from "./model";
 
 type Input = Extract<Change, { kind: "prepare" }>;
@@ -72,9 +73,11 @@ export function rights(a: Actor, scope: Scope, mailboxId?: string | null) {
 							? can(a, "properties.view")
 							: scope === "matters"
 								? readsAny(a)
-								: mailboxId
-									? boxRight(a, mailboxId)
-									: sql`false`;
+								: scope === "voting"
+									? votingReader(a)
+									: mailboxId
+										? boxRight(a, mailboxId)
+										: sql`false`;
 	return sql<boolean>`(${can(a, "custody.export")} and ${nested})`;
 }
 export function allowedBoxes(a: Actor) {
@@ -347,6 +350,23 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 		);
 		for (const [key, rows] of Object.entries(parts)) table(key, rows);
 		matters.push(...parts.matters.map((m) => m.id));
+		for (const paper of papers) {
+			ids.push(paper.id);
+			const bytes = await readPrivate(
+				"documents",
+				paper.storageKey,
+				paper.sha256,
+			);
+			attachment(paper.id, bytes, paper.name);
+		}
+	} else if (scope === "voting") {
+		const { files: papers, ...parts } = await votingRecords(
+			tx,
+			a,
+			{ from, through },
+			limit,
+		);
+		for (const [key, rows] of Object.entries(parts)) table(key, rows);
 		for (const paper of papers) {
 			ids.push(paper.id);
 			const bytes = await readPrivate(

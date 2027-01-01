@@ -85,6 +85,7 @@ export const evidenceKinds = [
 	"contact",
 	"task",
 	"matter",
+	"certificate",
 ] as const;
 export type EvidenceKind = (typeof evidenceKinds)[number];
 export const openEvidenceInput = z.strictObject({

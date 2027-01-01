@@ -583,6 +583,16 @@ it("matches a payout that is less than its deposits, and takes the fee back with
 				)
 		).length;
 	const match = { action: "match", transactionId, lineIds } as const;
+	// What an invoice still owes, and with it "past due" in a vote, comes from
+	// these rows. A fee must leave them alone.
+	const applied = () =>
+		db
+			.select({ receipt: s.receipts, allocation: s.allocations })
+			.from(s.allocations)
+			.innerJoin(s.receipts, eq(s.receipts.id, s.allocations.receiptId))
+			.orderBy(s.allocations.receiptId);
+	const paid = await applied();
+	expect(paid.length).toBeGreaterThan(1);
 	const before = await ledger();
 	const expense = await spent();
 	const whole = { cash: 0, undeposited: 0, receivables: 0 };
@@ -598,12 +608,14 @@ it("matches a payout that is less than its deposits, and takes the fee back with
 		expect(await moved(before)).toMatchObject({ cash: -591 });
 		expect((await spent()) - expense).toBe(591);
 		expect(await active()).toBe(3);
+		expect(await applied()).toEqual(paid);
 		expect(await kept()).toEqual([
 			["gross $100.00 · fee $2.96", 9704],
 			["gross $100.00 · fee $2.95", 9705],
 		]);
 		await undo();
 		expect(await active()).toBe(0);
+		expect(await applied()).toEqual(paid);
 		expect(await spent()).toBe(expense);
 		expect(await kept()).toEqual([]);
 		const now = await moved(before);

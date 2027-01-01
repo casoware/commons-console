@@ -246,6 +246,7 @@ export const documents = pgTable(
 				"contact",
 				"task",
 				"matter",
+				"certificate",
 			],
 		}),
 		// From before documents belonged to offices. Only the accounts in
@@ -257,7 +258,7 @@ export const documents = pgTable(
 		index("document_held_idx").on(t.evidence).where(sql`${t.held}`),
 		check(
 			"document_evidence",
-			sql`${t.evidence} is null or (${t.evidence} in ('recovery','property','journal','statement','invoice','proxy','contact','task','matter') and ${t.officeId} is null)`,
+			sql`${t.evidence} is null or (${t.evidence} in ('recovery','property','journal','statement','invoice','proxy','contact','task','matter','certificate') and ${t.officeId} is null)`,
 		),
 		index("document_office_idx").on(t.officeId),
 		index("document_updated_idx").on(t.updatedAt, t.id),

@@ -27,12 +27,12 @@ One installation holds one association. It serves three kinds of people:
 | [Documents](guide/documents.md) | Keep every revision and publish to selected audiences |
 | [Shared mail](guide/mail.md) | Work a common mailbox, assign conversations, record calls and letters |
 | [Website and forms](guide/website-forms.md) | Publish pages, collect requests, review them and follow up |
-| [Meetings and voting](guide/meetings-voting.md) | Agendas, minutes, notices and recorded votes |
+| [Meetings and voting](guide/meetings-voting.md) | Agendas, minutes, notices and votes |
 | [Handover and records](guide/handover.md) | Change officers, bring in old records, export them, check backups |
 
 ## Before you decide
 
-- Votes are recorded votes. Ballots can be traced to the voter in the database. Do not use it for a secret vote.
+- Ballots cast here can be traced to the home in the database. A secret vote is cast and counted outside, and you enter the signed result.
 - Nothing is charged by default. Charges, penalties and automatic payments stay off until you set them up.
 - The bank feed and online payments are optional. Manual entry, statement imports and paper receipts work without them.
 - The ledger uses US dollars and accrual accounting. The interface is in English.

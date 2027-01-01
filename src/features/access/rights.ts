@@ -61,11 +61,20 @@ const rights: Record<Action, readonly [Area, string]> = {
 	"checklists.manage": [areas[6], "Manage checklists"],
 	"checklists.work": [areas[6], "Work on assigned tasks"],
 	"voting.manage": [areas[7], "Draft votes"],
-	"voting.register": [areas[7], "Keep the voter register"],
+	"voting.register": [
+		areas[7],
+		"Keep the register of voters and ballots, and export the voter list",
+	],
 	"voting.approve": [areas[7], "Approve, close and void votes"],
 	"voting.observe": [areas[7], "Follow turnout"],
-	"voting.count": [areas[7], "Count ballots"],
-	"voting.certify": [areas[7], "Certify results"],
+	"voting.count": [
+		areas[7],
+		"Count ballots, or enter the tellers’ certificate",
+	],
+	"voting.certify": [
+		areas[7],
+		"Certify results, and confirm a certificate or a tie decision",
+	],
 	"voting.board": [areas[7], "Vote as a board member"],
 	"voting.cast": [areas[7], "Cast the vote of a home"],
 	"voting.proxy": [areas[7], "Act as a proxy"],

@@ -15,7 +15,12 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { ensure } from "../properties/access.server";
 import type { Actor } from "./access.server";
-import { actionError, type PresetChange, type PresetUse } from "./permissions";
+import {
+	actionError,
+	type PresetChange,
+	type PresetUse,
+	presetError,
+} from "./permissions";
 import { liveGrants, lockRegister, manage, type Tx } from "./register.server";
 import { heldUntil, open, type Span } from "./spans";
 
@@ -30,6 +35,8 @@ export async function changePreset(
 		ensure(await lockRegister(tx, actor));
 		const rights = manage(actor);
 		if (input.kind !== "remove") {
+			const issue = presetError(input.preset.actions);
+			ensure(!issue, issue ?? undefined);
 			const [same] = await tx
 				.select({ id: presets.id })
 				.from(presets)
