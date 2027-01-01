@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { association } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
+import { association, user } from "#/db/schema";
+import { type Actor, can, under } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -16,10 +16,15 @@ import { recordedAddress } from "../properties/address";
 import { publications as p } from "../site/schema";
 import type { Database } from "../site/site.server";
 import { feeState, mayApprove } from "./fees.server";
-import { notify, type Queue } from "./notice.server";
+import {
+	type Alert,
+	alertReviewers,
+	notify,
+	type Queue,
+} from "./notice.server";
 import { delivered } from "./processing.server";
-import { followup, reviewInput } from "./review-input";
-import { resolveRoute } from "./routing.server";
+import { followup, type ReviewChange, reviewInput } from "./review-input";
+import { recipients, resolveRoute, routeOf } from "./routing.server";
 import {
 	type Answer,
 	formEvents as events,
@@ -41,6 +46,7 @@ export function createReview(
 	db: Database,
 	queue: Queue = notify,
 	storage = createPrivateFiles(["forms"]),
+	alert: Alert = alertReviewers,
 ) {
 	function list(actor: Actor) {
 		return db
@@ -54,10 +60,17 @@ export function createReview(
 				mine: sql<boolean>`coalesce(${personal(actor)},false)`,
 				canRead: sql<boolean>`coalesce(${visible(actor)},false)`,
 				canAssign: assigned(actor),
-				hasReviewer: sql<boolean>`(${s.reviewerId} is not null or ${s.mailboxId} is not null)`,
+				hasReviewer: sql<boolean>`(${routeOf(s)}<>'')`,
 				route: sql<
 					string | null
-				>`case when ${assigned(actor)} then coalesce('person:'||${s.reviewerId},'mailbox:'||${s.mailboxId}::text,'') end`,
+				>`case when ${assigned(actor)} then ${routeOf(s)} end`,
+				// Several people can open it, so one of them says who deals with it.
+				canTake: sql<boolean>`coalesce(${reviewer(actor)} and ${s.reviewerId} is null and not (${closed}),false)`,
+				handler: sql<{
+					id: string;
+					name: string;
+				} | null>`case when ${s.handlerId} is not null and (${reviewer(actor)} or ${assigned(actor)}) then
+   jsonb_build_object('id',${s.handlerId},'name',(select ${user.name} from ${user} where ${user.id}=${s.handlerId})) end`,
 				delivery: sql<
 					string | null
 				>`case when ${reviewer(actor)} or ${assigned(actor)} then
@@ -118,7 +131,12 @@ export function createReview(
 			})
 			.from(events)
 			.innerJoin(s, eq(s.id, events.submissionId))
-			.where(and(read, sql`${events.kind} not in ('assign','resend')`))
+			.where(
+				and(
+					read,
+					sql`${events.kind} not in ('assign','resend','take','release')`,
+				),
+			)
 			.orderBy(events.createdAt);
 		return {
 			...row,
@@ -155,6 +173,19 @@ export function createReview(
 	}
 	async function apply(actor: Actor | null, input: unknown, token?: string) {
 		const change = reviewInput.parse(input);
+		if (change.action === "take" || change.action === "release") {
+			requireValue(actor);
+			return handle(actor, change);
+		}
+		if (actor && change.action !== "reply")
+			actor = under(
+				actor,
+				change.action === "assign"
+					? "forms.assign"
+					: change.action === "approve" || change.action === "deny"
+						? "forms.decide"
+						: "forms.review",
+			);
 		await db.transaction(async (tx) => {
 			const action = change.action;
 			if (action === "approve" && actor)
@@ -183,22 +214,32 @@ export function createReview(
 				action === "reply" ? eq(s.status, "requested") : undefined,
 			);
 			const [current] = await tx
-				.select({ id: s.id, status: s.status, email: s.receiptEmail })
+				.select({
+					id: s.id,
+					status: s.status,
+					email: s.receiptEmail,
+					userId: s.userId,
+					handlerId: s.handlerId,
+				})
 				.from(s)
 				.where(condition)
 				.for("update");
 			requireValue(current);
-			const routing =
+			const route =
 				change.action === "assign"
-					? {
-							...(await resolveRoute(
-								tx,
-								actor as Actor,
-								change.route,
-								"forms.assign",
-							)),
-							dueOn: change.dueOn || null,
-						}
+					? await resolveRoute(tx, actor as Actor, change.route, "forms.assign")
+					: null;
+			const routing =
+				route && change.action === "assign"
+					? { ...route, dueOn: change.dueOn || null }
+					: {};
+			// Whoever answers first has taken it. A new route starts over.
+			const handling = route
+				? { handlerId: null, handledAt: null }
+				: actor &&
+						!current.handlerId &&
+						(action === "request" || action === "approve" || action === "deny")
+					? { handlerId: actor.userId, handledAt: new Date() }
 					: {};
 			const status =
 				action === "approve"
@@ -212,7 +253,7 @@ export function createReview(
 								: current.status;
 			const [updated] = await tx
 				.update(s)
-				.set({ ...routing, status, version: change.version + 1 })
+				.set({ ...routing, ...handling, status, version: change.version + 1 })
 				.where(condition)
 				.returning({ version: s.version });
 			requireValue(updated);
@@ -235,7 +276,64 @@ export function createReview(
 					version: updated.version,
 				},
 			});
+			if (route) {
+				const told = (await recipients(tx, route, [], current.userId)).filter(
+					(id) => id !== actor?.userId,
+				);
+				if (told.length) await alert(tx, change.id, told);
+			}
 			if (current.email) await queue(tx, change.id, updated.version);
+		});
+	}
+	// Says who deals with it. Nobody gains or loses access, and the submitter is
+	// told nothing, so the version and the private link that goes with it stay.
+	async function handle(
+		actor: Actor,
+		change: Extract<ReviewChange, { action: "take" | "release" }>,
+	) {
+		const taking = change.action === "take";
+		const officeId = under(actor, "forms.review").officeId;
+		await db.transaction(async (tx) => {
+			const [saved] = await tx
+				.update(s)
+				.set(
+					taking
+						? { handlerId: actor.userId, handledAt: new Date() }
+						: { handlerId: null, handledAt: null },
+				)
+				.where(
+					and(
+						eq(s.id, change.id),
+						reviewer(actor),
+						isNull(s.reviewerId),
+						sql`not (${closed})`,
+						sql`${s.handlerId} is not distinct from nullif(${change.handler},'')`,
+						taking
+							? sql`${s.handlerId} is distinct from ${actor.userId}`
+							: eq(s.handlerId, actor.userId),
+					),
+				)
+				.returning({ id: s.id });
+			if (!saved)
+				throw new PublicError(
+					"Somebody else changed this first. The list shows who handles it now.",
+				);
+			await tx.insert(events).values({
+				submissionId: change.id,
+				userId: actor.userId,
+				officeId,
+				kind: change.action,
+				message: "",
+			});
+			await appendAuditEvent(tx, {
+				action: `submission.${change.action}`,
+				actor: createAuditActor("user", actor.userId),
+				subject: createAuditSubject("submission", change.id),
+				metadata: {
+					officeId: officeId ?? null,
+					...(taking && change.handler ? { from: change.handler } : {}),
+				},
+			});
 		});
 	}
 	async function file(actor: Actor, request: Request) {

@@ -11,6 +11,7 @@ import { env } from "#/env";
 import {
 	type Actor,
 	assigned,
+	under,
 	verified,
 } from "#/features/access/access.server";
 import { canViewHome } from "#/features/properties/access.server";
@@ -39,6 +40,7 @@ import {
 	type Queue,
 } from "./notice.server";
 import { quarantine } from "./quarantine.server";
+import { recipients } from "./routing.server";
 import {
 	type Answer,
 	formQuarantine,
@@ -64,7 +66,9 @@ function sign(value: Ticket, actor: Actor | null, visitor: string | null) {
 			JSON.stringify([
 				"form-ticket",
 				value,
-				actor ? ["member", actor.sessionId, actor.officeId] : visitor,
+				actor
+					? ["member", actor.sessionId, actor.seats ? "every" : actor.officeId]
+					: visitor,
 			]),
 		)
 		.digest();
@@ -445,8 +449,12 @@ export function createIntake(
 					.select({
 						id: p.id,
 						fee: p.fee,
-						reviewerId: p.reviewerId,
-						mailboxId: p.mailboxId,
+						route: {
+							reviewerId: p.reviewerId,
+							mailboxId: p.mailboxId,
+							routeOfficeId: p.routeOfficeId,
+							routeEveryone: p.routeEveryone,
+						},
 						notify: p.notify,
 					})
 					.from(p)
@@ -525,6 +533,9 @@ export function createIntake(
 					committing = true;
 					return held;
 				}
+				const originOfficeId = actor
+					? under(actor, "forms.submit").officeId
+					: undefined;
 				const [saved] = await tx
 					.insert(submissions)
 					.values({
@@ -532,10 +543,9 @@ export function createIntake(
 						nonce,
 						answers,
 						userId: actor?.userId,
-						originOfficeId: actor?.officeId,
+						originOfficeId,
 						receiptEmail,
-						reviewerId: current.reviewerId,
-						mailboxId: current.mailboxId,
+						...current.route,
 					})
 					.returning({ id: submissions.id, createdAt: submissions.createdAt });
 				if (attachments.length)
@@ -550,10 +560,16 @@ export function createIntake(
 						: createAuditActor("visitor"),
 					action: "form.submit",
 					subject: createAuditSubject("submission", saved.id),
-					metadata: { officeId: actor?.officeId ?? null, revisionId },
+					metadata: { officeId: originOfficeId ?? null, revisionId },
 				});
 				await queue(tx, saved.id, 1);
-				if (current.notify.length) await alert(tx, saved.id, current.notify);
+				const told = await recipients(
+					tx,
+					current.route,
+					current.notify,
+					actor?.userId,
+				);
+				if (told.length) await alert(tx, saved.id, told);
 				committing = true;
 				return saved;
 			});

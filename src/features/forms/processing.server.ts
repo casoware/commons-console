@@ -7,7 +7,7 @@ import {
 	people,
 	properties,
 } from "#/db/schema";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import { fingerprint, lockBilling, logChange } from "../billing/context.server";
 import { namedHomes } from "../properties/address";
 import type { Database } from "../site/site.server";
@@ -187,6 +187,16 @@ export async function processRequest(
 	queue: Queue = notify,
 ) {
 	const c = processing.parse(raw);
+	a = under(
+		a,
+		{
+			verify: "closings.verify",
+			revoke: "closings.verify",
+			issue: "accounting.post",
+			prepare: "closings.prepare",
+			release: "closings.release",
+		}[c.kind],
+	);
 	const right = rights(a)[c.kind];
 	const allowed = sql<boolean>`(${assigned(a, c.id)} and ${right})`;
 	return db.transaction(async (tx) => {
@@ -260,7 +270,12 @@ export async function processRequest(
 			});
 			const [updated] = await tx
 				.update(s)
-				.set({ ...route, version: c.version + 1 })
+				.set({
+					...route,
+					handlerId: null,
+					handledAt: null,
+					version: c.version + 1,
+				})
 				.where(and(eq(s.id, c.id), allowed, eq(s.version, c.version)))
 				.returning({ id: s.id });
 			check(updated);

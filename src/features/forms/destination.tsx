@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { field } from "../site/published";
 import { destinationChoices, reviewerChoices } from "./forms.functions";
+import { shared } from "./review-input";
 
 export function Destination({
 	selected,
@@ -45,8 +46,39 @@ export function Destination({
 				</select>
 				{query.isError && <span role="alert">Could not load reviewers.</span>}
 			</label>
-			{notify && <Notified key={route} route={route} selected={notify} />}
+			{notify &&
+				(shared(route) ? (
+					<Everyone key={route} route={route} />
+				) : (
+					<Notified key={route} route={route} selected={notify} />
+				))}
 		</>
+	);
+}
+
+// Nobody is picked here: whoever can review on that day gets the email.
+function Everyone({ route }: { route: string }) {
+	const query = useQuery({
+		queryKey: ["form-reviewers", route],
+		queryFn: () => reviewerChoices({ data: route }),
+		retry: false,
+		gcTime: 0,
+	});
+	return (
+		<div className="min-w-0 break-words">
+			<p>
+				All of them get an email when a submission arrives, and the first to
+				take it is shown as handling it.
+			</p>
+			{query.data && (
+				<p className="text-muted-foreground">
+					{query.data.length
+						? `Now: ${query.data.map((row) => row.label).join(", ")}`
+						: "Nobody has the right to review submissions there now."}
+				</p>
+			)}
+			{query.isError && <p role="alert">Could not load reviewers.</p>}
+		</div>
 	);
 }
 

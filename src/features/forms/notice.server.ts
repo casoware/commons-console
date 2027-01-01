@@ -38,6 +38,8 @@ export const alertReviewers = async (
 	const rows = await tx
 		.insert(alerts)
 		.values(userIds.map((userId) => ({ submissionId, userId })))
+		// Somebody who was told once is not told again after it moved.
+		.onConflictDoNothing()
 		.returning({ id: alerts.id });
 	const { sendJobInTransaction } = await import(
 		"#/integrations/jobs/client.server"
@@ -159,6 +161,8 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 			title: publications.title,
 			reviewerId: submissions.reviewerId,
 			mailboxId: submissions.mailboxId,
+			routeOfficeId: submissions.routeOfficeId,
+			routeEveryone: submissions.routeEveryone,
 		})
 		.from(submissions)
 		.innerJoin(publications, eq(publications.id, submissions.revisionId))
