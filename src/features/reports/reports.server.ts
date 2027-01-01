@@ -28,6 +28,7 @@ import { formatAmount } from "../accounting/journal";
 import type { Tx } from "../billing/context.server";
 import { requireBilling, total } from "../billing/model";
 import { bucket, dayDistance } from "../payments/model";
+import { recordedAddress } from "../properties/address";
 import { rights } from "../vendors/rights.server";
 import {
 	categories,
@@ -487,7 +488,9 @@ export async function buildReport(
 		if (!known(bill.entryId) || known(bill.voidEntryId)) continue;
 		const ref =
 			bill.snapshot.policy.prefix + String(bill.number).padStart(5, "0");
-		const detail = bill.snapshot.property ?? bill.snapshot.recipient.name;
+		const detail = bill.snapshot.property
+			? recordedAddress(bill.snapshot.property)
+			: bill.snapshot.recipient.name;
 		const links = { invoice: bill.id, entry: bill.entryId ?? undefined };
 		const charges = bill.installments.map((part, position) => {
 			const amount = total([

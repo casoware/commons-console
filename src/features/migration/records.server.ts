@@ -32,6 +32,7 @@ import {
 } from "../billing/context.server";
 import { invoicePdf } from "../billing/paper.server";
 import { currentLink } from "../properties/access.server";
+import { shortAddress } from "../properties/address";
 import {
 	add,
 	type Batch,
@@ -540,11 +541,11 @@ export async function records(c: Context): Promise<Batch> {
 	for (const { line, number, category, word } of lines) {
 		const { label, details, lot, person, fund, attachment } = line;
 		let { id } = line;
+		const named = (home: string) =>
+			[numbered && line.id, home, label].filter(Boolean).join(" · ");
 		const outcome: Outcome = {
 			row: number,
-			label: [numbered && id, line.street || lot, label]
-				.filter(Boolean)
-				.join(" · "),
+			label: named(line.street || (lot && `Lot ID ${lot}`)),
 			outcome: "",
 			notes: [],
 			issues: [],
@@ -657,6 +658,7 @@ export async function records(c: Context): Promise<Batch> {
 			? [byLot.get(key(lot)) ?? []].flat()
 			: (byStreet.get(streetKey(line.street)) ?? []);
 		const home = matches.length === 1 ? matches[0] : undefined;
+		if (home) outcome.label = named(shortAddress(home.streetAddress));
 		if (!home && (lot || line.street)) {
 			const missing =
 				matches.length > 1
@@ -679,7 +681,7 @@ export async function records(c: Context): Promise<Batch> {
 		let owes = resident?.personId ?? payer?.person ?? null;
 		if (category === "invoice" || category === "credit") {
 			if (person && !resident && home)
-				issue("Match an imported lot and owner ID first.");
+				issue("Match an imported home and owner ID first.");
 			else if (!owes && home) {
 				const sorted = [...titles].sort(
 					(x, y) =>
@@ -937,12 +939,12 @@ export async function records(c: Context): Promise<Batch> {
 							: {}),
 					})),
 					installments: [{ dueOn: until ?? when, cents }],
-					property: home ? `${home.lotId} · ${home.streetAddress}` : undefined,
+					property: home ? shortAddress(home.streetAddress) : undefined,
 					reference:
 						moved || !numbered ? text.slice(0, 120) || undefined : undefined,
 				};
 				outcome.outcome = invoice
-					? `Bills ${formatAmount(cents)} to ${name ?? "the owner"} at ${home?.streetAddress ?? "the home"}, due ${until}${split ? ` · ${parts.map((p) => `${charges[p.charge]} ${formatAmount(p.cents)}`).join(" · ")}` : ""}`
+					? `Bills ${formatAmount(cents)} to ${name ?? "the owner"} at ${home ? shortAddress(home.streetAddress) : "the home"}, due ${until}${split ? ` · ${parts.map((p) => `${charges[p.charge]} ${formatAmount(p.cents)}`).join(" · ")}` : ""}`
 					: balance
 						? `Holds ${formatAmount(cents)} credit for ${name ?? "the owner"}`
 						: moved

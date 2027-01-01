@@ -188,7 +188,7 @@ function RegisterPage({
 		</button>
 	);
 	const dateControl = (
-		<label className="inline-flex items-center gap-2 text-sm font-medium">
+		<label className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium">
 			As of
 			<input
 				className={field}

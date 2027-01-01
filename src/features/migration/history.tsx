@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
+import { shortAddress } from "../properties/address";
 import { card, type Data, dollars, grid, small, text } from "./fields";
 import { categories, stated, strategies } from "./history-model";
 import { uses } from "./input";
@@ -31,7 +32,7 @@ export function Unowned({ homes }: { homes: Data["unowned"] }) {
 						>
 							{home.street}
 						</a>{" "}
-						<span className={small}>Lot {home.lot}</span>
+						<span className={small}>Lot ID {home.lot}</span>
 					</li>
 				))}
 			</ul>
@@ -310,7 +311,7 @@ export function ArchiveSearch({
 				className="flex flex-wrap items-end gap-2"
 			>
 				<label className="min-w-0 grow">
-					Search by record ID, lot, person or text
+					Search by address, record ID, person or text
 					<input className={input} name="query" maxLength={120} />
 				</label>
 				<button className={button} type="submit">
@@ -328,6 +329,7 @@ export function ArchiveSearch({
 							Object.hasOwn(categories, r.category)
 								? categories[r.category as keyof typeof categories]
 								: r.category[0].toUpperCase() + r.category.slice(1),
+							r.street && shortAddress(r.street),
 							r.label,
 							r.cents !== null && formatAmount(r.cents),
 							r.category === "request" && (r.resolvedAt ? "Resolved" : "Open"),
@@ -341,7 +343,7 @@ export function ArchiveSearch({
 						<p className={small}>
 							{[
 								r.numbered && `Record ${r.external}`,
-								r.lot && `Lot ${r.lot}`,
+								!r.street && r.lot && `Lot ID ${r.lot}`,
 								r.person && `Person ${r.person}`,
 								`Row ${r.row} of the source`,
 							]

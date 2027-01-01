@@ -5,6 +5,7 @@ import {
 	eq,
 	getTableColumns,
 	ilike,
+	inArray,
 	isNull,
 	or,
 	sql,
@@ -13,12 +14,14 @@ import {
 	archiveRecords as archive,
 	association,
 	journalLines,
+	properties,
 	rosterPreviews,
 	migrationRuns as runs,
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import { fingerprint, lockBilling } from "../billing/context.server";
 import { originals } from "../billing/paper.server";
+import { finder } from "../properties/address";
 import { accounts } from "./accounts.server";
 import { type Context, nothing, permission } from "./batch.server";
 import {
@@ -299,6 +302,15 @@ export async function archiveData(db: Database, a: Actor, query: string) {
 		.from(association)
 		.where(gate);
 	check(grant);
+	const found = finder(query);
+	const homes = (
+		await db
+			.select({ id: properties.id, street: properties.streetAddress })
+			.from(properties)
+			.where(gate)
+	)
+		.filter((home) => found(home.street))
+		.map((home) => home.id);
 	const history = await db
 		.select()
 		.from(runs)
@@ -332,11 +344,13 @@ export async function archiveData(db: Database, a: Actor, query: string) {
 		rows: await db
 			.select({
 				...getTableColumns(archive),
+				street: properties.streetAddress,
 				// Whether the source gave the ID, or only the row tells them apart.
 				numbered: sql<boolean>`not (${runs.options}->'plan'->>'type'='records' and not ${runs.options}->'plan'->'mapping' ? 'id')`,
 			})
 			.from(archive)
 			.innerJoin(runs, eq(runs.id, archive.runId))
+			.leftJoin(properties, eq(properties.id, archive.propertyId))
 			.where(
 				and(
 					gate,
@@ -349,6 +363,7 @@ export async function archiveData(db: Database, a: Actor, query: string) {
 							archive.person,
 							archive.details,
 						].map((field) => ilike(field, search)),
+						inArray(archive.propertyId, homes),
 					),
 				),
 			)

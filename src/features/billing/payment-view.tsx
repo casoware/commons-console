@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
+import { sortHomes } from "#/features/properties/address";
 import {
 	Account,
 	amount,
@@ -482,13 +483,13 @@ function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 							}}
 						>
 							<option value="">All properties</option>
-							{[...homes]
-								.sort((a, b) => a[1].localeCompare(b[1]))
-								.map(([id, label]) => (
+							{sortHomes([...homes], ([, label]) => label).map(
+								([id, label]) => (
 									<option key={id} value={id}>
 										{label}
 									</option>
-								))}
+								),
+							)}
 						</select>
 					</label>
 				</div>

@@ -25,7 +25,8 @@ const db = drizzle(pool, { schema: s });
 const account = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const board = account(),
 	first = account(),
-	second = account();
+	second = account(),
+	former = account();
 const createdBy = board.userId;
 const future = (minutes: number) =>
 	new Date(Date.now() + minutes * 60000).toISOString();
@@ -33,7 +34,7 @@ describe("single exercise across recorded channels", () => {
 	beforeAll(async () => {
 		await admin.query(`CREATE DATABASE "${name}"`);
 		await migrate(db, { migrationsFolder: "drizzle" });
-		for (const { userId, sessionId } of [board, first, second]) {
+		for (const { userId, sessionId } of [board, first, second, former]) {
 			await db.insert(s.user).values({
 				id: userId,
 				name: "Test",
@@ -264,6 +265,79 @@ describe("single exercise across recorded channels", () => {
 			id: replacement,
 			note: "Exercise complete",
 		});
+	});
+	it("gives a former owner no vote after their ownership ended", async () => {
+		const [home] = propertyIds;
+		for (const [name, startsOn, endsOn] of [
+			["Former", "2001-05-01", "2021-01-01"],
+			["Undated", null, "2001-05-01"],
+		] as const) {
+			const personId = randomUUID(),
+				relationshipId = randomUUID(),
+				grantId = randomUUID();
+			await db
+				.insert(s.people)
+				.values({ id: personId, name, kind: "individual", createdBy });
+			await db.insert(s.propertyRelationships).values({
+				id: relationshipId,
+				propertyId: home,
+				personId,
+				role: "owner",
+				residence: "unknown",
+				startsOn,
+				endsOn,
+				createdBy,
+			});
+			// Grants that were never withdrawn do not bring the vote back.
+			for (const action of ["home.view", "voting.cast"])
+				await db.insert(s.accessGrants).values({
+					id: action === "home.view" ? grantId : randomUUID(),
+					propertyId: home,
+					role: "owner",
+					action,
+					userId: former.userId,
+				});
+			await db.insert(s.invitations).values({
+				userId: former.userId,
+				relationshipId,
+				grantId,
+				email: `${former.userId}@example.test`,
+				expiresOn: "2038-01-01",
+				claimedAt: new Date(),
+				approvedAt: new Date(),
+				approvedBy: createdBy,
+				createdBy,
+			});
+		}
+		const id = await change(db, board, draft);
+		await change(db, board, { action: "snapshot", id });
+		await change(db, board, { action: "approve", id });
+		const desk = await dashboard(db, board);
+		const seats = desk.seats.filter((seat) => seat.contestId === id);
+		expect(seats).toHaveLength(3);
+		const on = (seatId: string) =>
+			desk.actors.filter((actor) => actor.seatId === seatId);
+		expect(
+			seats.flatMap((seat) => on(seat.id).map((actor) => actor.name)).sort(),
+		).toEqual(["First", "First", "Second", "Second"]);
+		const [shared] = seats;
+		const seen = await dashboard(db, former);
+		expect([seen.contests, seen.seats]).toEqual([[], []]);
+		for (const { id: authorityId } of on(shared.id))
+			await expect(
+				change(db, former, {
+					action: "cast",
+					id,
+					seatId: shared.id,
+					label: shared.label,
+					authorityId,
+					channel: "online",
+					confirmed: true,
+					choices: [0],
+					note: "",
+				}),
+			).rejects.toThrow();
+		await change(db, board, { action: "void", id, note: "Exercise complete" });
 	});
 	it("serializes co-owner races, checks proxy authority, and recounts only after locking", async () => {
 		const id = await change(db, board, draft);
