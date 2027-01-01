@@ -8,8 +8,7 @@ export type Box = Inbox["available"][number];
 export type Detail = NonNullable<Inbox["detail"]>;
 export type Message = Detail["contents"][number];
 export type Update = (value: Operation) => Promise<boolean>;
-export const panel =
-	"grid min-w-0 gap-3 rounded-xl border p-4 bg-card [overflow-wrap:anywhere]";
+export const panel = "surface grid min-w-0 gap-3 [overflow-wrap:anywhere]";
 export const row = "flex flex-wrap items-center gap-3";
 export const split = "grid min-w-0 gap-3 sm:grid-cols-2";
 export const minor = "text-xs text-muted-foreground";
@@ -70,6 +69,7 @@ export function Assignee({
 	blank = "Unassigned",
 	disabled,
 	pick,
+	slim,
 }: {
 	people: Inbox["people"];
 	label?: string;
@@ -78,12 +78,15 @@ export function Assignee({
 	disabled?: boolean;
 	// Acts on the choice at once. Without it the select is part of a form.
 	pick?: (id: string | null) => void;
+	// In a toolbar. The name of the field is in a tooltip there.
+	slim?: boolean;
 }) {
+	const name = label ?? "Assigned to";
 	return (
-		<label className="min-w-40 flex-1">
-			{label ?? "Assigned to"}
+		<label className={slim ? "min-w-0" : "min-w-40 flex-1"} title={name}>
+			<span className={slim ? "sr-only" : ""}>{name}</span>
 			<select
-				className={input}
+				className={slim ? "field max-w-44" : input}
 				name="assignedTo"
 				disabled={disabled}
 				{...(pick

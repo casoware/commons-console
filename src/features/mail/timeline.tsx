@@ -49,14 +49,14 @@ export function EventLine({ event }: { event: Event }) {
 								: "changed the tags, priority or follow-up date"
 					}.`;
 	return (
-		<p className={`${minor} px-4`}>
+		<p className={`${minor} py-1`}>
 			{text} <time>{stamp(event.createdAt)}</time>
 		</p>
 	);
 }
 export function NoteCard({ note }: { note: Note }) {
 	return (
-		<article className="grid min-w-0 gap-2 rounded-xl border border-dashed border-warning bg-warning/10 p-4">
+		<article className="grid min-w-0 gap-2 border-l-4 border-l-warning bg-warning/10 p-3">
 			<p className={minor}>
 				<strong className="text-foreground">Internal note</strong> · {who(note)}{" "}
 				· {stamp(note.createdAt)}
@@ -91,9 +91,7 @@ export function MessageText({
 			{formatted ? (
 				<Body text={text} />
 			) : (
-				<div className="max-h-[36rem] overflow-auto whitespace-pre-wrap">
-					{text}
-				</div>
+				<div className="whitespace-pre-wrap">{text}</div>
 			)}
 			{quoted && <Folded title="Show quoted text">{quoted}</Folded>}
 			{signature && (
@@ -160,9 +158,9 @@ export function Presence({
 	const busy = others.filter((x) => x.writing);
 	const idle = others.filter((x) => !x.writing);
 	return (
-		<div aria-live="polite">
+		<div aria-live="polite" className="empty:hidden">
 			{busy.length > 0 && (
-				<p className="rounded-lg border border-l-4 border-l-warning bg-warning/10 p-2 font-medium">
+				<p className="mt-3 border-l-4 border-l-warning bg-warning/10 p-2 font-medium">
 					{names(busy)} {busy.length === 1 ? "is" : "are"} writing an answer.
 				</p>
 			)}

@@ -18,7 +18,6 @@ import {
 	type Inbox,
 	type Message,
 	minor,
-	panel,
 	row,
 	split,
 	stamp,
@@ -65,6 +64,9 @@ export function Compose({
 	signing,
 	save,
 	close,
+	docked,
+	boxes = [],
+	choose,
 }: {
 	box: Box;
 	edit: Editing;
@@ -78,6 +80,11 @@ export function Compose({
 		send?: { state: keyof typeof states; seen?: number },
 	) => Promise<void>;
 	close: () => void;
+	// Under a conversation, which names and closes it.
+	docked?: boolean;
+	// For a new message: the mailboxes it can come from.
+	boxes?: Box[];
+	choose?: (box: Box) => void;
 }) {
 	const { source, all } = edit;
 	const forwarded = edit.forward ? source : undefined;
@@ -109,10 +116,11 @@ export function Compose({
 	const [opened, setOpened] = useState(0);
 	const [everyone, setEveryone] = useState([...to, ...cc]);
 	const form = useRef<HTMLFormElement>(null);
-	// It opens below the conversation, which can be long.
+	// On a small screen it opens below the conversation, which can be long.
 	useEffect(() => {
 		form.current?.scrollIntoView({ block: "nearest" });
 	}, []);
+	const people = useRef<HTMLDetailsElement>(null);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [read, setRead] = useState(edit.version);
@@ -180,7 +188,7 @@ export function Compose({
 	}
 	return (
 		<form
-			className={panel}
+			className="grid min-w-0 gap-3 text-sm"
 			onSubmit={submit}
 			ref={form}
 			onBlur={() => {
@@ -191,123 +199,124 @@ export function Compose({
 				);
 			}}
 		>
-			<div className={row}>
-				<h2 className="font-semibold">
-					{saved
-						? "Edit draft"
-						: forwarded
-							? "Forward"
-							: original
-								? all
-									? "Reply all"
-									: "Reply"
-								: "New message"}
-				</h2>
-				<button type="button" className={secondary} onClick={close}>
-					Close
-				</button>
-			</div>
-			<fieldset className="grid min-w-0 gap-3" disabled={busy}>
-				<label>
-					From
-					<select
-						name="sender"
-						className={input}
-						defaultValue={
-							saved?.sender ??
-							identities.find((x) => original?.recipients.includes(x))
-						}
-					>
-						{identities.map((x) => (
-							<option key={x}>{x}</option>
-						))}
-					</select>
-				</label>
-				<div className={split}>
-					<label>
-						To
-						<input
-							name="to"
-							type="email"
-							multiple
-							required
-							className={input}
-							defaultValue={to.join(", ")}
-						/>
-					</label>
-					<label>
-						Cc
-						<input
-							name="cc"
-							type="email"
-							multiple
-							className={input}
-							defaultValue={cc.join(", ")}
-						/>
-					</label>
-					<label>
-						Bcc
-						<input
-							name="bcc"
-							type="email"
-							multiple
-							className={input}
-							defaultValue={saved?.bcc.join(", ")}
-						/>
-					</label>
+			{!docked && (
+				<div className={row}>
+					<h1 className="mr-auto text-lg font-semibold">New message</h1>
+					<button type="button" className={secondary} onClick={close}>
+						Close
+					</button>
 				</div>
-				<p className={minor}>
-					Separate addresses with commas.{" "}
-					{replying && !box.send
-						? "Your access covers replies to the people already in this conversation."
-						: ""}
-				</p>
-				<label>
-					Subject
-					<input
-						name="subject"
-						className={input}
-						required
-						maxLength={200}
-						defaultValue={
-							saved?.subject ??
-							(original
-								? /^re:/i.test(original.subject)
-									? original.subject
-									: `Re: ${original.subject.slice(0, 196)}`
-								: forwarded
-									? `Fwd: ${forwarded.subject.slice(0, 195)}`
-									: "")
-						}
-					/>
-				</label>
-				{box.templates.length > 0 && (
+			)}
+			<fieldset className="grid min-w-0 gap-3" disabled={busy}>
+				{boxes.length > 1 && choose && (
 					<label>
-						Saved reply
+						Mailbox
 						<select
 							className={input}
-							value=""
+							value={box.id}
 							onChange={(e) => {
-								const { body: text } = box.templates[Number(e.target.value)];
-								setBody(
-									[sign ? fill(text, sign.words) : text, body.trim()]
-										.filter(Boolean)
-										.join("\n\n"),
-								);
-								setOpened(opened + 1);
+								const next = boxes.find((b) => b.id === e.target.value);
+								if (next) choose(next);
 							}}
 						>
-							<option disabled value="">
-								Insert above the text
-							</option>
-							{box.templates.map((t, i) => (
-								<option key={t.name + t.body} value={i}>
-									{t.name}
+							{boxes.map((b) => (
+								<option key={b.id} value={b.id}>
+									{b.title}
 								</option>
 							))}
 						</select>
 					</label>
 				)}
+				{/* An answer shows who gets it in one line, and opens to change it. */}
+				<details
+					ref={people}
+					open={!replying}
+					className="min-w-0"
+					onInvalidCapture={() => {
+						if (people.current) people.current.open = true;
+					}}
+				>
+					<summary
+						className={`${minor} cursor-pointer ${replying ? "" : "sr-only"}`}
+					>
+						To {everyone.join(", ") || "nobody yet"}
+					</summary>
+					<div className={`grid min-w-0 gap-3 ${replying ? "pt-3" : ""}`}>
+						<label>
+							From
+							<select
+								name="sender"
+								className={input}
+								defaultValue={
+									saved?.sender ??
+									identities.find((x) => original?.recipients.includes(x))
+								}
+							>
+								{identities.map((x) => (
+									<option key={x}>{x}</option>
+								))}
+							</select>
+						</label>
+						<div className={split}>
+							<label>
+								To
+								<input
+									name="to"
+									type="email"
+									multiple
+									required
+									className={input}
+									defaultValue={to.join(", ")}
+								/>
+							</label>
+							<label>
+								Cc
+								<input
+									name="cc"
+									type="email"
+									multiple
+									className={input}
+									defaultValue={cc.join(", ")}
+								/>
+							</label>
+							<label>
+								Bcc
+								<input
+									name="bcc"
+									type="email"
+									multiple
+									className={input}
+									defaultValue={saved?.bcc.join(", ")}
+								/>
+							</label>
+						</div>
+						<p className={minor}>
+							Separate addresses with commas.{" "}
+							{replying && !box.send
+								? "Your access covers replies to the people already in this conversation."
+								: ""}
+						</p>
+						<label>
+							Subject
+							<input
+								name="subject"
+								className={input}
+								required
+								maxLength={200}
+								defaultValue={
+									saved?.subject ??
+									(original
+										? /^re:/i.test(original.subject)
+											? original.subject
+											: `Re: ${original.subject.slice(0, 196)}`
+										: forwarded
+											? `Fwd: ${forwarded.subject.slice(0, 195)}`
+											: "")
+								}
+							/>
+						</label>
+					</div>
+				</details>
 				<div className="min-w-0 rounded-lg border bg-background">
 					<Suspense fallback={<p className="p-3">Loading editor…</p>}>
 						<RichField
@@ -319,16 +328,22 @@ export function Compose({
 					</Suspense>
 				</div>
 				{sign && (
-					<div className="border-l-2 pl-3">
-						<p className={minor}>
-							Goes below your text.{" "}
-							{sign.own ? "" : "You have no signature of your own yet. "}
-							<Link to="/app/security" hash="signature" className="underline">
+					<details open={!docked}>
+						<summary className={`${minor} cursor-pointer`}>
+							Ends with your signature
+							{sign.own ? "" : ". You have none of your own yet"}
+						</summary>
+						<div className="mt-2 border-l-2 pl-3">
+							<Body text={sign.text} />
+							<Link
+								to="/app/security"
+								hash="signature"
+								className={`${minor} underline`}
+							>
 								{sign.own ? "Change your signature" : "Write one"}
 							</Link>
-						</p>
-						<Body text={sign.text} />
-					</div>
+						</div>
+					</details>
 				)}
 				{before.forwarded && (
 					<details>
@@ -358,11 +373,44 @@ export function Compose({
 						))}
 					</fieldset>
 				)}
-				<label>
-					{files.length ? "More attachments" : "Attachments"} · up to 5 files,
-					4.5 MB total
-					<input type="file" name="files" multiple className={input} />
-				</label>
+				<div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+					<label className="min-w-0" title="Up to 5 files, 4.5 MB in total">
+						<span className={`${minor} mr-2`}>
+							{files.length ? "Attach more" : "Attach"}
+						</span>
+						<input
+							type="file"
+							name="files"
+							multiple
+							className="max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-solid file:border-input file:bg-background file:px-2 file:py-1"
+						/>
+					</label>
+					{box.templates.length > 0 && (
+						<select
+							aria-label="Saved reply"
+							className="field max-w-48"
+							value=""
+							onChange={(e) => {
+								const { body: text } = box.templates[Number(e.target.value)];
+								setBody(
+									[sign ? fill(text, sign.words) : text, body.trim()]
+										.filter(Boolean)
+										.join("\n\n"),
+								);
+								setOpened(opened + 1);
+							}}
+						>
+							<option disabled value="">
+								Insert a saved reply
+							</option>
+							{box.templates.map((t, i) => (
+								<option key={t.name + t.body} value={i}>
+									{t.name}
+								</option>
+							))}
+						</select>
+					)}
+				</div>
 				<HeldNotice addresses={everyone} />
 				{stale && (
 					<div role="alert" className="border-l-4 border-l-warning pl-3">
@@ -380,7 +428,9 @@ export function Compose({
 					</div>
 				)}
 				{error && <p role="alert">{error}</p>}
-				<div className="flex flex-wrap items-end gap-3">
+				<div
+					className={`flex flex-wrap items-center gap-3 ${docked ? "sticky -bottom-2 border-t bg-background py-2" : ""}`}
+				>
 					<button
 						disabled={stale || box.syncState === "unconfigured"}
 						type="submit"
@@ -390,8 +440,8 @@ export function Compose({
 						Send
 					</button>
 					<label title={stateHint}>
-						Then set to
-						<select name="state" className={input} defaultValue="waiting">
+						<span className={`${minor} mr-2`}>Then set to</span>
+						<select name="state" className="field" defaultValue="waiting">
 							{Object.entries(states).map(([id, title]) => (
 								<option key={id} value={id}>
 									{title}
