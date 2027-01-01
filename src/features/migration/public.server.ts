@@ -11,6 +11,7 @@ import {
 	instruments,
 	ownershipNames,
 	parcels,
+	properties,
 	titleSources,
 	titleTransfers,
 } from "#/db/schema";
@@ -140,10 +141,20 @@ function table(c: Context, plan: PublicPlan) {
 }
 type Line = ReturnType<typeof table>[number];
 
+type Place = { id: string; lot: string; street: string };
+const everyHome = ({ tx, allowed }: Context): Promise<Place[]> =>
+	tx
+		.select({
+			id: properties.id,
+			lot: properties.lotId,
+			street: properties.streetAddress,
+		})
+		.from(properties)
+		.where(allowed)
+		.orderBy(asc(properties.id));
 // Finds the home of a row: by its parcel number, else its address, else the lot
 // of the recorded map.
-async function places({ tx, allowed }: Context) {
-	const homes = await readTitles(tx, () => allowed);
+async function places({ tx, allowed }: Context, homes: Place[]) {
 	const known = await tx
 		.select()
 		.from(parcels)
@@ -212,7 +223,7 @@ async function places({ tx, allowed }: Context) {
 			common: false,
 		};
 	}
-	return { homes, byId, byParcel, known, name, locate };
+	return { known, name, locate };
 }
 type Places = Awaited<ReturnType<typeof places>>;
 
@@ -352,7 +363,7 @@ function parcelBook(c: Context, known: Places) {
 async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 	const { tx, a, allowed, created, options } = c;
 	const lines = table(c, plan);
-	const known = await places(c);
+	const known = await places(c, await everyHome(c));
 	const book = parcelBook(c, known);
 	const earlier = groupBy(
 		await tx
@@ -589,7 +600,8 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 	const { basis } = plan;
 	check(basis, "Say whether this is an index of deeds or a list of sales.");
 	const lines = table(c, plan);
-	const known = await places(c);
+	const homes = await readTitles(tx, () => c.allowed);
+	const known = await places(c, homes);
 	const book = parcelBook(c, known);
 	type Known = {
 		id: string;
@@ -599,7 +611,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 		kind: TransferKind | null;
 	};
 	const chains = new Map<string, Known[]>(
-		known.homes.map((home) => [
+		homes.map((home) => [
 			home.id,
 			home.transfers.map(({ sources, revision: _revision, ...merged }) => ({
 				id: merged.id,
@@ -611,11 +623,11 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 		]),
 	);
 	// Names as people answered about them at each home.
-	const judges = new Map(known.homes.map((h) => [h.id, judge(h.names)]));
+	const judges = new Map(homes.map((h) => [h.id, judge(h.names)]));
 	const totals = empty();
 	const count = counter(totals);
 	const outcomes = new Map<number, Partial<Outcome>>();
-	const homes = new Set<string>();
+	const touched = new Set<string>();
 	const added: { id: string; home: string }[] = [];
 	const rows: (typeof titleSources.$inferInsert)[] = [];
 	const describe = (t: Known) =>
@@ -754,7 +766,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			outcomes.set(line.row, { label, ask });
 			continue;
 		}
-		homes.add(place.home);
+		touched.add(place.home);
 		book.need(place, line);
 		const source: Source = {
 			...facts,
@@ -808,7 +820,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 		});
 	}
 	if (book.added.size) totals.counts.parcel = book.added.size;
-	totals.lots = homes.size;
+	totals.lots = touched.size;
 	const { rows: reported, blockers } = report(lines, outcomes, totals);
 	return {
 		totals,
@@ -818,7 +830,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 		signature: fingerprint({
 			reported: reported.map(({ ask: _ask, ...r }) => r),
 			facts: rows.map(({ transferId: _transferId, ...r }) => r),
-			homes: known.homes.map((h) => [
+			homes: homes.map((h) => [
 				h.id,
 				h.transfers.map((t) => [t.id, t.sources.length]),
 			]),
@@ -841,7 +853,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 					.values(rows.map((r) => ({ ...r, runId })));
 			created.transfers = added.length;
 			// What the roster looks like beside the titles, now that they are in.
-			const after = await readTitles(tx, () => c.allowed, [...homes]);
+			const after = await readTitles(tx, () => c.allowed, [...touched]);
 			const pending = after.filter((h) => h.pending).length;
 			if (pending) totals.counts.pending = pending;
 		},
@@ -851,7 +863,8 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 	const { tx, a, allowed, created } = c;
 	const lines = table(c, plan);
-	const known = await places(c);
+	const homes = await everyHome(c);
+	const known = await places(c, homes);
 	const existing = await tx
 		.select()
 		.from(instruments)
@@ -1074,7 +1087,7 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 			items: items.map(({ id: _id, ...i }) => i),
 			existing: existing.map((i) => [i.id, i.revision]),
 			links: links.map((l) => `${l.from} ${l.to}`).sort(),
-			homes: known.homes.map((h) => h.id),
+			homes: homes.map((h) => h.id),
 		}),
 		write: async (runId) => {
 			if (items.length)

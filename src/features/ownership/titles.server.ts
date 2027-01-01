@@ -1,4 +1,13 @@
-import { and, asc, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	isNull,
+	or,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import {
 	propertyRelationships as links,
 	migrationRuns,
@@ -22,7 +31,7 @@ import {
 import { referenceKey } from "./model";
 import { judge } from "./names";
 
-type Reader = Pick<Database, "select">;
+export type Reader = Pick<Database, "select" | "$with" | "with">;
 // The record of title and the roster of every home the rule lets through. The
 // rule takes the property of each row, so a grant for one home shows one home.
 export async function readTitles(
@@ -115,7 +124,17 @@ export async function readTitles(
 		.innerJoin(migrationRuns, eq(migrationRuns.id, titleDecisions.runId))
 		.where(scope(titleDecisions.propertyId))
 		.orderBy(asc(migrationRuns.createdAt));
+	// Named once: a second copy of the rule makes the database work it out again.
+	const shown = db
+		.$with("shown")
+		.as(
+			db
+				.select({ id: properties.id })
+				.from(properties)
+				.where(scope(properties.id)),
+		);
 	const names = await db
+		.with(shown)
 		.select({
 			id: ownershipNames.id,
 			home: ownershipNames.propertyId,
@@ -126,7 +145,13 @@ export async function readTitles(
 		.from(ownershipNames)
 		// A name that holds for every home is an organization, never a resident.
 		.where(
-			sql`case when ${ownershipNames.propertyId} is null then exists(select 1 from ${properties} where ${rule(properties.id)}) else ${rule(ownershipNames.propertyId)} end`,
+			or(
+				sql`${ownershipNames.propertyId} in (select id from ${shown})`,
+				and(
+					isNull(ownershipNames.propertyId),
+					sql`exists(select 1 from ${shown})`,
+				),
+			),
 		)
 		.orderBy(asc(ownershipNames.createdAt), asc(ownershipNames.id));
 	const group = <T>(rows: T[], key: (row: T) => string) => {
@@ -177,25 +202,26 @@ export async function readTitles(
 		),
 		(r) => r.reference,
 	);
-	const neighbors = (home: string) =>
-		[...references.values()].flatMap((list): Neighbor[] =>
-			list
-				.filter((r) => r.home === home)
-				.flatMap((mine) =>
-					list
-						.filter((r) => r.home !== home)
-						.map((r) => ({
-							transfer: mine.id,
-							home: r.home,
-							names: [
-								...(owners.get(r.home) ?? []).map((o) => o.name),
-								...(merged.get(r.home) ?? [])
-									.filter((t) => t.id !== r.id)
-									.flatMap((t) => t.grantees),
-							],
-						})),
-				),
-		);
+	const neighbors = new Map<string, Neighbor[]>();
+	const beside = (home: string) => {
+		const list = neighbors.get(home) ?? [];
+		neighbors.set(home, list);
+		return list;
+	};
+	for (const list of references.values())
+		for (const mine of list)
+			for (const r of list)
+				if (r.home !== mine.home)
+					beside(mine.home).push({
+						transfer: mine.id,
+						home: r.home,
+						names: [
+							...(owners.get(r.home) ?? []).map((o) => o.name),
+							...(merged.get(r.home) ?? [])
+								.filter((t) => t.id !== r.id)
+								.flatMap((t) => t.grantees),
+						],
+					});
 	const wanted = only ? homes.filter((h) => only.includes(h.id)) : homes;
 	return wanted.map((home) => {
 		const answers = names.filter((n) => !n.home || n.home === home.id);
@@ -208,7 +234,7 @@ export async function readTitles(
 		const title = examine(list, current, {
 			past: owners.get(home.id)?.flatMap((r) => (r.current ? [] : [r.name])),
 			answers,
-			neighbors: neighbors(home.id),
+			neighbors: neighbors.get(home.id),
 		});
 		const { chain } = inOrder(
 			list,

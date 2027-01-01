@@ -46,7 +46,7 @@ import {
 	transferKinds,
 } from "./model";
 import { isOrganization, judge, listed, nameKey, sameName } from "./names";
-import { type HomeTitle, readTitles } from "./titles.server";
+import { type HomeTitle, type Reader, readTitles } from "./titles.server";
 
 type DeedKind = Exclude<TransferKind, "none">;
 const view = (a: Actor) => can(a, "properties.view");
@@ -836,7 +836,7 @@ export async function changeOwnership(db: Database, a: Actor, x: Change) {
 // The public records of a period for a package of records. Parcels and the
 // association's own record have no day and are always part of it.
 export async function ownershipRecords(
-	tx: Pick<Database, "select">,
+	tx: Reader,
 	a: Actor,
 	{ from, through }: { from: string; through: string },
 	limit: number,

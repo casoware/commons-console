@@ -99,7 +99,25 @@ const shortened = [
 	"william bill billy will liam",
 	"zachary zach",
 ].map((line) => line.split(" "));
-export const isOrganization = (name: string) => organization.test(name);
+// The names each one can be short for, by their place in the list.
+const nicknames = new Map<string, number[]>();
+for (const [i, names] of shortened.entries())
+	for (const name of names)
+		nicknames.set(name, [...(nicknames.get(name) ?? []), i]);
+// An import compares the same few hundred names with each other many times, so
+// each spelling is read once. The list starts over before it grows large.
+function once<T>(read: (name: string) => T) {
+	const known = new Map<string, T>();
+	return (name: string): T => {
+		const earlier = known.get(name);
+		if (earlier !== undefined) return earlier;
+		const found = read(name);
+		if (known.size >= 5000) known.clear();
+		known.set(name, found);
+		return found;
+	};
+}
+export const isOrganization = once((name) => organization.test(name));
 export const isTrust = (name: string) =>
 	/\b(?:trust|trustees?|tr)\b/i.test(name);
 
@@ -164,26 +182,27 @@ export function parties(text: string, surnameFirst = false): string[] {
 	return union([], found);
 }
 
-const plain = (name: string) =>
+const plain = once((name): readonly string[] =>
 	name
 		.normalize("NFD")
 		.replace(/\p{M}/gu, "")
 		.toLowerCase()
 		.replace(/['’.]/g, "")
 		.split(/[^\p{L}\p{N}]+/u)
-		.filter(Boolean);
+		.filter(Boolean),
+);
 const words = (name: string) =>
 	plain(name).filter((word) => !suffix.test(word));
 const generation = (name: string) =>
 	plain(name).find((word) => suffix.test(word) && word !== "esq") ?? "";
 // Middle initials come and go between records.
-const significant = (name: string) => {
+const significant = once((name): readonly string[] => {
 	const all = words(name);
 	const long = all.filter((word) => word.length > 1);
 	return long.length > 1 ? long : all;
-};
+});
 // The words of an organization in full, without what the law adds.
-const entity = (name: string) => {
+const entity = once((name) => {
 	const all = plain(name)
 		.filter((word) => word !== "the")
 		.flatMap((word) =>
@@ -193,8 +212,8 @@ const entity = (name: string) => {
 		);
 	const named = all.filter((word) => !legal.test(word));
 	return { all, named: named.length ? named : all };
-};
-const within = (small: string[], large: string[]) =>
+});
+const within = (small: readonly string[], large: readonly string[]) =>
 	small.every((word) => large.includes(word));
 // At most one letter added, dropped, changed or swapped with its neighbor.
 function near(a: string, b: string) {
@@ -216,7 +235,7 @@ const close = (a: string, b: string) =>
 	near(a, b) ||
 	(Math.min(a.length, b.length) === 1 && a[0] === b[0]) ||
 	(Math.min(a.length, b.length) > 2 && (a.startsWith(b) || b.startsWith(a))) ||
-	shortened.some((names) => names.includes(a) && names.includes(b));
+	!!nicknames.get(a)?.some((i) => nicknames.get(b)?.includes(i));
 const couple = (name: string) =>
 	isOrganization(name) ? [] : name.split(/\s*&\s*|\s+and\s+/i).filter(Boolean);
 // A roster can hold two people under one name.
@@ -284,8 +303,9 @@ export const compareNames: Compare = (a, b) => {
 };
 
 // One spelling of a name, whatever its case, order and punctuation.
-export const nameKey = (name: string) =>
-	(isOrganization(name) ? entity(name).all : plain(name)).sort().join(" ");
+export const nameKey = once((name) =>
+	[...(isOrganization(name) ? entity(name).all : plain(name))].sort().join(" "),
+);
 // What a person decided about two names. Without a home it holds for every home.
 export type Answer = {
 	home: string | null;
