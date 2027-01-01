@@ -296,7 +296,7 @@ it("packs ownership records and matters by the rules of their screens", () =>
 				grantees: [],
 				propertyId: home.id,
 				parcelId: "",
-				relatedId: "",
+				refersTo: [],
 				documentId: "",
 			}),
 		);

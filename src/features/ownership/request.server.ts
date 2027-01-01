@@ -45,6 +45,7 @@ export async function save(input: Change) {
 }
 const states = {
 	pending: "Recorded transfer not applied",
+	unclear: "Order of deeds unclear",
 	differs: "Differs from the roster",
 	ahead: "Roster is newer than the deeds",
 	agrees: "Agrees",

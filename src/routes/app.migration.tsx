@@ -9,7 +9,14 @@ import {
 	Opening,
 	Unowned,
 } from "#/features/migration/history";
-import { type Edit, edit, type Use, uses } from "#/features/migration/input";
+import {
+	type Edit,
+	edit,
+	maxColumns,
+	maxRows,
+	type Use,
+	uses,
+} from "#/features/migration/input";
 import {
 	editPreview,
 	loadArchive,
@@ -89,19 +96,24 @@ function Migration() {
 						"X-Kind": kind,
 					},
 				});
-				if (!result.ok) throw new Error();
+				if (!result.ok) {
+					const { error } = await result.json().catch(() => ({}));
+					failed.push(
+						`${file.name}. ${error ?? "Check your access, and the format and size of the file."}`,
+					);
+					continue;
+				}
 				const { id } = await result.json();
 				if (kind !== "reference") tables.push(id);
 			} catch {
-				failed.push(file.name);
+				failed.push(`${file.name}. No answer from the server.`);
 			}
 		if (tables.length === 1) open(tables[0]);
 		const added = files.length - failed.length;
 		setNotice(
 			[
 				added && `Added ${added} ${added === 1 ? "file" : "files"}.`,
-				failed.length &&
-					`Not added: ${failed.join(", ")}. Check your access, and the format and size of the file.`,
+				failed.length && `Not added: ${failed.join(" ")}`,
 			]
 				.filter(Boolean)
 				.join(" "),
@@ -208,8 +220,10 @@ function Migration() {
 						</label>
 						<p className="text-xs text-muted-foreground">
 							Add statements and other supporting files together with the export
-							that names them. CSV and XLSX: up to 4 MiB, 5,000 rows and 64
-							columns. Supporting files: up to 16 MiB.
+							that names them. CSV and XLSX: up to 4 MiB,{" "}
+							{maxRows.toLocaleString("en-US")} rows and {maxColumns} columns.
+							Columns you choose no field for are ignored. Supporting files: up
+							to 16 MiB.
 						</p>
 						<button className={`${primary} justify-self-start`} type="submit">
 							Add files

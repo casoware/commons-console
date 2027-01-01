@@ -10,6 +10,7 @@ export type Ownership = Awaited<ReturnType<typeof readOwnership>>;
 type Home = Ownership["homes"][number];
 const filters: Record<string, [string, (h: Home) => boolean]> = {
 	all: ["All homes", () => true],
+	unclear: ["Order of deeds unclear", (h) => h.state === "unclear"],
 	differs: [
 		"Roster differs",
 		(h) => h.state === "differs" || h.state === "pending",
@@ -28,6 +29,15 @@ export function State({ home: h }: { home: Home }) {
 		);
 	if (h.state === "pending")
 		return <span className={alertTag}>Recorded transfer not applied</span>;
+	if (h.state === "unclear")
+		return (
+			<span
+				className={alertTag}
+				title="Several deeds have one day, and nothing tells which came first"
+			>
+				Order of deeds unclear
+			</span>
+		);
 	if (h.state === "differs")
 		return <span className={alertTag}>Roster differs</span>;
 	if (h.state === "ahead")
@@ -39,13 +49,13 @@ export function State({ home: h }: { home: Home }) {
 				Roster is newer
 			</span>
 		);
-	if (h.spelled)
+	if (h.asks)
 		return (
 			<span
 				className={tag}
-				title="A name is spelled differently on the roster and the deed"
+				title="Two names may be one person. Answer under Roster changes"
 			>
-				Check spelling
+				Check names
 			</span>
 		);
 	return null;
@@ -132,7 +142,7 @@ export function Homes({ data }: { data: Ownership }) {
 								<td className="lg:p-3">
 									{h.owners.join(", ") || (
 										<span className="text-muted-foreground">
-											No public record
+											{h.state === "unclear" ? "Unclear" : "No public record"}
 										</span>
 									)}
 									{h.source === "roll" && (
@@ -167,12 +177,12 @@ export function Homes({ data }: { data: Ownership }) {
 								</td>
 								<td className="lg:p-3">{lastOf(h)}</td>
 								<td className="lg:p-3">
-									{(h.state !== "agrees" || h.spelled) && (
+									{(h.state !== "agrees" || h.asks) && (
 										<span className={`${small} lg:hidden`}>On the roster </span>
 									)}
 									<span
 										className={
-											h.state === "agrees" && !h.spelled
+											h.state === "agrees" && !h.asks
 												? "hidden text-muted-foreground lg:inline"
 												: ""
 										}
@@ -196,19 +206,21 @@ export function Homes({ data }: { data: Ownership }) {
 								<tr className="border-b">
 									<th className="py-1 pr-3 text-left">Year</th>
 									<th className="px-2 py-1">All</th>
-									{Object.entries(transferKinds).map(([kind, label]) => (
-										<th key={kind} className="px-2 py-1" title={label}>
-											{
+									{Object.entries(transferKinds)
+										.filter(([kind]) => kind !== "none")
+										.map(([kind, label]) => (
+											<th key={kind} className="px-2 py-1" title={label}>
 												{
-													sale: "Sales",
-													trust: "Trusts",
-													family: "Family",
-													correction: "Corrections",
-													other: "Other",
-												}[kind]
-											}
-										</th>
-									))}
+													{
+														sale: "Sales",
+														trust: "Trusts",
+														family: "Family",
+														correction: "Corrections",
+														other: "Other",
+													}[kind]
+												}
+											</th>
+										))}
 								</tr>
 							</thead>
 							<tbody>

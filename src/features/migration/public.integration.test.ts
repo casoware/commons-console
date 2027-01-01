@@ -539,11 +539,22 @@ Easement,2019-02-02,2019-00000210,Birch Homes LLC,Town water district,Water line
 		const run = await batch.apply();
 		const { instruments } = await readOwnership(db, a);
 		expect(instruments).toMatchObject([
-			{ kind: "satisfaction", related: "Lien", street: "12 Alder Lane" },
-			{ kind: "lien", grantees: ["Ana Rivera", "Jo Diaz"] },
-			{ kind: "amendment", related: "Declaration of covenants" },
-			{ kind: "easement", parcel: "MH-09-00" },
-			{ kind: "declaration" },
+			{
+				kind: "satisfaction",
+				refersTo: [{ title: "Lien" }],
+				street: "12 Alder Lane",
+			},
+			{
+				kind: "lien",
+				grantees: ["Ana Rivera", "Jo Diaz"],
+				referredBy: [{ title: "Satisfaction or release" }],
+			},
+			{
+				kind: "amendment",
+				refersTo: [{ title: "Declaration of covenants" }],
+			},
+			{ kind: "easement", parcel: "MH-09-00", refersTo: [], referredBy: [] },
+			{ kind: "declaration", referredBy: [{ title: "First amendment" }] },
 		]);
 		const again = await load(
 			`${body}Deed,2026-01-15,2026-00000077,Birch Homes LLC,Maple Hollow Homeowners Association,Common land,MH-09-00,\n`,

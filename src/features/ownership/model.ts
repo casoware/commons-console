@@ -8,10 +8,19 @@ export const transferKinds = {
 	family: "Between relatives or co-owners",
 	correction: "Correction of an earlier deed",
 	other: "Other transfer",
+	none: "Not a transfer (mortgage or other paper)",
 };
 export type TransferKind = keyof typeof transferKinds;
 export const continues = (kind: TransferKind) =>
 	kind === "trust" || kind === "family" || kind === "correction";
+
+// An index of deeds lists mortgages and releases too. The lender in one of them
+// never owns the home.
+export const isPaper = (words: string) =>
+	/\b(?:mortgages?|deed of trust|security (?:deed|instrument)|satisfaction|release of|assignment|lis pendens|subordination|ucc)\b/i.test(
+		words,
+	) ||
+	(/\bliens?\b/i.test(words) && !/\bdeed\b/i.test(words));
 
 // Each list is the better witness for some facts. The office that records
 // deeds knows the recording date and the names. A list of sales knows the
@@ -55,6 +64,18 @@ export const referenceKey = (text: string) =>
 		.filter(Boolean)
 		.map((part) => part.replace(/^0+(?=\d)/, ""))
 		.join("-");
+// Whether one reference comes before another of the same office: a lower number
+// of one series, or an earlier page. Null when the two cannot be compared.
+export function compareReferences(a: string | null, b: string | null) {
+	const [x, y] = [a, b].map((text) => referenceKey(text ?? "").split("-"));
+	if (!x[0] || !y[0] || x.length !== y.length) return null;
+	for (const [i, part] of x.entries()) {
+		if (part === y[i]) continue;
+		const numbers = /^\d+$/.test(part) && /^\d+$/.test(y[i]);
+		return numbers ? Number(part) - Number(y[i]) : null;
+	}
+	return null;
+}
 // Offices write parcel numbers with their own separators, so only case and
 // spacing are ignored.
 export const parcelKey = (text: string) =>

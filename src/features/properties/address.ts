@@ -7,17 +7,32 @@ const short: Record<string, string> = {
 	alley: "aly",
 	avenue: "ave",
 	av: "ave",
+	blv: "blvd",
 	boulevard: "blvd",
 	circle: "cir",
+	circ: "cir",
 	court: "ct",
+	crt: "ct",
 	cove: "cv",
 	crescent: "cres",
 	crossing: "xing",
 	drive: "dr",
+	drv: "dr",
+	glen: "gln",
+	grove: "grv",
 	heights: "hts",
 	highway: "hwy",
+	hill: "hl",
+	hollow: "holw",
+	knoll: "knl",
+	landing: "lndg",
 	lane: "ln",
+	la: "ln",
+	meadow: "mdw",
+	meadows: "mdws",
+	orchard: "orch",
 	parkway: "pkwy",
+	pky: "pkwy",
 	place: "pl",
 	plaza: "plz",
 	point: "pt",
@@ -25,8 +40,14 @@ const short: Record<string, string> = {
 	road: "rd",
 	square: "sq",
 	street: "st",
+	str: "st",
 	terrace: "ter",
+	terr: "ter",
+	trace: "trce",
 	trail: "trl",
+	valley: "vly",
+	view: "vw",
+	wy: "way",
 	apartment: "apt",
 	building: "bldg",
 	suite: "ste",
@@ -76,6 +97,22 @@ export const streetKey = (text: string) =>
 		.filter(Boolean)
 		.map(brief)
 		.join(" ");
+
+const endings = new Set(
+	"aly ave blvd cir ct cv cres xing dr gln grv hts hl holw hwy knl lndg ln loop mdw mdws path pkwy pl plz pt rdg rd row run sq st ter trce trl vw walk way".split(
+		" ",
+	),
+);
+// The key of an address without its last word when that only says what kind of
+// street it is. Some offices leave it out.
+export function bareStreet(address: string) {
+	const words = streetKey(address).split(" ");
+	const ends = words.length > 2 && endings.has(words.at(-1) ?? "");
+	return {
+		bare: (ends ? words.slice(0, -1) : words).join(" "),
+		ending: ends ? words.at(-1) : undefined,
+	};
+}
 
 // The whole address on one line.
 export const fullAddress = (address: string) =>

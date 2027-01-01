@@ -5,9 +5,10 @@ import { type Options, options, type Result } from "../migration/history-model";
 import { runHistory } from "../migration/migration.functions";
 import type { TitleChoice } from "../migration/public-model";
 import { type Act, Agreement, Rehearsal } from "../migration/rehearsal";
+import { history, kindOf } from "./bulk";
 import type { Ownership } from "./homes";
 import { displayDay, transferKinds } from "./model";
-import { isOrganization, isTrust } from "./names";
+import { DeedOrder, NameQuestion } from "./settle";
 import { card, grid, small, value } from "./view";
 
 type Home = Ownership["changes"][number];
@@ -16,60 +17,21 @@ const kinds = {
 	trust: "Trust",
 	entity: "Company or other entity",
 };
-const kindOf = (name: string): keyof typeof kinds =>
-	isTrust(name) ? "trust" : isOrganization(name) ? "entity" : "individual";
 const keeps = "keep";
 
 // Who owns the home now is only in question when the newest deed says so.
 const current = ({ pending, proposal }: Home) =>
 	pending && proposal ? proposal : { ends: [], starts: [] };
-// The choice the deeds suggest. Undefined when a person has to answer first.
-function suggested(home: Home): TitleChoice | undefined {
-	const { proposal, last, former, corrections } = home;
-	if (!last || (home.pending && !proposal)) return;
-	const { ends, starts } = current(home);
-	if (
-		[...starts, ...former].some((s) => s.like.length) ||
-		ends.some((e) => !e.on)
-	)
-		return;
-	return {
-		home: home.id,
-		transfer: last.id,
-		ends: ends.map((e) => ({
-			link: e.link,
-			on: e.on ?? "",
-			transfer: e.transfer,
-			...(e.stays ? { stay: "occupant" as const } : {}),
-		})),
-		starts: starts.map((s) => ({
-			name: s.name,
-			kind: kindOf(s.name),
-			match: null,
-			on: s.on,
-			transfer: s.transfer,
-		})),
-		past: former.map(({ like: _like, ...f }) => ({
-			...f,
-			kind: kindOf(f.name),
-			match: null,
-		})),
-		corrected: corrections.map(({ link, on, transfer }) => ({
-			link,
-			on,
-			transfer,
-		})),
-	};
-}
 function read(home: Home, d: FormData): TitleChoice | undefined {
 	const { last, former, corrections } = home;
 	if (!last) return;
 	const base = { home: home.id, transfer: last.id };
 	if (d.has(keeps)) return { ...base, keep: value(d, "reason") };
 	const { ends, starts } = current(home);
-	const named = (at: string) => {
+	const named = (at: string, deed: string) => {
 		const who = value(d, `who-${at}`);
 		return {
+			as: deed,
 			name: value(d, `name-${at}`),
 			kind: value(d, `kind-${at}`) as keyof typeof kinds,
 			match: who === "new" || who === "separate" ? null : who,
@@ -91,14 +53,14 @@ function read(home: Home, d: FormData): TitleChoice | undefined {
 				};
 			}),
 		starts: starts.map((s, i) => ({
-			...named(String(i)),
+			...named(String(i), s.name),
 			transfer: s.transfer,
 		})),
 		past: former.flatMap((f, i) =>
 			d.has(`past-${i}`)
 				? [
 						{
-							...named(`past-${i}`),
+							...named(`past-${i}`, f.name),
 							transfer: f.transfer,
 							until: value(d, `until-${i}`),
 							left: f.left,
@@ -146,7 +108,11 @@ export function Changes({
 }) {
 	const { changes, rights } = data;
 	const pending = changes.filter((h) => h.pending);
-	const older = changes.filter((h) => !h.pending);
+	// The order of the deeds and the names come first: they decide the rest.
+	const open = changes.filter(
+		(h) => !h.pending && (h.unclear || h.questions.length > 0),
+	);
+	const older = changes.filter((h) => !h.pending && !open.includes(h));
 	const [chosen, setChosen] = useState<Record<string, TitleChoice>>({});
 	const [agreement, setAgreement] = useState("");
 	const [notice, setNotice] = useState("");
@@ -185,15 +151,17 @@ export function Changes({
 		setChosen(choice ? { ...rest, [id]: choice } : rest);
 	};
 	const plain = changes.flatMap((h) => {
-		const choice = suggested(h);
+		const choice = history(h);
 		return choice && !chosen[h.id] ? [choice] : [];
 	});
+	const left = changes.length - plain.length - Object.keys(chosen).length;
 	const picked = changes.filter((h) => chosen[h.id]);
 	const review = (home: Home) => (
 		<Review
 			key={home.id}
 			home={home}
 			may={rights.apply}
+			edit={rights.edit}
 			choice={chosen[home.id]}
 			choose={(choice) => choose(home.id, choice)}
 		/>
@@ -208,7 +176,7 @@ export function Changes({
 					{notice}
 				</p>
 			)}
-			{!pending.length && (
+			{!pending.length && !open.length && (
 				<p>The roster agrees with every recorded transfer, or was kept.</p>
 			)}
 			{changes.length > 0 && !rights.apply && (
@@ -218,19 +186,38 @@ export function Changes({
 				</p>
 			)}
 			{rights.apply && plain.length > 1 && (
-				<button
-					type="button"
-					className={`${button} justify-self-start`}
-					onClick={() => {
-						setPreview(undefined);
-						setChosen({
-							...chosen,
-							...Object.fromEntries(plain.map((c) => [c.home, c])),
-						});
-					}}
-				>
-					Include {plain.length} homes as suggested
-				</button>
+				<div className="grid justify-items-start gap-1">
+					<button
+						type="button"
+						className={button}
+						onClick={() => {
+							setPreview(undefined);
+							setChosen({
+								...chosen,
+								...Object.fromEntries(plain.map((c) => [c.home, c])),
+							});
+						}}
+					>
+						Include {plain.length} homes as suggested
+						{left > 0 && `, leave ${left}`}
+					</button>
+					<p className={small}>
+						Adds former owners and first days that a deed supports.{" "}
+						{left > 0 &&
+							`The other ${left === 1 ? "home needs" : `${left} homes need`} your own decision, because the present owners, a name or the order of deeds is open.`}
+					</p>
+				</div>
+			)}
+			{open.length > 0 && (
+				<h2 className="text-lg font-semibold">
+					Order of deeds and names · {open.length}
+				</h2>
+			)}
+			{open.map(review)}
+			{pending.length > 0 && (
+				<h2 className="text-lg font-semibold">
+					Present owners · {pending.length}
+				</h2>
 			)}
 			{pending.map(review)}
 			{older.length > 0 && (
@@ -296,11 +283,13 @@ export function Changes({
 function Review({
 	home,
 	may,
+	edit,
 	choice,
 	choose,
 }: {
 	home: Home;
 	may: boolean;
+	edit: boolean;
 	choice?: TitleChoice;
 	choose: (choice?: TitleChoice) => void;
 }) {
@@ -308,6 +297,7 @@ function Review({
 	const { proposal, last, former, corrections } = home;
 	if (!last) return null;
 	const { ends, starts } = current(home);
+	const nothing = !home.pending && !former.length && !corrections.length;
 	const deed = (id: string) => {
 		const t = home.transfers.find((x) => x.id === id);
 		return t ? `${transferKinds[t.kind]}, ${displayDay(t.day)}` : "";
@@ -325,14 +315,40 @@ function Review({
 					</Link>
 				</h2>
 				<p>
-					{transferKinds[last.kind]}, {displayDay(last.day)}.{" "}
+					{!home.unclear &&
+						`${transferKinds[last.kind]}, ${displayDay(last.day)}. `}
 					{home.pending &&
 						(proposal?.household === "continues"
 							? "The same household keeps the home."
 							: "A new household.")}
 				</p>
+				{home.elsewhere.map((e) => (
+					<p key={e.name} className={small}>
+						{e.name} is on the same deed and owns {e.street}, so nothing is
+						proposed for that name here.
+					</p>
+				))}
 			</div>
-			{choice ? (
+			{home.ties
+				.filter((tie) => tie.unclear)
+				.map((tie) => (
+					<DeedOrder
+						key={tie.ids.join()}
+						home={home.id}
+						tie={tie}
+						transfers={home.transfers}
+						may={edit}
+					/>
+				))}
+			{home.questions.map((q) => (
+				<NameQuestion
+					key={`${q.name}-${q.other}`}
+					home={home.id}
+					{...q}
+					may={edit}
+				/>
+			))}
+			{nothing ? null : choice ? (
 				<div className="flex flex-wrap items-center gap-3">
 					<p>
 						{"keep" in choice
@@ -364,9 +380,13 @@ function Review({
 										<select
 											name={`stay-${e.link}`}
 											className={input}
-											defaultValue={e.stays ? "occupant" : ""}
+											required
+											defaultValue={
+												e.unsure ? "" : e.stays ? "occupant" : "ends"
+											}
 										>
-											<option value="">Ownership ends</option>
+											{e.unsure && <option value="">Choose</option>}
+											<option value="ends">Ownership ends</option>
 											<option value="occupant">
 												Ownership ends, stays as resident
 											</option>
@@ -375,6 +395,12 @@ function Review({
 											</option>
 											<option value="owner">Still an owner</option>
 										</select>
+										{e.unsure && (
+											<span className={small}>
+												The deed does not show that {e.name} gave up every
+												interest.
+											</span>
+										)}
 									</label>
 									<label title={deed(e.transfer)}>
 										Ownership ends on

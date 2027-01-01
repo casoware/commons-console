@@ -11,8 +11,38 @@ import {
 	reference,
 	Years,
 } from "./records";
+import { DeedOrder, NameQuestion } from "./settle";
 import { TypedTransfer } from "./typed";
 import { Dated, dollars, Save, small, tag, value } from "./view";
+
+type Deed = Awaited<ReturnType<typeof readHomeTitle>>["transfers"][number];
+const witnesses: Record<Deed["kindBy"], string> = {
+	person: "Set here",
+	import: "chosen in the import",
+	file: "stated in the file",
+	guess: "suggested from the names and the price",
+};
+// Which file each part of the record comes from.
+const supplied = (t: Deed) =>
+	[
+		[
+			"Kind",
+			t.from.kind
+				? `${t.from.kind}, ${witnesses[t.kindBy]}`
+				: witnesses[t.kindBy],
+		],
+		["Closing date", t.closed?.file],
+		["Deed date", t.deeded?.file],
+		["Recording date", t.recorded?.file],
+		["Contract date", t.contract?.file],
+		["Price", t.price?.file],
+		["Instrument number", t.from.instrument],
+		["Book and page", t.from.book],
+		["Sellers", t.from.grantors],
+		["Buyers", t.from.grantees],
+		["Mailing address", t.from.mailing],
+		["Notes", t.from.memo],
+	].flatMap(([label, file]) => (label && file ? [[label, file]] : []));
 
 // What public records say about one home, on the page of that home.
 export function HomeTitle({
@@ -39,6 +69,10 @@ export function HomeTitle({
 			</p>
 		);
 	const { summary, title, transfers, parcels, rights } = data;
+	const deeds = transfers.map((t) => ({
+		...t,
+		reference: reference(t) || null,
+	}));
 	return (
 		<section className={`${panel} grid min-w-0 gap-3 text-sm`}>
 			<div className="flex flex-wrap items-center justify-between gap-2">
@@ -96,9 +130,29 @@ export function HomeTitle({
 					</Link>
 				</p>
 			)}
-			{title.spelled.map((s) => (
-				<p key={s.title}>
-					Spelled {s.roster} on the roster and {s.title} on the deed.
+			{title.ties
+				.filter((tie) => tie.unclear)
+				.map((tie) => (
+					<DeedOrder
+						key={tie.ids.join()}
+						home={id}
+						tie={tie}
+						transfers={deeds}
+						may={rights.edit}
+					/>
+				))}
+			{title.questions.map((q) => (
+				<NameQuestion
+					key={`${q.name}-${q.other}`}
+					home={id}
+					{...q}
+					may={rights.edit}
+				/>
+			))}
+			{data.elsewhere.map((e) => (
+				<p key={`${e.transfer}-${e.name}`}>
+					One deed also covers {e.street}. {e.name} owns that home and is not
+					counted as an owner here.
 				</p>
 			))}
 			{data.rollDiffers && (
@@ -117,9 +171,14 @@ export function HomeTitle({
 								<span className={tag}>{transferKinds[t.kind]}</span>{" "}
 								{t.newHome && <span className={tag}>New construction</span>}
 							</p>
-							{t.grantors.length > 0 && <p>From {t.grantors.join(", ")}</p>}
+							{t.grantors.length > 0 && (
+								<p title={t.from.grantors && `From ${t.from.grantors}`}>
+									From {t.grantors.join(", ")}
+								</p>
+							)}
 							<p className="flex flex-wrap gap-x-3">
 								<Dated label="Closed" fact={t.closed} />
+								<Dated label="Deed dated" fact={t.deeded} />
 								<Dated label="Recorded" fact={t.recorded} />
 								<Dated label="Contract" fact={t.contract} />
 								{t.price && (
@@ -133,6 +192,14 @@ export function HomeTitle({
 							</p>
 							<details>
 								<summary className="cursor-pointer">Sources</summary>
+								<dl className="mt-1 grid gap-x-3 sm:grid-cols-[auto_1fr]">
+									{supplied(t).map(([label, file]) => (
+										<div key={label} className="contents">
+											<dt className={small}>{label}</dt>
+											<dd>{file}</dd>
+										</div>
+									))}
+								</dl>
 								<ul className="mt-1">
 									{t.sources.map((s) => (
 										<li key={`${s.sourceId}-${s.row}`}>
@@ -193,6 +260,45 @@ export function HomeTitle({
 						</li>
 					))}
 				</ol>
+			)}
+			{rights.edit &&
+				title.ties
+					.filter((tie) => !tie.unclear)
+					.map((tie) => (
+						<details key={tie.ids.join()}>
+							<summary className="cursor-pointer">
+								Order of the deeds of {displayDay(tie.day)}
+							</summary>
+							<div className="mt-2">
+								<DeedOrder home={id} tie={tie} transfers={deeds} may />
+							</div>
+						</details>
+					))}
+			{data.names.length > 0 && (
+				<details>
+					<summary className="cursor-pointer">
+						Answers about names · {data.names.length}
+					</summary>
+					<ul className="mt-2 divide-y">
+						{data.names.map((n) => (
+							<li
+								key={n.id}
+								className="flex flex-wrap items-center justify-between gap-2 py-2"
+							>
+								<p>
+									{n.name} and {n.other} are{" "}
+									{n.same ? "the same" : "not the same"}.
+								</p>
+								{rights.edit && (
+									<Save
+										label="Ask again"
+										build={() => ({ action: "forget", id: n.id })}
+									/>
+								)}
+							</li>
+						))}
+					</ul>
+				</details>
 			)}
 			{rights.type && (
 				<details>

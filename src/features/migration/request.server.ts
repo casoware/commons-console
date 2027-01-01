@@ -77,11 +77,14 @@ export async function migrationRequest({ request }: { request: Request }) {
 			return new Response(null, { status: 403, headers });
 		const id = await store.stage(db, actor, request);
 		return Response.json({ id }, { headers });
-	} catch {
-		return new Response(null, {
-			status: request.method === "GET" ? 404 : 400,
-			headers,
-		});
+	} catch (error) {
+		if (request.method === "GET")
+			return new Response(null, { status: 404, headers });
+		// Why the file was refused, for the person who chose it.
+		return Response.json(
+			{ error: error instanceof MigrationError ? error.message : null },
+			{ status: 400, headers },
+		);
 	}
 }
 

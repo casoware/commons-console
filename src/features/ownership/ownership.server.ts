@@ -9,7 +9,6 @@ import {
 	or,
 	sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import {
 	assessments,
 	association,
@@ -17,8 +16,10 @@ import {
 	entityFilings,
 	entityRecord,
 	documentVersions as files,
+	instrumentLinks,
 	instruments,
 	propertyRelationships as links,
+	ownershipNames,
 	parcels,
 	people,
 	properties,
@@ -44,9 +45,10 @@ import {
 	type TransferKind,
 	transferKinds,
 } from "./model";
-import { compareNames, isOrganization, listed, sameName } from "./names";
+import { isOrganization, judge, listed, nameKey, sameName } from "./names";
 import { type HomeTitle, readTitles } from "./titles.server";
 
+type DeedKind = Exclude<TransferKind, "none">;
 const view = (a: Actor) => can(a, "properties.view");
 const edit = (a: Actor) =>
 	sql<boolean>`(${view(a)} and ${can(a, "properties.correct")})`;
@@ -70,13 +72,14 @@ function summary(home: HomeTitle, roll: Roll | null, now: string) {
 	const { title, roster } = home;
 	const owners = title.owners.length ? title.owners : (roll?.owners ?? []);
 	const names = roster.map((r) => r.name);
+	const compare = judge(home.names);
 	// Without a deed the roll is the only word on who owns the home.
 	const rolled =
 		title.state === "none" &&
 		!!roll &&
 		!!roster.length &&
-		(roll.owners.some((n) => !listed(n, names)) ||
-			names.some((n) => !listed(n, roll.owners)));
+		(roll.owners.some((n) => !listed(n, names, compare)) ||
+			names.some((n) => !listed(n, roll.owners, compare)));
 	const mailing = title.last?.mailing ?? roll?.mailing ?? null;
 	const last = title.last;
 	return {
@@ -96,14 +99,16 @@ function summary(home: HomeTitle, roll: Roll | null, now: string) {
 		},
 		state: home.pending
 			? ("pending" as const)
-			: title.state === "differs" || rolled
-				? ("differs" as const)
-				: title.state === "ahead"
-					? ("ahead" as const)
-					: title.last || roll
-						? ("agrees" as const)
-						: ("none" as const),
-		spelled: title.spelled.length > 0,
+			: title.state === "unclear"
+				? ("unclear" as const)
+				: title.state === "differs" || rolled
+					? ("differs" as const)
+					: title.state === "ahead"
+						? ("ahead" as const)
+						: title.last || roll
+							? ("agrees" as const)
+							: ("none" as const),
+		asks: title.questions.length > 0,
 		kept: home.decision?.action === "kept" ? home.decision.reason : null,
 		changed: last?.day.slice(0, 4) === now.slice(0, 4),
 		entity:
@@ -210,20 +215,29 @@ export async function readOwnership(db: Database, a: Actor) {
 				),
 				(h) => h.street,
 			).map((h) => summary(h, latest(land, h.id), rights.today));
-			const years = new Map<number, Record<TransferKind, number>>();
+			const years = new Map<number, Record<DeedKind, number>>();
 			for (const { transfers } of titles)
 				for (const t of transfers) {
+					if (t.kind === "none") continue;
 					const year = Number(t.day.slice(0, 4));
 					const counts =
 						years.get(year) ??
 						(Object.fromEntries(
-							Object.keys(transferKinds).map((k) => [k, 0]),
-						) as Record<TransferKind, number>);
+							Object.keys(transferKinds)
+								.filter((k) => k !== "none")
+								.map((k) => [k, 0]),
+						) as Record<DeedKind, number>);
 					counts[t.kind]++;
 					years.set(year, counts);
 				}
 			const open = await library(tx, a);
-			const waiting = titles.filter((h) => h.pending || h.history);
+			const waiting = titles.filter(
+				(h) =>
+					h.pending ||
+					h.history ||
+					h.title.state === "unclear" ||
+					h.title.questions.length > 0,
+			);
 			// People with a like name, so that nobody enters one person twice.
 			const everybody = waiting.length
 				? await tx
@@ -232,8 +246,9 @@ export async function readOwnership(db: Database, a: Actor) {
 						.where(view(a))
 						.orderBy(asc(people.name), asc(people.id))
 				: [];
-			const like = (name: string) =>
-				everybody.filter((p) => compareNames(p.name, name));
+			const streets = new Map(
+				titles.map((h) => [h.id, shortAddress(h.street)]),
+			);
 			const [entity] = await tx
 				.select({
 					...getTableColumns(entityRecord),
@@ -253,43 +268,69 @@ export async function readOwnership(db: Database, a: Actor) {
 				years: [...years]
 					.sort(([x], [y]) => y - x)
 					.map(([year, kinds]) => ({ year, kinds })),
-				changes: sortHomes(waiting, (h) => h.street).map((h) => ({
-					id: h.id,
-					// The owners differ. Without this only older deeds have something to add.
-					pending: h.pending,
-					street: shortAddress(h.street),
-					roster: h.roster.map(({ id, name, kind, startsOn }) => ({
-						id,
-						name,
-						kind,
-						startsOn,
-					})),
-					last: h.title.last && {
-						id: h.title.last.id,
-						kind: h.title.last.kind,
-						day: h.title.last.day,
-					},
-					transfers: h.transfers.map((t) => ({
-						id: t.id,
-						day: t.day,
-						kind: t.kind,
-						grantees: t.grantees,
-					})),
-					proposal: h.title.proposal && {
-						...h.title.proposal,
-						starts: h.title.proposal.starts.map((s) => ({
-							...s,
-							like: like(s.name),
+				changes: sortHomes(waiting, (h) => h.street).map((h) => {
+					const compare = judge(h.names);
+					const like = (name: string) =>
+						everybody.filter((p) => compare(p.name, name));
+					return {
+						id: h.id,
+						// Nothing is proposed until a person sets the order.
+						unclear: h.title.state === "unclear",
+						questions: h.title.questions,
+						ties: h.title.ties,
+						elsewhere: h.title.elsewhere.map((e) => ({
+							name: e.name,
+							street: streets.get(e.home) ?? "",
 						})),
-					},
-					former: h.title.former.map((f) => ({ ...f, like: like(f.name) })),
-					corrections: h.title.corrections,
-					sourceId: h.title.last
-						? (h.transfers
-								.find((t) => t.id === h.title.last?.id)
-								?.sources.at(-1)?.sourceId ?? null)
-						: null,
-				})),
+						// The owners differ. Without this only older deeds have something to add.
+						pending: h.pending,
+						street: shortAddress(h.street),
+						roster: h.roster.map(({ id, name, kind, startsOn }) => ({
+							id,
+							name,
+							kind,
+							startsOn,
+						})),
+						last: h.title.last && {
+							id: h.title.last.id,
+							kind: h.title.last.kind,
+							day: h.title.last.day,
+						},
+						transfers: h.transfers.map((t) => ({
+							id: t.id,
+							day: t.day,
+							kind: t.kind,
+							revision: t.revision,
+							reference: t.instrument ?? t.book,
+							grantors: t.grantors,
+							grantees: t.grantees,
+						})),
+						proposal: h.title.proposal && {
+							...h.title.proposal,
+							starts: h.title.proposal.starts.map((s) => ({
+								...s,
+								like: like(s.name),
+							})),
+						},
+						former: h.title.former.map((f) => ({ ...f, like: like(f.name) })),
+						corrections: h.title.corrections,
+						sourceId: h.title.last
+							? (h.transfers
+									.find((t) => t.id === h.title.last?.id)
+									?.sources.at(-1)?.sourceId ?? null)
+							: null,
+					};
+				}),
+				// Other names of organizations, which hold for every home.
+				aliases: await tx
+					.select({
+						id: ownershipNames.id,
+						name: ownershipNames.name,
+						other: ownershipNames.other,
+					})
+					.from(ownershipNames)
+					.where(and(view(a), isNull(ownershipNames.propertyId)))
+					.orderBy(asc(ownershipNames.name), asc(ownershipNames.other)),
 				instruments: papers(await register(tx, a), open),
 				land: land.filter((p) => !p.propertyId),
 				entity: entity ? { ...entity, due } : null,
@@ -337,20 +378,18 @@ function papers<T extends { documentId: string | null }>(
 		versionId: versions.get(row.documentId ?? "") ?? null,
 	}));
 }
-const earlier = alias(instruments, "earlier");
-function register(db: Pick<Database, "select">, a: Actor, home?: string) {
-	return db
+// The documents each one refers to, and those that refer to it. A person who sees
+// one home sees no title of a document about another.
+async function register(db: Pick<Database, "select">, a: Actor, home?: string) {
+	const rows = await db
 		.select({
 			...getTableColumns(instruments),
 			street: properties.streetAddress,
 			parcel: parcels.number,
-			related: earlier.title,
-			relatedOn: earlier.recordedOn,
 		})
 		.from(instruments)
 		.leftJoin(properties, eq(properties.id, instruments.propertyId))
 		.leftJoin(parcels, eq(parcels.id, instruments.parcelId))
-		.leftJoin(earlier, eq(earlier.id, instruments.relatedId))
 		.where(
 			home
 				? and(
@@ -360,6 +399,37 @@ function register(db: Pick<Database, "select">, a: Actor, home?: string) {
 				: view(a),
 		)
 		.orderBy(desc(instruments.recordedOn), asc(instruments.id));
+	const ids = rows.map((r) => r.id);
+	const about = {
+		id: instruments.id,
+		title: instruments.title,
+		recordedOn: instruments.recordedOn,
+	};
+	const seen = home
+		? sql`(${view(a)} or (${instruments.propertyId}=${home}::uuid and ${can(a, "properties.view", { propertyId: home })}))`
+		: view(a);
+	const oldest = [asc(instruments.recordedOn), asc(instruments.id)];
+	const refersTo = await db
+		.select({ from: instrumentLinks.instrumentId, ...about })
+		.from(instrumentLinks)
+		.innerJoin(instruments, eq(instruments.id, instrumentLinks.refersTo))
+		.where(and(seen, inArray(instrumentLinks.instrumentId, ids)))
+		.orderBy(...oldest);
+	const referredBy = await db
+		.select({ to: instrumentLinks.refersTo, ...about })
+		.from(instrumentLinks)
+		.innerJoin(instruments, eq(instruments.id, instrumentLinks.instrumentId))
+		.where(and(seen, inArray(instrumentLinks.refersTo, ids)))
+		.orderBy(...oldest);
+	return rows.map(({ relatedId: _relatedId, ...row }) => ({
+		...row,
+		refersTo: refersTo.flatMap(({ from, ...r }) =>
+			from === row.id ? [r] : [],
+		),
+		referredBy: referredBy.flatMap(({ to, ...r }) =>
+			to === row.id ? [r] : [],
+		),
+	}));
 }
 
 export async function readHome(db: Database, a: Actor, id: string) {
@@ -384,10 +454,31 @@ export async function readHome(db: Database, a: Actor, id: string) {
 			ensure(home);
 			const land = await rolls(tx, a, id);
 			const roll = latest(land, id);
+			const compare = judge(home.names);
+			const others = home.title.elsewhere.map((e) => e.home);
+			// A right to one home does not show the address of the next one.
+			const near = others.length
+				? await tx
+						.select({ id: properties.id, street: properties.streetAddress })
+						.from(properties)
+						.where(
+							and(
+								can(a, "properties.view", { propertyId: properties.id }),
+								inArray(properties.id, others),
+							),
+						)
+				: [];
 			return {
 				rights,
 				summary: summary(home, roll, rights.today),
 				title: home.title,
+				elsewhere: home.title.elsewhere.map((e) => ({
+					...e,
+					street: shortAddress(
+						near.find((n) => n.id === e.home)?.street ?? "another home",
+					),
+				})),
+				names: home.names.filter((n) => n.home),
 				decision: home.decision,
 				older: home.history,
 				parcels: land,
@@ -396,10 +487,10 @@ export async function readHome(db: Database, a: Actor, id: string) {
 					!!roll &&
 					home.title.owners.length > 0 &&
 					(roll.owners.some(
-						(n) => !home.title.owners.some((o) => sameName(n, o)),
+						(n) => !home.title.owners.some((o) => sameName(n, o, compare)),
 					) ||
 						home.title.owners.some(
-							(n) => !roll.owners.some((o) => sameName(n, o)),
+							(n) => !roll.owners.some((o) => sameName(n, o, compare)),
 						)),
 				transfers: home.transfers.map(({ sources, ...t }) => ({
 					...t,
@@ -482,8 +573,88 @@ export async function changeOwnership(db: Database, a: Actor, x: Change) {
 				ensure(saved);
 				return done("title_transfer", saved.id);
 			}
+			case "order": {
+				const ids = x.transfers.map((t) => t.id);
+				const [subject] = await readTitles(tx, () => allowed, [x.propertyId]);
+				ensure(
+					subject?.title.ties.some(
+						(tie) =>
+							tie.ids.length === ids.length &&
+							tie.ids.every((id) => ids.includes(id)),
+					),
+					"The deeds of this home changed. Open it again.",
+				);
+				for (const [position, t] of x.transfers.entries()) {
+					const [saved] = await tx
+						.update(titleTransfers)
+						.set({ position, revision: t.revision + 1 })
+						.where(
+							and(
+								allowed,
+								eq(titleTransfers.id, t.id),
+								eq(titleTransfers.propertyId, x.propertyId),
+								eq(titleTransfers.revision, t.revision),
+							),
+						)
+						.returning({ id: titleTransfers.id });
+					ensure(saved);
+				}
+				return done("property", x.propertyId);
+			}
+			case "name": {
+				await home(x.propertyId);
+				const keys = [nameKey(x.name), nameKey(x.other)].sort();
+				ensure(
+					keys[0] && keys[1] && keys[0] !== keys[1],
+					"Give two different names.",
+				);
+				const [self] = await tx
+					.select({
+						name: association.displayName,
+						legal: association.legalName,
+					})
+					.from(association)
+					.where(allowed);
+				ensure(
+					x.propertyId ||
+						[x.name, x.other].some(
+							(name) =>
+								isOrganization(name) ||
+								name === self?.name ||
+								name === self?.legal,
+						),
+					"Only the name of an organization holds for every home.",
+				);
+				const [saved] = await tx
+					.insert(ownershipNames)
+					.values({
+						...author,
+						propertyId: x.propertyId,
+						name: x.name,
+						other: x.other,
+						key: keys.join(" | "),
+						same: x.same,
+					})
+					.onConflictDoUpdate({
+						target: [ownershipNames.propertyId, ownershipNames.key],
+						// A person's answer stays when the batch that first gave it goes.
+						set: { ...author, same: x.same, runId: null },
+						setWhere: allowed,
+					})
+					.returning({ id: ownershipNames.id });
+				ensure(saved);
+				return done("ownership_name", saved.id);
+			}
+			case "forget": {
+				const [gone] = await tx
+					.delete(ownershipNames)
+					.where(and(allowed, eq(ownershipNames.id, x.id)))
+					.returning({ id: ownershipNames.id });
+				ensure(gone);
+				return done("ownership_name", gone.id);
+			}
 			case "instrument": {
-				const { action: _action, existing, ...values } = x;
+				const { action: _action, existing, refersTo, ...values } = x;
 				past(values.recordedOn);
 				await document(values.documentId);
 				await home(values.propertyId);
@@ -494,14 +665,15 @@ export async function changeOwnership(db: Database, a: Actor, x: Change) {
 							.where(and(allowed, eq(parcels.id, values.parcelId)))
 					: [];
 				ensure(!values.parcelId || land);
-				const [before] = values.relatedId
+				const named = refersTo.length
 					? await tx
 							.select({ id: instruments.id })
 							.from(instruments)
-							.where(and(allowed, eq(instruments.id, values.relatedId)))
+							.where(and(allowed, inArray(instruments.id, refersTo)))
 					: [];
 				ensure(
-					!values.relatedId || (before && values.relatedId !== existing?.id),
+					named.length === refersTo.length &&
+						!refersTo.some((id) => id === existing?.id),
 				);
 				const keyed = {
 					...values,
@@ -541,6 +713,15 @@ export async function changeOwnership(db: Database, a: Actor, x: Change) {
 							.values({ ...author, ...keyed })
 							.returning({ id: instruments.id });
 				ensure(saved);
+				await tx
+					.delete(instrumentLinks)
+					.where(and(allowed, eq(instrumentLinks.instrumentId, saved.id)));
+				if (refersTo.length)
+					await tx
+						.insert(instrumentLinks)
+						.values(
+							refersTo.map((id) => ({ instrumentId: saved.id, refersTo: id })),
+						);
 				return done("recorded_instrument", saved.id);
 			}
 			case "parcel": {
@@ -718,6 +899,27 @@ export async function ownershipRecords(
 				),
 			)
 			.orderBy(asc(assessments.year), asc(assessments.row))
+			.limit(limit),
+		names: await tx
+			.select()
+			.from(ownershipNames)
+			.where(rule)
+			.orderBy(asc(ownershipNames.createdAt), asc(ownershipNames.id))
+			.limit(limit),
+		references: await tx
+			.select({
+				document: instrumentLinks.instrumentId,
+				refersTo: instrumentLinks.refersTo,
+			})
+			.from(instrumentLinks)
+			.innerJoin(instruments, eq(instruments.id, instrumentLinks.instrumentId))
+			.where(
+				and(
+					rule,
+					sql`${instruments.recordedOn} between ${from}::date and ${through}::date`,
+				),
+			)
+			.orderBy(asc(instrumentLinks.instrumentId), asc(instrumentLinks.refersTo))
 			.limit(limit),
 		instruments: await tx
 			.select()

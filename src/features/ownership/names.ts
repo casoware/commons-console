@@ -1,10 +1,107 @@
 // Public records spell a name their own way: "RIVERA, ANA M" and "Rivera Ana"
 // are the Ana Rivera of the roster.
 const organization =
-	/\b(?:trust|trustees?|estate|llc|l\.l\.c|inc|corp|corporation|company|co|bank|lp|llp|partners(?:hip)?|properties|holdings|homes|builders|development|developers|association|city|town|village|county|state)\b/i;
+	/\b(?:trust|trustees?|tr|estate|llc|l\.l\.c|inc|corp|corporation|company|co|bank|lp|llp|partners(?:hip)?|properties|holdings|homes|builders|development|developers|association|assn|assoc|hoa|homeowners?|hmwnrs|city|town|village|county|state)\b/i;
 const suffix = /^(?:jr|sr|ii|iii|iv|esq)$/;
+const legal = /^(?:llc|llp|lp|inc|corp|co|ltd|pc)$/;
+// Offices shorten the words of an organization to fit their column.
+const whole: Record<string, string> = {
+	assoc: "association",
+	assn: "association",
+	asn: "association",
+	assocation: "association",
+	bldrs: "builders",
+	bldg: "building",
+	blders: "builders",
+	comm: "community",
+	company: "co",
+	corporation: "corp",
+	dev: "development",
+	devel: "development",
+	devs: "developers",
+	est: "estates",
+	fam: "family",
+	hldgs: "holdings",
+	hmwnrs: "homeowners",
+	hmowners: "homeowners",
+	homeowner: "homeowners",
+	incorporated: "inc",
+	limited: "ltd",
+	liv: "living",
+	mgmt: "management",
+	natl: "national",
+	prop: "properties",
+	props: "properties",
+	rev: "revocable",
+	revoc: "revocable",
+	tr: "trust",
+	trs: "trustees",
+	trst: "trust",
+	twp: "township",
+};
+// First names and the short forms people use on one deed and not on the next.
+const shortened = [
+	"abigail abby",
+	"alexander alex sandy",
+	"alexandra alex sandra",
+	"andrew andy drew",
+	"anthony tony",
+	"barbara barb",
+	"benjamin ben",
+	"catherine cathy cate kate",
+	"charles charlie chuck",
+	"christine chris tina",
+	"christopher chris",
+	"daniel dan danny",
+	"deborah deb debbie debra",
+	"donald don",
+	"dorothy dot",
+	"edward ed eddie ted",
+	"elizabeth liz beth betty eliza lisa",
+	"frederick fred",
+	"gerald jerry",
+	"gregory greg",
+	"jacob jake",
+	"james jim jimmy jamie",
+	"jeffrey jeff",
+	"jennifer jen jenny",
+	"john jack johnny",
+	"jonathan jon",
+	"joseph joe joey",
+	"judith judy",
+	"katherine kate kathy katie kat kit kathryn",
+	"kenneth ken",
+	"lawrence larry",
+	"margaret maggie meg peggy",
+	"matthew matt",
+	"michael mike",
+	"nicholas nick",
+	"pamela pam",
+	"patricia pat patty tricia",
+	"patrick pat",
+	"peter pete",
+	"philip phil",
+	"raymond ray",
+	"rebecca becky",
+	"richard rich rick dick",
+	"robert bob bobby rob",
+	"ronald ron",
+	"samuel sam",
+	"samantha sam",
+	"stephen steve steven",
+	"susan sue",
+	"theodore ted theo",
+	"theresa terry tess",
+	"thomas tom tommy",
+	"timothy tim",
+	"victoria vicky",
+	"walter walt",
+	"william bill billy will liam",
+	"zachary zach",
+].map((line) => line.split(" "));
 export const isOrganization = (name: string) => organization.test(name);
-export const isTrust = (name: string) => /\b(?:trust|trustees?)\b/i.test(name);
+export const isTrust = (name: string) =>
+	/\b(?:trust|trustees?|tr)\b/i.test(name);
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 const capital = (word: string) =>
@@ -67,19 +164,35 @@ export function parties(text: string, surnameFirst = false): string[] {
 	return union([], found);
 }
 
-const words = (name: string) =>
+const plain = (name: string) =>
 	name
 		.normalize("NFD")
 		.replace(/\p{M}/gu, "")
 		.toLowerCase()
 		.replace(/['’.]/g, "")
 		.split(/[^\p{L}\p{N}]+/u)
-		.filter((word) => word && !suffix.test(word));
+		.filter(Boolean);
+const words = (name: string) =>
+	plain(name).filter((word) => !suffix.test(word));
+const generation = (name: string) =>
+	plain(name).find((word) => suffix.test(word) && word !== "esq") ?? "";
 // Middle initials come and go between records.
 const significant = (name: string) => {
 	const all = words(name);
 	const long = all.filter((word) => word.length > 1);
 	return long.length > 1 ? long : all;
+};
+// The words of an organization in full, without what the law adds.
+const entity = (name: string) => {
+	const all = plain(name)
+		.filter((word) => word !== "the")
+		.flatMap((word) =>
+			word === "hoa"
+				? ["homeowners", "association"]
+				: (whole[word] ?? word).split(" "),
+		);
+	const named = all.filter((word) => !legal.test(word));
+	return { all, named: named.length ? named : all };
 };
 const within = (small: string[], large: string[]) =>
 	small.every((word) => large.includes(word));
@@ -98,31 +211,142 @@ function near(a: string, b: string) {
 		(x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
 	);
 }
+// "Kate" and "Katherine", "K" and "Katherine", or one letter off.
+const close = (a: string, b: string) =>
+	near(a, b) ||
+	(Math.min(a.length, b.length) === 1 && a[0] === b[0]) ||
+	(Math.min(a.length, b.length) > 2 && (a.startsWith(b) || b.startsWith(a))) ||
+	shortened.some((names) => names.includes(a) && names.includes(b));
+const couple = (name: string) =>
+	isOrganization(name) ? [] : name.split(/\s*&\s*|\s+and\s+/i).filter(Boolean);
+// A roster can hold two people under one name.
+export const isCouple = (name: string) => couple(name).length > 1;
+
 export type Likeness = "same" | "similar" | null;
-export function compareNames(a: string, b: string): Likeness {
+export type Compare = (a: string, b: string) => Likeness;
+// What the spelling alone says. "similar" is a question for a person.
+export const compareNames: Compare = (a, b) => {
 	const [x, y] = [significant(a), significant(b)];
 	if (!x.length || !y.length) return null;
 	if (isOrganization(a) || isOrganization(b)) {
-		// A trust that carries a person's name is not that person.
-		const [p, q] = [words(a), words(b)];
-		return p.length === q.length && within(p, q) ? "same" : null;
+		// A trust or company that carries a person's name is not that person.
+		if (!isOrganization(a) || !isOrganization(b) || isTrust(a) !== isTrust(b))
+			return null;
+		const [p, q] = [entity(a), entity(b)];
+		const equal = (m: string[], n: string[]) =>
+			m.length === n.length && within(m, n) && within(n, m);
+		if (equal(p.all, q.all)) return "same";
+		// The legal form is missing or another one, or the name is cut short.
+		const cut = (short: string[], long: string[]) =>
+			short.length > 1 &&
+			short.every(
+				(word, i) =>
+					long[i] === word ||
+					(i === short.length - 1 &&
+						word.length > 2 &&
+						long[i]?.startsWith(word)),
+			);
+		const [m, n] = [p.named, q.named];
+		return equal(m, n) || cut(m, n) || cut(n, m) ? "similar" : null;
 	}
+	const [one, two] = [couple(a), couple(b)];
+	if (one.length > 1 || two.length > 1) {
+		const found = parties(a).flatMap((m) =>
+			parties(b).map((n) => compareNames(m, n)),
+		);
+		return found.includes("same")
+			? "same"
+			: found.includes("similar")
+				? "similar"
+				: null;
+	}
+	const [junior, senior] = [generation(a), generation(b)];
+	const alike =
+		junior && senior && junior !== senior ? "similar" : ("same" as const);
 	if (x.length > 1 && y.length > 1 && (within(x, y) || within(y, x)))
-		return "same";
-	if (x.join(" ") === y.join(" ")) return "same";
-	return x.length === y.length &&
-		x.length > 1 &&
-		x.every((word) => y.some((other) => near(word, other)))
-		? "similar"
-		: null;
+		return alike;
+	// "Mary Ann" and "Maryann" are one name.
+	if (x.join("") === y.join("")) return alike;
+	if (x.length < 2 || y.length < 2) return null;
+	// Every word of the shorter name needs its own word in the longer one, and
+	// at least one of them has to be the same: the last name, as a rule.
+	const [few, many] = x.length <= y.length ? [x, [...y]] : [y, [...x]];
+	let exact = 0;
+	for (const word of few) {
+		const at = many.includes(word)
+			? many.indexOf(word)
+			: many.findIndex((other) => !few.includes(other) && close(word, other));
+		if (at < 0) return null;
+		if (many[at] === word) exact++;
+		many.splice(at, 1);
+	}
+	return exact || few.every((word) => word.length > 3) ? "similar" : null;
+};
+
+// One spelling of a name, whatever its case, order and punctuation.
+export const nameKey = (name: string) =>
+	(isOrganization(name) ? entity(name).all : plain(name)).sort().join(" ");
+// What a person decided about two names. Without a home it holds for every home.
+export type Answer = {
+	home: string | null;
+	name: string;
+	other: string;
+	same: boolean;
+};
+// Compares names as people decided before, and by their spelling otherwise.
+export function judge(
+	answers: readonly Answer[],
+	// Names that stand side by side on one deed or on the roster are two people.
+	together: readonly (readonly string[])[] = [],
+): Compare {
+	if (!answers.length && !together.length) return compareNames;
+	const list = [...answers]
+		// The answer for a home outranks the one for every home.
+		.sort((a, b) => Number(!a.home) - Number(!b.home))
+		.map((answer) => ({
+			...answer,
+			keys: [nameKey(answer.name), nameKey(answer.other)],
+		}));
+	const apart = together.map((names) => names.map(nameKey));
+	const fits = (name: string, key: string, answer: string, known: string) =>
+		key === known || compareNames(name, answer) === "same";
+	return (a, b) => {
+		const [x, y] = [nameKey(a), nameKey(b)];
+		if (x === y) return "same";
+		const exact = list.find(
+			({ keys: [p, q] }) => (p === x && q === y) || (p === y && q === x),
+		);
+		if (exact) return exact.same ? "same" : null;
+		const spelled = compareNames(a, b);
+		if (spelled === "same") return spelled;
+		const known = list.find(
+			({ name, other, keys: [p, q] }) =>
+				(fits(a, x, name, p) && fits(b, y, other, q)) ||
+				(fits(b, y, name, p) && fits(a, x, other, q)),
+		);
+		if (known) return known.same ? "same" : null;
+		return spelled && apart.some((k) => k.includes(x) && k.includes(y))
+			? null
+			: spelled;
+	};
 }
-export const sameName = (a: string, b: string) => compareNames(a, b) === "same";
-export const listed = (name: string, names: readonly string[]) =>
-	names.some((other) => compareNames(name, other));
+
+export const sameName = (a: string, b: string, compare = compareNames) =>
+	compare(a, b) === "same";
+export const listed = (
+	name: string,
+	names: readonly string[],
+	compare = compareNames,
+) => names.some((other) => compare(name, other));
 // Both lists, each name once.
-export function union(a: readonly string[], b: readonly string[]) {
+export function union(
+	a: readonly string[],
+	b: readonly string[],
+	compare = compareNames,
+) {
 	const all = [...a];
-	for (const name of b) if (!all.some((n) => sameName(n, name))) all.push(name);
+	for (const name of b)
+		if (!all.some((n) => sameName(n, name, compare))) all.push(name);
 	return all;
 }
 // Somebody's trust, or a relative with the same last name.
@@ -140,3 +364,9 @@ export function related(a: string, b: string) {
 		x.at(-1) === y.at(-1)
 	);
 }
+// Somebody who lends on a home. A mortgage in an index names one as if it were
+// the buyer.
+export const isLender = (name: string) =>
+	/\b(?:bank|mortgages?|lend(?:er|ing)|loans?|credit union|savings|mers|financial|funding)\b/i.test(
+		name,
+	);

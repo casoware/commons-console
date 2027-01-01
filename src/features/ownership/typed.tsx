@@ -10,6 +10,7 @@ import { grid, small, value } from "./view";
 const fields = [
 	"street",
 	"recorded",
+	"deedDate",
 	"closed",
 	"grantor",
 	"grantee",
@@ -56,8 +57,8 @@ export function TypedTransfer({ id, street }: { id: string; street: string }) {
 	async function check(d: FormData) {
 		setPreview(undefined);
 		setNotice("");
-		if (!value(d, "recorded") && !value(d, "closed"))
-			return setNotice("Enter the recording date or the closing date.");
+		if (!["recorded", "deedDate", "closed"].some((name) => value(d, name)))
+			return setNotice("Enter the recording, deed or closing date.");
 		const row = fields.map((name) =>
 			cell(
 				name === "street"
@@ -133,11 +134,13 @@ export function TypedTransfer({ id, street }: { id: string; street: string }) {
 						Kind of transfer
 						<select name="kind" className={input} defaultValue="">
 							<option value="">Suggest from the names</option>
-							{Object.entries(transferKinds).map(([key, label]) => (
-								<option key={key} value={key}>
-									{label}
-								</option>
-							))}
+							{Object.entries(transferKinds)
+								.filter(([key]) => key !== "none")
+								.map(([key, label]) => (
+									<option key={key} value={key}>
+										{label}
+									</option>
+								))}
 						</select>
 					</label>
 					<label>
@@ -162,6 +165,10 @@ export function TypedTransfer({ id, street }: { id: string; street: string }) {
 					<label>
 						Recording date
 						<input type="date" name="recorded" className={input} />
+					</label>
+					<label>
+						Deed date
+						<input type="date" name="deedDate" className={input} />
 					</label>
 					<label>
 						Closing date

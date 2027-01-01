@@ -166,21 +166,32 @@ export function sourceStore(root?: string) {
 export const store = sourceStore();
 
 const invalid = "Check the format and size of the selected table.";
+const tooWide = `The table has more than ${maxColumns} columns. Delete columns you do not need and add the file again.`;
+const tooLong = `The table has more than ${maxRows.toLocaleString("en-US")} rows. Split it into smaller files.`;
 const clean = (v: unknown) =>
 	v == null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
 function validate(data: string[][]) {
-	check(data.length > 0 && data.length <= maxRows, invalid);
-	for (const row of data)
+	check(data.length > 0, "The table is empty.");
+	check(data.length <= maxRows, tooLong);
+	for (const row of data) {
+		check(row.length <= maxColumns, tooWide);
 		check(
-			row.length <= maxColumns &&
-				row.every((c) => !c.includes("\0") && c.length <= 4096),
+			row.every((c) => !c.includes("\0")),
 			invalid,
 		);
+		check(
+			row.every((c) => c.length <= 4096),
+			"A cell has more than 4,096 characters.",
+		);
+	}
 	return data;
 }
 export async function grids(kind: "csv" | "xlsx" | "reference", bytes: Buffer) {
 	if (kind === "reference") return [];
-	check(bytes.length <= 4 * 1024 * 1024, invalid);
+	check(
+		bytes.length <= 4 * 1024 * 1024,
+		"A CSV or XLSX file can have up to 4 MiB.",
+	);
 	if (kind === "csv") {
 		const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 		let count = 0;
@@ -189,7 +200,8 @@ export async function grids(kind: "csv" | "xlsx" | "reference", bytes: Buffer) {
 			relax_column_count: true,
 			max_record_size: 262144,
 			on_record: (record: string[]) => {
-				check(++count <= maxRows && record.length <= maxColumns, invalid);
+				check(++count <= maxRows, tooLong);
+				check(record.length <= maxColumns, tooWide);
 				return record;
 			},
 		}) as string[][];
@@ -220,20 +232,21 @@ export async function grids(kind: "csv" | "xlsx" | "reference", bytes: Buffer) {
 		if (!/<(?:\w+:)?worksheet\b/.test(xml)) continue;
 		for (const match of xml.matchAll(/\s(?:r|ref)\s*=\s*["']([^"']+)["']/g)) {
 			for (const ref of match[1].split(":")) {
-				const address = /^([A-Z]{0,2})([0-9]{1,4})$/.exec(ref);
+				const address = /^([A-Z]{0,3})([0-9]{1,7})$/.exec(ref);
+				check(address, invalid);
+				check(Number(address[2]) <= maxRows, tooLong);
 				check(
-					address &&
-						Number(address[2]) <= maxRows &&
-						[...address[1]].reduce(
-							(v, c) => 26 * v + c.charCodeAt(0) - 64,
-							0,
-						) <= maxColumns,
-					invalid,
+					[...address[1]].reduce((v, c) => 26 * v + c.charCodeAt(0) - 64, 0) <=
+						maxColumns,
+					tooWide,
 				);
 			}
 		}
 		cells += xml.match(/<(?:\w+:)?c\b/g)?.length ?? 0;
-		check(cells <= 200000, invalid);
+		check(
+			cells <= 200000,
+			"The workbook has more than 200,000 cells. Delete columns you do not need, or save the table as CSV.",
+		);
 	}
 	const { default: readWorkbook } = await import("read-excel-file/node");
 	const sheets = await readWorkbook(
@@ -324,7 +337,6 @@ const recorded = [
 	"Recorded",
 	"Recorded date",
 	"Date recorded",
-	"Deed date",
 	"Record date",
 	"Recorded on",
 ];
@@ -383,6 +395,8 @@ const guesses: Record<
 		street: place,
 		lot: mapLot,
 		recorded,
+		// The day on a deed is not the day it was recorded.
+		deedDate: ["Deed date", "Date of deed", "Deed dated", "Instrument date"],
 		closed: ["Closing date", "Sale date", "Date of sale", "Transfer date"],
 		contract: ["Contract date", "Date of contract"],
 		instrument,
@@ -414,6 +428,8 @@ const guesses: Record<
 			"Refers to",
 			"Reference",
 			"Related document",
+			"Related instruments",
+			"Cross reference",
 		],
 		file: ["File", "File name", "Image"],
 	},

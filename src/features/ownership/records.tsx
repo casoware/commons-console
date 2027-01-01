@@ -50,10 +50,21 @@ export function InstrumentRow({ item: i }: { item: Instrument }) {
 						.join(" · ")}
 				</p>
 			)}
-			{i.related && (
-				<p>
-					Refers to {i.related}, {displayDay(i.relatedOn)}
-				</p>
+			{(
+				[
+					["Refers to", i.refersTo],
+					["Referred to by", i.referredBy],
+				] as const
+			).map(
+				([label, list]) =>
+					list.length > 0 && (
+						<p key={label}>
+							{label}{" "}
+							{list
+								.map((r) => `${r.title}, ${displayDay(r.recordedOn)}`)
+								.join("; ")}
+						</p>
+					),
 			)}
 			{i.versionId ? (
 				<a
@@ -146,6 +157,10 @@ export function Instruments({ data }: { data: Ownership }) {
 	);
 }
 function Edit({ choices, item }: { choices: Choices; item?: Instrument }) {
+	const [refersTo, setRefersTo] = useState(
+		() => item?.refersTo.map((r) => r.id) ?? [],
+	);
+	const others = choices.instruments.filter((i) => i.id !== item?.id);
 	return (
 		<Save
 			label={item ? "Save changes" : "Add document"}
@@ -161,7 +176,7 @@ function Edit({ choices, item }: { choices: Choices; item?: Instrument }) {
 				grantees: split(value(d, "grantees")),
 				propertyId: value(d, "propertyId"),
 				parcelId: value(d, "parcelId"),
-				relatedId: value(d, "relatedId"),
+				refersTo,
 				documentId: value(d, "documentId"),
 			})}
 		>
@@ -285,23 +300,54 @@ function Edit({ choices, item }: { choices: Choices; item?: Instrument }) {
 						))}
 					</select>
 				</label>
-				<label>
-					Refers to
-					<select
-						name="relatedId"
-						defaultValue={item?.relatedId ?? ""}
-						className={input}
-					>
-						<option value="">None</option>
-						{choices.instruments
-							.filter((i) => i.id !== item?.id)
-							.map((i) => (
-								<option key={i.id} value={i.id}>
-									{i.title} · {displayDay(i.recordedOn)}
-								</option>
-							))}
-					</select>
-				</label>
+				<div className="grid content-start gap-2">
+					<label>
+						Refers to
+						<select
+							className={input}
+							value=""
+							title="For example the declaration an amendment changes. Choose as many as you need"
+							onChange={(e) => setRefersTo([...refersTo, e.target.value])}
+						>
+							<option value="">
+								{refersTo.length ? "Add another document" : "None"}
+							</option>
+							{others
+								.filter((i) => !refersTo.includes(i.id))
+								.map((i) => (
+									<option key={i.id} value={i.id}>
+										{i.title} · {displayDay(i.recordedOn)}
+									</option>
+								))}
+						</select>
+					</label>
+					{refersTo.length > 0 && (
+						<ul className="grid gap-1">
+							{others
+								.filter((i) => refersTo.includes(i.id))
+								.map((i) => (
+									<li
+										key={i.id}
+										className="flex flex-wrap items-center justify-between gap-2"
+									>
+										<span>
+											{i.title} · {displayDay(i.recordedOn)}
+										</span>
+										<button
+											type="button"
+											className={button}
+											aria-label={`Remove ${i.title}`}
+											onClick={() =>
+												setRefersTo(refersTo.filter((id) => id !== i.id))
+											}
+										>
+											Remove
+										</button>
+									</li>
+								))}
+						</ul>
+					)}
+				</div>
 			</div>
 		</Save>
 	);
@@ -560,6 +606,7 @@ export function Entity({ data }: { data: Ownership }) {
 					</Save>
 				)}
 			</section>
+			<Aliases data={data} />
 			<section className={card}>
 				<h2 className="font-semibold">Filings</h2>
 				{!data.filings.length && <p>No filing on file.</p>}
@@ -649,5 +696,77 @@ export function Entity({ data }: { data: Ownership }) {
 				)}
 			</section>
 		</div>
+	);
+}
+
+// Other names that public records use for the association, a builder or another
+// organization. An import reads them as one.
+function Aliases({ data }: { data: Ownership }) {
+	const { aliases, rights } = data;
+	return (
+		<section className={card}>
+			<h2 className="font-semibold">Other names of organizations</h2>
+			{!aliases.length && <p>No other name is on file.</p>}
+			{aliases.length > 0 && (
+				<ul className="divide-y">
+					{aliases.map((a) => (
+						<li
+							key={a.id}
+							className="flex flex-wrap items-center justify-between gap-2 py-2"
+						>
+							<p>
+								<span className="font-medium">{a.other}</span>{" "}
+								<span className={small}>is {a.name}</span>
+							</p>
+							{rights.edit && (
+								<Save
+									label="Remove"
+									build={() => ({ action: "forget", id: a.id })}
+								/>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+			{rights.edit && (
+				<details>
+					<summary className="cursor-pointer">Add a name</summary>
+					<div className="mt-2">
+						<Save
+							label="Add name"
+							build={(d) => ({
+								action: "name",
+								propertyId: "",
+								name: value(d, "name"),
+								other: value(d, "other"),
+								same: true,
+							})}
+						>
+							<div className={grid}>
+								<label>
+									Organization
+									<input
+										name="name"
+										required
+										maxLength={200}
+										defaultValue={data.legalName ?? ""}
+										className={input}
+									/>
+								</label>
+								<label>
+									Name in the records
+									<input
+										name="other"
+										required
+										maxLength={200}
+										className={input}
+									/>
+								</label>
+							</div>
+						</Save>
+					</div>
+				</details>
+			)}
+		</section>
 	);
 }

@@ -5,13 +5,14 @@ import {
 	invitations,
 	invoices,
 	propertyRelationships as links,
+	ownershipNames,
 	people,
 	titleDecisionLinks,
 	titleDecisions,
 } from "#/db/schema";
 import { fingerprint } from "../billing/context.server";
 import { displayDay } from "../ownership/model";
-import { compareNames } from "../ownership/names";
+import { type Compare, judge, nameKey, sameName } from "../ownership/names";
 import { readTitles } from "../ownership/titles.server";
 import { RegisterError } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
@@ -26,7 +27,7 @@ import type { TitleChoice } from "./public-model";
 type Link = typeof links.$inferSelect;
 type Named = Pick<
 	Exclude<TitleChoice, { keep: string }>["starts"][number],
-	"name" | "kind" | "match" | "separate"
+	"name" | "kind" | "match" | "separate" | "as"
 >;
 // Changes the roster after recorded transfers, one reviewed decision for each
 // home. Ownership starts and ends on the day of the deed that proves it.
@@ -62,6 +63,8 @@ export async function titles(c: Context): Promise<Batch> {
 	const newLinks: Link[] = [];
 	const pastLinks: string[] = [];
 	const corrected: { home: string; on: string; link: Link }[] = [];
+	// What the reviews said about names, so that no later file asks again.
+	const answers = new Map<string, typeof ownershipNames.$inferInsert>();
 	// One new person for each name, also when they bought two homes.
 	const newPeople = new Map<
 		string,
@@ -86,6 +89,14 @@ export async function titles(c: Context): Promise<Batch> {
 			add("");
 			continue;
 		}
+		const [tie] = home.title.ties.filter((t) => t.unclear);
+		if (home.title.state === "unclear") {
+			issues.push(
+				`The order of the deeds of ${displayDay(tie?.day ?? null)} is unclear. Set it first`,
+			);
+			add("");
+			continue;
+		}
 		const differs = home.title.state === "differs";
 		// Older deeds can add to the roster although it agrees with the newest.
 		const now =
@@ -95,6 +106,30 @@ export async function titles(c: Context): Promise<Batch> {
 			add("");
 			continue;
 		}
+		// Nobody looked at a home that was included with others at once, so it must
+		// leave the present owners as they are.
+		if (
+			"bulk" in choice &&
+			(now || differs || home.title.questions.length > 0)
+		) {
+			issues.push("This home needs a decision of its own. Review it");
+			add("");
+			continue;
+		}
+		const compare: Compare = judge(home.names);
+		const answer = (name: string, other: string, same: boolean) => {
+			const at = [nameKey(name), nameKey(other)].sort();
+			if (!at[0] || at[0] === at[1]) return;
+			answers.set(`${home.id} ${at.join(" | ")}`, {
+				actorId: a.userId,
+				officeId: a.officeId ?? null,
+				propertyId: home.id,
+				name,
+				other,
+				key: at.join(" | "),
+				same,
+			});
+		};
 		const decision = {
 			id: randomUUID(),
 			propertyId: home.id,
@@ -218,19 +253,32 @@ export async function titles(c: Context): Promise<Batch> {
 		}
 		// The person a name of a deed stands for: one on the roster or a new one.
 		const who = (start: Named, mailing: string | null) => {
+			const deed = start.as ?? start.name;
 			if (start.match) {
 				const known = byId.get(start.match);
-				if (known) return known;
+				if (known) {
+					if (!sameName(known.name, deed, compare))
+						answer(known.name, deed, true);
+					return known;
+				}
 				issues.push("A person on the roster changed. Review this home again");
 				return;
 			}
-			const same = roster.find((p) => compareNames(p.name, start.name));
+			const alike = roster.filter((p) => compare(p.name, start.name));
+			const [same] = alike;
 			if (same && !start.separate) {
 				issues.push(
 					`${same.name} is already on the roster. Say whether ${start.name} is the same person`,
 				);
 				return;
 			}
+			// Two people of one home whose names are alike.
+			for (const p of alike)
+				if (
+					existing.some((l) => l.propertyId === home.id && l.personId === p.id)
+				)
+					answer(p.name, start.name, false);
+			if (!sameName(start.name, deed, compare)) answer(start.name, deed, true);
 			const at = `${start.kind} ${key(start.name)}`;
 			const person = newPeople.get(at) ?? {
 				id: randomUUID(),
@@ -445,6 +493,7 @@ export async function titles(c: Context): Promise<Batch> {
 			titles: [...state.values()].map((h) => [
 				h.id,
 				h.transfers.map((t) => [t.id, t.revision, t.sources.length]),
+				h.names.map((n) => [n.name, n.other, n.same]),
 			]),
 			fresh: fresh.size,
 		}),
@@ -502,6 +551,15 @@ export async function titles(c: Context): Promise<Batch> {
 				.insert(titleDecisions)
 				.values(decisions.map((d) => ({ ...d, runId })));
 			if (evidence.length) await tx.insert(titleDecisionLinks).values(evidence);
+			for (const values of answers.values())
+				await tx
+					.insert(ownershipNames)
+					.values({ ...values, runId })
+					.onConflictDoUpdate({
+						target: [ownershipNames.propertyId, ownershipNames.key],
+						set: { same: values.same, actorId: a.userId },
+						setWhere: allowed,
+					});
 		},
 	};
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { formatAmount } from "../accounting/journal";
 import { accountKinds } from "../accounting/setup";
 import { instrumentKinds, transferKinds } from "../ownership/model";
-import { normalize, streetKey } from "../properties/address";
+import { bareStreet, normalize, streetKey } from "../properties/address";
 import { categories, charges } from "./history-model";
 import {
 	type DateOrder,
@@ -13,7 +13,7 @@ import {
 	relations,
 } from "./input";
 
-export { normalize, streetKey };
+export { bareStreet, normalize, streetKey };
 export const key = (text: string) => normalize(text).toLowerCase();
 
 export function groupBy<T>(items: T[], f: (item: T) => string | null) {
@@ -160,6 +160,9 @@ const words = {
 		"between relatives": "family",
 		"correction deed": "correction",
 		"corrective deed": "correction",
+		mortgage: "none",
+		"deed of trust": "none",
+		"not a transfer": "none",
 	},
 	documentKind: {
 		plat: "map",
@@ -236,6 +239,7 @@ const dateFields = [
 	"date",
 	"due",
 	"recorded",
+	"deedDate",
 	"closed",
 	"contract",
 	"filed",

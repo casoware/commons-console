@@ -18,9 +18,11 @@ import {
 	contactChoices,
 	deliveryContacts,
 	entityFilings,
+	instrumentLinks,
 	instruments,
 	journalEntries,
 	ledgerAccounts,
+	ownershipNames,
 	parcels,
 	people,
 	properties,
@@ -66,6 +68,8 @@ const uses: Record<string, string> = {
 	title_decision: "a roster change from a deed",
 	title_decision_link: "a roster change from a deed",
 	recorded_instrument: "a recorded document",
+	recorded_instrument_link: "a recorded document that refers to it",
+	ownership_name: "an answer about a name",
 	matter_subject: "a matter",
 };
 // The database knows every reference to a record, including those of features
@@ -352,6 +356,17 @@ export async function undo(
 			.delete(titleTransfers)
 			.where(and(gate, eq(titleTransfers.runId, id)));
 		await tx.delete(assessments).where(and(gate, eq(assessments.runId, id)));
+		await tx
+			.delete(ownershipNames)
+			.where(and(gate, eq(ownershipNames.runId, id)));
+		await tx
+			.delete(instrumentLinks)
+			.where(
+				and(
+					gate,
+					sql`(${instrumentLinks.runId}=${id} or ${instrumentLinks.instrumentId} in (select ${instruments.id} from ${instruments} where ${instruments.runId}=${id}))`,
+				),
+			);
 		// One statement, because documents of a batch can name each other.
 		await tx.delete(instruments).where(and(gate, eq(instruments.runId, id)));
 		await tx

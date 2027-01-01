@@ -30,6 +30,7 @@ export const publicColumns = {
 	transfers: {
 		...place,
 		recorded: "Recording date",
+		deedDate: "Deed date",
 		closed: "Closing date",
 		contract: "Contract date",
 		instrument: "Instrument number",
@@ -54,7 +55,7 @@ export const publicColumns = {
 		grantee: "To (grantee)",
 		subject: "Subject",
 		...place,
-		related: "Instrument it refers to",
+		related: "Documents it refers to",
 		file: "File name in the library",
 	},
 	filings: {
@@ -68,10 +69,13 @@ export const publicColumns = {
 export type PublicColumn = {
 	[K in PublicUse]: keyof (typeof publicColumns)[K];
 }[PublicUse];
-export const publicLabels = Object.assign(
-	{},
-	...Object.values(publicColumns),
-) as Record<PublicColumn, string>;
+// One field can have another name in another kind of file.
+export const publicLabel = (use: PublicUse, field: PublicColumn) =>
+	(publicColumns[use] as Partial<Record<PublicColumn, string>>)[field] ?? field;
+const fields = Object.assign({}, ...Object.values(publicColumns)) as Record<
+	PublicColumn,
+	string
+>;
 export const required: Record<PublicUse, PublicColumn[]> = {
 	parcels: ["parcel", "taxOwner", "year"],
 	transfers: ["grantee"],
@@ -80,7 +84,7 @@ export const required: Record<PublicUse, PublicColumn[]> = {
 };
 const keys = <T extends string>(words: Record<T, string>) =>
 	z.enum(Object.keys(words) as [T, ...T[]]);
-const mapping = z.partialRecord(keys(publicLabels), from);
+const mapping = z.partialRecord(keys(fields), from);
 export type PublicMapping = z.infer<typeof mapping>;
 
 const row = z.int().positive();
@@ -93,12 +97,16 @@ export const rowChoice = z.union([
 			home: z.uuid().optional(),
 			common: z.literal(true).optional(),
 			kind: keys(transferKinds).optional(),
+			// The owner on this row is the association under another name. Later
+			// files know it then.
+			alias: z.literal(true).optional(),
 			// The transfer this row describes: one on record, one of an earlier row
 			// of this file, or a new one.
 			same: z.union([z.uuid(), row, z.literal("new")]).optional(),
 		})
 		.refine((r) => r.home || r.common || r.kind || r.same)
-		.refine((r) => !(r.home && r.common)),
+		.refine((r) => !(r.home && r.common))
+		.refine((r) => !r.alias || r.common),
 ]);
 export type RowChoice = z.infer<typeof rowChoice>;
 export const publicPlan = z
@@ -136,6 +144,8 @@ const person = {
 	kind: z.enum(["individual", "trust", "entity"]),
 	// A person already on the roster, or null for a new one.
 	match: z.uuid().nullable(),
+	// The name as the deed has it, where the roster writes it another way.
+	as: z.string().trim().min(1).max(200).optional(),
 	// Somebody else has the same name. They are not the same.
 	separate: z.literal(true).optional(),
 };
@@ -144,6 +154,9 @@ export const titleChoice = z.union([
 	z.strictObject({ ...at, keep: note }),
 	z.strictObject({
 		...at,
+		// Included with others at once, without a look at each home. Only history
+		// may be.
+		bulk: z.literal(true).optional(),
 		ends: z
 			.array(
 				z.strictObject({
@@ -264,6 +277,8 @@ export const publicCounts: Record<string, string> = {
 	entityFiling: "New filings",
 	changed: "Changed since the last file",
 	known: "Already recorded",
+	linked: "References added",
+	alias: "Names of the association added",
 	pending: "Homes whose roster differs",
 	applied: "Homes changed",
 	kept: "Homes kept as they are",

@@ -256,6 +256,11 @@ export type Outcome = {
 		kind: TransferKind | null;
 		// Transfers of the same home that this row may describe.
 		same: { value: string; label: string }[];
+		// What other rows may share with this one, so that one answer can hold for
+		// all of them.
+		like: { what: "parcel" | "deed" | "address"; key: string }[];
+		// An owner nobody recognized, who may be the association.
+		owner?: string;
 	};
 };
 export type Posting = {

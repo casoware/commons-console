@@ -32,7 +32,7 @@ import {
 	type PublicMapping,
 	type PublicUse,
 	publicColumns,
-	publicLabels,
+	publicLabel,
 	type RowChoice,
 	required,
 } from "./public-model";
@@ -43,11 +43,13 @@ const hints: Partial<Record<PublicColumn, string>> = {
 	transferKind:
 		"Helps to suggest the kind. You can change each row in the rehearsal.",
 	ordinary: "Many lists mark sales between relatives or at a low price.",
-	related: "For example the lien that a satisfaction releases.",
+	related:
+		"For example the lien that a satisfaction releases. Separate several with a semicolon.",
+	deedDate: "The day on the deed. It is not the recording date.",
 	file: "Links the library document with this file name.",
 	book: "Often the same number as the instrument, written another way.",
 };
-const dated = ["recorded", "closed", "contract", "filed"];
+const dated = ["recorded", "deedDate", "closed", "contract", "filed"];
 
 export function PublicForm({
 	id,
@@ -125,7 +127,7 @@ export function PublicForm({
 			const missing = required[use].filter((f) => mapping[f] === undefined);
 			return setNotice(
 				missing.length
-					? `Choose where these come from: ${missing.map((f) => publicLabels[f]).join(", ")}.`
+					? `Choose where these come from: ${missing.map((f) => publicLabel(use, f)).join(", ")}.`
 					: "Check the fields and the approval.",
 			);
 		}
@@ -159,7 +161,7 @@ export function PublicForm({
 	const picker = (field: PublicColumn) => (
 		<FieldPicker
 			key={field}
-			label={publicLabels[field]}
+			label={publicLabel(use, field)}
 			sheet={sheets[sheet]}
 			header={header}
 			value={mapping[field]}
@@ -189,7 +191,7 @@ export function PublicForm({
 			{lost.length > 0 && (
 				<p role="alert" className="border-l-4 border-l-warning pl-3">
 					This file has no column for{" "}
-					{lost.map((f) => publicLabels[f]).join(", ")}. Choose it again.
+					{lost.map((f) => publicLabel(use, f)).join(", ")}. Choose it again.
 				</p>
 			)}
 			<form
@@ -345,10 +347,15 @@ export function PublicForm({
 							use={use}
 							homes={homes}
 							choice={table.rows.find((r) => r.row === row.row)}
-							change={(choice) => {
+							others={preview.result.rows}
+							change={(choices) => {
+								const changed = new Set([
+									row.row,
+									...choices.map((c) => c.row),
+								]);
 								const rows = [
-									...table.rows.filter((r) => r.row !== row.row),
-									...(choice ? [choice] : []),
+									...table.rows.filter((r) => !changed.has(r.row)),
+									...choices,
 								].sort((a, b) => a.row - b.row);
 								setTable({ ...table, rows });
 								void rehearse(rows);
@@ -368,15 +375,27 @@ function Decide({
 	use,
 	homes,
 	choice,
+	others,
 	change,
 }: {
 	row: Outcome;
+	others: readonly Outcome[];
 	use: PublicUse;
 	homes: Data["homes"];
 	choice?: RowChoice;
-	change: (choice: RowChoice | null) => void;
+	change: (choices: RowChoice[]) => void;
 }) {
 	const { ask } = row;
+	const [place, setPlace] = useState(
+		ask?.common ? "common" : (ask?.home ?? ""),
+	);
+	// The other rows one answer can hold for.
+	const alike = (ask?.like ?? []).flatMap(({ what, key }) => {
+		const rows = others.filter((o) =>
+			o.ask?.like.some((l) => l.what === what && l.key === key),
+		);
+		return rows.length > 1 ? [{ what, rows: rows.map((r) => r.row) }] : [];
+	});
 	const [skip, setSkip] = useState(!ask);
 	const [notice, setNotice] = useState("");
 	if (choice)
@@ -384,7 +403,7 @@ function Decide({
 			<button
 				type="button"
 				className={`${button} justify-self-start`}
-				onClick={() => change(null)}
+				onClick={() => change([])}
 			>
 				Undo my choice for this row
 			</button>
@@ -392,7 +411,10 @@ function Decide({
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const d = new FormData(event.currentTarget);
-		if (skip) return change({ row: row.row, skip: text(d, "reason") });
+		const shared = alike.find((a) => a.what === text(d, "scope"));
+		const rows = shared?.rows ?? [row.row];
+		if (skip)
+			return change(rows.map((r) => ({ row: r, skip: text(d, "reason") })));
 		const home = text(d, "home");
 		const kind = text(d, "kind") as TransferKind | "";
 		const same = text(d, "same");
@@ -403,12 +425,31 @@ function Decide({
 				: home && home !== ask?.home
 					? { home }
 					: {}),
-			...(kind && kind !== ask?.kind ? { kind } : {}),
+			...(d.has("alias") ? { alias: true as const } : {}),
+			// Leaving out a mortgage is a decision, although it is suggested.
+			...(kind && (kind !== ask?.kind || (kind === "none" && !row.outcome))
+				? { kind }
+				: {}),
 			...(same ? { same: /^\d+$/.test(same) ? Number(same) : same } : {}),
 		};
 		if (Object.keys(next).length < 2)
 			return setNotice("Change something, or leave the row out.");
-		change(next);
+		// The home holds for every row of a parcel. What a deed did holds for the
+		// rows of that deed, and which transfer a row means only for the row.
+		const { same: _same, kind: did, ...where } = next;
+		const both = {
+			...where,
+			...(did && shared?.what === "deed" ? { kind: did } : {}),
+		};
+		change(
+			rows.flatMap((r) =>
+				r === row.row
+					? [next]
+					: Object.keys(both).length > 1
+						? [{ ...both, row: r }]
+						: [],
+			),
+		);
 	}
 	return (
 		<details open={row.issues.length > 0}>
@@ -436,7 +477,8 @@ function Decide({
 							<select
 								className={input}
 								name="home"
-								defaultValue={ask.common ? "common" : (ask.home ?? "")}
+								value={place}
+								onChange={(e) => setPlace(e.target.value)}
 							>
 								<option value="">
 									{use === "instruments" ? "No single home" : "Choose"}
@@ -478,6 +520,25 @@ function Decide({
 							</label>
 						)}
 					</div>
+				)}
+				{!skip && use === "parcels" && place === "common" && ask?.owner && (
+					<label>
+						<input type="checkbox" name="alias" /> {ask.owner} is another name
+						of the association. Remember it for later files
+					</label>
+				)}
+				{alike.length > 0 && (
+					<label>
+						Apply to
+						<select className={input} name="scope" defaultValue="">
+							<option value="">Only this row</option>
+							{alike.map(({ what, rows }) => (
+								<option key={what} value={what}>
+									All {rows.length} rows for this {what}
+								</option>
+							))}
+						</select>
+					</label>
 				)}
 				{notice && <p role="alert">{notice}</p>}
 				<button type="submit" className={`${button} justify-self-start`}>

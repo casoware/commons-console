@@ -42,6 +42,7 @@ import {
 	yearsAt,
 } from "./opening.server";
 import { publicRecords } from "./public.server";
+import { publicUses } from "./public-model";
 import { records } from "./records.server";
 import { roster } from "./roster.server";
 import { titles } from "./titles.server";
@@ -89,6 +90,12 @@ async function segmentOf(tx: Context["tx"], a: Actor, { plan }: Options) {
 	return preview?.layout.sheet ? `roster-${preview.layout.sheet}` : "roster";
 }
 
+// How a public record was read. Its rows join what is on record, so a sheet can
+// be read again with another mapping. Money and people cannot.
+const reading = ({ plan }: Options) =>
+	Object.hasOwn(publicUses, plan.type) && "mapping" in plan
+		? fingerprint({ ...plan, rows: null }).slice(0, 16)
+		: "";
 // The same answer for the first application and for every retry.
 const receipt = (
 	run: Pick<typeof runs.$inferSelect, "id" | "totals" | "snapshot" | "created">,
@@ -186,10 +193,20 @@ export async function migrateHistory(
 				}
 				const { options } = input;
 				const { sourceId, plan, cutover, strategy } = options;
-				const segment = await segmentOf(tx, a, options);
-				const prior = history.find(
-					(r) => r.sourceId === sourceId && r.segment === segment,
+				const sheet = await segmentOf(tx, a, options);
+				const before = history.filter(
+					(r) =>
+						r.sourceId === sourceId &&
+						(r.segment === sheet ||
+							(!!reading(options) && r.segment.startsWith(`${sheet}-`))),
 				);
+				const prior = before.find(
+					(r) => reading(r.options) === reading(options),
+				);
+				const segment =
+					before.length && reading(options)
+						? `${sheet}-${reading(options)}`
+						: sheet;
 				if (prior) {
 					check(
 						fingerprint(prior.options) === fingerprint(options),

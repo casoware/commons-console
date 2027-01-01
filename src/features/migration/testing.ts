@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, getTableColumns } from "drizzle-orm";
+import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import type { PgTable } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, beforeAll } from "vitest";
 import * as schema from "#/db/schema";
@@ -32,22 +33,26 @@ function connect(name: string) {
 	return new pg.Pool({ connectionString: url.toString() });
 }
 // An upgrade test writes its earlier records with the code of today, which
-// reads and writes every column of an account. Adds those that a later
-// migration brings, and returns what removes them before it runs.
-export async function borrowAccountColumns(pool: pg.Pool) {
+// reads and writes every column of a table, here of an account. Adds those that
+// a later migration brings, and returns what removes them before it runs.
+export const borrowAccountColumns = (pool: pg.Pool) =>
+	borrowColumns(pool, schema.user);
+export async function borrowColumns(pool: pg.Pool, table: PgTable) {
+	const name = getTableName(table);
 	const { rows } = await pool.query<{ name: string }>(
-		"select column_name as name from information_schema.columns where table_schema='public' and table_name='user'",
+		"select column_name as name from information_schema.columns where table_schema='public' and table_name=$1",
+		[name],
 	);
-	const missing = Object.values(getTableColumns(schema.user)).filter(
+	const missing = Object.values(getTableColumns(table)).filter(
 		(column) => !rows.some((row) => row.name === column.name),
 	);
 	for (const column of missing)
 		await pool.query(
-			`alter table "user" add column "${column.name}" ${column.getSQLType()}`,
+			`alter table "${name}" add column "${column.name}" ${column.getSQLType()}`,
 		);
 	return async () => {
 		for (const column of missing)
-			await pool.query(`alter table "user" drop column "${column.name}"`);
+			await pool.query(`alter table "${name}" drop column "${column.name}"`);
 	};
 }
 // Running every migration takes longer than most tests, so a file does it once

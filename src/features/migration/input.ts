@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const maxRows = 5000;
-export const maxColumns = 64;
+// Wide files are read whole. Columns without a field are ignored.
+export const maxColumns = 512;
 export const maxSource = 16 * 1024 * 1024;
 
 const column = z

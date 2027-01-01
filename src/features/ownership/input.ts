@@ -28,6 +28,28 @@ export const command = z.discriminatedUnion("action", [
 		revision: z.int().positive(),
 		kind: keys(transferKinds),
 	}),
+	// The order of the deeds of one home that carry the same day.
+	z.strictObject({
+		action: z.literal("order"),
+		propertyId: id,
+		transfers: z
+			.array(z.strictObject({ id, revision: z.int().positive() }))
+			.min(2)
+			.max(20)
+			.refine((all) => new Set(all.map((t) => t.id)).size === all.length),
+	}),
+	// Two names of one person, or of two. Without a home both names are of one
+	// organization, wherever they appear.
+	z
+		.strictObject({
+			action: z.literal("name"),
+			propertyId: ref,
+			name: line(200).min(1),
+			other: line(200).min(1),
+			same: z.boolean(),
+		})
+		.refine((x) => x.propertyId || x.same),
+	z.strictObject({ action: z.literal("forget"), id }),
 	z.strictObject({
 		action: z.literal("instrument"),
 		existing,
@@ -40,7 +62,11 @@ export const command = z.discriminatedUnion("action", [
 		grantees: names,
 		propertyId: ref,
 		parcelId: ref,
-		relatedId: ref,
+		// The documents this one refers to.
+		refersTo: z
+			.array(id)
+			.max(20)
+			.refine((all) => new Set(all).size === all.length),
 		documentId: ref,
 	}),
 	// A parcel of a home, or association land when no home is given.

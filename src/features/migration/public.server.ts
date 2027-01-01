@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
 	assessments,
 	association,
 	documents,
 	documentVersions,
 	entityFilings,
+	entityRecord,
+	instrumentLinks,
 	instruments,
+	ownershipNames,
 	parcels,
 	titleSources,
 	titleTransfers,
@@ -17,7 +20,7 @@ import { libraryVersion } from "../documents/publications.server";
 import {
 	changes,
 	combine,
-	match,
+	find,
 	type Source,
 	type SourceFacts,
 	suggestKind,
@@ -27,6 +30,7 @@ import {
 	displayDay,
 	type InstrumentKind,
 	instrumentKinds,
+	isPaper,
 	lotKey,
 	parcelKey,
 	referenceKey,
@@ -34,8 +38,10 @@ import {
 	transferKinds,
 } from "../ownership/model";
 import {
-	isOrganization,
+	isLender,
+	judge,
 	listed,
+	nameKey,
 	parties,
 	sameName,
 	union,
@@ -44,6 +50,7 @@ import { readTitles } from "../ownership/titles.server";
 import { shortAddress } from "../properties/address";
 import { type Batch, type Context, empty } from "./batch.server";
 import {
+	bareStreet,
 	choose,
 	columnsOf,
 	groupBy,
@@ -145,6 +152,7 @@ async function places({ tx, allowed }: Context) {
 	const byId = new Map(homes.map((h) => [h.id, h]));
 	const byParcel = new Map(known.map((p) => [p.key, p]));
 	const byStreet = groupBy(homes, (h) => streetKey(h.street));
+	const byName = groupBy(homes, (h) => bareStreet(h.street).bare);
 	const byLot = groupBy(
 		known.filter((p) => p.lot && p.propertyId),
 		(p) => lotKey(p.lot ?? ""),
@@ -165,6 +173,16 @@ async function places({ tx, allowed }: Context) {
 		if (choice?.common) return { ...place, home: null, common: true };
 		if (parcel?.common) return { ...place, home: null, common: true };
 		let here = street ? (byStreet.get(streetKey(street)) ?? []) : [];
+		if (street && !here.length && !parcel) {
+			const { bare, ending } = bareStreet(street);
+			const near = byName.get(bare) ?? [];
+			if (near.length === 1)
+				line.notes.push(
+					`Only the end of the street differs from ${shortAddress(near[0].street)}. Check the home`,
+				);
+			// Without an ending the file cannot mean another street.
+			if (!ending) here = near;
+		}
 		if (here.length > 1 && lot)
 			here = here.filter((h) => lotKey(h.lot) === lotKey(lot));
 		const home = parcel?.propertyId ?? (here.length === 1 ? here[0].id : null);
@@ -226,6 +244,16 @@ function report(
 	else if (known === totals.rows && !blockers.length)
 		blockers.push("Every row is already recorded. There is nothing to add.");
 	return { rows, blockers };
+}
+// What ties a row to others in the file, so that a choice can hold for all.
+function alike(place: ReturnType<Places["locate"]>, reference?: string | null) {
+	const found: NonNullable<Outcome["ask"]>["like"] = [];
+	if (place.number)
+		found.push({ what: "parcel", key: parcelKey(place.number) });
+	else if (place.street)
+		found.push({ what: "address", key: streetKey(place.street) });
+	if (reference) found.push({ what: "deed", key: referenceKey(reference) });
+	return found;
 }
 const counter = (totals: Batch["totals"]) => (what: string) => {
 	totals.counts[what] = (totals.counts[what] ?? 0) + 1;
@@ -338,18 +366,56 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 		.select({ name: association.displayName, legal: association.legalName })
 		.from(association)
 		.where(allowed);
-	// The first two words tell the association from a home's owner.
-	const ours = [self?.name, self?.legal].flatMap((name) => {
-		const words = key(name ?? "")
-			.split(" ")
-			.slice(0, 2);
-		return words.length > 1 ? [words.join(" ")] : [];
-	});
+	const [filed] = await tx
+		.select({ name: entityRecord.legalName })
+		.from(entityRecord)
+		.where(allowed);
+	const ours = [self?.name, self?.legal, filed?.name].flatMap((name) =>
+		name ? [name] : [],
+	);
+	const ownerOf = (line: Line) => line.names("taxOwner", "taxOwner2");
+	// Names the operator marks here as the association hold for every row.
+	const marked = lines.flatMap((line) =>
+		line.skip === undefined && line.choice?.alias
+			? ownerOf(line).slice(0, 1)
+			: [],
+	);
+	const answers = await tx
+		.select({
+			home: ownershipNames.propertyId,
+			name: ownershipNames.name,
+			other: ownershipNames.other,
+			same: ownershipNames.same,
+		})
+		.from(ownershipNames)
+		.where(and(allowed, isNull(ownershipNames.propertyId)))
+		.orderBy(asc(ownershipNames.key));
+	const compare = judge([
+		...answers,
+		...marked.map((other) => ({
+			home: null,
+			name: ours[0] ?? other,
+			other,
+			same: true,
+		})),
+	]);
+	const isOurs = (name: string) => listed(name, ours, compare);
+	const aliases = new Map(
+		marked
+			.filter((name) => ours[0] && !listed(name, ours, judge(answers)))
+			.map((other) => [
+				[nameKey(ours[0]), nameKey(other)].sort().join(" | "),
+				other,
+			]),
+	);
 	const totals = empty();
 	const count = counter(totals);
 	const outcomes = new Map<number, Partial<Outcome>>();
 	// The newest roll before a year, to say what the next one changes.
-	const rolls = groupBy(
+	const rolls: Map<
+		string,
+		{ year: number; owners: string[]; cents: number | null }[]
+	> = groupBy(
 		[...earlier.values()].flatMap((list) => list.slice(-1)),
 		(r) => r.parcelId,
 	);
@@ -361,10 +427,14 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 	const seen = new Set<string>();
 	const homes = new Set<string>();
 	const rows: (typeof assessments.$inferInsert)[] = [];
-	for (const line of lines) {
+	// Oldest first, so that each year of one file is compared with the year before.
+	const inYears = [...lines].sort(
+		(x, y) => Number(x.read("year")) - Number(y.read("year")),
+	);
+	for (const line of inYears) {
 		if (line.skip !== undefined) continue;
 		const place = known.locate(line);
-		const owners = line.names("taxOwner", "taxOwner2");
+		const owners = ownerOf(line);
 		const year = Number(line.read("year"));
 		if (!Number.isInteger(year) || year < 1800 || year > 2200)
 			line.issues.push(`Check the roll year "${line.read("year")}"`);
@@ -373,12 +443,7 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 		const type = line.text("class", 120) || null;
 		if (!place.number) line.issues.push("No parcel number");
 		if (!owners.length) line.issues.push("No owner of record");
-		if (
-			!place.home &&
-			!place.common &&
-			isOrganization(owners[0] ?? "") &&
-			ours.some((name) => key(owners[0]).startsWith(name))
-		) {
+		if (!place.home && !place.common && owners[0] && isOurs(owners[0])) {
 			place.common = true;
 			line.notes.push("Owned by the association");
 		}
@@ -394,11 +459,14 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 			common: place.common,
 			kind: null,
 			same: [],
+			like: alike(place),
+			owner: owners[0] && !isOurs(owners[0]) ? owners[0] : undefined,
 		};
 		if (!place.home && !place.common) {
 			if (stranger(plan, line)) {
 				outcomes.set(line.row, {
 					label,
+					ask,
 					outcome: "Left out · No home matches",
 				});
 				continue;
@@ -435,7 +503,7 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 			last &&
 			!(
 				last.owners.length === owners.length &&
-				owners.every((name) => listed(name, last.owners))
+				owners.every((name) => listed(name, last.owners, compare))
 			)
 		) {
 			count("sold");
@@ -443,6 +511,11 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 				`The ${last.year} roll named ${last.owners.join(", ")} as owner`,
 			);
 		}
+		if (parcelId && Number.isInteger(year))
+			rolls.set(parcelId, [
+				...(rolls.get(parcelId) ?? []).filter((r) => r.year !== year),
+				{ year, owners, cents },
+			]);
 		if (last && last.cents !== cents)
 			line.notes.push(
 				`Assessed value was ${last.cents === null ? "not given" : formatAmount(BigInt(last.cents))} in ${last.year}`,
@@ -470,6 +543,7 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 			});
 	}
 	if (book.added.size) totals.counts.parcel = book.added.size;
+	if (aliases.size) totals.counts.alias = aliases.size;
 	totals.lots = homes.size;
 	const { rows: reported, blockers } = report(lines, outcomes, totals);
 	return {
@@ -479,6 +553,7 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 		financial: false,
 		signature: fingerprint({
 			reported,
+			names: answers.map((n) => [n.name, n.other, n.same]),
 			parcels: known.known.map((p) => [p.key, p.propertyId, p.lot]),
 			earlier: [...earlier].map(([at, list]) => [at, list.at(-1)?.id]),
 		}),
@@ -493,6 +568,18 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 					})),
 				);
 			created.assessments = rows.length;
+			if (aliases.size)
+				await tx.insert(ownershipNames).values(
+					[...aliases].map(([at, other]) => ({
+						...author(a),
+						propertyId: null,
+						name: ours[0],
+						other,
+						key: at,
+						same: true,
+						runId,
+					})),
+				);
 		},
 	};
 }
@@ -523,6 +610,8 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			})),
 		]),
 	);
+	// Names as people answered about them at each home.
+	const judges = new Map(known.homes.map((h) => [h.id, judge(h.names)]));
 	const totals = empty();
 	const count = counter(totals);
 	const outcomes = new Map<number, Partial<Outcome>>();
@@ -544,17 +633,36 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 		const grantors = line.names("grantor", "grantor2");
 		const grantees = line.names("grantee", "grantee2");
 		const recordedOn = line.date("recorded", "recording date");
+		const deedOn = line.date("deedDate", "deed date");
 		const closedOn = line.date("closed", "closing date");
 		const contractOn = line.date("contract", "contract date");
 		const cents = line.money("price");
 		const words = line.text("memo", 1000);
 		const mapped = line.read("transferKind");
 		const given = mapped
-			? (choose("transferKind", mapped) as TransferKind | null)
+			? ((choose("transferKind", mapped) as TransferKind | null) ??
+				(isPaper(mapped) ? "none" : null))
 			: null;
+		const ordinary = line.flag("ordinary");
+		const guess = suggestKind({
+			grantors,
+			grantees,
+			cents,
+			ordinary,
+			memo: `${words} ${mapped}`,
+		});
+		// An index without document types lists a mortgage as if the bank bought
+		// the home. Only a person can tell.
+		const lender =
+			!line.choice?.kind &&
+			!given &&
+			ordinary !== true &&
+			grantees.length > 0 &&
+			grantees.every(isLender);
 		const facts: SourceFacts = {
 			basis,
 			recordedOn,
+			deedOn,
 			closedOn,
 			contractOn,
 			cents,
@@ -563,16 +671,9 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			grantors,
 			grantees,
 			mailing: line.text("buyerMailing") || null,
-			kind:
-				line.choice?.kind ??
-				given ??
-				suggestKind({
-					grantors,
-					grantees,
-					cents,
-					ordinary: line.flag("ordinary"),
-					memo: `${words} ${mapped}`,
-				}),
+			kind: line.choice?.kind ?? given ?? (lender ? "none" : guess),
+			// The file's own mark for an ordinary sale says what the deed did.
+			stated: !!given || (ordinary === true && guess === "sale"),
 			chosen: !!line.choice?.kind,
 			newHome: line.flag("newHome") ?? false,
 			memo: words || null,
@@ -581,7 +682,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			line.issues.push("A name is too long");
 		const label = [
 			place.home ? known.name(place.home) : place.street || place.number,
-			displayDay(closedOn ?? recordedOn),
+			displayDay(closedOn ?? deedOn ?? recordedOn),
 			grantees.join(", "),
 		]
 			.filter(Boolean)
@@ -595,7 +696,17 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 				value: t.row ? String(t.row) : t.id,
 				label: describe(t),
 			})),
+			like: alike(place, facts.instrument ?? facts.book),
 		};
+		if (facts.kind === "none" && !lender) {
+			line.issues.length = 0;
+			outcomes.set(line.row, {
+				label,
+				ask,
+				outcome: `Left out · ${mapped || "Mortgage or other paper"}, not a transfer of the home`,
+			});
+			continue;
+		}
 		if (!place.home) {
 			if (place.common || stranger(plan, line)) {
 				line.issues.length = 0;
@@ -612,9 +723,13 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			outcomes.set(line.row, { label, ask });
 			continue;
 		}
-		if (!recordedOn && !closedOn && !line.issues.length)
-			line.issues.push("No recording or closing date");
+		if (!recordedOn && !deedOn && !closedOn && !line.issues.length)
+			line.issues.push("No recording, deed or closing date");
 		if (!grantees.length) line.issues.push("No buyer");
+		if (lender)
+			line.issues.push(
+				`${grantees.join(", ")} may be a lender. Say what the deed did, or that it is not a transfer`,
+			);
 		if (line.issues.length) {
 			outcomes.set(line.row, { label, ask });
 			continue;
@@ -628,12 +743,11 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 					);
 		if (same !== undefined && same !== "new" && !named)
 			line.issues.push("Choose the transfer again");
-		const found = chain.map((t) => ({ t, as: match(facts, t.merged) }));
-		const exact = found.find((f) => f.as === "same")?.t;
-		const likely = found.filter((f) => f.as === "likely");
+		const { home } = place;
+		const { same: exact, likely } = find(facts, chain, judges.get(home));
 		if (same === undefined && !exact && likely.length)
 			line.issues.push(
-				`This may be a transfer already listed (${describe(likely[0].t)}), with another reference. Say whether it is the same`,
+				`This may be a transfer already listed (${describe(likely[0])}), with another reference. Say whether it is the same`,
 			);
 		const target = same === "new" ? undefined : (named ?? exact);
 		if (line.issues.length) {
@@ -662,7 +776,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 		const next: Known = {
 			id,
 			row: target ? target.row : line.row,
-			merged: combine(id, null, list),
+			merged: combine(id, null, list, target?.merged.position ?? null),
 			sources: list,
 			kind: null,
 		};
@@ -679,7 +793,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			outcome: !target
 				? `New transfer · ${transferKinds[facts.kind]}`
 				: differs || rekinded
-					? `Changes a known transfer: ${[...(differs ?? []), rekinded && "kind"].filter(Boolean).join(", ")}`
+					? `Changes a known transfer: ${[...new Set([...(differs ?? []), ...(rekinded ? ["kind"] : [])])].join(", ")}`
 					: target.row
 						? `Same transfer as row ${target.row}`
 						: `Adds this file to the transfer of ${displayDay(target.merged.day)}`,
@@ -778,7 +892,19 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 	const totals = empty();
 	const count = counter(totals);
 	const outcomes = new Map<number, Partial<Outcome>>();
+	const links = await tx
+		.select({
+			from: instrumentLinks.instrumentId,
+			to: instrumentLinks.refersTo,
+		})
+		.from(instrumentLinks)
+		.where(allowed);
+	const linked = new Set(links.map((l) => `${l.from} ${l.to}`));
 	const related: { id: string; to: string; line: Line }[] = [];
+	const refer = (id: string, line: Line) => {
+		const to = line.read("related");
+		if (to) related.push({ id, to, line });
+	};
 	for (const line of lines) {
 		if (line.skip !== undefined) continue;
 		const place = known.locate(line);
@@ -822,6 +948,7 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 			common: place.common,
 			kind: null,
 			same: [],
+			like: alike(place, instrument ?? pages),
 		};
 		if (line.issues.length || !kind || !recordedOn) {
 			outcomes.set(line.row, { label, ask });
@@ -857,6 +984,7 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 			same.grantees = union(same.grantees, grantees);
 			same.propertyId ??= item.propertyId;
 			same.documentId ??= item.documentId;
+			refer(same.id, line);
 			count("known");
 			outcomes.set(line.row, {
 				label,
@@ -880,6 +1008,7 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 				line.notes.push(
 					`The file differs: ${differs.join(", ")}. The register keeps its own`,
 				);
+			refer(stored.id, line);
 			count("known");
 			outcomes.set(line.row, { label, ask, outcome: "Already recorded" });
 			continue;
@@ -887,8 +1016,7 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 		items.push(item);
 		index(item);
 		count("instrument");
-		const to = line.read("related");
-		if (to) related.push({ id: item.id, to, line });
+		refer(item.id, line);
 		outcomes.set(line.row, {
 			label,
 			ask,
@@ -902,12 +1030,38 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 		});
 	}
 	const relations = related.flatMap(({ id, to, line }) => {
-		const target = references.get(referenceKey(to));
-		if (!target || target.id === id) {
-			line.notes.push(`The register has no document ${to}`);
-			return [];
-		}
-		return [{ id, relatedId: target.id }];
+		const get = (text: string) => references.get(referenceKey(text));
+		// One cell can name several documents. A book and page can hold a comma, so
+		// the widest reading that the register knows counts.
+		const read = (text: string, cuts: RegExp[]): string[] => {
+			if (!text.trim() || get(text)) return [text];
+			const [cut, ...rest] = cuts;
+			return cut ? text.split(cut).flatMap((t) => read(t, rest)) : [text];
+		};
+		const names = read(to, [/[;|\n]/, /\s*(?:,|&|\band\b)\s*/i])
+			.map((t) => t.trim())
+			.filter((t) => /\d/.test(t));
+		const missing = names.filter((name) => !get(name));
+		if (missing.length || !names.length)
+			line.notes.push(
+				`The register has no document ${missing.join(", ") || to}`,
+			);
+		return names.flatMap((name) => {
+			const target = get(name);
+			if (!target || target.id === id || linked.has(`${id} ${target.id}`))
+				return [];
+			linked.add(`${id} ${target.id}`);
+			if (existing.some((i) => i.id === id)) {
+				// The row adds something after all.
+				totals.counts.known = (totals.counts.known ?? 1) - 1;
+				count("linked");
+				outcomes.set(line.row, {
+					...outcomes.get(line.row),
+					outcome: "Already recorded. Adds what it refers to",
+				});
+			}
+			return [{ id, to: target.id }];
+		});
 	});
 	const { rows, blockers } = report(lines, outcomes, totals);
 	return {
@@ -919,6 +1073,7 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 			rows,
 			items: items.map(({ id: _id, ...i }) => i),
 			existing: existing.map((i) => [i.id, i.revision]),
+			links: links.map((l) => `${l.from} ${l.to}`).sort(),
 			homes: known.homes.map((h) => h.id),
 		}),
 		write: async (runId) => {
@@ -926,11 +1081,14 @@ async function register(c: Context, plan: PublicPlan): Promise<Batch> {
 				await tx
 					.insert(instruments)
 					.values(items.map((i) => ({ ...i, runId })));
-			for (const { id, relatedId } of relations)
-				await tx
-					.update(instruments)
-					.set({ relatedId })
-					.where(sql`${allowed} and ${eq(instruments.id, id)}`);
+			if (relations.length)
+				await tx.insert(instrumentLinks).values(
+					relations.map(({ id, to }) => ({
+						instrumentId: id,
+						refersTo: to,
+						runId,
+					})),
+				);
 			created.instruments = items.length;
 		},
 	};

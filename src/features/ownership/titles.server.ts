@@ -1,16 +1,9 @@
-import {
-	and,
-	asc,
-	eq,
-	inArray,
-	type SQL,
-	type SQLWrapper,
-	sql,
-} from "drizzle-orm";
+import { and, asc, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import {
 	propertyRelationships as links,
 	migrationRuns,
 	migrationSources,
+	ownershipNames,
 	people,
 	properties,
 	titleDecisions,
@@ -19,12 +12,15 @@ import {
 } from "#/db/schema";
 import { currentLink, type Database } from "../properties/access.server";
 import {
-	byDay,
 	combine,
 	examine,
+	inOrder,
+	type Neighbor,
 	type RosterOwner,
 	type Source,
 } from "./chain";
+import { referenceKey } from "./model";
+import { judge } from "./names";
 
 type Reader = Pick<Database, "select">;
 // The record of title and the roster of every home the rule lets through. The
@@ -34,11 +30,9 @@ export async function readTitles(
 	rule: (propertyId: SQLWrapper) => SQL<boolean>,
 	only?: string[],
 ) {
-	const scope = (column: SQLWrapper) =>
-		and(
-			rule(column),
-			only ? inArray(column as typeof properties.id, only) : undefined,
-		);
+	// A deed can cover several homes, so each home is read beside the others that
+	// the rule shows, and the ones asked for are picked at the end.
+	const scope = rule;
 	const homes = await db
 		.select({
 			id: properties.id,
@@ -55,6 +49,7 @@ export async function readTitles(
 			id: titleTransfers.id,
 			propertyId: titleTransfers.propertyId,
 			kind: titleTransfers.kind,
+			position: titleTransfers.position,
 			revision: titleTransfers.revision,
 		})
 		.from(titleTransfers)
@@ -70,6 +65,7 @@ export async function readTitles(
 			file: migrationSources.label,
 			basis: titleSources.basis,
 			recordedOn: titleSources.recordedOn,
+			deedOn: titleSources.deedOn,
 			closedOn: titleSources.closedOn,
 			contractOn: titleSources.contractOn,
 			cents: titleSources.cents,
@@ -79,6 +75,7 @@ export async function readTitles(
 			grantees: titleSources.grantees,
 			mailing: titleSources.mailing,
 			kind: titleSources.kind,
+			stated: titleSources.stated,
 			chosen: titleSources.chosen,
 			newHome: titleSources.newHome,
 			memo: titleSources.memo,
@@ -118,6 +115,20 @@ export async function readTitles(
 		.innerJoin(migrationRuns, eq(migrationRuns.id, titleDecisions.runId))
 		.where(scope(titleDecisions.propertyId))
 		.orderBy(asc(migrationRuns.createdAt));
+	const names = await db
+		.select({
+			id: ownershipNames.id,
+			home: ownershipNames.propertyId,
+			name: ownershipNames.name,
+			other: ownershipNames.other,
+			same: ownershipNames.same,
+		})
+		.from(ownershipNames)
+		// A name that holds for every home is an organization, never a resident.
+		.where(
+			sql`case when ${ownershipNames.propertyId} is null then exists(select 1 from ${properties} where ${rule(properties.id)}) else ${rule(ownershipNames.propertyId)} end`,
+		)
+		.orderBy(asc(ownershipNames.createdAt), asc(ownershipNames.id));
 	const group = <T>(rows: T[], key: (row: T) => string) => {
 		const map = new Map<string, T[]>();
 		for (const row of rows) {
@@ -131,25 +142,80 @@ export async function readTitles(
 	const byHome = group(transfers, (t) => t.propertyId);
 	const owners = group(roster, (r) => r.propertyId);
 	const decided = group(decisions, (d) => d.propertyId);
-	return homes.map((home) => {
-		const chain = (byHome.get(home.id) ?? [])
-			.map(({ id, kind, revision }) => {
+	const merged = new Map(
+		homes.map((home) => [
+			home.id,
+			(byHome.get(home.id) ?? []).map(({ id, kind, position, revision }) => {
 				const from = bySource.get(id) ?? [];
 				const facts = from.map(
 					(s): Source => ({ ...s, order: +s.at * 10000 + s.row }),
 				);
-				return { ...combine(id, kind, facts), revision, sources: from };
-			})
-			.sort(byDay);
+				return {
+					...combine(id, kind, facts, position),
+					revision,
+					sources: from,
+				};
+			}),
+		]),
+	);
+	// The homes of each reference. Two homes with one are on the same deed.
+	const references = group(
+		[...merged].flatMap(([home, list]) =>
+			list.flatMap((t) =>
+				[
+					...new Set(
+						[t.instrument, t.book].flatMap((r) =>
+							r
+								? [
+										`${(t.recorded?.value ?? t.day).slice(0, 4)} ${referenceKey(r)}`,
+									]
+								: [],
+						),
+					),
+				].map((reference) => ({ home, reference, id: t.id })),
+			),
+		),
+		(r) => r.reference,
+	);
+	const neighbors = (home: string) =>
+		[...references.values()].flatMap((list): Neighbor[] =>
+			list
+				.filter((r) => r.home === home)
+				.flatMap((mine) =>
+					list
+						.filter((r) => r.home !== home)
+						.map((r) => ({
+							transfer: mine.id,
+							home: r.home,
+							names: [
+								...(owners.get(r.home) ?? []).map((o) => o.name),
+								...(merged.get(r.home) ?? [])
+									.filter((t) => t.id !== r.id)
+									.flatMap((t) => t.grantees),
+							],
+						})),
+				),
+		);
+	const wanted = only ? homes.filter((h) => only.includes(h.id)) : homes;
+	return wanted.map((home) => {
+		const answers = names.filter((n) => !n.home || n.home === home.id);
 		const current: (RosterOwner & {
 			email: string | null;
 			phone: string | null;
 			mailing: string | null;
 		})[] = owners.get(home.id)?.filter((r) => r.current) ?? [];
-		const title = examine(
-			chain,
-			current,
-			owners.get(home.id)?.flatMap((r) => (r.current ? [] : [r.name])),
+		const list = merged.get(home.id) ?? [];
+		const title = examine(list, current, {
+			past: owners.get(home.id)?.flatMap((r) => (r.current ? [] : [r.name])),
+			answers,
+			neighbors: neighbors(home.id),
+		});
+		const { chain } = inOrder(
+			list,
+			judge(answers, [
+				current.map((r) => r.name),
+				...list.flatMap((t) => [t.grantees, t.grantors]),
+			]),
 		);
 		// The newest answer about the newest deed.
 		const decision =
@@ -167,6 +233,9 @@ export async function readTitles(
 			chain.every((t) => t.sources.every((s) => s.at <= decision.at));
 		return {
 			...home,
+			// What people said about the names here, and the names that hold
+			// everywhere.
+			names: answers,
 			transfers: chain,
 			roster: current,
 			title,
