@@ -1,4 +1,4 @@
-import { IconDeviceDesktop, IconMoon, IconSun } from "@tabler/icons-react";
+import { IconMoon, IconSun } from "@tabler/icons-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { appearancePolicy } from "../appearance-policy";
 import {
@@ -13,6 +13,9 @@ const subscribeHydration = () => () => {};
 const clientReady = () => true;
 const serverNotReady = () => false;
 
+const names = { light: "Light", dark: "Dark", system: "System" };
+
+// A square button for a header bar, with the choices in a native list over it.
 export function ThemeSelector() {
 	const hydrated = useSyncExternalStore(
 		subscribeHydration,
@@ -26,18 +29,16 @@ export function ThemeSelector() {
 	);
 	if (!appearancePolicy.userSelectable || appearancePolicy.supported.length < 2)
 		return null;
-	const Icon =
-		preference === "light"
-			? IconSun
-			: preference === "dark"
-				? IconMoon
-				: IconDeviceDesktop;
 	return (
-		<label className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-sm">
-			<Icon size={18} aria-hidden="true" />
-			<span className="sr-only">Color mode</span>
+		<span
+			title={`Color mode: ${names[preference]}`}
+			className="relative grid size-10 shrink-0 place-items-center rounded-lg border bg-card text-card-foreground hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-ring"
+		>
+			{/* The page's mode picks the icon, so the server need not know it. */}
+			<IconSun size={20} className="dark:hidden" aria-hidden="true" />
+			<IconMoon size={20} className="hidden dark:block" aria-hidden="true" />
 			<select
-				className="bg-background text-foreground outline-offset-4"
+				className="absolute inset-0 size-full cursor-pointer appearance-none bg-card text-card-foreground opacity-0"
 				disabled={!hydrated}
 				aria-label="Color mode"
 				value={preference}
@@ -49,7 +50,7 @@ export function ThemeSelector() {
 				<option value="dark">Dark</option>
 				<option value="system">System</option>
 			</select>
-		</label>
+		</span>
 	);
 }
 

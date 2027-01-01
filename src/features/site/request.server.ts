@@ -6,13 +6,14 @@ import { z } from "zod";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
 import { admit } from "#/features/protection/guard.server";
-import { refusalText } from "#/lib/fault.server";
+import { refusalText, report } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createSiteImages } from "./images.server";
 import type { Page } from "./pages";
 import {
 	preview,
 	readEditor,
+	readName,
 	readPage,
 	readShell,
 	updatePages,
@@ -37,6 +38,15 @@ export async function page(name: Page) {
 export async function frame() {
 	const from = headers();
 	return { shell: await readShell(db), signedIn: await signedIn(from) };
+}
+// Every screen asks for this, so a fault must not take the screen with it.
+export async function name() {
+	try {
+		return await readName(db);
+	} catch (error) {
+		report(error, "read site name");
+		return "";
+	}
 }
 export async function pageEditor() {
 	return readEditor(db, await requireActor(headers()));
