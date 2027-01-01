@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { Frame } from "#/components/frame";
 import { input } from "#/features/account/security";
 import { type Grant, type Register, scopeName } from "./holdings";
 import type { Change } from "./permissions";
@@ -239,7 +240,7 @@ export function Decisions(props: {
 	}
 	if (!seats.length && !groups.size) return null;
 	return (
-		<section className="rounded-xl border-2 border-primary bg-card p-4 text-sm">
+		<Frame className="text-sm">
 			<h2 className="text-base font-semibold">Decisions due</h2>
 			<p className="mt-1 text-muted-foreground">
 				Nobody has lost access. It lasts until you decide.
@@ -282,7 +283,7 @@ export function Decisions(props: {
 					/>
 				))}
 			</ul>
-		</section>
+		</Frame>
 	);
 }
 

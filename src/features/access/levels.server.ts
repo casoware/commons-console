@@ -27,9 +27,12 @@ export const isAdministrator = (person: Person) =>
 	sql<boolean>`exists(select 1 from access_grant level where level.user_id=${person} and level.action like 'accounts.%' and ${ahead})`;
 export const levelOf = (person: Person) =>
 	sql<Level | null>`case when ${isSuperuser(person)} then 'superuser' when ${isAdministrator(person)} then 'administrator' end`;
-/** The level somebody has at this moment, for the screens. It opens nothing. */
+/**
+ * The level somebody has at this moment, for the screens. It opens nothing.
+ * Whoever is about to accept the administration is called superuser too.
+ */
 export const levelNow = (person: Person) =>
-	sql<Level | null>`(select case when bool_or(${grants.action}='access.manage') then 'superuser' when bool_or(${grants.action} like 'accounts.%') then 'administrator' end
+	sql<Level | null>`(select case when bool_or(${grants.action}='access.manage') or exists(select 1 from association nominee where nominee.administrator_id=${person} and nominee.accepted_at is null) then 'superuser' when bool_or(${grants.action} like 'accounts.%') then 'administrator' end
  from ${grants} where ${grants.userId}=${person} and ${active(grants)})`;
 
 /**

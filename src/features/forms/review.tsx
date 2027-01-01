@@ -225,7 +225,7 @@ function Submission({
 		});
 	};
 	return (
-		<div className="space-y-3 rounded-xl border p-3">
+		<div className="surface space-y-3">
 			<p>
 				Form version {data.revision} · {data.createdAt.toLocaleString("en-US")}
 			</p>

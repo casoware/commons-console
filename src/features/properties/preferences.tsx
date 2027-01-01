@@ -6,7 +6,7 @@ import { contactLabels } from "./contact";
 import { button, field, type Party, primary, type Register } from "./editor";
 import { updateHousehold } from "./register.functions";
 
-export const panel = "rounded-xl border bg-card p-4 space-y-3 text-sm";
+export const panel = "surface space-y-3 text-sm";
 export const heading = "text-lg font-semibold tracking-tight";
 export function ActionForm({
 	values,

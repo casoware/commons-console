@@ -29,7 +29,7 @@ function Resident() {
 	});
 	const data = query.data;
 	if (access.officeId)
-		return <p>Switch to your personal account to view your homes.</p>;
+		return <p>Choose Homeowner at the top to view your homes.</p>;
 	if (query.isError)
 		return (
 			<p role="alert">Resident records unavailable. Refresh to try again.</p>

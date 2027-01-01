@@ -25,7 +25,7 @@ export function NoticeDefaults() {
 	return (
 		<form
 			id="notice-defaults"
-			className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 text-sm sm:p-5"
+			className="surface grid min-w-0 gap-4 text-sm"
 			onSubmit={async (event) => {
 				event.preventDefault();
 				if (busy) return;

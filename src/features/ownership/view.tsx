@@ -6,8 +6,7 @@ import type { Command } from "./input";
 import { displayDay } from "./model";
 import { editOwnership } from "./ownership.functions";
 
-export const card =
-	"grid min-w-0 gap-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]";
+export const card = "surface grid min-w-0 gap-3 [overflow-wrap:anywhere]";
 export const grid = "grid min-w-0 gap-3 sm:grid-cols-2";
 export const small = "text-xs text-muted-foreground";
 export const tag =

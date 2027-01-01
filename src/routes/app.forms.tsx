@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { z } from "zod";
 import { Quarantine } from "#/features/forms/quarantine";
 import { Requests } from "#/features/forms/review";
@@ -12,6 +12,7 @@ export const Route = createFileRoute("/app/forms")({
 });
 function Forms() {
 	const { user, access } = Route.useRouteContext();
+	const record = useLocation({ select: (at) => at.state.record });
 	const scope = access.officeId ?? user.id;
 	const query = useQuery({
 		queryKey: ["available-forms", scope],
@@ -41,7 +42,7 @@ function Forms() {
 				key={scope}
 				scope={scope}
 				userId={user.id}
-				initial={Route.useSearch().submission}
+				initial={Route.useSearch().submission ?? record}
 			/>
 			{access.actions.includes("forms.manage") && (
 				<Workspace forms scope={scope} />

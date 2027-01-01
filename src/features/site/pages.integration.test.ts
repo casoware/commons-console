@@ -111,6 +111,7 @@ describe("public pages", () => {
 		await migrate(drizzle(pool), { migrationsFolder: join(folder, "drizzle") });
 		const back = [
 			await borrowAccountColumns(pool),
+			await borrowColumns(pool, s.session),
 			await borrowColumns(pool, s.publications),
 			await borrowColumns(pool, s.accessGrants),
 			await borrowColumns(pool, s.officeTerms),

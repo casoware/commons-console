@@ -6,6 +6,7 @@ import { association, associations } from "#/features/migration/testing";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 import type { Actor } from "../access/access-sql.server";
+import { startSession } from "../access/contexts.server";
 import { createRegister } from "../access/register.server";
 import { remindReviews } from "../access/review.server";
 import { signatureOf } from "../mail/team.server";
@@ -34,7 +35,6 @@ import {
 	saveDefaults,
 	saveMany,
 	saveSettings,
-	startSession,
 } from "./personal.server";
 
 const associated = associations();
@@ -190,7 +190,7 @@ it("lets an administrator set every personal setting, and the person change it b
 					{ notice: "mail.new", ...off, concerns: true },
 				]),
 			},
-			actingAs: { set: o.secretary, back: "personal", see: o.secretary },
+			actingAs: { set: "board", back: "homeowner", see: "board" },
 			inbox: {
 				set: { mailboxId: board.id, folder: "mine" as never },
 				back: { mailboxId: null, folder: "open" },
@@ -216,7 +216,7 @@ it("lets an administrator set every personal setting, and the person change it b
 		expect(await o.read(ann)).toMatchObject({
 			name: "Ann Lee",
 			signature: "",
-			actingAs: "personal",
+			actingAs: "board",
 			inbox: { mailboxId: null, folder: "open" },
 		});
 		expect(await o.hears(ann, "mail.new", "email", board.id)).toBe(true);
@@ -336,7 +336,7 @@ it("refuses everybody else, in every new query and change", () =>
 			...(
 				[
 					{ name: "New" },
-					{ actingAs: "every" },
+					{ actingAs: "board" },
 					{ inbox: { mailboxId: null, folder: "open" } },
 					mute(),
 					mute(pool.id),
@@ -395,11 +395,6 @@ it("refuses everybody else, in every new query and change", () =>
 				() => saveDefaults(db, manager, [{ notice: "mail.new", ...off }]),
 			],
 			// What the person could not choose either.
-			[
-				"office not held",
-				() =>
-					o.save(admin, { userId: stranger.userId }, { actingAs: o.secretary }),
-			],
 			[
 				"mailbox not held",
 				() =>
@@ -499,7 +494,7 @@ it("reaches no credential, ballot, consent or proxy", () =>
 				name: "New Name",
 				signature: "x",
 				notices: noticeKeys.map((notice) => ({ notice, ...off })),
-				actingAs: "every",
+				actingAs: "board",
 				inbox: { mailboxId: o.board.id, folder: "open" },
 			},
 		);
@@ -797,16 +792,16 @@ it("starts a session and the inbox as chosen, and only with what is still held",
 					.where(eq(s.sessionOffice.sessionId, id))
 			).map((row) => row.officeId);
 		};
-		expect(await signIn()).toEqual([]);
+		expect(await signIn()).toEqual([null]);
 		await o.save(
 			admin,
 			{ userId: ann.userId },
 			{
-				actingAs: o.secretary,
+				actingAs: "board",
 				inbox: { mailboxId: board.id, folder: "mine" as never },
 			},
 		);
-		expect(await signIn()).toEqual([o.secretary]);
+		expect(await signIn()).toEqual([null]);
 		expect(await inboxStart(db, ann)).toEqual({
 			mailboxId: board.id,
 			folder: "mine",
@@ -822,9 +817,6 @@ it("starts a session and the inbox as chosen, and only with what is still held",
 					),
 				);
 		await end(o.secretary);
-		expect(await signIn()).toEqual([]);
-		expect((await o.read(ann)).actingAs).toBe("personal");
-		await o.save(ann, {}, { actingAs: "every" });
 		expect(await signIn()).toEqual([null]);
 		await end(treasurer);
 		expect(await signIn()).toEqual([]);

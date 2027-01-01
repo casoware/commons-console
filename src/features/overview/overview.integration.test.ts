@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
+import { readActor } from "../access/access.server";
 import { associations } from "../migration/testing";
-import { waiting } from "./overview.server";
+import { assignedWork, waiting } from "./overview.server";
 
 const association = associations();
 const none = {
@@ -13,6 +15,9 @@ const none = {
 	meeting: null,
 	held: 0,
 	aside: 0,
+	tasks: 0,
+	unassigned: 0,
+	mine: 0,
 };
 
 it("counts only what the person may open", () =>
@@ -153,4 +158,171 @@ it("counts only what the person may open", () =>
 			action: "forms.review",
 		});
 		expect(await waiting(db, acting)).toEqual({ ...none, held: 1, forms: 1 });
+	}));
+
+it("lists what has this person's name on it, by the rules of each screen", () =>
+	association(async ({ db, a, operator }) => {
+		const clerk = await operator([]),
+			colleague = await operator([]);
+		const [secretary, president] = await db
+			.insert(s.offices)
+			.values([
+				{ title: "Secretary", kind: "officer" },
+				{ title: "President", kind: "officer" },
+			])
+			.returning();
+		await db.insert(s.officeTerms).values([
+			{
+				officeId: secretary.id,
+				userId: clerk.userId,
+				startsAt: new Date(0),
+			},
+			{
+				officeId: president.id,
+				userId: colleague.userId,
+				startsAt: new Date(0),
+			},
+		]);
+		await db
+			.insert(s.sessionOffice)
+			.values([clerk, colleague].map(({ sessionId }) => ({ sessionId })));
+		const acting = await readActor(db, clerk),
+			other = await readActor(db, colleague);
+		const [open, closed] = await db
+			.insert(s.mailboxes)
+			.values(
+				["open", "closed"].map((title) => ({
+					title,
+					kind: "Board",
+					address: `${title}@example.test`,
+				})),
+			)
+			.returning();
+		await db.insert(s.accessGrants).values([
+			...(["mailbox.view", "mailbox.reply"] as const).map((action) => ({
+				officeId: secretary.id,
+				role: "officer" as const,
+				action,
+				mailboxId: open.id,
+			})),
+			{ officeId: secretary.id, role: "officer", action: "forms.review" },
+			{ officeId: secretary.id, role: "officer", action: "checklists.work" },
+		]);
+		const thread = async (
+			mailboxId: string,
+			subject: string,
+			assignedTo?: string,
+		) => {
+			const [row] = await db
+				.insert(s.mailThreads)
+				.values({ mailboxId, subject, assignedTo })
+				.returning();
+			await db.insert(s.mailMessages).values({
+				mailboxId,
+				threadId: row.id,
+				headerId: `<${randomUUID()}@example.test>`,
+				subject,
+				sender: "owner@example.test",
+				recipients: ["office@example.test"],
+				body: "Text",
+				status: "received",
+				receivedAt: new Date(),
+			});
+		};
+		await thread(open.id, "Nobody has this");
+		await thread(open.id, "Mine", clerk.userId);
+		// Nobody has a conversation whose holder can no longer answer.
+		await thread(
+			open.id,
+			"Held by somebody without the right",
+			colleague.userId,
+		);
+		await thread(closed.id, "In a mailbox I cannot open", clerk.userId);
+
+		const [form] = await db
+			.insert(s.publications)
+			.values({
+				familyId: randomUUID(),
+				revision: 1,
+				section: "form",
+				title: "Contact",
+				body: "",
+				email: "",
+				audience: "public",
+				fields: [],
+				routeEveryone: true,
+				createdBy: a.userId,
+			})
+			.returning();
+		await db.insert(s.submissions).values(
+			[
+				{ status: "submitted" as const, handlerId: clerk.userId },
+				{ status: "approved" as const, handlerId: clerk.userId },
+				{ status: "submitted" as const, handlerId: colleague.userId },
+			].map((row) => ({
+				...row,
+				handledAt: new Date(),
+				routeEveryone: true,
+				nonce: randomUUID(),
+				revisionId: form.id,
+				answers: [],
+			})),
+		);
+		const task = (
+			officeId: string,
+			title: string,
+			status: "open" | "complete" = "open",
+		) => ({
+			officeId,
+			title,
+			status,
+			year: 2026,
+			dueOn: "2026-01-15",
+			createdBy: a.userId,
+		});
+		await db
+			.insert(s.workItems)
+			.values([
+				task(secretary.id, "File the minutes"),
+				task(secretary.id, "Done already", "complete"),
+				task(president.id, "Sign the budget"),
+			]);
+
+		const work = await assignedWork(db, acting);
+		expect(work.mail.unassigned).toMatchObject({
+			count: 2,
+			rows: [
+				{ subject: "Held by somebody without the right" },
+				{ subject: "Nobody has this", party: "owner@example.test" },
+			],
+		});
+		expect(work.mail.mine).toMatchObject({
+			count: 1,
+			rows: [{ subject: "Mine", box: "open" }],
+		});
+		expect(work.tasks.map((row) => row.title)).toEqual(["File the minutes"]);
+		expect(work.tasks[0].late).toBe(true);
+		expect(work.forms).toHaveLength(1);
+		expect(work.bills).toEqual([]);
+		expect(await waiting(db, acting)).toMatchObject({
+			unassigned: 2,
+			mine: 1,
+			tasks: 1,
+		});
+
+		// Without the right, a name on the record opens nothing.
+		const empty = {
+			mail: {
+				unassigned: { count: 0, rows: [] },
+				mine: { count: 0, rows: [] },
+			},
+			forms: [],
+			bills: [],
+		};
+		expect(await assignedWork(db, other)).toMatchObject(empty);
+		// The personal account does not show the work of an office.
+		await db
+			.delete(s.sessionOffice)
+			.where(eq(s.sessionOffice.sessionId, clerk.sessionId));
+		expect(await assignedWork(db, clerk)).toEqual({ ...empty, tasks: [] });
 	}));

@@ -123,7 +123,7 @@ export function Journal({
 				<h2 className="text-lg font-semibold">Journal · USD</h2>
 				<span>Accounting date · Accrual basis</span>
 			</div>
-			<div className="sticky top-1 z-10 rounded-lg bg-background">
+			<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
 				{error && (
 					<p className="border-l-4 border-destructive p-2" role="alert">
 						{error}
@@ -255,7 +255,7 @@ function EntryForm({
 		}
 	}
 	return (
-		<details className="rounded-xl border bg-card p-4 print:hidden">
+		<details className="surface print:hidden">
 			<summary className="cursor-pointer font-medium">
 				New journal entry
 			</summary>
@@ -510,7 +510,7 @@ function Posted({
 	return (
 		<article
 			id={entry.id}
-			className="space-y-3 break-inside-avoid rounded-xl border bg-card p-4 [overflow-wrap:anywhere]"
+			className="surface space-y-3 break-inside-avoid [overflow-wrap:anywhere]"
 		>
 			<h3 className="font-semibold">
 				{entry.accountingDate} · {entry.reference}

@@ -154,7 +154,7 @@ export function Processor({ books }: Screen) {
 		books.access.approve && books.access.correct && books.access.post;
 	return (
 		<fieldset disabled={busy} className="min-w-0 space-y-3">
-			<p className="sticky top-2 bg-background" role="status">
+			<p className="sticky top-(--below-bar) bg-background" role="status">
 				{busy ? "Working…" : message}
 			</p>
 			<h2 className="font-semibold">Stripe · {data.mode ?? "not connected"}</h2>

@@ -1,6 +1,6 @@
 # Architecture
 
-One installation holds one association's records. The public website, personal accounts and office views share a PostgreSQL database. Role selection changes which records the caller may see or change.
+One installation holds one association's records. The public website, personal accounts and office views share a PostgreSQL database. The choice between board member and homeowner changes which records the caller may see or change.
 
 ## Request flow
 
@@ -16,11 +16,29 @@ A refusal is a sentence written for the person who made the request, such as "So
 
 A server function that answers with an error text uses `refusalText(error, "...")`. One that throws uses `refused(error, "...")`. Anything a visitor without an account can call shows only refusals written for visitors. Never test a message to decide whether it may be shown.
 
+## Screens of the signed-in application
+
+`src/features/shell/shell.tsx` draws the top bar and the menu. The menu comes from `src/features/navigation.ts`: groups by kind of work, and the screens of each group. Counts come from `menuCounts`, which asks for them in SQL with the rights of the caller. Add a screen there and it is in the menu, in the sidebar of its group and under **Search or jump**.
+
+A route builds its page from these parts:
+
+| Part | Use |
+|---|---|
+| `Section` in `src/components/section.tsx` | Sidebar and main area. `nav` adds what the page itself offers, such as views, folders or saved filters. `here` names the open one on a small screen. `flush` lets the page run to the edges. |
+| `SectionGroup`, `SectionLink`, `SectionButton` | Entries of the sidebar, with an icon and a count |
+| `PageHeader`, `Toolbar` | The heading with the actions for the whole page, and a compact row of controls |
+| `SplitView`, `Pane`, `useKeys` in `src/components/split-view.tsx` | A list beside the open record, and keys for next and previous. On a narrow screen the record replaces the list. |
+| `Frame` in `src/components/frame.tsx` | The decorated frame, for one thing on a screen that must not be missed |
+
+A route that uses `Section` itself sets `staticData: { section: true }`. Every other page gets one with the screens of its group, so a section can move over when somebody works on it. `app.inbox.tsx` and `src/features/mail` are the example for a list with records, `app.index.tsx` for a page of short lists.
+
+Put nothing in the sidebar that changes data. Put no internal identifier in an address or on the screen. To open a record from another page, hand its ID over in the history state, as `threadLink` does. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
+
 ## Dated authority
 
 Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and the offices it acts for. They come from the session, never a form. Personal grants and office grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and ends with either. All intervals include the start and exclude the end.
 
-**A session acts for every office its person holds**, for exactly one that they chose, or for the personal account. `session_office` has no row for the personal account, and a row without an office stands for all of them. `can()` then asks in SQL for a grant to any office whose term or delegation is in force at that moment, so the rights are the union of these offices and lose an office the moment its term ends. A session that chose all offices and has none left acts for the personal account.
+**A session works in one of two contexts**: as board member, for every office its person holds, or with the rights of the person, for their homes or with what else was granted to them. `src/features/access/contexts.ts` names them and `contexts.server.ts` finds which ones a person has. `session_office` has a row without an office for the first and no row for the second. `can()` then asks in SQL for a grant to any office whose term or delegation is in force at that moment, so the rights are the union of these offices and lose an office the moment its term ends. A session that has no office left acts for the person. Homeowner and administrator are the same session to every access check. `session.as_homeowner` only decides which menu and overview somebody sees who has both. `startsAs` in `contexts.server.ts` decides what a new session begins with: the choice of the person while they have that context, otherwise superuser, then board member, then homeowner. It gives no right.
 
 Each record still names one office. Call `under(actor, action, scope, named)` before writing: it returns the same person under the office that gives the right. An office that the record belongs to goes first, then a grant for exactly this scope, then a fixed order. It decides what is recorded, never whether something is allowed. For a record of one office use `within()` or `reaches()`, which check that the right comes from that office. Compare `userId`, never the office, in a rule that needs two people.
 
@@ -69,7 +87,7 @@ Help to sign in goes through Better Auth: `changeAccount` checks, counts the mes
 
 `keepSuperuser` runs under the register lock before a grant of `access.manage` ends. Another open account with a verified address and an authenticator has to hold it already. Nothing limits how many do. **Accounts** counts them and warns.
 
-`access.administration` in the access context is `superuser`, `administrator` or null: the level the person holds in their own name, whatever they act for. Use it for display only.
+`access.administration` in the access context is `superuser`, `administrator` or null: the level the person holds in their own name, whatever they act for. Use it for display only. `contextName` takes it to call the rights of the person Superuser, Administrator or Personal rights.
 
 ### Standard resident rights
 

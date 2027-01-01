@@ -1,67 +1,55 @@
 import { useState } from "react";
-import { type accessContext, selectOffice } from "./access.functions";
+import { type accessContext, selectContext } from "./access.functions";
+import { type Context, contextName, contexts } from "./contexts";
 
-/** Act for an office, for all of them or for the personal account, and go on. */
-export async function actAs(office: string | null, to = "/app") {
-	if (!(await selectOffice({ data: office }))) return false;
+/** Work as something else, and go on there. */
+export async function actAs(context: Context, to = "/app") {
+	if (!(await selectContext({ data: context }))) return false;
 	window.location.assign(to);
 	return true;
 }
 
-export function OfficeSelector({
+/** Only for somebody who has more than one thing to choose between. */
+export function ContextSelector({
 	access,
 }: {
 	access: Awaited<ReturnType<typeof accessContext>>;
 }) {
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
-	const { choices, officeId } = access;
-	if (!officeId && !choices.length) return null;
-	const [only] = choices.length === 1 ? choices : [];
-	// With a single office there is nothing to choose between all and one.
-	const value =
-		access.every || (only && only.id === officeId) ? "every" : (officeId ?? "");
+	const offered = contexts.filter(
+		(context) => access.rights[context] || context === access.context,
+	);
+	if (offered.length < 2) return null;
 	return (
-		<label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-			Acting as
+		<>
 			<select
-				className="min-h-10 max-w-full rounded-md border bg-background p-2"
-				value={value}
+				aria-label="Acting as"
+				title={access.choices.map((office) => office.title).join(" · ")}
+				className="field min-h-9 max-w-44 font-medium"
+				value={access.context}
 				disabled={busy}
 				onChange={async (event) => {
+					const to = contexts.find((c) => c === event.currentTarget.value);
 					setBusy(true);
 					try {
-						if (await actAs(event.currentTarget.value || null)) return;
+						if (to && (await actAs(to))) return;
 					} catch {}
 					setBusy(false);
 					setFailed(true);
 				}}
 			>
-				<option value="">Personal account</option>
-				{officeId && !choices.some((o) => o.id === officeId) && (
-					<option disabled value={officeId}>
-						Office access ended
+				{offered.map((context) => (
+					<option key={context} value={context}>
+						{contextName(context, access.administration)}
 					</option>
-				)}
-				{only && <option value="every">{only.title}</option>}
-				{choices.length > 1 && (
-					<>
-						<option value="every">All my offices</option>
-						<optgroup label="One office only">
-							{choices.map((o) => (
-								<option key={o.id} value={o.id}>
-									{o.title}
-								</option>
-							))}
-						</optgroup>
-					</>
-				)}
+				))}
 			</select>
 			{failed && (
-				<span role="alert">
+				<span role="alert" className="text-sm">
 					Could not switch. Refresh to check your access.
 				</span>
 			)}
-		</label>
+		</>
 	);
 }

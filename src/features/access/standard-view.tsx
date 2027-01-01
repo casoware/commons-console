@@ -39,7 +39,7 @@ export function StandardRights({ done }: { done: () => Promise<void> }) {
 			if (result.ok) await done();
 		});
 	return (
-		<section className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-sm">
+		<section className="surface min-w-0 space-y-3 text-sm">
 			<h2 className="text-base font-semibold">Standard resident rights</h2>
 			<p className="text-muted-foreground">
 				Approving a claim adds these rights for that home. Use this to bring

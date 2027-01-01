@@ -3,21 +3,106 @@ import {
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
+import { queryNotifications } from "#/integrations/notifications/notifications.server";
 import { refused } from "#/lib/public-error";
-import { requireActor } from "../access/access.server";
+import { type Actor, requireActor } from "../access/access.server";
+import { currentContext } from "../access/contexts.server";
 import { dueDecisions } from "../access/review.server";
-import { waiting } from "./overview.server";
+import { residentBilling } from "../billing/read.server";
+import { listLibrary } from "../documents/publications.server";
+import { calendar } from "../meetings/meetings.server";
+import { resident } from "../properties/households.server";
+import { assignedWork, unread, waiting } from "./overview.server";
+
+// A homeowner sees their homes, what the association released to them and the
+// next meeting. Each list is the one of its own screen.
+async function home(actor: Actor) {
+	const [people, billing, meetings, library] = await Promise.all([
+		resident(db, actor),
+		residentBilling(actor),
+		calendar(db, actor),
+		listLibrary(db, actor, { page: 0 }),
+	]);
+	const next = meetings.find((meeting) => !meeting.past);
+	return {
+		today: people.today,
+		invitations: people.invitations.length,
+		homes: people.homes.map(({ id, name }) => {
+			const open = billing.rows.filter(
+				(bill) => bill.propertyId === id && bill.remaining > 0,
+			);
+			const dates = open.flatMap((bill) =>
+				bill.installments
+					.filter((part) => part.remaining > 0)
+					.map((part) => part.dueOn),
+			);
+			return {
+				id,
+				name,
+				invoices: open.length,
+				outstanding: open.reduce((sum, bill) => sum + bill.remaining, 0),
+				processing: open.reduce((sum, bill) => sum + bill.processing, 0),
+				due: dates.sort()[0] ?? null,
+			};
+		}),
+		meeting: next
+			? {
+					title: next.title,
+					startsAt: next.startsAt,
+					location: next.location,
+					zone: next.zone,
+				}
+			: null,
+		documents: library.rows
+			.slice(0, 6)
+			.map(({ versionId, name, category, createdAt }) => ({
+				versionId,
+				name,
+				category,
+				createdAt,
+			})),
+	};
+}
 
 export async function read() {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		const actor = await requireActor(getRequestHeaders());
-		const [due, work] = await Promise.all([
+		const news = await queryNotifications(db, actor.userId, {
+			unreadOnly: true,
+			limit: 6,
+		});
+		const notices = news.notifications;
+		if ((await currentContext(db, actor)) === "homeowner")
+			return { kind: "home" as const, notices, home: await home(actor) };
+		const [due, work, mine] = await Promise.all([
 			dueDecisions(db, actor),
 			waiting(db, actor),
+			assignedWork(db, actor),
 		]);
-		return { due, work };
+		return { kind: "work" as const, notices, due, work, mine };
 	} catch (error) {
 		throw refused(error, "The overview did not load. Refresh the page.");
 	}
+}
+export type HomeOverview = Awaited<ReturnType<typeof home>>;
+export async function counts() {
+	setResponseHeader("Cache-Control", "private, no-store");
+	const actor = await requireActor(getRequestHeaders());
+	const [work, notices] = await Promise.all([
+		waiting(db, actor),
+		unread(db, actor),
+	]);
+	// Beside the screen where somebody works through them.
+	return {
+		notices,
+		places: {
+			"/app/inbox": work.unassigned + work.mine,
+			"/app/forms": work.forms,
+			"/app/accounting": work.bank,
+			"/app/vendors": work.bills,
+			"/app/meetings": work.tasks,
+			"/app/operations": work.held,
+		} as Record<string, number>,
+	};
 }

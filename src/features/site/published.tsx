@@ -10,8 +10,7 @@ import type { availableForms } from "./site.functions";
 
 type Site = Awaited<ReturnType<typeof availableForms>>;
 type Entry = Site["entries"][number];
-export const panel =
-	"min-w-0 space-y-3 rounded-xl border bg-card p-4 text-sm text-card-foreground";
+export const panel = "surface min-w-0 space-y-3 text-sm";
 export const heading = "text-xl font-semibold tracking-tight";
 export const field =
 	"mt-1 block w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm text-foreground";

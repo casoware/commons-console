@@ -218,7 +218,7 @@ export function NewMatter({
 
 export function Rows({ rows }: { rows: List["rows"] }) {
 	return (
-		<ul className="divide-y rounded-xl border bg-card px-4 [overflow-wrap:anywhere]">
+		<ul className="divide-y border-y [overflow-wrap:anywhere]">
 			{rows.map((m) => (
 				<li key={m.id} className="grid gap-1 py-3">
 					<p>

@@ -51,7 +51,7 @@ Nothing changes before the last step. If somebody changed the access of the offi
 
 ## Decisions due
 
-A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every superuser. Somebody who acts for an office sees it there too, and the button opens it in their personal account. Superusers also get a notification and an email, and again every 30 days until somebody decides.
+A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every superuser. A superuser who works as board member sees it there too, and the button opens it as **Superuser**. Superusers also get a notification and an email, and again every 30 days until somebody decides.
 
 | Choose | What happens |
 |---|---|
@@ -61,13 +61,20 @@ A term past its expected end is marked **Past its expected end**. It is listed a
 
 Nothing else ends a term. An officer’s position has one holder, so you cannot appoint a second person without ending the first term. A committee can have any number. If you revoke a successor who has not started, the present holder stays.
 
-## Act for your offices
+## Board member or homeowner
 
-**Acting as** at the top of the screen starts with **All my offices**. Somebody who is Treasurer and also holds a seat on the board then has the rights of both. An office whose term somebody ended no longer counts. Under **Account security**, **Acting as**, each person chooses what it is set to after signing in.
+Somebody who holds an office and has a home sees two choices at the top of the screen:
 
-- Every change records one office and the person who acted. It is the office whose right was used. If the change belongs to an office, such as a document that the Secretary keeps, it is that one.
-- Choose an office under **One office only** to act for that office and no other, for example to see exactly what the Treasurer may do.
-- **Personal account** stays separate. Your own home, your invoices and your ballot are there.
+| Choice | Shows |
+|---|---|
+| **Board member** | The work of the association, with the rights of all offices you hold together |
+| **Homeowner** | Your own homes, invoices, documents and ballots |
+
+A third choice holds the rights that were granted to the person instead of an office. It reads **Administrator** for an Administrator, **Superuser** for a superuser and **Personal rights** for anybody else. Somebody with only one of these sees no choice, such as a superuser account without an office and a home.
+
+After signing in, somebody in office starts as board member, everybody else as homeowner, and a superuser as superuser. Under **Account security**, **Acting as**, each person can choose another start. It counts as long as they have it. An office whose term somebody ended no longer does.
+
+Every change records one office and the person who acted. The application takes the office whose right was used. If the change belongs to an office, such as a document that the Secretary keeps, it is that one.
 
 Rules that need two people look at the person. Two offices held by one person never count as two.
 

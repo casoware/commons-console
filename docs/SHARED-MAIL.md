@@ -15,7 +15,7 @@ Grant each person or office only the actions they need. Select the same mailbox 
 
 ## Connect the provider
 
-1. In **Inbox**, select the mailbox and open **Mailbox settings and handoff**. An unconnected mailbox shows **Connect this mailbox**.
+1. In **Inbox**, select the mailbox and open **Mailbox settings**. An unconnected mailbox shows **Connect this mailbox**.
 2. Enter the IMAP and SMTP servers, the user name and the password. Leave **Sending uses the same user name and password** selected unless the provider issues separate ones.
 3. Check the folder names. **Sent folder** is the exact IMAP path of the provider's Sent folder, such as `Sent` or `Sent Items`.
 4. Press **Test connection**. It signs in to both servers and looks for both folders. It sends no message and changes nothing at the provider.
@@ -27,7 +27,7 @@ Both connections require a sign-in and a validated TLS certificate. The form off
 
 ### Connect from the server
 
-An installer can supply the same settings without the browser. Copy the mailbox ID from **Mailbox settings and handoff** or **Shared addresses**. Pass a private JSON object through standard input from a secret store or a mode-600 file outside the checkout. Never include credentials in a command argument.
+An installer can supply the same settings without the browser. Copy the mailbox ID from **Mailbox settings** or **Shared addresses**. Pass a private JSON object through standard input from a secret store or a mode-600 file outside the checkout. Never include credentials in a command argument.
 
 - `mailboxId` is the copied ID.
 - `imap` and `smtp` are objects with `host`, numeric `port`, `security` (either `tls` or `starttls`), `user` and `password`.
@@ -55,7 +55,7 @@ A connection, sign-in or provider failure stops the pass at the current message.
 | Control characters in a subject, name or address | Removed, and the message is imported |
 | Text over 1,000,000 characters | Shortened, with the full text as an attachment |
 
-A message set aside stays at the provider. A mailbox administrator sees its folder, date, size and the reason in **Mailbox settings and handoff**, plus sender and subject with view access. **Try again** includes it in a sync that starts now. **Dismiss** records a reason.
+A message set aside stays at the provider. A mailbox administrator sees its folder, date, size and the reason in **Mailbox settings**, plus sender and subject with view access. **Try again** includes it in a sync that starts now. **Dismiss** records a reason.
 
 If the provider renumbers a folder, or the account or folder name changes, the folder is read again. Messages already stored are recognized and not repeated.
 
@@ -84,7 +84,7 @@ A conversation is open, pending or closed. A message that arrives opens it, and 
 The From name and address are always those of the mailbox. Who answered is in the signature, which the app adds when somebody presses **Send**:
 
 1. the personal signature of that person, which only somebody with `mailbox.reply` on a mailbox in use has, or their name and the title of the office they act for
-2. within the text of the mailbox, set in **Mailbox settings and handoff**. `{signature}` marks the place of the personal signature. Without it, the personal signature comes first
+2. within the text of the mailbox, set in **Mailbox settings**. `{signature}` marks the place of the personal signature. Without it, the personal signature comes first
 
 `{name}`, `{office}`, `{mailbox}` and `{association}` are filled in, also in saved replies. A line with nothing but an empty word, such as the office of somebody without one, is left out. The message keeps the signature as it went out. If somebody takes over a failed message, it is signed and recorded anew with their name.
 
@@ -98,11 +98,11 @@ A draft belongs to its author. Others see that there is one. The app remembers t
 
 New unassigned conversations go to everyone who could take them. Assignments go to the person. New messages go to those who follow the conversation: whoever has it, answered it or added a note, until they choose otherwise. Each person turns these off under **Account security**, for all mailboxes or for one. An administrator can do it for them under **Accounts**, and whoever manages the mailbox for this mailbox. Notices contain no subject, sender or text. They leave through the account mail server and obey the [mail limits](guide/settings.md#mail-while-you-prepare). Of the same kind, a person gets at most one unread notice in 15 minutes for each mailbox with new conversations, and for each conversation they follow. Mail that is older than a day when it is imported causes none.
 
-While [mail is limited](guide/settings.md#mail-while-you-prepare), a message with any recipient who is not allowed, including in Cc or Bcc, is held for all of them. It reads **Held, mail is limited** and nobody received it. An administrator can release it in **Operations**, or in the conversation with view access of their own. The sender can return it to drafts or cancel it under **Review delivery**. Receiving and synchronizing mail works as usual.
+While [mail is limited](guide/settings.md#mail-while-you-prepare), a message with any recipient who is not allowed, including in Cc or Bcc, is held for all of them. It reads **Held, mail is limited** and nobody received it. A superuser can release it in **Operations**, or in the conversation with view access of their own. The sender can return it to drafts or cancel it under **Review delivery**. Receiving and synchronizing mail works as usual.
 
 Check **Review delivery** after an interruption. A missing acknowledgement can mean the provider already accepted the message. Inspect the provider record before confirming delivery, cancelling or returning a message to drafts. Partial delivery requires a separate message to any missing recipients. Held messages can indicate expired access, a changed conversation or missing configuration. Delivery jobs never retry an uncertain submission automatically.
 
-Use **Follow-up due** under **More folders** to see reminders. During turnover, open **Mailbox settings and handoff** to review unresolved assignments and their next dates. Transfer them to somebody who may reply, or return them to **Unassigned**. Update office terms and revoke any separate grants in **Offices and access**. Authorize coverage explicitly during a vacancy. Automatic sync needs no action. A queued message is checked against its sender's current access when it is delivered.
+Use **Follow-up due** under **More** to see reminders. During turnover, open **Mailbox settings** to review unresolved assignments and their next dates. Transfer them to somebody who may reply, or return them to **Unassigned**. Update office terms and revoke any separate grants in **Offices and access**. Authorize coverage explicitly during a vacancy. Automatic sync needs no action. A queued message is checked against its sender's current access when it is delivered.
 
 ## Verify against your provider
 

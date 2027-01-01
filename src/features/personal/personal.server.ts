@@ -41,7 +41,8 @@ import {
 	under,
 	verified,
 } from "../access/access-sql.server";
-import { helps, helpsAnybody } from "../access/levels.server";
+import { contextsOf, startsAs } from "../access/contexts.server";
+import { helps, helpsAnybody, levelNow } from "../access/levels.server";
 import { answersMail, mayHold } from "../mail/people.server";
 import { right } from "../mail/rights.server";
 import type { Words } from "../mail/signature";
@@ -145,14 +146,12 @@ async function signing(
 		.select({
 			userId: user.id,
 			name: user.name,
-			actingAs: personalSettings.officeId,
 			id: mailboxes.id,
 			title: mailboxes.title,
 			template: mailboxes.signature,
 		})
 		.from(user)
 		.innerJoin(mailboxes, mayHold(person, sql`"mailbox"."id"`))
-		.leftJoin(personalSettings, eq(personalSettings.userId, user.id))
 		.where(
 			and(
 				allowed,
@@ -177,9 +176,9 @@ async function signing(
 		.innerJoin(offices, eq(offices.id, grants.officeId))
 		.where(and(allowed, inArray(user.id, ids)));
 	const association = await readName(reader);
-	return boxes.map(({ userId, name, actingAs, ...box }) => {
+	return boxes.map(({ userId, name, ...box }) => {
 		const own = seats.filter((seat) => seat.userId === userId);
-		const office = officeFor(userId, own, box.id, actingAs);
+		const office = officeFor(userId, own, box.id);
 		const words: Words = {
 			name,
 			office: own.find((seat) => seat.officeId === office)?.title ?? "",
@@ -190,21 +189,15 @@ async function signing(
 	});
 }
 // The office that a reply of this person is recorded for, and signed with.
-function officeFor(
-	userId: string,
-	seats: Seat[],
-	mailboxId: string,
-	chosen: string | null,
-) {
-	for (const action of ["mailbox.reply", "mailbox.send"])
-		for (const some of [seats.filter((s) => s.officeId === chosen), seats]) {
-			const { officeId } = under(
-				{ userId, sessionId: "", officeId: "", seats: some },
-				action,
-				{ mailboxId },
-			);
-			if (officeId) return officeId;
-		}
+function officeFor(userId: string, seats: Seat[], mailboxId: string) {
+	for (const action of ["mailbox.reply", "mailbox.send"]) {
+		const { officeId } = under(
+			{ userId, sessionId: "", officeId: "", seats },
+			action,
+			{ mailboxId },
+		);
+		if (officeId) return officeId;
+	}
 	return null;
 }
 
@@ -254,8 +247,9 @@ export async function readSettings(
 			email: user.email,
 			signedIn: user.emailVerified,
 			signature: sql<string>`coalesce(${mailPeople.signature},'')`,
-			actingAs: personalSettings.actingAs,
-			officeId: personalSettings.officeId,
+			actingAs: startsAs(person),
+			contexts: contextsOf(person),
+			level: levelNow(person),
 			mailboxId: personalSettings.inboxMailboxId,
 			folder: personalSettings.inboxFolder,
 			answers: meets.answers,
@@ -286,8 +280,7 @@ export async function readSettings(
 		meets: { answers: row.answers } satisfies Record<Need, boolean>,
 		words: {
 			name: row.name,
-			office:
-				(seats.find((o) => o.id === row.officeId) ?? seats[0])?.title ?? "",
+			office: seats[0]?.title ?? "",
 			mailbox: "",
 			association: await readName(database),
 		} satisfies Words,
@@ -306,11 +299,10 @@ export async function readSettings(
 			concerns: row.concerns[notice],
 		})),
 		offices: seats,
-		actingAs: seats.some((o) => o.id === row.officeId)
-			? (row.officeId as string)
-			: row.actingAs === "every"
-				? "every"
-				: "personal",
+		// What they can start as, and what they start as now.
+		contexts: row.contexts,
+		level: row.level,
+		actingAs: row.actingAs,
 		inbox: {
 			mailboxId: boxes.find((b) => b.id === row.mailboxId)?.id ?? null,
 			folder: row.folder ?? "open",
@@ -534,24 +526,10 @@ const writers: { [K in Setting]: Writer<K> } = {
 		return done;
 	},
 	async actingAs(tx, { id }, choice) {
-		const officeId = ["personal", "every"].includes(choice) ? null : choice;
-		if (officeId) {
-			const [held] = await tx
-				.select({ id: offices.id })
-				.from(offices)
-				.where(and(eq(offices.id, officeId), serves(id, offices.id)));
-			ensure(held, "This person does not hold that office.");
-		}
-		const actingAs = officeId
-			? ("office" as const)
-			: (choice as "personal" | "every");
 		const now = await startOf(tx, id);
-		if (
-			(now?.actingAs ?? "personal") === actingAs &&
-			(now?.officeId ?? null) === officeId
-		)
-			return [];
-		await start(tx, id, { actingAs, officeId });
+		const actingAs = choice === "board" ? "every" : choice;
+		if (now?.actingAs === actingAs) return [];
+		await start(tx, id, { actingAs, officeId: null });
 		return [{ setting: "actingAs" }];
 	},
 	async inbox(tx, { id }, { mailboxId, folder }) {
@@ -972,20 +950,4 @@ export async function inboxStart(
 		.from(personalSettings)
 		.where(and(eq(personalSettings.userId, a.userId), verified(a)));
 	return row ?? { mailboxId: null, folder: "open" };
-}
-
-/**
- * Lets a new session act for what the person chose, if they still hold it.
- * Nothing here gives a right: `verified` and `can` decide at every request.
- */
-export async function startSession(
-	database: Pick<Database, "execute">,
-	sessionId: string,
-	userId: string,
-) {
-	await database.execute(sql`insert into session_office(session_id,office_id)
- select ${sessionId},p.office_id from personal_setting p where p.user_id=${userId}
- and ((p.acting_as='office' and ${serves(userId, sql`p.office_id`)})
-  or (p.acting_as='every' and exists(select 1 from office o where ${serves(userId, sql`o.id`)})))
- on conflict do nothing`);
 }

@@ -9,6 +9,7 @@ import type { Scope } from "./access-sql.server";
 import type { Action } from "./permissions";
 import { createRegister } from "./register.server";
 import { dueDecisions, remindReviews } from "./review.server";
+import { actForOffice } from "./testing";
 
 const associated = associations();
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
@@ -66,7 +67,7 @@ async function setup({ db, operator }: Kit) {
 			.set({ startsAt: at(-400), expectedEnd: at(-1) })
 			.where(eq(s.officeTerms.officeId, officeId));
 	const sit = async (who: Actor, officeId: string) => {
-		expect(await register.selectOffice(who, officeId)).toBe(true);
+		expect(await actForOffice(db, who, officeId)).toBe(true);
 		who.officeId = officeId;
 	};
 	return { register, chief, allowed, office, appoint, terms, pass, sit };
@@ -86,7 +87,7 @@ it("keeps an office and its rights past the expected end until a person ends the
 
 		await pass(officeId);
 		expect(await allowed(holder, "accounting.post")).toBe(true);
-		expect(await register.selectOffice(holder, officeId)).toBe(true);
+		expect(await actForOffice(db, holder, officeId)).toBe(true);
 		expect((await register.context(holder)).actions).toContain(
 			"accounting.post",
 		);
@@ -115,7 +116,7 @@ it("keeps an office and its rights past the expected end until a person ends the
 			seats: [{ id: term.id }],
 			here: false,
 		});
-		await register.selectOffice(acting, null);
+		await register.selectContext(acting, "homeowner");
 
 		// A delegation has an end that somebody chose for one absence.
 		const [grant] = await db
@@ -165,7 +166,7 @@ it("keeps an office and its rights past the expected end until a person ends the
 		).toBe(true);
 		for (const who of [holder, deputy]) {
 			expect(await allowed(who, "accounting.post")).toBe(false);
-			expect(await register.selectOffice(who, officeId)).toBe(false);
+			expect(await actForOffice(db, who, officeId)).toBe(false);
 		}
 		expect((await dueDecisions(db, chief)).seats).toEqual([]);
 		await expect(
@@ -179,7 +180,7 @@ it("keeps an office and its rights past the expected end until a person ends the
 
 it("hands an office to a successor, and back when that one never starts", () =>
 	associated(async (kit) => {
-		const { operator } = kit;
+		const { db, operator } = kit;
 		const { register, chief, allowed, office, appoint, terms, pass, sit } =
 			await setup(kit);
 		const [first, second, third] = [
@@ -202,7 +203,7 @@ it("hands an office to a successor, and back when that one never starts", () =>
 		expect(before.endsAt).toEqual(next.startsAt);
 		expect(next.replacesId).toBe(term.id);
 		expect(await allowed(first, "documents.correct")).toBe(true);
-		expect(await register.selectOffice(second, officeId)).toBe(false);
+		expect(await actForOffice(db, second, officeId)).toBe(false);
 		// The successor withdraws, so nothing ends next month.
 		await register.apply(chief, {
 			kind: "revoke",
@@ -558,14 +559,14 @@ it("keeps everyone in place through the upgrade and re-opens nothing", () =>
 		const [delegation] = await db.select().from(s.delegations);
 		expect(delegation.endsAt?.getTime()).toBeLessThan(at(6).getTime());
 
-		const { register, chief, allowed, sit } = await setup(kit);
+		const { chief, allowed, sit } = await setup(kit);
 		await sit(board, office);
 		await sit(deputy, office);
 		for (const who of [board, deputy])
 			expect(await allowed(who, "accounting.post")).toBe(true);
 		expect(await allowed(board, "accounting.correct")).toBe(false);
-		expect(await register.selectOffice(former, office)).toBe(false);
-		expect(await register.selectOffice(former, other)).toBe(false);
+		expect(await actForOffice(db, former, office)).toBe(false);
+		expect(await actForOffice(db, former, other)).toBe(false);
 		expect(await allowed(tenant, "home.view", { propertyId: homes[0] })).toBe(
 			true,
 		);

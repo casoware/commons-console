@@ -1,0 +1,278 @@
+// The parts that a section of the signed-in application is built from. See
+// "Screens of the signed-in application" in docs/ARCHITECTURE.md.
+import { type Icon, IconChevronDown } from "@tabler/icons-react";
+import { createLink, useLocation } from "@tanstack/react-router";
+import {
+	type ComponentProps,
+	createContext,
+	type ReactNode,
+	use,
+	useId,
+	useState,
+} from "react";
+
+/** A screen in the menu, with how much waits there. */
+export type Place = {
+	to: string;
+	label: string;
+	current: boolean;
+	count: number;
+};
+// The shell names the screens of the section that the page belongs to.
+export const PlacesContext = createContext<{
+	title: string;
+	places: Place[];
+	notice?: ReactNode;
+}>({ title: "", places: [] });
+
+export function Count({ n, label = "waiting" }: { n: number; label?: string }) {
+	if (!n) return null;
+	return (
+		<span
+			className="ml-auto shrink-0 pl-2 text-xs tabular-nums"
+			title={`${n} ${label}`}
+		>
+			{n}
+			<span className="sr-only"> {label}</span>
+		</span>
+	);
+}
+
+type ItemProps = {
+	icon?: Icon;
+	count?: number;
+	countLabel?: string;
+	// Whether this is what the main area shows.
+	current?: boolean;
+};
+const inside = ({
+	icon: Mark,
+	count = 0,
+	countLabel,
+	children,
+}: ItemProps & { children?: ReactNode }) => (
+	<>
+		{Mark && <Mark size={16} className="shrink-0" aria-hidden />}
+		<span className="min-w-0 break-words">{children}</span>
+		<Count n={count} label={countLabel} />
+	</>
+);
+function Anchor({
+	icon,
+	count,
+	countLabel,
+	current,
+	children,
+	"aria-current": page,
+	className = "",
+	...props
+}: ItemProps & ComponentProps<"a">) {
+	return (
+		<a
+			{...props}
+			className={`section-link ${className}`}
+			aria-current={(current ?? !!page) ? "page" : undefined}
+		>
+			{inside({ icon, count, countLabel, children })}
+		</a>
+	);
+}
+/** An entry of the section sidebar that opens an address. */
+export const SectionLink = createLink(Anchor);
+/** An entry that changes what the page shows without an address of its own. */
+export function SectionButton({
+	icon,
+	count,
+	countLabel,
+	current,
+	children,
+	...props
+}: ItemProps & ComponentProps<"button">) {
+	return (
+		<button
+			type="button"
+			{...props}
+			className="section-link"
+			aria-current={current ? "true" : undefined}
+		>
+			{inside({ icon, count, countLabel, children })}
+		</button>
+	);
+}
+/** Entries that belong together, under a heading when they need one. */
+export function SectionGroup({
+	title,
+	action,
+	children,
+}: {
+	title?: string;
+	// A small control beside the heading.
+	action?: ReactNode;
+	children: ReactNode;
+}) {
+	const id = useId();
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: no form controls
+		<div
+			role="group"
+			aria-labelledby={title ? id : undefined}
+			className="mt-4 first:mt-0"
+		>
+			{title && (
+				<div className="flex items-center justify-between px-2.5 pb-1">
+					<h2
+						id={id}
+						className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+					>
+						{title}
+					</h2>
+					{action}
+				</div>
+			)}
+			{children}
+		</div>
+	);
+}
+
+/**
+ * One section: its sidebar and the main area. `nav` is what the page itself
+ * offers, such as folders, views or saved filters. The other screens of the
+ * section are there already. On a small screen the sidebar is a bar above the
+ * content that names where you are and opens the choices.
+ */
+export function Section({
+	nav,
+	here,
+	flush,
+	children,
+}: {
+	nav?: ReactNode;
+	// What the page shows now, for the bar on a small screen.
+	here?: string;
+	// The page brings its own columns and runs to the edges.
+	flush?: boolean;
+	children: ReactNode;
+}) {
+	const { title, places, notice } = use(PlacesContext);
+	const href = useLocation({ select: (at) => at.href });
+	// Going somewhere closes it.
+	const [openAt, setOpenAt] = useState<string>();
+	const open = openAt === href;
+	const id = useId();
+	const current = places.find((place) => place.current);
+	const beside = places.length > 1 || !!nav;
+	const list = (
+		<>
+			{places.length > 1 &&
+				places.map((place) => (
+					<SectionLink
+						key={place.to}
+						to={place.to}
+						current={place.current}
+						count={place.count}
+					>
+						{place.label}
+					</SectionLink>
+				))}
+			{nav && (
+				<div className={places.length > 1 ? "mt-3 border-t pt-3" : ""}>
+					{nav}
+				</div>
+			)}
+		</>
+	);
+	return (
+		<div className="flex min-w-0 flex-1 flex-col lg:flex-row">
+			{beside && (
+				<aside className="border-b bg-sidebar/50 print:hidden lg:sticky lg:top-(--bar) lg:h-[calc(100dvh-var(--bar))] lg:w-52 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0">
+					<button
+						type="button"
+						aria-expanded={open}
+						aria-controls={id}
+						className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-sm font-medium lg:hidden"
+						onClick={() => setOpenAt(open ? undefined : href)}
+					>
+						<span className="min-w-0 truncate">
+							{[...new Set([current?.label ?? title, here])]
+								.filter(Boolean)
+								.join(" · ")}
+						</span>
+						<IconChevronDown
+							size={16}
+							aria-hidden
+							className={`ml-auto shrink-0 ${open ? "rotate-180" : ""}`}
+						/>
+					</button>
+					{/* biome-ignore lint/a11y/noStaticElementInteractions: a choice closes it */}
+					{/* biome-ignore lint/a11y/useKeyWithClickEvents: keys click the choice */}
+					<div
+						id={id}
+						className={`p-3 pt-0 lg:block lg:pt-4 ${open ? "" : "max-lg:hidden"}`}
+						onClick={(event) => {
+							if ((event.target as Element).closest(".section-link"))
+								setOpenAt(undefined);
+						}}
+					>
+						<nav aria-label={title}>{list}</nav>
+					</div>
+				</aside>
+			)}
+			<main
+				id="main"
+				tabIndex={-1}
+				className={`min-w-0 flex-1 focus:outline-none ${flush ? "" : "px-4 py-5 md:px-7"}`}
+			>
+				{notice && (
+					<div className={flush ? "px-4 pt-4 empty:hidden" : "contents"}>
+						{notice}
+					</div>
+				)}
+				{children}
+			</main>
+		</div>
+	);
+}
+
+/** The heading of a page with the actions that belong to all of it. */
+export function PageHeader({
+	title,
+	detail,
+	children,
+}: {
+	title: string;
+	detail?: ReactNode;
+	children?: ReactNode;
+}) {
+	return (
+		<header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+			<div className="mr-auto min-w-0">
+				<h1 className="text-2xl font-semibold">{title}</h1>
+				{detail && (
+					<div className="text-sm text-muted-foreground">{detail}</div>
+				)}
+			</div>
+			{children}
+		</header>
+	);
+}
+/** Controls for what is below, in one line that stays while it scrolls. */
+export function Toolbar({
+	label,
+	className = "",
+	children,
+}: {
+	label: string;
+	className?: string;
+	children: ReactNode;
+}) {
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: no fieldset, so that it can be a flex row
+		<div
+			role="group"
+			aria-label={label}
+			className={`flex min-w-0 flex-wrap items-center gap-2 border-b bg-background text-sm ${className}`}
+		>
+			{children}
+		</div>
+	);
+}

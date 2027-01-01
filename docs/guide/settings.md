@@ -124,7 +124,7 @@ Use this for a board member who would rather not do it. Open the person under **
 | Name | Shown wherever the application says who did something |
 | Signature | Only for somebody who can reply from a shared mailbox. It goes below every message from there. The preview shows how a reply ends for each of their mailboxes |
 | Notices | What they hear about, in the application and by email, for all mailboxes or for one |
-| Acting as | The office they act for after signing in |
+| Acting as | What they start as after signing in, if they have a choice: [board member, homeowner or their own rights](offices.md#board-member-or-homeowner) |
 | Inbox | The mailbox and folder that the inbox opens with |
 
 The person gets one notice in the application that you changed something, at most once an hour. Their **Account history** lists every change with your name and the date, and they can change it back. Your own account is not among these. Change it under **Account security**.

@@ -75,7 +75,7 @@ export function GrantForm({
 				.map((a) => ({ id: a.id, name: `${a.name} · ${a.email}` }));
 	return (
 		<form
-			className="grid min-w-0 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2"
+			className="surface grid min-w-0 gap-3 sm:grid-cols-2"
 			onSubmit={(event) => {
 				event.preventDefault();
 				const form = new FormData(event.currentTarget);

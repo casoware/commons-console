@@ -2,7 +2,7 @@
 
 How several people answer one mailbox without getting in each other's way. For setting a mailbox up, see [Shared mail](mail.md).
 
-![A conversation in a shared inbox: folders with counts, a list with the assigned person of each conversation, and one conversation with its status, a message, who it was assigned to and an internal note](../images/shared-inbox.png)
+![The inbox: a sidebar with mailboxes, folders with counts and tags, a list with the assigned person of each conversation, and one conversation with its status, messages, an internal note and the bar to answer](../images/shared-inbox.png)
 
 ## Once per person
 
@@ -18,12 +18,25 @@ Whoever manages a mailbox you use, a superuser and an Administrator can read and
 
 Not everybody on a board wants to learn this. Whoever manages the mailbox can do it for them:
 
-1. In **Inbox**, select the mailbox and open **Mailbox settings and handoff**, then **People: notices and signatures**. It lists everybody who can read or answer here and what each of them hears about.
+1. In **Inbox**, select the mailbox and open **Mailbox settings**, then **People: notices and signatures**. It lists everybody who can read or answer here and what each of them hears about.
 2. Press **Turn notices off** or **Turn notices on** at a person. This counts for this mailbox only.
 3. Open **Notices and signature** for the single notices and for the signature. The preview shows exactly how a reply of that person ends. A person has one signature for all their mailboxes.
 4. To do it for several people, choose them. Click one, then hold Shift and click another to take everybody between them. Turn a notice on or off for all of them, or press **Fill in signatures** and write one text with `{name}` and `{office}`. The preview shows it for each person.
 
 An Administrator does the same for every mailbox, and for everything else a person can set, under [Accounts](settings.md#set-up-an-account-for-somebody).
+
+## Find your way
+
+The sidebar holds your mailboxes, the folders with what waits in them, tags and your saved searches. Beside it are the list and the open conversation. On a phone, the line at the top of the list opens the sidebar.
+
+| Key | Does |
+|---|---|
+| `j` `k` | Next or previous conversation |
+| `r` | Reply |
+| `n` | Internal note |
+| `/` or `Ctrl` `K` | Search or jump to another screen |
+
+The **Overview** lists unassigned mail and the conversations assigned to you. They open there, and you can answer without leaving the page.
 
 ## The folders
 
@@ -36,27 +49,27 @@ An Administrator does the same for every mailbox, and for everything else a pers
 | Pending | You answered and wait for the other side |
 | Closed | Done. A new message opens it again |
 
-**More folders** has unread conversations, follow-ups that are due, your drafts, sent mail and messages that were not delivered. The search looks at senders, subjects, text, tags and notes of all conversations you may read.
+**More** has unread conversations, follow-ups that are due, your drafts, sent mail and messages that were not delivered. The search looks at senders, subjects, text, tags and notes of all conversations you may read. To keep one, search and press **Save this search**. Only you see it.
 
 ## Take and hand over work
 
-1. Open a conversation and press **Assign to me**, or choose a person. Only people who may reply in this mailbox are listed.
+1. Open a conversation and choose who has it, above the messages. Only people who may reply in this mailbox are listed.
 2. To change several at once, tick them in the list. Hold Shift to tick everything in between. Then choose a person or a status.
 
 If somebody loses their access, their conversations go back to **Unassigned**.
 
 ## Answer
 
-1. Press **Reply** below a message.
+1. Press **Reply** below the conversation, or below an earlier message.
 2. Write, or insert a **saved reply**. Whoever manages the mailbox keeps the list.
-3. Check your signature below the text. The mailbox can add lines around it, such as the name of the association.
+3. Open **Ends with your signature** to check it. The mailbox can add lines around it, such as the name of the association.
 4. Choose what happens next: **Pending**, **Closed** or **Open**. Press **Send**.
 
 The message shows the name and address of the mailbox as its sender, whoever writes it. The conversation shows who sent it, for which office, and exactly what went out.
 
 **Save draft** keeps an answer for later. Others see that you have one, not what it says.
 
-An **internal note** is for your colleagues. It has a dashed border and is never sent.
+An **internal note** is for your colleagues. Switch to it beside **Reply**. It has a dashed border and is never sent.
 
 ## Two people at once
 

@@ -14,8 +14,7 @@ export type Screen = {
 	deliver: (data: Delivery) => Promise<boolean>;
 };
 export const link = "font-medium text-primary underline underline-offset-2";
-export const card =
-	"min-w-0 space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]";
+export const card = "surface min-w-0 space-y-3 [overflow-wrap:anywhere]";
 export const grid = "grid gap-3 sm:grid-cols-2";
 export function value(fields: FormData, key: string) {
 	return String(fields.get(key) ?? "").trim();

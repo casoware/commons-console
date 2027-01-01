@@ -64,7 +64,7 @@ export function MailLimits() {
 		<form key={data.revision} id="mail-limits" onSubmit={save}>
 			<fieldset
 				disabled={busy}
-				className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5"
+				className="surface grid min-w-0 gap-4 sm:grid-cols-2"
 			>
 				<h2 className="text-base font-semibold sm:col-span-2">
 					{data.limited ? "Preview: mail is limited" : "Mail limits"}
@@ -185,10 +185,7 @@ export function SharedAddresses() {
 	}
 	return (
 		<form key={before.join()} id="shared-addresses" onSubmit={save}>
-			<fieldset
-				disabled={busy}
-				className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 sm:p-5"
-			>
+			<fieldset disabled={busy} className="surface grid min-w-0 gap-4">
 				<h2 className="text-base font-semibold">Shared addresses</h2>
 				<label className={label}>
 					Addresses that more than one person reads

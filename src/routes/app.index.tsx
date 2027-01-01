@@ -1,9 +1,14 @@
-import { IconChevronRight } from "@tabler/icons-react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
+import { PageHeader } from "#/components/section";
+import { contextName } from "#/features/access/contexts";
 import { DueDecisions } from "#/features/access/due";
-import { navigationFor } from "#/features/navigation";
+import { ThreadSheet } from "#/features/mail/sheet";
+import { HomeOverview } from "#/features/overview/home";
+import { Notices } from "#/features/overview/notices";
 import { overview } from "#/features/overview/overview.functions";
-import { WaitingWork } from "#/features/overview/waiting";
+import { NextMeeting, WaitingWork } from "#/features/overview/waiting";
+import { MailWork, Tasks } from "#/features/overview/work";
 
 export const Route = createFileRoute("/app/")({
 	loader: () => overview(),
@@ -12,61 +17,56 @@ export const Route = createFileRoute("/app/")({
 	component: Overview,
 });
 function Overview() {
-	const { access, administration } = Route.useRouteContext();
-	const { due, work } = Route.useLoaderData();
-	const groups = navigationFor(access, administration);
-	// Somebody with work here starts with what waits. Their menu names the
-	// screens. A resident has a few screens and sees those too.
-	const open = ["/app/meetings", "/app/voting", "/app/forms"];
-	const works = groups.some(
-		(group) =>
-			group.title === "Association" &&
-			group.items.some((item) => !open.includes(item.to)),
-	);
-	const offices = access.choices.filter(
-		(o) => access.every || o.id === access.officeId,
-	);
+	const { user, access } = Route.useRouteContext();
+	const data = Route.useLoaderData();
+	const router = useRouter();
+	const [thread, open] = useState<string>();
+	const own = contextName("administrator", access.administration);
+	const titles = access.choices.map((office) => office.title).join(" · ");
+	if (data.kind === "home")
+		return (
+			<div className="max-w-3xl space-y-7">
+				<PageHeader title="Overview" />
+				<HomeOverview data={data.home} scope={user.id} />
+				<Notices rows={data.notices} />
+			</div>
+		);
+	const { due, work, mine } = data;
+	const may = (right: string) => access.actions.includes(right);
+	const reads = may("mailbox.view");
 	return (
-		<div className="space-y-7">
-			<header>
-				<p className="mb-1 text-sm font-medium text-muted-foreground">
-					{access.officeId
-						? offices.map((o) => o.title).join(" · ") || "Office access ended"
-						: "Personal account"}
-				</p>
-				<h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
-			</header>
-			<DueDecisions due={due} />
-			<WaitingWork
-				work={work}
-				office={!!access.officeId}
-				treasurer={access.actions.includes("accounting.view")}
-				works={works}
-			/>
-			{(works ? [] : groups).map((group) => (
-				<section key={group.title}>
-					<h2 className="mb-2 text-sm font-semibold">{group.title}</h2>
-					<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-						{group.items.map(({ to, label, icon: Icon }) => (
-							<Link
-								to={to}
-								key={to}
-								className="flex items-center gap-3 rounded-xl border bg-card px-4 py-4 text-sm font-medium hover:bg-accent"
-							>
-								<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
-									<Icon size={20} aria-hidden />
-								</span>
-								{label}
-								<IconChevronRight
-									className="ml-auto shrink-0 text-primary"
-									size={17}
-									aria-hidden
-								/>
-							</Link>
-						))}
-					</div>
-				</section>
-			))}
+		<div className="@container space-y-7">
+			<PageHeader title="Overview" detail={access.officeId ? titles : own} />
+			<DueDecisions due={due} own={own} />
+			<div className="grid gap-x-10 gap-y-7 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+				<div className="min-w-0 space-y-7">
+					{reads && <MailWork mail={mine.mail} open={open} />}
+					<Tasks work={mine} />
+				</div>
+				<div className="min-w-0 space-y-7">
+					<Notices rows={data.notices} thread={reads ? open : undefined} />
+					<NextMeeting meeting={work.meeting} />
+					<WaitingWork
+						work={work}
+						own={access.officeId ? own : undefined}
+						treasurer={may("accounting.view")}
+					/>
+				</div>
+			</div>
+			{thread && (
+				<ThreadSheet
+					key={thread}
+					threadId={thread}
+					scope={`${user.id} ${access.officeId}`}
+					me={user.id}
+					actions={access.actions}
+					open={open}
+					close={() => {
+						open(undefined);
+						void router.invalidate();
+					}}
+				/>
+			)}
 		</div>
 	);
 }

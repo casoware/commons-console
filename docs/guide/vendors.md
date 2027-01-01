@@ -20,7 +20,7 @@ Whoever entered a bill does not approve it. Under **Authority** a superuser can 
 
 ## Pay a bill
 
-![Payables: a draft bill and a returned bill, each with service and due dates, expense account, fund, attachment and history](../images/vendor-payables.png)
+![Payables: bills with date, payee, number, due date, status and amount](../images/vendor-payables.png)
 
 1. Add the vendor under **Directory**.
 2. In **Payables**, draft a bill or expense. For money owed to a person, use **Reimbursements**. Attach a file or a received email.

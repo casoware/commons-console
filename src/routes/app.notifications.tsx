@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { z } from "zod";
+import { threadLink } from "../features/mail/address";
 import {
 	listNotifications,
 	setNotificationRead,
@@ -14,6 +14,8 @@ import { useNotificationHints } from "../features/notifications/use-notification
 export const Route = createFileRoute("/app/notifications")({
 	component: NotificationsPage,
 });
+const linkOf = (thread: unknown) =>
+	typeof thread === "string" ? threadLink(thread) : { to: "/app/inbox" };
 function NotificationsPage() {
 	useNotificationHints();
 	const client = useQueryClient();
@@ -32,7 +34,7 @@ function NotificationsPage() {
 	});
 	return (
 		<section className="space-y-6">
-			<h1 className="text-3xl font-semibold">Notifications</h1>
+			<h1 className="text-2xl font-semibold">Notifications</h1>
 			<p className="text-muted-foreground">
 				Your activity, saved here for you.{" "}
 				<Link to="/app/security" hash="notices" className="underline">
@@ -57,23 +59,18 @@ function NotificationsPage() {
 				<>
 					{query.data.pages.flatMap((page) => page.notifications).length ===
 						0 && <p>No notifications yet.</p>}
-					<ul className="space-y-3">
+					<ul className="divide-y">
 						{query.data.pages
 							.flatMap((page) => page.notifications)
 							.map((notification) => (
-								<li key={notification.id} className="rounded-lg border p-4">
+								<li key={notification.id} className="py-4 first:pt-0">
 									<h2 className="font-medium">{notification.title}</h2>
 									{notification.type.startsWith("mail.") ? (
 										<>
 											{/* The link of the email, as a link. */}
 											<p>{notification.body.split("\n\nOpen it: ")[0]}</p>
 											<Link
-												to="/app/inbox"
-												search={{
-													threadId: z
-														.uuid()
-														.safeParse(notification.metadata.threadId).data,
-												}}
+												{...linkOf(notification.metadata.threadId)}
 												className="mt-3 mr-4 inline-block underline"
 											>
 												Open

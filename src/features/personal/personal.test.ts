@@ -71,6 +71,7 @@ const records = [
 	"form_submission",
 	"home_invitation",
 	"mail_read",
+	"mail_search",
 	"matter_party",
 	"office_term",
 	"payment_attempt",

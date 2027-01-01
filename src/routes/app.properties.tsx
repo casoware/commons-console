@@ -44,7 +44,7 @@ export const Route = createFileRoute("/app/properties")({
 	component: Properties,
 });
 type Selection = { tab: "Properties" | "People" | "Delivery"; id?: string };
-const panel = "rounded-xl border bg-card p-4";
+const panel = "surface";
 const heading = "text-lg font-semibold tracking-tight";
 function occupancy(links: Relationship[]) {
 	if (links.some((row) => row.role === "vacancy")) return "Vacant";
@@ -352,7 +352,7 @@ function RegisterPage({
 								value={search}
 								onChange={(e) => setSearch(e.target.value)}
 							/>
-							<div className="divide-y rounded-xl border bg-card">
+							<div className="divide-y border-y">
 								{showingLots
 									? lots.map((row) => {
 											const links = current.filter(

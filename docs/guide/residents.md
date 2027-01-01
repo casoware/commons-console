@@ -4,7 +4,7 @@
 
 ## Who can use it
 
-Anybody with an account. Balances and invoices appear after your invitation to a home has been claimed and approved. **My homes** is in your personal account, so switch **Acting as** back to **Personal account** if you hold an office.
+Anybody with an account. Balances and invoices appear after your invitation to a home has been claimed and approved. If you also hold an office, choose **Homeowner** at the top of the screen.
 
 ## Claim your home
 

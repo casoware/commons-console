@@ -138,7 +138,7 @@ function Billing() {
 							</button>
 						))}
 				</div>
-				<div className="sticky top-1 z-10 rounded-lg bg-background">
+				<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
 					{error && (
 						<p role="alert" className="border-l-4 border-destructive p-2">
 							{error}

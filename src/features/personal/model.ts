@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contexts } from "../access/contexts";
 import type { Folder } from "../mail/folders";
 import { folderKeys } from "../mail/folders";
 import { ownSignature } from "../mail/input";
@@ -31,8 +32,7 @@ export const settings = {
 		),
 	signature: ownSignature,
 	notices: z.array(noticeChange).min(1).max(60),
-	// The personal account, every office, or one office.
-	actingAs: z.union([z.literal("personal"), z.literal("every"), id]),
+	actingAs: z.enum(contexts),
 	inbox: z.strictObject({
 		mailboxId: id.nullable(),
 		folder: z.enum(folderKeys),

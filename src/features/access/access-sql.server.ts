@@ -34,12 +34,14 @@ export const inForce = (alias: string) =>
 // The offices a person serves at this moment: by a term, or by standing in for
 // one right of somebody else's term. A term that a person ended is not among
 // them.
-const officesOf = (userId: string) =>
+const officesOf = (userId: string | SQLWrapper) =>
 	sql`select t.office_id from office_term t where ${inForce("t")}
  and (t.user_id=${userId} or exists(select 1 from delegation d join access_grant g on g.id=d.grant_id
  where d.user_id=${userId} and d.term_id=t.id and g.office_id=t.office_id and ${inForce("d")} and ${inForce("g")}))`;
-export const serves = (userId: string, officeId: string | SQLWrapper) =>
-	sql<boolean>`${officeId} in (${officesOf(userId)})`;
+export const serves = (
+	userId: string | SQLWrapper,
+	officeId: string | SQLWrapper,
+) => sql<boolean>`${officeId} in (${officesOf(userId)})`;
 
 // Accounts that hold an office or any authority beyond a home need a second
 // factor. Everything `assigned` accepts from a role other than owner or

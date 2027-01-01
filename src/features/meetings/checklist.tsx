@@ -76,7 +76,9 @@ export function Checklist({
 	};
 	return (
 		<section className={panel}>
-			<h2 className={heading}>Annual checklist and follow-ups</h2>
+			<h2 id="checklist" className={heading}>
+				Annual checklist and follow-ups
+			</h2>
 			{manage && (
 				<Save
 					label="Start cycle"

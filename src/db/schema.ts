@@ -91,6 +91,10 @@ export const session = pgTable(
 		signedInBy: text("signed_in_by", { enum: ["email", "password", "social"] }),
 		// The last emailed code, link or second factor accepted in this session.
 		verifiedAt: timestamp("verified_at", { mode: "date", withTimezone: true }),
+		// In their personal account, somebody with rights beyond a home sees those
+		// unless they chose their home. It changes what the screens show and gives
+		// or takes no right.
+		asHomeowner: boolean("as_homeowner").default(false).notNull(),
 		ipAddress: text("ip_address"),
 		userAgent: text("user_agent"),
 		userId: text("user_id")
@@ -393,8 +397,9 @@ export const sessionOffice = pgTable(
 		sessionId: text("session_id")
 			.primaryKey()
 			.references(() => session.id, { onDelete: "cascade" }),
-		// The one office this session acts for. Empty for every office the person
-		// holds. Without a row it acts for the personal account.
+		// Empty: the session acts for every office the person holds. Nothing in the
+		// application names one office here. Without a row the session acts for the
+		// personal account.
 		officeId: uuid("office_id").references(() => offices.id),
 	},
 	(t) => [index("session_office_idx").on(t.officeId)],

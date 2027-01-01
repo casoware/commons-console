@@ -21,8 +21,6 @@ import {
 	mailboxes,
 	officePresets,
 	offices,
-	session,
-	sessionOffice,
 	officeTerms as terms,
 	user,
 } from "#/db/schema";
@@ -40,7 +38,13 @@ import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
-import { serves } from "./access-sql.server";
+import type { Context } from "./contexts";
+import {
+	contextRights,
+	currentContext,
+	officeMembership,
+	selectContext,
+} from "./contexts.server";
 import { invitation, inviteAgain } from "./invite.server";
 import { keepSuperuser, levelNow, setLevel } from "./levels.server";
 import { type Action, type Change, grantError, type Role } from "./permissions";
@@ -50,8 +54,6 @@ import { askShared } from "./shared.server";
 import { open } from "./spans";
 import { rightLabels } from "./standard";
 import { grantRights, missingRights } from "./standard.server";
-
-const officeMembership = (actor: Actor) => serves(actor.userId, offices.id);
 
 export const manage = (actor: Actor) => can(actor, "access.manage");
 
@@ -119,17 +121,8 @@ export async function liveGrants(
 
 export function createRegister(database: typeof db, mail = queueMail) {
 	async function context(actor: Actor) {
-		const [choices, available, [identity], [party]] = await Promise.all([
-			database
-				.select({ id: offices.id, title: offices.title })
-				.from(offices)
-				.where(and(verified(actor), officeMembership(actor)))
-				.orderBy(asc(offices.title)),
-			database
-				.selectDistinct({ action: grants.action })
-				.from(grants)
-				.where(and(verified(actor), assigned(actor)))
-				.orderBy(asc(grants.action)),
+		const [rights, [identity], [party], choices, one] = await Promise.all([
+			contextRights(database, actor),
 			database
 				.select({ name: association.displayName })
 				.from(association)
@@ -141,56 +134,33 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					administration: levelNow(actor.userId),
 				})
 				.from(sql`(values(1)) as rights`),
+			database
+				.select({ id: offices.id, title: offices.title })
+				.from(offices)
+				.where(and(verified(actor), officeMembership(actor)))
+				.orderBy(asc(offices.title)),
+			actor.officeId
+				? database
+						.selectDistinct({ action: grants.action })
+						.from(grants)
+						.where(and(verified(actor), assigned(actor)))
+						.orderBy(asc(grants.action))
+				: null,
 		]);
+		const current = await currentContext(database, actor, rights);
 		return {
 			officeId: actor.officeId ?? null,
-			every: !!actor.seats,
 			displayName: identity?.name ?? null,
 			choices,
-			actions: available.map((row) => row.action),
+			context: current,
+			// The rights of every context, to lead from a screen that the present
+			// one does not open to the one that does.
+			rights,
+			actions: one?.map((row) => row.action) ?? rights[current] ?? [],
 			matters: party.matters,
 			// The level this person holds in their own name, whatever they act for.
 			administration: party.administration,
 		};
-	}
-	async function selectOffice(actor: Actor, choice: string | "every" | null) {
-		return database.transaction(async (tx) => {
-			const [current] = await tx
-				.select({ id: session.id })
-				.from(session)
-				.where(and(eq(session.id, actor.sessionId), verified(actor)))
-				.for("update");
-			if (!current) return false;
-			if (choice) {
-				const officeId = choice === "every" ? null : choice;
-				const [selected] = await tx
-					.select({ id: offices.id })
-					.from(offices)
-					.where(
-						and(
-							verified(actor),
-							officeId ? eq(offices.id, officeId) : undefined,
-							officeMembership(actor),
-						),
-					)
-					.limit(1);
-				if (!selected) return false;
-				await tx
-					.insert(sessionOffice)
-					.values({ officeId, sessionId: actor.sessionId })
-					.onConflictDoUpdate({
-						target: sessionOffice.sessionId,
-						set: { officeId },
-					});
-			} else {
-				await tx
-					.delete(sessionOffice)
-					.where(
-						and(eq(sessionOffice.sessionId, actor.sessionId), verified(actor)),
-					);
-			}
-			return true;
-		});
 	}
 	async function read(actor: Actor) {
 		const rights = manage(actor);
@@ -816,5 +786,13 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			return true;
 		});
 	}
-	return { context, read, selectOffice, apply, previewStandard, applyStandard };
+	return {
+		context,
+		read,
+		selectContext: (actor: Actor, choice: Context) =>
+			selectContext(database, actor, choice),
+		apply,
+		previewStandard,
+		applyStandard,
+	};
 }

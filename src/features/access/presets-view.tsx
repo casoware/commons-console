@@ -409,7 +409,7 @@ export function Presets({
 		/>
 	);
 	return (
-		<details className="rounded-xl border bg-card p-4 text-sm">
+		<details className="surface text-sm">
 			<summary className="cursor-pointer text-base font-semibold">
 				Presets ({data.presets.length + 1})
 			</summary>

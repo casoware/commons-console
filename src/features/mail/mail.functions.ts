@@ -12,6 +12,13 @@ export const readInbox = createServerFn({ method: "POST" })
 		const { request } = await import("./request.server");
 		return request(getRequestHeaders(), (m, db, a) => m.inbox(db, a, data));
 	});
+export const listMailboxes = createServerFn({ method: "GET" }).handler(
+	async () => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { request } = await import("./request.server");
+		return request(getRequestHeaders(), (m, db, a) => m.mailboxNames(db, a));
+	},
+);
 export const saveMail = createServerFn({ method: "POST" })
 	.validator(draft)
 	.handler(async ({ data }) => {

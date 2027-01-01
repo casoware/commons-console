@@ -15,6 +15,7 @@ import {
 } from "./permissions";
 import { applyPreset, changePreset, previewPreset } from "./presets.server";
 import { createRegister } from "./register.server";
+import { actForOffice } from "./testing";
 
 const scratch = scratchDatabase("presets");
 const db = drizzle(scratch.pool, { schema: s });
@@ -242,7 +243,7 @@ describe("office presets", () => {
 			userId: holder.userId,
 			expectedEnd: day(20),
 		});
-		await register.selectOffice(holder, officeId);
+		await actForOffice(db, holder, officeId);
 		holder.officeId = officeId;
 		await db.insert(s.association).values({ administratorId: chief.userId });
 		const ok = async (action: string, scope?: { mailboxId: string }) =>

@@ -14,8 +14,7 @@ export const Route = createFileRoute("/app/custody")({
 	preload: false,
 });
 const scopes = Object.keys(labels) as Scope[];
-const card =
-	"grid min-w-0 gap-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]";
+const card = "surface grid min-w-0 gap-3 [overflow-wrap:anywhere]";
 const grid = "grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3";
 const text = (d: FormData, k: string) => String(d.get(k) ?? "").trim();
 function Custody() {
@@ -50,7 +49,10 @@ function Custody() {
 		<fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm">
 			<h1 className="font-semibold text-2xl">Records custody</h1>
 			{notice && (
-				<p role="status" className="sticky top-1 rounded-lg border bg-card p-2">
+				<p
+					role="status"
+					className="sticky top-(--below-bar) rounded-lg border bg-card p-2"
+				>
 					{notice}
 				</p>
 			)}

@@ -20,7 +20,7 @@ Linked records also need `correspondence · view`, and `correspondence · manage
 ![Mailbox settings for a shared address that is not connected yet: the name shown to recipients, IMAP and SMTP servers, sign-in, folders, and buttons to test and save the connection](../images/mailbox-setup.png)
 
 1. In **Offices and access**, open **Shared addresses** and create the mailbox with its address and aliases. Everybody with access to a mailbox sees all of its aliases.
-2. In **Inbox**, select the mailbox and open **Mailbox settings and handoff**. Enter the servers, user name and password your mail provider gave you.
+2. In **Inbox**, select the mailbox and open **Mailbox settings**. Enter the servers, user name and password your mail provider gave you.
 3. Press **Test connection**. When every line says OK, press **Save connection**. Mail arrives within five minutes and then every five minutes.
 4. Go through [the provider checklist](../SHARED-MAIL.md#verify-against-your-provider) once.
 

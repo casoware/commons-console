@@ -31,10 +31,7 @@ export function FieldEditor({
 				const patch = (changes: Partial<Field>) =>
 					set(items.map((f) => (f.id === item.id ? { ...f, ...changes } : f)));
 				return (
-					<fieldset
-						key={item.id}
-						className="grid min-w-0 gap-3 rounded-xl border p-3"
-					>
+					<fieldset key={item.id} className="surface grid min-w-0 gap-3">
 						<legend className="px-1 font-medium">Field {i + 1}</legend>
 						<div className="flex flex-wrap items-end justify-between gap-2">
 							<label>

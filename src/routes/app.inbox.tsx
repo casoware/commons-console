@@ -1,463 +1,308 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { z } from "zod";
-import { button, input, secondary } from "#/features/account/security";
-import { Compose, type Editing } from "#/features/mail/compose";
-import { Conversation } from "#/features/mail/conversation";
-import { folders, moreFolders as more } from "#/features/mail/folders";
-import { type Lookup, operation } from "#/features/mail/input";
+import { IconRefresh, IconSearch } from "@tabler/icons-react";
+import {
+	createFileRoute,
+	type HistoryState,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
+import { useEffect } from "react";
+import { Section } from "#/components/section";
+import { SplitView } from "#/components/split-view";
+import { secondary } from "#/features/account/security";
+import {
+	folderTitle,
+	type InboxSearch,
+	inboxSearch,
+	mailboxKey,
+	resolveInbox,
+	threadLink,
+} from "#/features/mail/address";
+import { Compose } from "#/features/mail/compose";
 import { ConversationList } from "#/features/mail/list";
-import {
-	readInbox,
-	saveMail,
-	updateInbox,
-} from "#/features/mail/mail.functions";
+import { listMailboxes } from "#/features/mail/mail.functions";
 import { Manage } from "#/features/mail/manage";
-import {
-	field,
-	minor,
-	panel,
-	row,
-	syncStatus,
-	type Update,
-} from "#/features/mail/view";
-import { changeHeld } from "#/features/outbound/outbound.functions";
+import { Notice } from "#/features/mail/notice";
+import { InboxNav } from "#/features/mail/sidebar";
+import { keep, Thread } from "#/features/mail/thread";
+import { useInbox } from "#/features/mail/use-inbox";
+import { type Box, field, minor, row, syncStatus } from "#/features/mail/view";
 import { readInboxStart } from "#/features/personal/personal.functions";
 
 export const Route = createFileRoute("/app/inbox")({
-	validateSearch: z.object({ threadId: z.uuid().optional() }),
+	staticData: { section: true },
+	validateSearch: inboxSearch,
 	component: InboxPage,
-	loader: () => readInboxStart(),
+	loader: async () => {
+		const [start, boxes] = await Promise.all([
+			readInboxStart(),
+			listMailboxes(),
+		]);
+		return { start, boxes };
+	},
 	gcTime: 0,
 	preload: false,
 });
-const initial: Lookup = { page: 0, q: "", view: "open" };
 
 function InboxPage() {
 	const { user, access } = Route.useRouteContext();
-	const { threadId } = Route.useSearch();
-	const start = Route.useLoaderData();
-	const [filter, setFilter] = useState<Lookup>({
-		...initial,
-		...(threadId
-			? { view: "all" as const, threadId }
-			: { view: start.folder, mailboxId: start.mailboxId ?? undefined }),
-	});
-	const [editor, setEditor] = useState<Editing>();
-	const [notice, setNotice] = useState("");
-	const [busy, setBusy] = useState(false);
-	const [hint, setHint] = useState(0);
-	// A notice leads here while the page is open already.
-	const [linked, setLinked] = useState(threadId);
-	if (threadId !== linked) {
-		setLinked(threadId);
-		if (threadId) setFilter({ ...initial, view: "all", threadId });
-	}
-	const query = useQuery({
-		queryKey: ["inbox", user.id, access.officeId, filter],
-		queryFn: () => readInbox({ data: filter }),
-		gcTime: 0,
-		retry: false,
-		refetchInterval: 30000,
-		refetchOnWindowFocus: true,
-	});
-	const { data, refetch } = query;
-	const stream = data?.available.some((b) => b.view);
+	const { start, boxes } = Route.useLoaderData();
+	const search = Route.useSearch();
+	const at = useLocation({ select: (place) => place.state });
+	const navigate = useNavigate();
+	const old = search.threadId;
+	// An older address names the conversation. This one does not show it.
 	useEffect(() => {
-		if (!stream) return;
-		const source = new EventSource("/api/mail-events");
-		source.onmessage = () => void refetch();
-		// Somebody came to, left or began to answer a conversation open here.
-		source.addEventListener("presence", () => setHint((n) => n + 1));
-		return () => source.close();
-	}, [stream, refetch]);
-	// Who opened a conversation has read it. Nobody has while the page is hidden.
-	const fresh = data?.detail?.thread.unread ? data.detail.thread : undefined;
-	const freshId = fresh?.id;
-	const version = fresh?.version;
-	useEffect(() => {
-		if (!freshId || !version) return;
-		const mark = () => {
-			if (document.visibilityState === "hidden") return;
-			void updateInbox({
-				data: { kind: "mark", threadId: freshId, version, read: true },
-			}).then(
-				() => refetch(),
-				() => {},
-			);
-		};
-		mark();
-		document.addEventListener("visibilitychange", mark);
-		return () => document.removeEventListener("visibilitychange", mark);
-	}, [freshId, version, refetch]);
-	async function run(work: () => Promise<unknown>, done: string) {
-		setNotice("");
-		if (busy) return false;
-		setBusy(true);
-		try {
-			await work();
-			setNotice(done);
-			return true;
-		} catch (error) {
-			const reason = error instanceof Error ? error.message : "";
-			setNotice(
-				reason && reason !== "Mail unavailable"
-					? reason
-					: "Could not save. Check your access and recent changes.",
-			);
-			return false;
-		} finally {
-			await refetch();
-			setBusy(false);
-		}
-	}
-	const update: Update = (value) =>
-		run(
-			() => updateInbox({ data: operation.parse(value) }),
-			value.kind === "send"
-				? "Queued for delivery."
-				: value.kind === "sync" || value.kind === "retryHeld"
-					? "Sync requested."
-					: value.kind === "mark" || value.kind === "follow"
-						? ""
-						: "Saved.",
-		);
-	const change = (next: Partial<Lookup>) => {
-		setNotice("");
-		setEditor(undefined);
-		setFilter({ ...filter, page: 0, threadId: undefined, ...next });
-	};
-	const open = (threadId: string) => {
-		change({ threadId, page: filter.page });
-	};
+		if (old) void navigate({ ...threadLink(old), replace: true });
+	}, [old, navigate]);
+	const thread = at.thread ?? old;
+	const filter = { ...resolveInbox(search, boxes, start), threadId: thread };
+	const desk = useInbox(`${user.id} ${access.officeId}`, filter);
+	const { query, data, detail, refetch, update } = desk;
 	if (query.isError)
 		return (
-			<p role="alert">
-				Inbox unavailable.{" "}
-				<button type="button" className={secondary} onClick={() => refetch()}>
-					Refresh
-				</button>
-			</p>
-		);
-	if (!data) return <p>Loading inbox…</p>;
-	const { available, rows, detail } = data;
-	// The mailbox to start with can belong to an office they do not act for now.
-	if (filter.mailboxId && !available.some((b) => b.id === filter.mailboxId))
-		setFilter({ ...filter, mailboxId: undefined });
-	const selected =
-		available.find((b) => b.id === filter.mailboxId) ??
-		(available.length === 1 ? available[0] : undefined);
-	const active = available.find((b) => b.id === detail?.thread.mailboxId);
-	const composing = available.find((b) => b.id === editor?.boxId);
-	const showEditor =
-		editor &&
-		composing &&
-		(editor.source?.status === "draft"
-			? editor.source.replyToId
-				? composing.reply && composing.view
-				: composing.send
-			: editor.source && !editor.forward
-				? composing.reply && composing.view
-				: composing.send);
-	return (
-		<section className="grid min-w-0 gap-4 text-sm">
-			<header className={row}>
-				<h1 className="mr-auto text-2xl font-semibold">Inbox</h1>
-				<button type="button" className={secondary} onClick={() => refetch()}>
-					Refresh
-				</button>
-				{selected?.send && (
-					<button
-						type="button"
-						className={button}
-						onClick={() => {
-							change({});
-							setEditor({ boxId: selected.id });
-						}}
-					>
-						Compose
+			<Section>
+				<p role="alert">
+					Inbox unavailable.{" "}
+					<button type="button" className={secondary} onClick={() => refetch()}>
+						Refresh
 					</button>
-				)}
-			</header>
-			{!available.length ? (
+				</p>
+			</Section>
+		);
+	if (!data)
+		return (
+			<Section>
+				<p>Loading inbox…</p>
+			</Section>
+		);
+	const { available, rows } = data;
+	if (!available.length)
+		return (
+			<Section>
 				<p>No mailbox access in this role.</p>
-			) : (
-				<>
-					{available.length > 1 && (
-						<label>
-							Mailbox
-							<select
-								className={input}
-								value={filter.mailboxId ?? ""}
-								onChange={(e) =>
-									change({ mailboxId: e.target.value || undefined })
-								}
-							>
-								<option value="">All mailboxes</option>
-								{available.map((b) => (
-									<option key={b.id} value={b.id}>
-										{b.title} · {b.address}
-									</option>
-								))}
-							</select>
-						</label>
-					)}
-					<nav
-						aria-label="Folders"
-						className="flex flex-wrap items-center gap-1"
-					>
-						{Object.entries(folders).map(([id, title]) => (
-							<button
-								key={id}
-								type="button"
-								aria-pressed={filter.view === id}
-								className="rounded-full border px-3 py-1 hover:bg-muted focus-visible:outline-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-								onClick={() => change({ view: id as Lookup["view"] })}
-							>
-								{title}
-								{id !== "resolved" &&
-									` ${data.counts[id as Exclude<keyof typeof folders, "resolved">]}`}
-							</button>
-						))}
-						<select
-							aria-label="More folders"
-							className="rounded-full border bg-background px-3 py-1"
-							value={filter.view in more ? filter.view : ""}
-							onChange={(e) =>
-								change({ view: e.target.value as Lookup["view"] })
-							}
-						>
-							<option value="" disabled>
-								More folders
-							</option>
-							{Object.entries(more).map(([id, title]) => (
-								<option key={id} value={id}>
-									{title}
-									{id in data.counts
-										? ` ${data.counts[id as keyof typeof data.counts]}`
-										: ""}
-								</option>
-							))}
-						</select>
-					</nav>
-					<form
-						className={row}
-						onSubmit={(e) => {
-							e.preventDefault();
-							const q = field(new FormData(e.currentTarget), "query");
-							change({ q, ...(q ? { view: "all" as const } : {}) });
-						}}
-					>
-						<input
-							name="query"
-							type="search"
-							aria-label="Search conversations"
-							className={`${input} min-w-0 flex-1`}
-							placeholder="Sender, subject, text or tag"
-							maxLength={120}
-							defaultValue={filter.q}
-						/>
-						<button className={button} type="submit">
-							Search
-						</button>
-					</form>
-					{!selected && available.some((b) => b.send) && (
-						<p className={minor}>Select a mailbox to compose.</p>
-					)}
-					<ul className="grid gap-1">
-						{available
-							.filter((b) => !selected || b.id === selected.id)
-							.map((b) => {
-								const sync = syncStatus(b);
-								return (
-									<li
-										key={b.id}
-										role={sync.warning ? "alert" : undefined}
-										className={
-											sync.warning ? "border-l-4 border-destructive p-2" : minor
-										}
-									>
-										{sync.warning ? (
-											<strong className="text-destructive">{b.title}</strong>
-										) : (
-											b.title
-										)}{" "}
-										· {sync.text}
-										{b.held > 0 && (
-											<>
-												{" "}
-												<button
-													type="button"
-													className={secondary}
-													onClick={() => change({ mailboxId: b.id })}
-												>
-													{b.held} {b.held === 1 ? "message" : "messages"} set
-													aside
-												</button>
-											</>
-										)}
-									</li>
-								);
-							})}
-					</ul>
-					{selected?.manage && (
-						<Manage
-							key={selected.id}
-							box={selected}
-							data={data}
-							update={update}
-							refresh={refetch}
-						/>
-					)}
-					{notice && <p role="status">{notice}</p>}
-					{data.counts.due > 0 && filter.view !== "due" && (
+			</Section>
+		);
+	const box = available.find((b) => b.id === filter.mailboxId);
+	const settings = search.view === "settings" && box?.manage ? box : undefined;
+	// What is shown, in the words of the address.
+	const words = (next: InboxSearch = {}): InboxSearch => ({
+		folder: filter.view,
+		mailbox: box ? mailboxKey(box, available) : "all",
+		...(filter.q ? { q: filter.q } : {}),
+		...(filter.tag ? { tag: filter.tag } : {}),
+		...next,
+	});
+	const go = (next?: InboxSearch, state: HistoryState = {}) =>
+		void navigate({
+			to: "/app/inbox",
+			search: next ? words(next) : search,
+			state,
+		});
+	const open = (id?: string) => go(undefined, id ? { thread: id } : {});
+	const senders = available.filter((b) => b.send);
+	const from = senders.find((b) => b === box) ?? senders[0];
+	const write = (b: Box) =>
+		go({ mailbox: mailboxKey(b, available) }, { compose: true });
+	const index = rows.findIndex((t) => t.id === thread);
+	const step = (by: number) => {
+		const next = index < 0 ? undefined : rows[index + by];
+		return next && (() => open(next.id));
+	};
+	const alerts = available.filter(
+		(b) => (!box || b === box) && syncStatus(b).warning,
+	);
+	const page = filter.page + 1;
+	const nav = (
+		<InboxNav
+			data={data}
+			filter={filter}
+			settings={!!settings}
+			update={update}
+			compose={from && (() => write(from))}
+		/>
+	);
+	const here = [
+		box?.title,
+		settings
+			? "Mailbox settings"
+			: filter.q || filter.tag || folderTitle(filter.view),
+	]
+		.filter(Boolean)
+		.join(" · ");
+	const list = (
+		<>
+			<h1 className="sr-only">Inbox</h1>
+			<form
+				className="sticky top-(--bar) z-10 flex items-center gap-1 border-b bg-background px-3 py-2 @3xl:top-0"
+				onSubmit={(e) => {
+					e.preventDefault();
+					const q = field(new FormData(e.currentTarget), "query");
+					go(
+						q
+							? { q, folder: "all", tag: undefined }
+							: { q: undefined, folder: "open" },
+					);
+				}}
+			>
+				<input
+					key={filter.q}
+					name="query"
+					type="search"
+					aria-label="Search conversations"
+					className="field min-h-9 w-full min-w-0 flex-1"
+					placeholder="Sender, subject, text or tag"
+					maxLength={120}
+					defaultValue={filter.q}
+				/>
+				<button
+					className="icon-button"
+					type="submit"
+					aria-label="Search"
+					title="Search"
+				>
+					<IconSearch size={17} aria-hidden />
+				</button>
+				<button
+					type="button"
+					className="icon-button"
+					aria-label="Refresh"
+					title="Refresh"
+					onClick={() => refetch()}
+				>
+					<IconRefresh size={17} aria-hidden />
+				</button>
+			</form>
+			{alerts.map((b) => (
+				<p
+					key={b.id}
+					role="alert"
+					className="border-b border-l-4 border-l-destructive px-3 py-2 text-sm"
+				>
+					<strong className="text-destructive">{b.title}</strong> ·{" "}
+					{syncStatus(b).text}
+				</p>
+			))}
+			{data.counts.due > 0 && filter.view !== "due" && (
+				<button
+					type="button"
+					className={`${secondary} block px-3 pt-2`}
+					onClick={() => go({ folder: "due", q: undefined, tag: undefined })}
+				>
+					{data.counts.due} due for a follow-up
+				</button>
+			)}
+			<ConversationList
+				key={`${filter.view} ${filter.q} ${filter.tag} ${filter.page} ${filter.mailboxId}`}
+				data={data}
+				me={user.id}
+				current={thread}
+				open={open}
+				update={update}
+			/>
+			{!rows.length && (
+				<p className="px-3 py-4 text-sm text-muted-foreground">
+					No conversations here.
+				</p>
+			)}
+			<div className="grid gap-2 px-3 py-3 text-sm">
+				{(filter.page > 0 || data.more) && (
+					<div className={row}>
 						<button
+							disabled={!filter.page}
 							type="button"
 							className={secondary}
-							onClick={() => change({ view: "due" })}
+							onClick={() => go({ page: page > 2 ? page - 1 : undefined })}
 						>
-							{data.counts.due} due for a follow-up
+							Previous
 						</button>
-					)}
-					<div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(14rem,2fr)_minmax(0,3fr)]">
-						<div
-							// A phone shows either the list or the conversation.
-							className={`${panel} overflow-y-auto lg:max-h-[80vh] ${filter.threadId ? "max-lg:hidden" : ""}`}
+						<button
+							disabled={!data.more}
+							type="button"
+							className={secondary}
+							onClick={() => go({ page: page + 1 })}
 						>
-							<ConversationList
-								key={`${filter.view} ${filter.q} ${filter.page} ${filter.mailboxId}`}
-								data={data}
-								me={user.id}
-								current={filter.threadId}
-								open={open}
-								update={update}
-							/>
-							{!rows.length && <p>No conversations here.</p>}
-							{(filter.page > 0 || data.more) && (
-								<div className={row}>
-									<button
-										disabled={!filter.page}
-										type="button"
-										className={secondary}
-										onClick={() => change({ page: filter.page - 1 })}
-									>
-										Previous
-									</button>
-									<button
-										disabled={!data.more}
-										type="button"
-										className={secondary}
-										onClick={() => change({ page: filter.page + 1 })}
-									>
-										Next
-									</button>
-								</div>
-							)}
-							{data.drafts.length > 0 && (
-								<details>
-									<summary className="cursor-pointer">
-										My outgoing drafts
-									</summary>
-									{data.drafts.map((d) => (
-										<button
-											type="button"
-											className={`${secondary} block`}
-											key={d.id}
-											onClick={() => open(d.threadId)}
-										>
-											{d.subject}
-										</button>
-									))}
-								</details>
-							)}
-						</div>
-						<div className="grid min-w-0 gap-3">
-							{filter.threadId && (
-								<button
-									type="button"
-									className={`${secondary} justify-self-start lg:hidden`}
-									onClick={() => change({ page: filter.page })}
-								>
-									Back to the list
-								</button>
-							)}
-							{detail && active ? (
-								<Conversation
-									canDraftPayable={[
-										"vendors.view",
-										"accounting.view",
-										"payables.view",
-										"payables.draft",
-									].every((k) => access.actions.includes(k))}
-									key={detail.thread.id}
-									detail={detail}
-									people={data.people}
-									box={active}
-									edit={setEditor}
-									update={update}
-									me={user.id}
-									release={(id) =>
-										run(
-											() =>
-												changeHeld({ data: { action: "release", ids: [id] } }),
-											"Released for delivery.",
-										)
-									}
-									editing={
-										showEditor &&
-										!editor?.forward &&
-										editor?.source?.status === "draft"
-											? editor.source.id
-											: undefined
-									}
-									writing={!!showEditor && !editor?.forward}
-									hint={hint}
-									leave={() => change({ page: filter.page })}
-								/>
-							) : filter.threadId ? (
-								<p>Conversation unavailable.</p>
-							) : null}
-							{showEditor && composing && editor && (
-								<Compose
-									key={`${editor.source?.id ?? composing.id} ${editor.all ?? ""} ${editor.forward ?? ""}`}
-									box={composing}
-									edit={editor}
-									version={
-										editor.forward ? undefined : detail?.thread.messageVersion
-									}
-									signing={data.signing}
-									files={detail?.attachments.filter(
-										(f) => f.messageId === editor.source?.id,
-									)}
-									close={() => setEditor(undefined)}
-									save={async (draft, send) => {
-										const saved = await saveMail({ data: draft });
-										open(saved.threadId);
-										if (!send) {
-											setNotice("Draft saved.");
-											await refetch();
-											return;
-										}
-										await run(
-											() =>
-												updateInbox({
-													data: {
-														kind: "send",
-														messageId: saved.id,
-														version: saved.version,
-														...send,
-													},
-												}),
-											"Queued for delivery.",
-										);
-									}}
-								/>
-							)}
-						</div>
+							Next
+						</button>
 					</div>
-				</>
-			)}
-		</section>
+				)}
+				{data.drafts.length > 0 && (
+					<details>
+						<summary className="cursor-pointer">My outgoing drafts</summary>
+						{data.drafts.map((d) => (
+							<button
+								type="button"
+								className={`${secondary} block`}
+								key={d.id}
+								onClick={() => open(d.threadId)}
+							>
+								{d.subject}
+							</button>
+						))}
+					</details>
+				)}
+				{box && !alerts.length && (
+					<p className={minor}>{syncStatus(box).text}</p>
+				)}
+			</div>
+		</>
+	);
+	if (settings)
+		return (
+			<Section nav={nav} here={here}>
+				<Notice desk={desk} />
+				<Manage
+					key={settings.id}
+					box={settings}
+					data={data}
+					update={update}
+					refresh={refetch}
+				/>
+			</Section>
+		);
+	return (
+		<Section nav={nav} here={here} flush>
+			<Notice desk={desk} />
+			<SplitView list={list} open={!!thread || (!!at.compose && !!from)}>
+				{at.compose && from ? (
+					<div className="max-w-3xl px-4 py-4 @3xl:px-6">
+						<Compose
+							key="new"
+							box={from}
+							edit={{ boxId: from.id }}
+							boxes={senders}
+							choose={write}
+							signing={data.signing}
+							close={() => go()}
+							save={async (draft, send) => {
+								const { threadId, done } = await keep(desk, draft, send);
+								open(threadId);
+								await done;
+							}}
+						/>
+					</div>
+				) : detail ? (
+					<Thread
+						key={detail.thread.id}
+						desk={desk}
+						detail={detail}
+						me={user.id}
+						actions={access.actions}
+						opened={open}
+						leave={() => open()}
+						back={() => open()}
+						next={step(1)}
+						previous={step(-1)}
+					/>
+				) : (
+					<p className="p-6 text-sm text-muted-foreground">
+						{!thread
+							? "Choose a conversation."
+							: query.isPlaceholderData
+								? "Loading…"
+								: "Conversation unavailable."}
+					</p>
+				)}
+			</SplitView>
+		</Section>
 	);
 }

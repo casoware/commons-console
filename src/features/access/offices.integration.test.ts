@@ -7,6 +7,7 @@ import { associations, association as upgraded } from "../migration/testing";
 import { readActor } from "./access.server";
 import { type Actor, can, canQueued, under } from "./access-sql.server";
 import { createRegister } from "./register.server";
+import { actForOffice } from "./testing";
 
 const association = associations();
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
@@ -91,9 +92,9 @@ it("gives the rights of every office in force and of no other", () =>
 			"vendors.view",
 		]);
 		// Acting as one office leaves the rights of the other out.
-		expect(
-			await register.selectOffice(actor, b.offices["Director, seat 2"]),
-		).toBe(true);
+		expect(await actForOffice(db, actor, b.offices["Director, seat 2"])).toBe(
+			true,
+		);
 		const one = await readActor(db, b.person);
 		expect(one).toEqual({
 			...b.person,
@@ -104,7 +105,7 @@ it("gives the rights of every office in force and of no other", () =>
 		expect(await b.held(actor)).toEqual([]);
 		// An office somebody else holds cannot be chosen, and neither context has
 		// what the personal account has.
-		expect(await register.selectOffice(one, b.offices.Secretary)).toBe(false);
+		expect(await actForOffice(db, one, b.offices.Secretary)).toBe(false);
 		await db.insert(s.accessGrants).values({
 			userId: b.person.userId,
 			role: "board",

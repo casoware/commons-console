@@ -14,6 +14,7 @@ import {
 	offices,
 	officeTerms,
 	personalSettings,
+	properties,
 	protectionSettings,
 	session,
 	sessionOffice,
@@ -714,42 +715,75 @@ describe("account lifecycle", () => {
 		expect(await (await byCode(newEmail)).verified()).toBe(true);
 	}, 60000);
 
-	it("acts after a sign-in for the office that was chosen, while it is held", async () => {
+	it("starts after a sign-in as the person chose, with what is still held", async () => {
 		const { id, email } = await person();
 		const [office] = await db
 			.insert(offices)
 			.values({ title: `Office ${id}`, kind: "officer" })
+			.returning();
+		const [home] = await db
+			.insert(properties)
+			.values({
+				id: randomUUID(),
+				lotId: id,
+				section: "",
+				status: "active",
+				streetAddress: "1 Maple Court",
+				createdBy: id,
+			})
 			.returning();
 		await db.insert(officeTerms).values({
 			userId: id,
 			officeId: office.id,
 			startsAt: new Date(0),
 		});
-		const acts = async () => {
+		await db.insert(accessGrants).values({
+			userId: id,
+			role: "owner",
+			action: "home.view",
+			propertyId: home.id,
+		});
+		const starts = async () => {
 			await db.delete(session).where(eq(session.userId, id));
 			await byCode(email);
-			return (
-				await db
-					.select({ officeId: sessionOffice.officeId })
-					.from(sessionOffice)
-					.innerJoin(session, eq(session.id, sessionOffice.sessionId))
-					.where(eq(session.userId, id))
-			).map((row) => row.officeId);
+			return db
+				.select({
+					// Without an office in it, this row stands for all of them.
+					board: sql<boolean>`${sessionOffice.sessionId} is not null`,
+					officeId: sessionOffice.officeId,
+					homeowner: session.asHomeowner,
+				})
+				.from(session)
+				.leftJoin(sessionOffice, eq(session.id, sessionOffice.sessionId))
+				.where(eq(session.userId, id));
 		};
-		try {
-			expect(await acts()).toEqual([]);
-			await db
+		const board = [{ board: true, officeId: null, homeowner: false }];
+		const homeowner = [{ board: false, officeId: null, homeowner: true }];
+		const choose = (actingAs: "every" | "homeowner") =>
+			db
 				.insert(personalSettings)
-				.values({ userId: id, actingAs: "office", officeId: office.id });
-			expect(await acts()).toEqual([office.id]);
+				.values({ userId: id, actingAs })
+				.onConflictDoUpdate({
+					target: personalSettings.userId,
+					set: { actingAs },
+				});
+		try {
+			expect(await starts()).toEqual(board);
+			await choose("homeowner");
+			expect(await starts()).toEqual(homeowner);
+			await choose("every");
+			expect(await starts()).toEqual(board);
+			// The choice stays, but nobody starts in an office that they left.
 			await db
 				.update(officeTerms)
 				.set({ endsAt: new Date() })
 				.where(eq(officeTerms.officeId, office.id));
-			expect(await acts()).toEqual([]);
+			expect(await starts()).toEqual(homeowner);
 		} finally {
 			await db.delete(personalSettings).where(eq(personalSettings.userId, id));
 			await db.delete(session).where(eq(session.userId, id));
+			await db.delete(accessGrants).where(eq(accessGrants.userId, id));
+			await db.delete(properties).where(eq(properties.id, home.id));
 			await db.delete(officeTerms).where(eq(officeTerms.officeId, office.id));
 			await db.delete(offices).where(eq(offices.id, office.id));
 		}

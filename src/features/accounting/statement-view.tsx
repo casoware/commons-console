@@ -410,7 +410,7 @@ function BankBalance({ comparison }: { comparison: Comparison }) {
 			: []),
 	];
 	return (
-		<section className="space-y-2 rounded-xl border bg-card p-3">
+		<section className="surface space-y-2">
 			<h2 className="font-semibold">
 				{!result
 					? "Bank balance"
@@ -600,7 +600,7 @@ function Uploader({ bank, data, refresh }: Props) {
 				event.preventDefault();
 				void confirm();
 			}}
-			className="rounded-xl border bg-card p-3"
+			className="surface"
 		>
 			<fieldset disabled={busy} className="min-w-0 space-y-3">
 				<div className="grid gap-3 sm:grid-cols-2">

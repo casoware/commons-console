@@ -22,7 +22,7 @@ Residents never see matters, and neither do committees.
 
 People added by name can open a matter in each case.
 
-![A matter about a drainage ditch: its kind, state and readers, the home, land and recorded document it is about, an overdue next action and the questions for counsel](../images/matter.png)
+![A matter about a drainage easement: its kind, state and readers, the next action with its due date, and the questions for counsel](../images/matter.png)
 
 ## Open a matter
 

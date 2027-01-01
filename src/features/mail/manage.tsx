@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "#/components/section";
 import { button, input, secondary } from "#/features/account/security";
 import { MailboxPeople } from "#/features/personal/mailbox-people";
 import { Held } from "./held";
@@ -32,11 +33,12 @@ export function Manage({
 	);
 	const [copied, setCopied] = useState(false);
 	return (
-		<details className={panel}>
-			<summary className="cursor-pointer font-semibold">
-				{box.title} · Mailbox settings and handoff
-			</summary>
-			<div className="mt-4 grid min-w-0 gap-4">
+		<section className="grid min-w-0 max-w-3xl gap-5 text-sm">
+			<PageHeader
+				title={`${box.title} · Mailbox settings`}
+				detail={box.address}
+			/>
+			<div className="grid min-w-0 gap-5">
 				<div className={row}>
 					<span>{syncStatus(box).text}</span>
 					<button
@@ -228,6 +230,6 @@ export function Manage({
 					</>
 				)}
 			</div>
-		</details>
+		</section>
 	);
 }

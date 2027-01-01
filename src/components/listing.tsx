@@ -193,7 +193,7 @@ export function Listing<T>({
 					{detail(current)}
 				</section>
 			)}
-			<div className="listing overflow-x-auto rounded-xl border bg-card text-sm">
+			<div className="surface listing overflow-x-auto text-sm">
 				<DataTable
 					ariaLabel={label}
 					data={rows as (T & object)[]}

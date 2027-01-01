@@ -181,7 +181,7 @@ export async function directory(db: Database, actor: Actor) {
 }
 
 export async function resident(db: Database, actor: Actor) {
-	if (actor.officeId) throw new PublicError("Select your personal account");
+	if (actor.officeId) throw new PublicError("Choose Homeowner at the top");
 	const invitations = await db
 		.select({
 			id: invites.id,

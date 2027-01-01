@@ -1,3 +1,4 @@
+import { IconMailPause } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
@@ -17,17 +18,52 @@ const sending = [
 	"matters",
 ];
 
-/** Shown to offices only. The server tells a person without one nothing. */
-export function LimitBanner({ account }: { account: string }) {
-	const cache = useQueryClient();
-	const path = useLocation({ select: ({ pathname }) => pathname });
-	const here = sending.some((page) => path.startsWith(`/app/${page}`));
-	const { data } = useQuery({
+const useLimits = (account: string) =>
+	useQuery({
 		queryKey: ["mail-limits", "status", account],
 		queryFn: () => limitStatus(),
 		refetchInterval: 60000,
 		retry: false,
-	});
+	}).data;
+const settings = (text: string) => (
+	<Link to="/app/settings" hash="mail-limits" className="underline">
+		{text}
+	</Link>
+);
+
+/** A mark in the top bar while mail is limited, on the screens that send. */
+export function LimitMark({ account }: { account: string }) {
+	const path = useLocation({ select: ({ pathname }) => pathname });
+	const here = sending.some((page) => path.startsWith(`/app/${page}`));
+	const data = useLimits(account);
+	if (!here || !data?.limited || data.ask !== null) return null;
+	const more = data.manage
+		? "Change in Settings"
+		: "Other messages are held for a superuser.";
+	return (
+		<p
+			role="status"
+			title={`Preview: mail goes only to allowed addresses. ${more}`}
+			className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-primary px-2 text-xs font-medium"
+		>
+			<IconMailPause size={16} aria-hidden />
+			<span aria-hidden className="max-lg:hidden">
+				{data.manage ? settings("Mail limited") : "Mail limited"}
+			</span>
+			<span className="sr-only">
+				Preview: mail goes only to allowed addresses. {more}
+			</span>
+		</p>
+	);
+}
+
+/**
+ * Asks an administrator who receives mail until somebody answers. The server
+ * tells a person without an office nothing.
+ */
+export function LimitQuestion({ account }: { account: string }) {
+	const cache = useQueryClient();
+	const data = useLimits(account);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const ask = data?.ask ?? null;
@@ -45,54 +81,37 @@ export function LimitBanner({ account }: { account: string }) {
 			setBusy(false);
 		}
 	}
-	const settings = (text: string) => (
-		<Link to="/app/settings" hash="mail-limits" className="underline">
-			{text}
-		</Link>
-	);
-	if (data && ask !== null)
-		return (
-			<section
-				aria-label="Confirm who receives mail"
-				className="mb-4 space-y-3 rounded-lg border border-l-4 border-l-primary bg-card p-3 text-sm"
-			>
-				<p>
-					<strong>
-						{data.limited
-							? "Mail goes only to allowed addresses."
-							: "Mail goes to everyone on file."}
-					</strong>{" "}
-					{data.limited
-						? "Other messages are held under Operations. Is that right for now?"
-						: "Owners and residents receive what this installation sends. Is that right?"}
-				</p>
-				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-					<button
-						type="button"
-						className={button}
-						disabled={busy}
-						onClick={confirm}
-					>
-						{data.limited ? "Yes, keep mail limited" : "Yes, send to everyone"}
-					</button>
-					{settings("Change in Settings")}
-					<span role="status" className="empty:hidden">
-						{failed && "Could not save. Try again."}
-					</span>
-				</div>
-			</section>
-		);
-	if (!here || !data?.limited) return null;
+	if (!data || ask === null) return null;
 	return (
-		<p
-			role="status"
-			className="mb-4 rounded-lg border border-l-4 border-l-primary bg-card px-3 py-2 text-sm"
+		<section
+			aria-label="Confirm who receives mail"
+			className="mb-4 space-y-3 rounded-lg border border-l-4 border-l-primary bg-card p-3 text-sm"
 		>
-			<strong>Preview: mail goes only to allowed addresses.</strong>{" "}
-			{data.manage
-				? settings("Change in Settings")
-				: "Other messages are held for a superuser."}
-		</p>
+			<p>
+				<strong>
+					{data.limited
+						? "Mail goes only to allowed addresses."
+						: "Mail goes to everyone on file."}
+				</strong>{" "}
+				{data.limited
+					? "Other messages are held under Operations. Is that right for now?"
+					: "Owners and residents receive what this installation sends. Is that right?"}
+			</p>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				<button
+					type="button"
+					className={button}
+					disabled={busy}
+					onClick={confirm}
+				>
+					{data.limited ? "Yes, keep mail limited" : "Yes, send to everyone"}
+				</button>
+				{settings("Change in Settings")}
+				<span role="status" className="empty:hidden">
+					{failed && "Could not save. Try again."}
+				</span>
+			</div>
+		</section>
 	);
 }
 

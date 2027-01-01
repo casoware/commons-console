@@ -45,11 +45,14 @@ export const addresses = (value: string) =>
 		.map((x) => x.trim())
 		.filter(Boolean);
 const id = z.uuid();
+const tag = z.string().trim().min(1).max(40);
 export const lookup = z.strictObject({
 	mailboxId: id.optional(),
 	threadId: id.optional(),
 	q: z.string().trim().max(120).default(""),
 	view: z.enum(folderKeys).default("open"),
+	// One tag, word for word.
+	tag: tag.optional(),
 	page: z.int().min(0).max(100000).default(0),
 });
 export type Lookup = z.infer<typeof lookup>;
@@ -180,7 +183,7 @@ export const operation = z.discriminatedUnion("kind", [
 		state: z.enum(states),
 		priority: z.boolean(),
 		followUp: z.iso.datetime().nullable(),
-		tags: z.array(z.string().trim().min(1).max(40)).max(20),
+		tags: z.array(tag).max(20),
 	}),
 	z.strictObject({
 		kind: z.literal("handoff"),
@@ -188,6 +191,13 @@ export const operation = z.discriminatedUnion("kind", [
 		from: z.string().min(1).max(128),
 		to: z.string().max(128).nullable(),
 	}),
+	// A search to come back to. Each person keeps their own.
+	z.strictObject({
+		kind: z.literal("keepSearch"),
+		name: line.max(60),
+		within: lookup.pick({ mailboxId: true, q: true, view: true, tag: true }),
+	}),
+	z.strictObject({ kind: z.literal("dropSearch"), searchId: id }),
 	z.strictObject({ kind: z.literal("sync"), mailboxId: id }),
 	z.strictObject({
 		kind: z.literal("retryHeld"),

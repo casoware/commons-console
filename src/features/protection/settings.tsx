@@ -48,7 +48,7 @@ export function RequestLimits() {
 		<form key={data.revision} id="request-limits" onSubmit={save}>
 			<fieldset
 				disabled={busy}
-				className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5"
+				className="surface grid min-w-0 gap-4 sm:grid-cols-2"
 			>
 				<h2 className="text-base font-semibold sm:col-span-2">
 					Request limits

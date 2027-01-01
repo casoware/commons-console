@@ -69,10 +69,7 @@ export function FeedControls({
 	const state = feed && feedState(feed.failure, feed.notices);
 	const early = data.early.filter((row) => row.bankId === bank.id);
 	return (
-		<fieldset
-			disabled={busy}
-			className="min-w-0 space-y-3 rounded-xl border bg-card p-3"
-		>
+		<fieldset disabled={busy} className="surface min-w-0 space-y-3">
 			<legend className="px-2 font-semibold">SimpleFIN · Read only</legend>
 			{feed && state ? (
 				<>
