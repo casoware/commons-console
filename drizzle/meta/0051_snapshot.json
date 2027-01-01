@@ -1,5 +1,5 @@
 {
-  "id": "833a3165-67a8-4d77-8044-5fdf24dad3dc",
+  "id": "b56a5286-bd23-4bb5-a22e-6bd008564946",
   "prevId": "a12525c1-ba83-4670-95de-9b715b7780e5",
   "version": "7",
   "dialect": "postgresql",
@@ -8029,12 +8029,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "contact_by": {
-          "name": "contact_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "confirmed_on": {
           "name": "confirmed_on",
           "type": "date",
@@ -8113,10 +8107,6 @@
         "directory_visibility": {
           "name": "directory_visibility",
           "value": "\"contact_choice\".\"share_name\" or not (\"contact_choice\".\"share_email\" or \"contact_choice\".\"share_phone\" or \"contact_choice\".\"share_address\")"
-        },
-        "contact_way": {
-          "name": "contact_way",
-          "value": "\"contact_choice\".\"contact_by\" in ('email','postal','phone','text','mobile')"
         }
       },
       "isRLSEnabled": false
@@ -9158,7 +9148,7 @@
           "name": "starts_on",
           "type": "date",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "ends_on": {
           "name": "ends_on",
@@ -9312,10 +9302,6 @@
         "relationship_dates": {
           "name": "relationship_dates",
           "value": "\"property_relationship\".\"ends_on\" is null or \"property_relationship\".\"ends_on\" > \"property_relationship\".\"starts_on\""
-        },
-        "relationship_start": {
-          "name": "relationship_start",
-          "value": "\"property_relationship\".\"starts_on\" is not null or \"property_relationship\".\"ends_on\" is not null"
         },
         "relationship_role": {
           "name": "relationship_role",
@@ -20373,6 +20359,234 @@
         "publication_audience": {
           "name": "publication_audience",
           "value": "\"publication\".\"section\"='form' or \"publication\".\"audience\"='public'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.site_image": {
+      "name": "site_image",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "byte_count": {
+          "name": "byte_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "site_image_created_by_user_id_fk": {
+          "name": "site_image_created_by_user_id_fk",
+          "tableFrom": "site_image",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "site_image_storage_key_unique": {
+          "name": "site_image_storage_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "storage_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.site_revision": {
+      "name": "site_revision",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "page": {
+          "name": "page",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_by": {
+          "name": "published_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "site_revision_idx": {
+          "name": "site_revision_idx",
+          "columns": [
+            {
+              "expression": "page",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "revision",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "site_revision_draft_idx": {
+          "name": "site_revision_draft_idx",
+          "columns": [
+            {
+              "expression": "page",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"site_revision\".\"published_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "site_revision_created_by_user_id_fk": {
+          "name": "site_revision_created_by_user_id_fk",
+          "tableFrom": "site_revision",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "site_revision_published_by_user_id_fk": {
+          "name": "site_revision_published_by_user_id_fk",
+          "tableFrom": "site_revision",
+          "tableTo": "user",
+          "columnsFrom": [
+            "published_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "site_revision_page": {
+          "name": "site_revision_page",
+          "value": "\"site_revision\".\"page\" in ('home','about','news','events','documents','resale','contact','layout')"
+        },
+        "site_revision_published": {
+          "name": "site_revision_published",
+          "value": "(\"site_revision\".\"published_at\" is null)=(\"site_revision\".\"published_by\" is null)"
         }
       },
       "isRLSEnabled": false

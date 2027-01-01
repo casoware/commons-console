@@ -26,6 +26,7 @@ const made: [keyof Created, string][] = [
 	["accounts", "Accounts"],
 	["invoices", "Invoices"],
 	["credits", "Credits"],
+	["payments", "Payments applied"],
 	["entries", "Journal entries"],
 ];
 const counted = (n: number, one: string, many = `${one}s`) =>
@@ -43,6 +44,12 @@ export function Summary({ totals: t }: { totals: Totals }) {
 				t.unowned ? `${counted(t.unowned, "home")} with no owner` : "",
 				t.attachments ? counted(t.attachments, "supporting file") : "",
 				BigInt(t.debits) ? `Posted ${amount(t.debits)}` : "",
+				BigInt(t.inflow ?? 0) ? `Money in ${amount(t.inflow)}` : "",
+				BigInt(t.outflow ?? 0) ? `Money out ${amount(t.outflow)}` : "",
+				BigInt(t.applied ?? 0) ? `Applied to charges ${amount(t.applied)}` : "",
+				BigInt(t.untied ?? 0)
+					? `Not matched to the ledger ${amount(t.untied)}`
+					: "",
 				BigInt(t.archived ?? 0) ? `Payment history ${amount(t.archived)}` : "",
 				...Object.entries(t.counts).flatMap(([kind, count]) =>
 					Object.hasOwn(categories, kind)
@@ -75,7 +82,7 @@ export function Rehearsal({
 	const [only, setOnly] = useState(broken);
 	const [page, setPage] = useState(0);
 	const [notice, setNotice] = useState("");
-	const { totals, created, blockers } = result;
+	const { totals, created, blockers, warnings } = result;
 	const shown = result.rows.filter((r) => !(only && broken) || r.issues.length);
 	const at = Math.min(page, Math.max(0, Math.ceil(shown.length / size) - 1));
 	// A problem of one row is shown with that row.
@@ -87,7 +94,21 @@ export function Rehearsal({
 	);
 	const asked = [
 		["rows", "Rows", String(totals.rows)],
-		["debits", "Amount posted (USD)", totals.debits],
+		...(totals.inflow || totals.outflow
+			? [
+					["inflow", "Money in (USD)", totals.inflow ?? "0"],
+					["outflow", "Money out (USD)", totals.outflow ?? "0"],
+					[
+						"other",
+						"Other amounts posted (USD)",
+						String(
+							BigInt(totals.debits) -
+								BigInt(totals.inflow ?? 0) -
+								BigInt(totals.outflow ?? 0),
+						),
+					],
+				]
+			: [["debits", "Amount posted (USD)", totals.debits]]),
 		["archived", "Payment history (USD)", totals.archived ?? "0"],
 		["attachments", "Supporting files", String(totals.attachments)],
 	].filter(([, , value]) => value !== "0");
@@ -106,6 +127,16 @@ export function Rehearsal({
 						<li key={issue}>{issue}</li>
 					))}
 				</ul>
+			)}
+			{warnings.length > 0 && (
+				<div className="border-l-4 border-l-warning pl-3">
+					<h4 className="font-medium">Points to check</h4>
+					<ul className="list-disc pl-5">
+						{warnings.map((point) => (
+							<li key={point}>{point}</li>
+						))}
+					</ul>
+				</div>
 			)}
 			{created && (
 				<dl className="flex flex-wrap gap-x-6 gap-y-2 tabular-nums">
@@ -214,7 +245,7 @@ export function Rehearsal({
 						const wrong = asked.filter(([field, , value]) => {
 							const entry = text(d, field);
 							const typed =
-								field === "debits" || field === "archived"
+								field !== "rows" && field !== "attachments"
 									? dollars(entry)
 									: /^\d+$/.test(entry)
 										? BigInt(entry)
@@ -235,6 +266,7 @@ export function Rehearsal({
 								debits: totals.debits,
 								archived: totals.archived ?? "0",
 								attachments: totals.attachments,
+								...(warnings.length ? { accepted: true } : {}),
 							},
 						});
 						if (applied) done();
@@ -254,6 +286,12 @@ export function Rehearsal({
 							</label>
 						))}
 					</div>
+					{warnings.length > 0 && (
+						<label>
+							<input type="checkbox" required name="accepted" /> I have read the
+							points to check above and accept them
+						</label>
+					)}
 					{notice && <p role="alert">{notice}</p>}
 					<button type="submit" className={`${primary} justify-self-start`}>
 						Apply batch

@@ -34,7 +34,7 @@ export const from = z.union([
 			otherwise: plain(200).min(1).optional(),
 			values: z
 				.record(z.string().max(200), z.string().min(1).max(64))
-				.refine((v) => Object.keys(v).length <= 60)
+				.refine((v) => Object.keys(v).length <= 200)
 				.optional(),
 		})
 		.refine((f) => f.parts.length || f.otherwise),

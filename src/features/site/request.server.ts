@@ -2,22 +2,85 @@ import {
 	getRequestHeaders,
 	setResponseHeader,
 } from "@tanstack/react-start/server";
+import { z } from "zod";
 import { db } from "#/db";
+import { env } from "#/env";
 import { requireActor } from "#/features/access/access.server";
-import { feed } from "../communications/notices.server";
-import { calendar } from "../meetings/meetings.server";
+import { createSiteImages } from "./images.server";
+import type { Page } from "./pages";
+import {
+	preview,
+	readEditor,
+	readPage,
+	readShell,
+	SiteRefusal,
+	updatePages,
+} from "./pages.server";
 import { published, update, workspace } from "./site.server";
 export function headers() {
 	setResponseHeader("Cache-Control", "private, no-store");
 	return getRequestHeaders();
 }
-export async function read() {
-	headers();
-	return {
-		...(await published(db)),
-		events: await calendar(db, null),
-		notices: await feed(db, null),
-	};
+// Whether the header offers the way in or the way back.
+const signedIn = (from: Headers) =>
+	requireActor(from).then(
+		() => true,
+		() => false,
+	);
+export async function page(name: Page) {
+	const from = headers();
+	const member = await signedIn(from);
+	const site = await readPage(db, name, member);
+	return site && { ...site, signedIn: member };
+}
+export async function frame() {
+	const from = headers();
+	return { shell: await readShell(db), signedIn: await signedIn(from) };
+}
+export async function pageEditor() {
+	return readEditor(db, await requireActor(headers()));
+}
+export async function pagePreview(input: {
+	content: unknown;
+	layout: unknown;
+}) {
+	return preview(db, await requireActor(headers()), input);
+}
+export async function changePage(input: unknown) {
+	try {
+		const actor = await requireActor(headers());
+		return { ok: true as const, id: await updatePages(db, actor, input) };
+	} catch (error) {
+		return {
+			ok: false as const,
+			message:
+				error instanceof SiteRefusal
+					? error.message
+					: "The change was not saved. Reload the page and try again.",
+		};
+	}
+}
+const images = createSiteImages(db);
+export async function imageRequest({ request }: { request: Request }) {
+	const none = (status: number) =>
+		new Response(null, {
+			status,
+			headers: { "Cache-Control": "private, no-store" },
+		});
+	try {
+		const actor = await requireActor(request.headers).catch(() => null);
+		if (request.method === "POST") {
+			if (request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin)
+				return none(403);
+			return actor ? await images.add(actor, request) : none(401);
+		}
+		const query = new URL(request.url).searchParams;
+		if (query.has("logo")) return await images.logo(request);
+		const id = z.uuid().safeParse(query.get("id"));
+		return id.success ? await images.read(actor, id.data, request) : none(404);
+	} catch {
+		return none(503);
+	}
 }
 export async function available() {
 	return published(db, await requireActor(headers()));

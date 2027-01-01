@@ -25,6 +25,8 @@ The register of homes and of the people and organizations connected to them, wit
 
 Homes are named and sorted by street address everywhere. Search ignores case, punctuation and extra spaces and knows the usual abbreviations, so "12 alder ln" finds 12 Alder Lane. Only the offices that manage properties see the lot ID, and their lists add it where two homes have the same address. Everybody else sees such homes numbered. To change one, open the property and press **Correct lot ID**. It needs a reason, which the audit trail keeps. Everything recorded for the home stays with it.
 
+With `accounting · view`, a property also shows **Balance and payments**: what the home owes, its invoices and its payments.
+
 ## Delivery and access
 
 On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. The **Delivery** tab lists homes without a primary recipient or an approved login. If a person has no mailing address, paper mail goes to their home and is marked **Home address**. An owner recorded as absentee needs a mailing address of their own. **Delivery issues** on a person records bounced email and returned mail.

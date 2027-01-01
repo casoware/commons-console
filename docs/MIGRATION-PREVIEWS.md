@@ -45,30 +45,61 @@ First set up the association's name and remittance address, funds, accounts, pos
 
 Choose **Agreed opening balances** or **Full history**, and the cutover, which is the last day kept in the earlier system. Batches with money must agree on both. Homes, people and documents fix neither. You can import as many worksheets as you need until you declare the opening complete. Other postings on or before the cutover block the import.
 
-Every row needs a record type, an ID that is unique within the type, and a date through the cutover. Use the due date if the file has no other. Amounts can have a currency sign and separators. Homes are matched by address or lot ID. An open charge goes to the person named in the row, else to the billing contact, else to the only owner. If a home has several owners, you can choose the first one listed.
+Every row needs a record type and a date through the cutover. Map the record ID if the file has one. It must be unique within the type. Without it, a row is known by its place in the file. Use the due date if the file has no other. Amounts can have a currency sign and separators. Homes are matched by address or lot ID. An open charge goes to the person named in the row, else to the billing contact, else to the only owner. If a home has several owners, you can choose the first one listed.
 
 | Record type | Treatment |
 | --- | --- |
-| Open charge | The open amount only. Debits receivables and credits equity for opening balances or income for full history. |
-| Credit held for an owner | Debits equity for opening balances or the source asset for full history. Credits unapplied payments. |
+| Open charge | The open amount only, or the billed amount under full history (see below). Debits receivables and credits equity for opening balances or income for full history. |
+| Credit held for an owner | Debits equity for opening balances. For full history, debits the source asset, or the income account the ledger used when the money arrived. Credits unapplied payments. |
+| Bank or ledger row | Full history only. One movement of a bank account, by category. See below. |
 | Opening balance | Opening balances only. Bank and other agreed balances against equity. Leave out receivables and credits that you import as their own rows. |
 | Past journal posting | Full history only. The remaining postings as balanced pairs, without amounts already in charges, credits and payments. |
-| Payment received | Under full history, posts each pair. Under opening balances, it is kept as history and posts nothing. |
+| Payment received | Under opening balances, it is kept as history and posts nothing. Under full history, say whether the imported ledger already holds the money. See below. |
 | Vendor | The description becomes the name and the details become notes. Needs `vendors.view` and `vendors.correct`. Keep bank details out of notes. |
 | Budget, statement, document, notice | Private records you can search, with an optional supporting file. Nothing is published or sent. |
 | Request, gap | Open work with a recorded resolution, or an explanation of a missing part of the source. |
 
-A charge can be split into assessment, late fees and legal cost, from columns or for one row in the rehearsal. Each part becomes its own line on the invoice. A row with a zero amount, or a word you marked **Leave out**, is left out and counted.
+A charge can be split into assessment, late fees and legal cost, from columns or for one row in the rehearsal. Each part becomes its own line on the invoice. Late fees and legal cost post to the income accounts you choose for the batch, under opening balances too. Without a choice, late fees use the account in the posting mappings. Under opening balances, those income accounts are then among the balances you declare. A row with a zero amount, or a word you marked **Leave out**, is left out and counted.
+
+Map **Invoice number or period** to put several charge rows on one invoice. Rows of the same home with the same value become one invoice with a line for each row. A full date counts as its year. The earliest charge date is the invoice date and, under full history, the posting date. Each due date stays as an installment. Rows that bill different people or funds are refused.
+
+A charge can be older than the ownership of the person it would bill. The rehearsal lists these charges so that you can decide who owes them. If you apply them, the person billed can see the invoice. If someone else owes a charge, leave its row out.
 
 To attach a supporting file, map the column with its name. A batch can attach up to 256 MiB.
 
 Under opening balances the ledger uses the cutover date and the invoice keeps its original dates. Under full history the original date is the posting date. Imported invoices can be paid in Billing. They get no reminders, penalties, recurrence or automatic payment. Imported credits cannot be deposited again.
 
-Imported payments appear in **Billing**, under **Payments**, marked as imported. Residents with approved access see their own in the history of their home.
+Imported payments appear in **Billing**, under **Payments**, and on the home in **Properties**, marked as imported. The list can show only the payments that are not matched to the ledger, or those without a payer. With `accounting.correct`, record the payer later: a present or past owner of the home. This posts nothing and is kept in the audit trail. Residents with approved access see their own payments and those of their home that name nobody. They do not see a payment that names someone else.
+
+### Bank and ledger rows
+
+Use this for the bank activity of the earlier system. The file needs no debit and credit codes.
+
+- **Amount**: one column with a minus sign or parentheses for money out, or separate columns for money in and money out.
+- **Bank account** and **Category or other account**: choose an account for each word in the file, or one for every row. Money in debits the bank account and credits the other account. Money out does the reverse.
+- **Fund**: from a column or one for every row.
+
+If the file lists both sides of a transfer, choose the same transfer account for both. It then returns to zero. The rehearsal points out rows that post straight between two bank registers, and rows that repeat an imported row.
+
+### Payments that the ledger already holds
+
+Under full history, the deposits in the ledger and the list of payments per home are the same money. To count it once, import in this order:
+
+1. Add the bank registers in Accounting. Import the ledger.
+2. Import the charges with their billed amounts and select **The amounts are as billed, and imported payments reduce them**. Map **Still open** if the file has it.
+3. Import the payments and choose **Already in the imported ledger**.
+
+Each payment is matched to a deposit by the ledger row ID, if the file has one. Otherwise it is matched by amount and date: first all payments of a day against one deposit, then each payment. The deposit may be up to 3 days before or 10 days after the payment.
+
+The payment is applied to the charges of its home: the invoice it names, else the earliest due. It debits the account that the deposit credited and credits receivables. No cash moves, and income is counted once. A payment never reduces a charge below the open amount of the source. What is left over is kept as history and is not a credit.
+
+The rehearsal shows the ledger row of each payment. It lists payments without one, and invoices that differ from the open amount of the source. For a payment that is not matched but applies to a charge, choose the account the ledger used for owner payments.
+
+Choose **Not in the ledger** only if the ledger does not hold the money. Each payment then posts to the debit and credit accounts you map. It does not reduce a charge.
 
 ## Rehearse and apply
 
-A rehearsal runs the whole batch and then discards it. It shows the records it would add, the postings by fund and account, and the outcome of every row. Problems are listed by row. You can leave a row out with a reason and rehearse again.
+A rehearsal runs the whole batch and then discards it. It shows the records it would add, the postings by fund and account, and the outcome of every row. Problems are listed by row. You can leave a row out with a reason and rehearse again. **Points to check** do not block the batch, but you must accept them to apply it. The batch and the audit trail keep that.
 
 To apply, enter the totals of your source. The server checks the source, permissions, setup and totals again. A batch is applied completely or not at all. If the connection breaks, try the same step again: a batch is applied only once.
 
@@ -80,7 +111,8 @@ Undo is refused, with the reason, in these cases:
 
 - a later batch exists
 - a payment is applied to an invoice, or a credit is used
-- an entry is matched to the bank
+- an entry is matched to the bank or settled
+- a completed reconciliation starts from an opening balance of the batch
 - the accounting period is closed
 - the opening is declared complete and the batch posted
 - something else uses a record of the batch
@@ -89,7 +121,11 @@ Posted history names its homes and people. After a batch with charges, the homes
 
 ## Declare the opening complete
 
-Enter the balance of each account in each fund at the cutover, from bank statements and the reports of the earlier system. Under opening balances, equity is the offset and is not asked for. Every balance must equal the ledger. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post. Record corrections in Billing or Accounting.
+Enter the balance of each account in each fund at the cutover, from bank statements and the reports of the earlier system. Under opening balances, equity is the offset and is not asked for. Under full history only assets and liabilities are asked for. Income and expense are shown by fiscal year to compare with the earlier reports. Every balance must equal the ledger.
+
+Each bank account also needs the date of its statement. If that is before the cutover, you must accept the older balance. The declaration keeps the date.
+
+After this, [settle the imported bank history](ACCOUNTING.md#settle-imported-history) in Accounting. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post. Record corrections in Billing or Accounting.
 
 ## Records custody
 

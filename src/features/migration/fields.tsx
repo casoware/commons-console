@@ -264,6 +264,22 @@ export function FieldPicker({
 	);
 	const set = (next: Partial<Built>) =>
 		change(simplest({ ...current, ...next }));
+	// The choice for a word of the source: set here, or known from the word.
+	const chosen = (word: Check["words"][number]) => {
+		const own = current.values?.[word.text.toLowerCase()];
+		if (own) return own;
+		const known = word.value?.toLowerCase();
+		return (
+			Object.keys(options ?? {}).find((id) => id.toLowerCase() === known) ?? ""
+		);
+	};
+	const failed = !check
+		? 0
+		: words && options
+			? check.words
+					.filter((w) => w.text && !chosen(w))
+					.reduce((sum, w) => sum + w.count, 0)
+			: check.failed;
 	const column = (
 		selected: number,
 		pick: (column: number) => void,
@@ -459,7 +475,7 @@ export function FieldPicker({
 									</span>
 									<select
 										className={input}
-										value={current.values?.[key] ?? word.value ?? ""}
+										value={chosen(word)}
 										onChange={(e) => {
 											const { [key]: _old, ...rest } = current.values ?? {};
 											set({
@@ -487,12 +503,12 @@ export function FieldPicker({
 						{check.samples.length > 0 && !(words && options) && (
 							<p>{check.samples.map((s) => s.value).join(" · ")}</p>
 						)}
-						{check.failed > 0 && (
+						{failed > 0 && (
 							<p className="font-medium text-destructive">
-								{check.failed}{" "}
+								{failed}{" "}
 								{words && options
-									? `${check.failed === 1 ? "row needs" : "rows need"} a choice above.`
-									: `${check.failed === 1 ? "row fails" : "rows fail"}. ${check.failures
+									? `${failed === 1 ? "row needs" : "rows need"} a choice above.`
+									: `${failed === 1 ? "row fails" : "rows fail"}. ${check.failures
 											.slice(0, 3)
 											.map((f) => `Row ${f.row}: ${f.problem}`)
 											.join(". ")}`}

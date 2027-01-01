@@ -1,0 +1,30 @@
+/* The page editor saves the whole page, so the editor's own save row, mode
+   switch and version line go away. */
+.page-words .rich-editor__topbar,
+.page-words .rich-editor__footer {
+	display: none;
+}
+.page-words .rich-editor__surface {
+	border: 0;
+}
+.page-words .rich-editor__content {
+	min-height: 8rem;
+	padding: 0.75rem;
+}
+/* Styles that page text does not keep. Pictures have a field of their own. */
+.page-words
+	[data-editor-toolbar]
+	:is(
+		[aria-label="Subscript"],
+		[aria-label="Superscript"],
+		[aria-label="Code"],
+		[aria-label="Code block"],
+		[aria-label="Task list"],
+		[aria-label="Callout"],
+		[aria-label="Toggle block"],
+		[aria-label="Insert image"],
+		[aria-label="Toggle invisible characters"],
+		[aria-label="Find and replace"]
+	) {
+	display: none;
+}

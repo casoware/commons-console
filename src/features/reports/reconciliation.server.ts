@@ -15,6 +15,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "#/db";
 import {
+	archiveRecords,
 	bankAccounts,
 	bankMatches,
 	bankTransactions,
@@ -54,6 +55,7 @@ import {
 	calculate,
 	isBalanced,
 	type Reconciliation,
+	type Settlement,
 	type StatementInput,
 } from "./model";
 import { closings, reconciliations as history } from "./schema";
@@ -147,6 +149,78 @@ async function bankActivity(tx: Tx, allowed: SQL<boolean>, bankId: string) {
 	return { rows, byId, matches, describe };
 }
 
+async function checkEvidence(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	id: string,
+) {
+	const [file] = await tx
+		.select({ id: documentVersions.id })
+		.from(documentVersions)
+		.where(
+			and(allowed, eq(documentVersions.id, id), attachable(actor, "statement")),
+		);
+	requireBilling(
+		file,
+		"The attached statement is no longer available to you. Add it again.",
+	);
+}
+const reversed = alias(entries, "original_entry");
+// The register lines of an account, with what each one reverses. An opening
+// balance that was undone and its reversal leave nothing behind, so neither is
+// an opening nor activity the bank could show.
+async function registerLines(tx: Tx, where: SQL | undefined) {
+	const rows = await tx
+		.select({
+			id: lines.id,
+			entryId: lines.entryId,
+			amount: lines.cents,
+			side: lines.side,
+			reference: entries.reference,
+			type: entries.kind,
+			source: entries.sourceType,
+			sourceId: entries.sourceId,
+			day: entries.accountingDate,
+			reverses: reversed.id,
+			corrects: reversed.kind,
+			undone: sql<boolean>`exists(select 1 from journal_entry r where r.reversal_of=${entries.id})`,
+			imported: sql<boolean>`exists(select 1 from ${archiveRecords} where ${archiveRecords.entryId}=${entries.id} and ${archiveRecords.undoneAt} is null)`,
+		})
+		.from(lines)
+		.innerJoin(entries, eq(entries.id, lines.entryId))
+		.leftJoin(reversed, eq(reversed.id, entries.reversalOf))
+		.where(where)
+		.orderBy(asc(entries.accountingDate), asc(lines.id));
+	return rows.filter(
+		(r) => !(r.type === "opening" && r.undone) && r.corrects !== "opening",
+	);
+}
+type Recorded = Awaited<ReturnType<typeof registerLines>>[number];
+const signed = (r: Recorded) => (r.side === "debit" ? r.amount : -r.amount);
+const bookLine = (r: Recorded): BookLine => ({
+	id: r.id,
+	entryId: r.entryId,
+	amount: signed(r),
+	reference: r.reference,
+	type: r.type === "source" ? r.source : r.type,
+	party: "",
+	day: r.day,
+	reverses: r.reverses,
+});
+const latestClearances = (tx: Tx, allowed: SQL<boolean>) =>
+	tx
+		.selectDistinctOn([clearanceEvents.lineId])
+		.from(clearanceEvents)
+		.where(allowed)
+		.orderBy(asc(clearanceEvents.lineId), desc(clearanceEvents.revision));
+const activeStatements = (tx: Tx, allowed: SQL<boolean>, bankId: string) =>
+	tx
+		.select()
+		.from(history)
+		.where(and(allowed, eq(history.bankId, bankId), isNull(history.reopenedAt)))
+		.orderBy(desc(history.endsOn));
+
 async function preview(
 	tx: Tx,
 	actor: Actor,
@@ -177,27 +251,8 @@ async function preview(
 		);
 		sourceDigest = source.digest;
 	}
-	if (evidenceId) {
-		const [file] = await tx
-			.select({ id: documentVersions.id })
-			.from(documentVersions)
-			.where(
-				and(
-					allowed,
-					eq(documentVersions.id, evidenceId),
-					attachable(actor, "statement"),
-				),
-			);
-		requireBilling(
-			file,
-			"The attached statement is no longer available to you. Add it again.",
-		);
-	}
-	const previous = await tx
-		.select()
-		.from(history)
-		.where(and(allowed, eq(history.bankId, bankId), isNull(history.reopenedAt)))
-		.orderBy(desc(history.endsOn));
+	if (evidenceId) await checkEvidence(tx, actor, allowed, evidenceId);
+	const previous = await activeStatements(tx, allowed, bankId);
 	const prior = previous[0];
 	requireBilling(
 		!prior || prior.endsOn < startsOn,
@@ -258,34 +313,17 @@ async function preview(
 		return lineIds.length ? [{ transactionId: line.id, lineIds }] : [];
 	});
 	const linked = new Set(matches.flatMap((m) => m.lineIds));
-	const reversed = alias(entries, "original_entry");
-	const recorded = await tx
-		.select({
-			id: lines.id,
-			entryId: lines.entryId,
-			amount: lines.cents,
-			side: lines.side,
-			reference: entries.reference,
-			type: entries.kind,
-			source: entries.sourceType,
-			sourceId: entries.sourceId,
-			day: entries.accountingDate,
-			reverses: reversed.id,
-		})
-		.from(lines)
-		.innerJoin(entries, eq(entries.id, lines.entryId))
-		.leftJoin(reversed, eq(reversed.id, entries.reversalOf))
-		.where(
-			and(
-				allowed,
-				eq(lines.accountId, bank.accountId),
-				or(
-					lte(entries.accountingDate, endsOn),
-					linked.size ? inArray(lines.id, [...linked]) : undefined,
-				),
+	const recorded = await registerLines(
+		tx,
+		and(
+			allowed,
+			eq(lines.accountId, bank.accountId),
+			or(
+				lte(entries.accountingDate, endsOn),
+				linked.size ? inArray(lines.id, [...linked]) : undefined,
 			),
-		)
-		.orderBy(asc(entries.accountingDate), asc(lines.id));
+		),
+	);
 	// A verified processor payout already names the entry for its bank line.
 	for (const line of bankLines) {
 		if (!line.payoutEntry || matches.some((m) => m.transactionId === line.id))
@@ -299,28 +337,17 @@ async function preview(
 		(r) => r.type === "opening" && r.day <= startsOn,
 	);
 	requireBilling(
-		opening.length || (bank.zeroOpeningOn && bank.zeroOpeningOn <= startsOn),
+		prior ||
+			opening.length ||
+			(bank.zeroOpeningOn && bank.zeroOpeningOn <= startsOn),
 		"Record a verified opening balance before reconciling.",
 	);
-	const start =
-		prior?.statement.closing ??
-		total(opening.map((r) => (r.side === "debit" ? r.amount : -r.amount)));
-	const clearances = await tx
-		.selectDistinctOn([clearanceEvents.lineId])
-		.from(clearanceEvents)
-		.where(allowed)
-		.orderBy(asc(clearanceEvents.lineId), desc(clearanceEvents.revision));
+	const start = prior?.statement.closing ?? total(opening.map(signed));
+	const clearances = await latestClearances(tx, allowed);
 	const book: BookLine[] = recorded
 		.filter((r) => !used.has(r.id) && !opening.includes(r))
 		.map((row) => ({
-			id: row.id,
-			entryId: row.entryId,
-			amount: row.side === "debit" ? row.amount : -row.amount,
-			reference: row.reference,
-			type: row.type === "source" ? row.source : row.type,
-			party: "",
-			day: row.day,
-			reverses: row.reverses,
+			...bookLine(row),
 			later: row.day > endsOn,
 			clearedOn: clearances.find((c) => c.lineId === row.id)?.clearedOn ?? null,
 		}));
@@ -389,16 +416,19 @@ async function clear(
 	snapshot: (typeof history.$inferSelect)["snapshot"],
 	restore: boolean,
 ) {
-	for (const line of snapshot.book) {
-		if (!line.matched) continue;
+	const days = snapshot.book.flatMap((line) => {
+		if (!line.matched) return [];
 		const bank = snapshot.bank.find((b) => b.id === line.matched);
 		requireBilling(bank);
-		const day = restore ? (line.clearedOn ?? null) : bank.day;
-		const change =
-			await tx.execute(sql`insert into clearance_event (line_id,revision,cleared_on,actor_id,office_id)
- select ${line.id},coalesce((select max(revision) from clearance_event where line_id=${line.id}),0)+1,${day},${actor.userId},${actor.officeId ?? null} where ${allowed}`);
-		requireBilling(change.rowCount);
-	}
+		return [
+			{ id: line.id, day: restore ? (line.clearedOn ?? null) : bank.day },
+		];
+	});
+	const change =
+		await tx.execute(sql`insert into clearance_event (line_id,revision,cleared_on,actor_id,office_id)
+ select d.id,coalesce((select max(revision) from clearance_event where line_id=d.id),0)+1,d.day,${actor.userId},${actor.officeId ?? null}::uuid
+ from jsonb_to_recordset(${JSON.stringify(days)}::jsonb) d(id uuid,day date) where ${allowed}`);
+	requireBilling(change.rowCount === days.length);
 }
 export async function completeStatement(
 	tx: Tx,
@@ -442,6 +472,203 @@ export async function completeStatement(
 	await logChange(tx, actor, "reconciliation", id, "complete", {
 		bankId,
 		importId: importId ?? null,
+		evidenceId: evidenceId ?? null,
+	});
+}
+
+// Imported ledger rows that the earlier system had already seen clear. They
+// have no bank lines here, so they settle together, and only at a balance the
+// bank stated. Entries recorded in this application are never part of it.
+async function settle(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Settlement,
+) {
+	const { bankId, through, balance, evidenceId } = input;
+	const [bank] = await tx
+		.select()
+		.from(bankAccounts)
+		.where(and(allowed, eq(bankAccounts.id, bankId)));
+	requireBilling(bank, "Choose a bank register.");
+	if (evidenceId) await checkEvidence(tx, actor, allowed, evidenceId);
+	const previous = await activeStatements(tx, allowed, bankId);
+	const prior = previous[0];
+	requireBilling(
+		!prior || prior.endsOn < through,
+		`This register is reconciled through ${prior?.endsOn}. Choose a later date.`,
+	);
+	const activity = await bankActivity(tx, allowed, bankId);
+	const used = new Set([
+		...previous.flatMap((r) => r.statement.matches.flatMap((m) => m.lineIds)),
+		...activity.matches.map((m) => m.lineId),
+	]);
+	const reconciled = new Set(
+		previous.flatMap((r) => r.statement.matches.map((m) => m.transactionId)),
+	);
+	requireBilling(
+		!activity.rows.some(
+			(row) =>
+				!row.pending &&
+				(isOpen(row) || isUndecided(row)) &&
+				!reconciled.has(row.id) &&
+				row.occurredOn <= through,
+		),
+		"Bank lines are on file for these dates. Match them under a statement, or choose a date before the first of them.",
+	);
+	const recorded = (
+		await registerLines(
+			tx,
+			and(
+				allowed,
+				eq(lines.accountId, bank.accountId),
+				lte(entries.accountingDate, through),
+			),
+		)
+	).filter((r) => !used.has(r.id));
+	const opening = recorded.filter((r) => r.type === "opening");
+	const start = prior?.statement.closing ?? total(opening.map(signed));
+	const clearances = await latestClearances(tx, allowed);
+	const book = recorded
+		.filter((r) => r.type !== "opening")
+		.map((row) => ({
+			...bookLine(row),
+			clearedOn: clearances.find((c) => c.lineId === row.id)?.clearedOn ?? null,
+			eligible: row.imported && !row.undone && !row.reverses,
+		}));
+	const eligible = book.filter((line) => line.eligible);
+	requireBilling(
+		eligible.length,
+		"No imported ledger rows are waiting in this register through that date.",
+	);
+	const open = new Set(input.outstanding);
+	requireBilling(
+		input.outstanding.every((id) => eligible.some((line) => line.id === id)),
+		"A row left outstanding is no longer in this list. Review it again.",
+	);
+	const settled = eligible.filter((line) => !open.has(line.id));
+	const amount = total(settled.map((line) => line.amount));
+	return {
+		start,
+		startsOn: prior
+			? plusDays(prior.endsOn, 1)
+			: [eligible[0].day, bank.zeroOpeningOn ?? through].sort()[0],
+		lines: eligible.map(({ eligible: _eligible, ...line }) => line),
+		book: book.map(({ eligible: _eligible, ...line }) => line),
+		settled: settled.map((line) => line.id),
+		amount,
+		difference: total([balance, -start, -amount]),
+		digest: fingerprint({
+			input,
+			start,
+			settled: settled.map((line) => [line.id, line.amount]),
+		}),
+	};
+}
+// Registers that hold imported rows nobody has marked as cleared.
+export async function unsettled(tx: Tx, actor: Actor) {
+	const rows = await tx
+		.select({ id: bankAccounts.id })
+		.from(bankAccounts)
+		.where(
+			and(
+				can(actor, "accounting.view"),
+				sql`exists(select 1 from archive_record imported
+ join journal_line line on line.entry_id=imported.entry_id
+ join journal_entry entry on entry.id=line.entry_id and entry.kind<>'opening'
+ where imported.undone_at is null and line.account_id=${bankAccounts.accountId}
+ and not exists(select 1 from journal_entry r where r.reversal_of=entry.id)
+ and (select c.cleared_on from clearance_event c where c.line_id=line.id order by c.revision desc limit 1) is null)`,
+			),
+		);
+	return rows.map((row) => row.id);
+}
+export async function previewSettlement(
+	actor: Actor,
+	input: Settlement,
+	database: Pick<typeof db, "transaction"> = db,
+) {
+	return database.transaction(
+		async (tx) => {
+			const { book: _book, ...view } = await settle(
+				tx,
+				actor,
+				can(actor, "accounting.view"),
+				input,
+			);
+			return view;
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+// Kept as a completed statement without bank lines, so that the next statement
+// starts after it, and reopening it puts every row back.
+export async function completeSettlement(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	command: Extract<Command, { action: "settle" }>,
+) {
+	const { id, digest, basis, settlement } = command;
+	const [existing] = await tx
+		.select({ digest: history.digest })
+		.from(history)
+		.where(and(allowed, eq(history.id, id)));
+	if (existing) {
+		requireBilling(existing.digest === digest);
+		return;
+	}
+	const { bankId, through, balance, evidenceId } = settlement;
+	const view = await settle(tx, actor, allowed, settlement);
+	await checkUnlocked(tx, allowed, view.startsOn, through);
+	requireBilling(
+		view.digest === digest && !view.difference && view.settled.length,
+		"The register does not equal the bank balance. Nothing was settled.",
+	);
+	const statement: Reconciliation = {
+		bankId,
+		evidenceId,
+		startsOn: view.startsOn,
+		endsOn: through,
+		opening: view.start,
+		closing: balance,
+		matches: [{ transactionId: id, lineIds: view.settled }],
+	};
+	const snapshot = calculate(
+		statement,
+		[
+			{
+				id,
+				day: through,
+				description: `Imported history settled, ${view.settled.length} rows`,
+				amount: view.amount,
+			},
+		],
+		view.book,
+		view.start,
+		view.start,
+	);
+	requireBilling(snapshot && isBalanced(snapshot));
+	await tx.insert(history).values({
+		id,
+		digest,
+		bankId,
+		evidenceId,
+		startsOn: view.startsOn,
+		endsOn: through,
+		statement,
+		snapshot,
+		basis,
+		...provenance(actor),
+	});
+	await clear(tx, actor, allowed, snapshot, false);
+	await logChange(tx, actor, "reconciliation", id, "settle", {
+		bankId,
+		through,
+		balance,
+		rows: view.settled.length,
+		outstanding: settlement.outstanding.length,
+		basis,
 		evidenceId: evidenceId ?? null,
 	});
 }

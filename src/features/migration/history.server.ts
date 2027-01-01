@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	getTableColumns,
+	ilike,
+	isNull,
+	or,
+	sql,
+} from "drizzle-orm";
 import {
 	archiveRecords as archive,
 	association,
@@ -21,7 +31,13 @@ import {
 	store,
 } from "./files.server";
 import type { HistoryAction, Options, Result } from "./history-model";
-import { balancesAt, declare, declared, settles } from "./opening.server";
+import {
+	balancesAt,
+	declare,
+	declared,
+	settles,
+	yearsAt,
+} from "./opening.server";
 import { records } from "./records.server";
 import { roster } from "./roster.server";
 import { undo } from "./undo.server";
@@ -58,6 +74,7 @@ const receipt = (
 	snapshot: run.snapshot,
 	created: run.created,
 	blockers: [],
+	warnings: [],
 	rows: [],
 	postings: [],
 });
@@ -77,8 +94,13 @@ async function postings(
 			credit: sum("credit"),
 		})
 		.from(journalLines)
-		.innerJoin(archive, eq(archive.entryId, journalLines.entryId))
-		.where(and(permission(c.a, ["accounting.view"]), eq(archive.runId, runId)))
+		.where(
+			and(
+				permission(c.a, ["accounting.view"]),
+				// The rows of one invoice share its entry.
+				sql`exists(select 1 from ${archive} where ${archive.entryId}=${journalLines.entryId} and ${archive.runId}=${runId})`,
+			),
+		)
 		.groupBy(
 			journalLines.fundCode,
 			journalLines.accountCode,
@@ -182,6 +204,7 @@ export async function migrateHistory(
 				};
 				const batch = await { roster, records, accounts }[plan.type](c);
 				const { totals, rows, blockers, financial, signature } = batch;
+				const { warnings = [] } = batch;
 				if (financial && opening)
 					blockers.unshift(
 						"The opening is declared complete. Record later corrections in Billing or Accounting.",
@@ -202,9 +225,10 @@ export async function migrateHistory(
 					digest: source.digest,
 					options,
 					totals,
+					warnings,
 					signature,
 				});
-				const result = { totals, snapshot, blockers, rows };
+				const result = { totals, snapshot, blockers, warnings, rows };
 				if (input.kind === "rehearse") {
 					if (blockers.length)
 						return { ...result, id: null, created: null, postings: [] };
@@ -219,6 +243,11 @@ export async function migrateHistory(
 							confirmation.attachments === totals.attachments,
 						"Totals or sources changed. Rehearse again before applying.",
 					);
+					check(
+						!warnings.length || confirmation.accepted,
+						"Read and accept the points to check before applying.",
+					);
+					if (warnings.length) totals.accepted = warnings;
 				}
 				const [run] = await tx
 					.insert(runs)
@@ -245,7 +274,9 @@ export async function migrateHistory(
 						postings: await postings(c, run.id),
 					});
 				await tx.update(runs).set({ created }).where(eq(runs.id, run.id));
-				await audit(tx, a, "migration_run", run.id, "apply");
+				await audit(tx, a, "migration_run", run.id, "apply", {
+					accepted: warnings.length,
+				});
 				return receipt({ id: run.id, totals, snapshot, created });
 			},
 			{ isolationLevel: "serializable" },
@@ -293,9 +324,19 @@ export async function archiveData(db: Database, a: Actor, query: string) {
 						({ cents: _cents, ...account }) => account,
 					)
 				: [],
+		// For comparison only, with the yearly reports of the earlier system.
+		years:
+			grant.declare && !opening && basis?.strategy === "full" && basis.cutover
+				? await yearsAt(db, a, basis.cutover)
+				: [],
 		rows: await db
-			.select()
+			.select({
+				...getTableColumns(archive),
+				// Whether the source gave the ID, or only the row tells them apart.
+				numbered: sql<boolean>`not (${runs.options}->'plan'->>'type'='records' and not ${runs.options}->'plan'->'mapping' ? 'id')`,
+			})
 			.from(archive)
+			.innerJoin(runs, eq(runs.id, archive.runId))
 			.where(
 				and(
 					gate,

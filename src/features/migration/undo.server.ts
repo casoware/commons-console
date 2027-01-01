@@ -2,6 +2,7 @@ import {
 	and,
 	asc,
 	eq,
+	gt,
 	inArray,
 	isNotNull,
 	isNull,
@@ -25,6 +26,7 @@ import {
 	vendors,
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
+import { reliedOpening } from "../accounting/corrections.server";
 import { reverseEntry } from "../accounting/journal.server";
 import type { Tx } from "../billing/context.server";
 import { voidInvoice } from "../billing/invoices.server";
@@ -129,15 +131,19 @@ export async function undo(
 	const ids = rows.flatMap((r) => (r.entryId ? [r.entryId] : []));
 	let reversed = 0;
 	if (ids.length) {
+		// A query on one table writes its columns without the table, and inside
+		// these subqueries a bare id would be that of the inner table.
+		const entryId = sql.raw("journal_entry.id");
 		const entries = await tx
 			.select({
 				id: journalEntries.id,
 				day: journalEntries.accountingDate,
-				open: sql<boolean>`exists(select 1 from fiscal_period p where p.id=${journalEntries.periodId} and not p.locked) and not exists(select 1 from financial_close c where c.reopened_at is null and ${journalEntries.accountingDate} between c.starts_on and c.ends_on)`,
-				reversed: sql<boolean>`exists(select 1 from journal_entry r where r.reversal_of=${journalEntries.id})`,
-				bank: sql<boolean>`exists(select 1 from journal_line l where l.entry_id=${journalEntries.id} and (
+				open: sql<boolean>`exists(select 1 from fiscal_period p where p.id=journal_entry.period_id and not p.locked) and not exists(select 1 from financial_close c where c.reopened_at is null and journal_entry.accounting_date between c.starts_on and c.ends_on)`,
+				reversed: sql<boolean>`exists(select 1 from journal_entry r where r.reversal_of=${entryId})`,
+				bank: sql<boolean>`exists(select 1 from journal_line l where l.entry_id=${entryId} and (
  exists(select 1 from bank_match m where m.line_id=l.id and m.released_at is null)
  or (select c.cleared_on from clearance_event c where c.line_id=l.id order by c.revision desc limit 1) is not null))`,
+				relied: reliedOpening(entryId),
 			})
 			.from(journalEntries)
 			.where(and(gate, inArray(journalEntries.id, ids)));
@@ -148,7 +154,11 @@ export async function undo(
 		);
 		check(
 			entries.every((r) => !r.bank),
-			"An entry of this batch is matched to the bank. Release that match first.",
+			"An entry of this batch is matched to the bank or settled. Release the match, or reopen the reconciliation, first.",
+		);
+		check(
+			entries.every((r) => !r.relied),
+			"A completed reconciliation starts from a balance of this batch. Reopen that reconciliation first.",
 		);
 		const bills = rows.flatMap((r) => (r.invoiceId ? [r.invoiceId] : []));
 		const [paid] = await tx
@@ -175,6 +185,7 @@ export async function undo(
 				and(
 					gate,
 					inArray(receipts.id, held),
+					gt(receipts.creditDelta, 0),
 					sql`exists(select 1 from billing_receipt s where s.credit_delta<0 and s.reversal_id is null and s.payer_id=${receipts.payerId} and s.fund_id=${receipts.fundId} and s.property_id is not distinct from ${receipts.propertyId})`,
 				),
 			)
@@ -184,9 +195,12 @@ export async function undo(
 			"A credit of this batch was applied or refunded. Reverse that first.",
 		);
 		const reference = `Undo import · ${reason}`.slice(0, 120);
+		const handled = new Set<string>();
 		for (const row of rows) {
 			const entry = row.entryId && byId.get(row.entryId);
-			if (!entry || entry.reversed) continue;
+			// The rows of one invoice share its entry.
+			if (!entry || entry.reversed || handled.has(entry.id)) continue;
+			handled.add(entry.id);
 			const correction = { accountingDate: entry.day, reason: reference };
 			if (row.invoiceId)
 				await voidInvoice(tx, a, {

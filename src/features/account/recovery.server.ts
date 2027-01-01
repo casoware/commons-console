@@ -93,7 +93,7 @@ export async function recoveryOptions(a: Actor, database: Database = db) {
 	return { targets, evidence, activeRequests };
 }
 async function deliver(email: string, token: string) {
-	const url = new URL("/", env.APP_BASE_URL);
+	const url = new URL("/sign-in", env.APP_BASE_URL);
 	url.hash = new URLSearchParams({ recover: token }).toString();
 	const result = await getApplicationEmail().sendEmail({
 		to: [{ address: email }],

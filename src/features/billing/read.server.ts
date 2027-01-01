@@ -4,12 +4,15 @@ import {
 	desc,
 	eq,
 	getTableColumns,
+	inArray,
 	isNotNull,
 	isNull,
+	or,
 	type SQL,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "#/db";
 import {
 	archiveRecords,
@@ -19,6 +22,7 @@ import {
 	funds,
 	journalEntries,
 	ledgerAccounts,
+	propertyRelationships as links,
 	migrationRuns,
 	people,
 	user,
@@ -50,6 +54,9 @@ export function homeBilling(
 	property: SQLWrapper,
 	issue: SQLWrapper,
 	recorded: SQLWrapper = invoices.createdAt,
+	// Who the record names. They see it even if it is older than their
+	// ownership, because they are the one asked to pay it.
+	named?: SQLWrapper,
 ) {
 	return sql<boolean>`${canViewHome(actor, property)} and exists(
  select 1 from home_invitation consent
@@ -60,12 +67,27 @@ export function homeBilling(
  and permission.starts_at<=statement_timestamp() and (permission.ends_at is null or permission.ends_at>statement_timestamp())
  and holder.role in ('owner','representative') and holder.property_id=${property}
  and not exists(select 1 from title_participant t join title_change sale on sale.id=t.transfer_id where t.relationship_id=holder.id and t.role='incoming' and sale.created_at>${recorded})
- and holder.starts_on<=${issue} and holder.starts_on<=${today} and (holder.ends_on is null or holder.ends_on>${today}))`;
+ and (holder.starts_on<=${issue} or ${named ? sql`holder.person_id=${named}` : sql`false`}) and holder.starts_on<=${today} and (holder.ends_on is null or holder.ends_on>${today}))`;
 }
 
-// Payments taken before the move to this application. They are history: no
-// receipt, no allocation and no deposit stands behind them here.
-export function importedPayments(tx: Pick<Tx, "select">, visible: SQL) {
+// An invoice of a home, for the residents who share it and for the person billed.
+export const homeInvoice = (actor: Actor) =>
+	homeBilling(
+		actor,
+		invoices.propertyId,
+		invoices.issueDate,
+		invoices.createdAt,
+		invoices.payerId,
+	);
+
+// Payments taken before the move to this application. They are
+// history. Under full history one may also settle imported charges through a
+// receipt, while the cash stays with the imported ledger row it is matched to.
+const ledgerRows = alias(archiveRecords, "ledger_row");
+export function importedPayments(
+	tx: Pick<Tx, "select">,
+	visible: SQL | undefined,
+) {
 	return tx
 		.select({
 			id: archiveRecords.id,
@@ -74,10 +96,35 @@ export function importedPayments(tx: Pick<Tx, "select">, visible: SQL) {
 			date: archiveRecords.day,
 			amount: archiveRecords.cents,
 			label: archiveRecords.label,
-			reference: archiveRecords.external,
+			// Empty when the file gave no ID of its own.
+			reference: sql<string>`case when ${migrationRuns.options}->'plan'->'mapping' ? 'id' then ${archiveRecords.external} else '' end`,
 			details: archiveRecords.details,
+			personId: archiveRecords.personId,
+			payer: people.name,
+			// A payer the source names and no record here matches.
+			payerName: archiveRecords.payerName,
+			receiptId: receipts.id,
+			applied: receipts.amount,
+			ledger: {
+				date: ledgerRows.day,
+				label: ledgerRows.label,
+				amount: ledgerRows.cents,
+				reference: ledgerRows.external,
+			},
+			ledgerBasis: archiveRecords.ledgerBasis,
+			// Only full history has a ledger to compare with.
+			compared: sql<boolean>`${migrationRuns.options}->'plan'->>'payments'='ledger'`,
 		})
 		.from(archiveRecords)
+		.leftJoin(people, eq(people.id, archiveRecords.personId))
+		.leftJoin(ledgerRows, eq(ledgerRows.id, archiveRecords.ledgerId))
+		.leftJoin(
+			receipts,
+			and(
+				eq(receipts.id, archiveRecords.receiptId),
+				isNull(receipts.reversalId),
+			),
+		)
 		.innerJoin(migrationRuns, eq(migrationRuns.id, archiveRecords.runId))
 		.where(
 			and(
@@ -89,17 +136,32 @@ export function importedPayments(tx: Pick<Tx, "select">, visible: SQL) {
 		)
 		.orderBy(desc(archiveRecords.day), asc(archiveRecords.external));
 }
-// A resident sees the payments of their own profile for a home they may view.
+// A resident sees the payments of their own profile for a home they may view,
+// and those of the home that name nobody.
 export const ownImported = (actor: Actor) =>
-	sql<boolean>`${homeBilling(
-		actor,
-		archiveRecords.propertyId,
-		archiveRecords.day,
-		migrationRuns.createdAt,
-	)} and ${ownsProfile(actor, archiveRecords.personId)}`;
+	and(
+		homeBilling(
+			actor,
+			archiveRecords.propertyId,
+			archiveRecords.day,
+			migrationRuns.createdAt,
+			archiveRecords.personId,
+		),
+		or(
+			ownsProfile(actor, archiveRecords.personId),
+			and(
+				isNull(archiveRecords.personId),
+				isNull(archiveRecords.payerName),
+				// The person ID of the source names somebody too.
+				isNull(archiveRecords.person),
+			),
+		),
+	);
+// An imported payment that settled charges shows once, as the payment.
+export const ownReceipt = sql<boolean>`not exists(select 1 from archive_record source where source.receipt_id=${receipts.id} and source.category='payment')`;
 
 export async function residentBilling(actor: Actor) {
-	const visible = sql<boolean>`${homeBilling(actor, invoices.propertyId, invoices.issueDate)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
+	const visible = sql<boolean>`${homeInvoice(actor)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
 	return db.transaction(
 		async (tx) => {
 			const rows = await balances(tx, visible);
@@ -130,17 +192,20 @@ export async function residentBilling(actor: Actor) {
 						),
 						ownsProfile(actor, receipts.payerId),
 						isNull(receipts.reversalId),
+						ownReceipt,
 					),
 				);
 			return {
 				payments,
 				imported: (await importedPayments(tx, ownImported(actor))).map(
-					({ id, propertyId, date, amount, label }) => ({
+					({ id, propertyId, date, amount, label, personId }) => ({
 						id,
 						propertyId,
 						date,
 						amount: amount ?? 0,
-						label,
+						// The text of a payment that names nobody may say more than the
+						// home should see.
+						label: personId ? label : "Payment received",
 					}),
 				),
 				rows: rows.map((row) => ({
@@ -160,6 +225,19 @@ export async function residentBilling(actor: Actor) {
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
 }
+
+// The people a payment for each home can belong to, past owners included.
+export const homePayers = (tx: Tx, allowed: SQL<boolean>) =>
+	tx
+		.selectDistinct({
+			propertyId: links.propertyId,
+			id: people.id,
+			name: people.name,
+		})
+		.from(links)
+		.innerJoin(people, eq(people.id, links.personId))
+		.where(and(allowed, inArray(links.role, ["owner", "representative"])))
+		.orderBy(asc(people.name), asc(people.id));
 
 export async function readBilling(actor: Actor) {
 	const view = can(actor, "accounting.view");
@@ -240,6 +318,10 @@ export async function readBilling(actor: Actor) {
 					.where(view)
 					.orderBy(desc(receipts.createdAt)),
 				imported: await importedPayments(tx, view),
+				payers: await homePayers(
+					tx,
+					sql<boolean>`${view} and ${can(actor, "accounting.correct")}`,
+				),
 				allocations: await tx.select().from(allocations).where(view),
 				deliveries: await tx
 					.select()
@@ -268,7 +350,7 @@ export async function paymentInstructions(actor: Actor, id: string) {
 	return db.transaction(async (tx) => {
 		const [bill] = await balances(
 			tx,
-			sql<boolean>`${homeBilling(actor, invoices.propertyId, invoices.issueDate)} and ${isNotNull(invoices.entryId)} and ${isNull(invoices.voidEntryId)}`,
+			sql<boolean>`${homeInvoice(actor)} and ${isNotNull(invoices.entryId)} and ${isNull(invoices.voidEntryId)}`,
 			[id],
 		);
 		requireBilling(
@@ -278,12 +360,7 @@ export async function paymentInstructions(actor: Actor, id: string) {
 		const [reservation] = await tx
 			.select({ held: pending() })
 			.from(invoices)
-			.where(
-				and(
-					homeBilling(actor, invoices.propertyId, invoices.issueDate),
-					eq(invoices.id, id),
-				),
-			);
+			.where(and(homeInvoice(actor), eq(invoices.id, id)));
 		requireBilling(reservation);
 		return {
 			pending: reservation.held,

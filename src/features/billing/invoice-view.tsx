@@ -29,18 +29,23 @@ export function Invoices({ books, save, deliver }: Screen) {
 			: (new URLSearchParams(window.location.search).get("invoice") ?? ""),
 	);
 	const found = finder(filter);
+	const [voided, setVoided] = useState(() =>
+		books.invoices.some((row) => row.id === filter && row.voidEntryId),
+	);
+	const hidden = books.invoices.filter((row) => row.voidEntryId).length;
 	const matches = books.invoices.filter(
 		(row) =>
-			found(row.snapshot.recipient.name, row.snapshot.property) ||
-			[
-				row.id,
-				row.displayNumber,
-				row.snapshot.recipient.name,
-				row.snapshot.property,
-			]
-				.join(" ")
-				.toLowerCase()
-				.includes(filter.trim().toLowerCase()),
+			(voided || !row.voidEntryId) &&
+			(found(row.snapshot.recipient.name, row.snapshot.property) ||
+				[
+					row.id,
+					row.displayNumber,
+					row.snapshot.recipient.name,
+					row.snapshot.property,
+				]
+					.join(" ")
+					.toLowerCase()
+					.includes(filter.trim().toLowerCase())),
 	);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [editing, setEditing] = useState("");
@@ -59,6 +64,16 @@ export function Invoices({ books, save, deliver }: Screen) {
 					onChange={(event) => setFilter(event.target.value)}
 				/>
 			</label>
+			{hidden > 0 && (
+				<label className="block">
+					<input
+						type="checkbox"
+						checked={voided}
+						onChange={(event) => setVoided(event.target.checked)}
+					/>{" "}
+					Show voided invoices · {hidden}
+				</label>
+			)}
 			<p>
 				Outstanding ·{" "}
 				{formatAmount(

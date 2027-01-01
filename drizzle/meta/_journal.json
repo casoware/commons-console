@@ -362,8 +362,22 @@
     {
       "idx": 51,
       "version": "7",
-      "when": 1798776065884,
-      "tag": "0051_address_first",
+      "when": 1798775766758,
+      "tag": "0051_community_site",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798777380669,
+      "tag": "0052_import_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798777791675,
+      "tag": "0053_address_first",
       "breakpoints": true
     }
   ]

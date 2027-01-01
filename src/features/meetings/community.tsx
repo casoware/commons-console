@@ -22,9 +22,7 @@ export function Community({ data }: { data: Data }) {
 			{data.notices.map((row) => (
 				<article
 					key={row.id}
-					className={
-						panel + (row.urgent ? " border-l-4 border-l-amber-600" : "")
-					}
+					className={panel + (row.urgent ? " border-l-4 border-l-warning" : "")}
 				>
 					<p className="text-xs font-medium uppercase tracking-wider">
 						{row.pinned && "Pinned · "}

@@ -14,6 +14,7 @@ import {
 	type Screen,
 	value,
 } from "./controls";
+import { ImportedPayment, nameless } from "./imported";
 import { receiptKinds, total } from "./model";
 
 function Undo({
@@ -141,6 +142,9 @@ export function Payments({ books, save, deliver }: Screen) {
 			)
 			.map((r) => r.creditDelta),
 	);
+	// An imported payment that settled charges shows once, in its own list.
+	const shown = new Set(books.imported.flatMap((row) => row.receiptId ?? []));
+	const receipts = books.receipts.filter((row) => !shown.has(row.id));
 	return (
 		<>
 			{(books.access.post || books.access.correct) && (
@@ -336,8 +340,8 @@ export function Payments({ books, save, deliver }: Screen) {
 					</button>
 				</form>
 			)}
-			<Imported books={books} />
-			{books.receipts.map((row) => (
+			<Imported books={books} save={save} />
+			{receipts.map((row) => (
 				<article key={row.id} className={card}>
 					<h2 className="font-semibold">
 						{row.payer.name} · {formatAmount(row.amount)} ·{" "}
@@ -403,11 +407,26 @@ export function Payments({ books, save, deliver }: Screen) {
 }
 
 // Payments the association took before it moved here.
-function Imported({ books }: { books: Books }) {
+const views = {
+	"": "All payments",
+	untied: "Not matched to the ledger",
+	tied: "Matched to the ledger",
+	nameless: "Payer not recorded",
+};
+function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 	const [home, setHome] = useState("");
+	const [view, setView] = useState<keyof typeof views>("");
 	const [count, setCount] = useState(50);
 	const rows = books.imported.filter(
-		(row) => !home || (row.propertyId ?? "none") === home,
+		(row) =>
+			(!home || (row.propertyId ?? "none") === home) &&
+			(!view ||
+				(view === "nameless"
+					? nameless(row)
+					: row.compared && !row.ledger === (view === "untied"))),
+	);
+	const open = rows.filter(
+		(row) => nameless(row) && !row.payerName && row.propertyId,
 	);
 	if (!books.imported.length) return null;
 	const street = new Map(
@@ -428,43 +447,110 @@ function Imported({ books }: { books: Books }) {
 				Imported payment history · {books.imported.length}
 			</summary>
 			<div className="mt-3 space-y-3">
-				<label className="block">
-					Property
-					<select
-						className={input}
-						value={home}
-						onChange={(event) => {
-							setHome(event.target.value);
-							setCount(50);
-						}}
-					>
-						<option value="">All properties</option>
-						{[...homes]
-							.sort((a, b) => a[1].localeCompare(b[1]))
-							.map(([id, label]) => (
-								<option key={id} value={id}>
-									{label}
-								</option>
-							))}
-					</select>
-				</label>
+				<div className={grid}>
+					<label className="block">
+						Show
+						<select
+							className={input}
+							value={view}
+							onChange={(event) => {
+								setView(event.target.value as keyof typeof views);
+								setCount(50);
+							}}
+						>
+							{Object.entries(views)
+								.filter(
+									([id]) =>
+										!["tied", "untied"].includes(id) ||
+										books.imported.some((row) => row.compared),
+								)
+								.map(([id, label]) => (
+									<option key={id} value={id}>
+										{label}
+									</option>
+								))}
+						</select>
+					</label>
+					<label className="block">
+						Property
+						<select
+							className={input}
+							value={home}
+							onChange={(event) => {
+								setHome(event.target.value);
+								setCount(50);
+							}}
+						>
+							<option value="">All properties</option>
+							{[...homes]
+								.sort((a, b) => a[1].localeCompare(b[1]))
+								.map(([id, label]) => (
+									<option key={id} value={id}>
+										{label}
+									</option>
+								))}
+						</select>
+					</label>
+				</div>
 				<p className="tabular-nums">
-					{rows.length} payments ·{" "}
+					{rows.length} {rows.length === 1 ? "payment" : "payments"} ·{" "}
 					{formatAmount(total(rows.map((row) => row.amount ?? 0)))}
 				</p>
+				{books.access.correct && open.length > 0 && (
+					<button
+						type="button"
+						className={button}
+						title="Payments of a home with one owner on the day of the payment"
+						onClick={() =>
+							save({
+								action: "assign",
+								ids: open.slice(0, 1000).map((row) => row.id),
+							})
+						}
+					>
+						Record the only owner as payer where there is one ·{" "}
+						{Math.min(open.length, 1000)}
+					</button>
+				)}
 				<ul className="divide-y">
 					{rows.slice(0, count).map((row) => (
-						<li key={row.id} className="py-2">
-							<span className="tabular-nums">
-								{row.date} · {formatAmount(row.amount ?? 0)}
-							</span>{" "}
-							· {homes.get(row.propertyId ?? "none")} · {row.label} ·{" "}
-							{row.reference}
-							{row.details && ` · ${row.details}`}{" "}
-							<span className="rounded-md border px-1.5 py-0.5 text-xs">
-								Imported
-							</span>
-						</li>
+						<ImportedPayment
+							key={row.id}
+							row={row}
+							home={homes.get(row.propertyId ?? "none")}
+							payers={books.payers}
+							save={save}
+						>
+							{row.receiptId && (
+								<>
+									{books.invoices.flatMap((invoice) => {
+										const cents = total(
+											books.allocations
+												.filter(
+													(r) =>
+														r.receiptId === row.receiptId &&
+														r.invoiceId === invoice.id,
+												)
+												.map((r) => r.cents),
+										);
+										return cents
+											? [
+													<p key={invoice.id}>
+														{invoice.displayNumber} · {formatAmount(cents)}
+													</p>,
+												]
+											: [];
+									})}
+									{books.access.correct && (
+										<Correction
+											action="reverse"
+											id={row.receiptId}
+											save={save}
+										/>
+									)}
+								</>
+							)}
+						</ImportedPayment>
 					))}
 				</ul>
 				{rows.length > count && (

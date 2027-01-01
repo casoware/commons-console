@@ -57,6 +57,7 @@ export async function feed(db: Database, a: Actor | null) {
 			kind: n.kind,
 			pinned: n.pinned,
 			urgent: n.urgent,
+			startsAt: n.startsAt,
 			expiresAt: n.expiresAt,
 		})
 		.from(n)

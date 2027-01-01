@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	type AnyPgColumn,
 	bigint,
 	boolean,
 	check,
@@ -162,6 +163,19 @@ export const archiveRecords = pgTable(
 		entryId: uuid("entry_id").references(() => journalEntries.id),
 		invoiceId: uuid("invoice_id").references(() => invoices.id),
 		receiptId: uuid("receipt_id").references(() => receipts.id),
+		// Rows of one home with the same invoice number or period belong together.
+		groupKey: text("group_key"),
+		// The amount is what was billed, and imported payments reduce it. The open
+		// amount is what the source still showed as owed.
+		billed: boolean("billed").notNull().default(false),
+		openCents: bigint("open_cents", { mode: "number" }),
+		// The payer as the source names them, when no person here matches.
+		payerName: text("payer_name"),
+		// The imported ledger row that already holds the money of this payment.
+		ledgerId: uuid("ledger_id").references(
+			(): AnyPgColumn => archiveRecords.id,
+		),
+		ledgerBasis: text("ledger_basis", { enum: ["named", "matched"] }),
 		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 		resolvedBy: text("resolved_by").references(() => user.id),
 		resolution: text("resolution"),
@@ -176,5 +190,12 @@ export const archiveRecords = pgTable(
 		index("archive_run").on(t.runId),
 		index("archive_attachment").on(t.attachmentId),
 		index("archive_property").on(t.propertyId, t.category),
+		index("archive_ledger").on(t.ledgerId),
+		index("archive_invoice").on(t.invoiceId),
+		index("archive_receipt").on(t.receiptId),
+		check(
+			"archive_ledger_basis",
+			sql`(${t.ledgerId} is null)=(${t.ledgerBasis} is null)`,
+		),
 	],
 );

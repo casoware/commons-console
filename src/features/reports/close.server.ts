@@ -27,7 +27,12 @@ import { plusDays } from "../payments/model";
 import { hasHome, today } from "../properties/access.server";
 import { rights } from "../vendors/rights.server";
 import type { Command, period } from "./model";
-import { completeStatement, reopenStatement } from "./reconciliation.server";
+import {
+	completeSettlement,
+	completeStatement,
+	reopenStatement,
+	unsettled,
+} from "./reconciliation.server";
 import { buildReport } from "./reports.server";
 import { closings, reconciliations } from "./schema";
 
@@ -75,7 +80,7 @@ export async function overview(actor: Actor) {
 			.from(closings)
 			.where(view(actor))
 			.orderBy(desc(closings.createdAt));
-		return { access, history, archive };
+		return { access, history, archive, waiting: await unsettled(tx, actor) };
 	});
 }
 export async function memberPackets(actor: Actor) {
@@ -161,7 +166,7 @@ export async function financialChange(actor: Actor, command: Command) {
 				? authorize(actor, "publish")
 				: command.action === "approve"
 					? authorize(actor, "approve")
-					: command.action === "reconcile"
+					: command.action === "reconcile" || command.action === "settle"
 						? authorize(actor, "correct")
 						: sql<boolean>`${authorize(actor, "correct")} and ${can(actor, "accounting.approve")}`;
 		const { today: day } = await lockBilling(tx, allowed);
@@ -170,6 +175,11 @@ export async function financialChange(actor: Actor, command: Command) {
 			requireBilling(command.statement.endsOn <= day);
 			await completeStatement(tx, actor, allowed, command);
 			return "Reconciliation saved.";
+		}
+		if (action === "settle") {
+			requireBilling(command.settlement.through <= day);
+			await completeSettlement(tx, actor, allowed, command);
+			return "Imported history settled.";
 		}
 		if (action === "reopen" && command.target === "reconciliation") {
 			await reopenStatement(tx, actor, allowed, id, command.reason);

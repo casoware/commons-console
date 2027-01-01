@@ -1,0 +1,139 @@
+/*
+ * Shapes and control states of the Salt City Orange theme. Every colour comes
+ * from the tokens in theme.css. Another theme brings its own file, and nothing
+ * here applies unless the page names this one.
+ */
+[data-theme="salt-city-orange"] {
+	--sco-rule: linear-gradient(
+		color-mix(in oklab, var(--border) 62%, transparent) 0 0
+	);
+	--sco-peg: linear-gradient(var(--input) 0 0);
+	--sco-lead: var(--foreground);
+	--sco-clear: color-mix(in oklab, var(--chart-2) 16%, var(--card));
+	/* Leaded panes between two cames, in a 156px repeat. */
+	--sco-panes:
+		linear-gradient(
+			var(--sco-lead) 0 1px,
+			transparent 1px calc(100% - 1px),
+			var(--sco-lead) calc(100% - 1px)
+		),
+		repeating-linear-gradient(
+			90deg,
+			var(--sco-lead) 0 1px,
+			var(--sco-clear) 1px 40px,
+			var(--sco-lead) 40px 41px,
+			var(--chart-2) 41px 53px,
+			var(--sco-lead) 53px 54px,
+			var(--sco-clear) 54px 72px,
+			var(--sco-lead) 72px 73px,
+			var(--primary) 73px 84px,
+			var(--sco-lead) 84px 85px,
+			var(--sco-clear) 85px 103px,
+			var(--sco-lead) 103px 104px,
+			var(--chart-3) 104px 116px,
+			var(--sco-lead) 116px 117px,
+			var(--sco-clear) 117px 156px
+		);
+}
+
+[data-theme="salt-city-orange"].dark {
+	--sco-lead: var(--input);
+}
+
+/* The band of leaded glass under a page header. */
+[data-theme="salt-city-orange"] .theme-strip {
+	padding-bottom: 6px;
+	background-image: var(--sco-panes);
+	background-position: bottom left;
+	background-size: 100% 6px;
+	background-repeat: no-repeat;
+}
+
+[data-theme="salt-city-orange"] :is(h1, h2:not(.uppercase, .sr-only)) {
+	font-family: var(--font-serif);
+	font-weight: 700;
+	letter-spacing: -0.025em;
+}
+
+/* One rule runs around each panel and a square peg pins every corner. */
+[data-theme="salt-city-orange"]
+	:is(
+		.theme-panel,
+		.border.bg-card:is(.rounded-xl, .rounded-2xl):not(.divide-y)
+	) {
+	background-image:
+		var(--sco-peg), var(--sco-peg), var(--sco-peg), var(--sco-peg),
+		var(--sco-rule), var(--sco-rule), var(--sco-rule), var(--sco-rule);
+	background-repeat: no-repeat;
+	background-position:
+		4px 4px,
+		calc(100% - 4px) 4px,
+		4px calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 4px),
+		50% 6px,
+		50% calc(100% - 6px),
+		6px 50%,
+		calc(100% - 6px) 50%;
+	background-size:
+		5px 5px,
+		5px 5px,
+		5px 5px,
+		5px 5px,
+		calc(100% - 22px) 1px,
+		calc(100% - 22px) 1px,
+		1px calc(100% - 22px),
+		1px calc(100% - 22px);
+	box-shadow: var(--shadow-sm);
+}
+
+/* The current item is a lit window: an orange post, a gap and a thin rule. */
+[data-theme="salt-city-orange"] .workspace-link[aria-current="page"] {
+	box-shadow:
+		inset 4px 0 var(--primary),
+		inset 6px 0 var(--sidebar-accent),
+		inset 7px 0 var(--primary-ink);
+}
+
+[data-theme="salt-city-orange"] .site-link[aria-current="page"] {
+	box-shadow:
+		inset 0 -3px var(--primary),
+		inset 0 -4px var(--card),
+		inset 0 -5px var(--primary-ink);
+}
+
+[data-theme="salt-city-orange"] :is(a, button).bg-primary {
+	--sco-edge: color-mix(
+		in oklab,
+		var(--primary) 34%,
+		var(--primary-foreground)
+	);
+	--sco-glint: color-mix(in oklab, var(--primary) 62%, white);
+	border: 1px solid var(--sco-edge);
+	font-weight: 700;
+	box-shadow:
+		inset 0 1px var(--sco-glint),
+		0 2px var(--sco-edge);
+}
+
+[data-theme="salt-city-orange"]
+	:is(a, button).bg-primary:is(:hover, :focus-visible):not(:disabled) {
+	opacity: 1;
+	background-color: color-mix(in oklab, var(--primary) 90%, white);
+	box-shadow:
+		inset 0 0 0 2px var(--primary),
+		inset 0 0 0 3px var(--primary-foreground),
+		0 2px var(--sco-edge);
+}
+
+[data-theme="salt-city-orange"]
+	:is(a, button).bg-primary:active:not(:disabled) {
+	box-shadow: inset 0 2px var(--sco-edge);
+	transform: translateY(2px);
+}
+
+@media print {
+	[data-theme="salt-city-orange"] .theme-strip {
+		padding-bottom: 0;
+		background-image: none;
+	}
+}

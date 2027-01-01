@@ -14,10 +14,16 @@ import {
 	panel,
 	primary,
 } from "#/features/site/published";
-export const Route = createFileRoute("/forms/$id")({ component: FormView });
+import { PublicScreen } from "#/features/site/shell";
+import { siteFrame } from "#/features/site/site.functions";
+export const Route = createFileRoute("/forms/$id")({
+	loader: () => siteFrame(),
+	component: FormView,
+});
 type Form = NonNullable<Awaited<ReturnType<typeof openForm>>>;
 function FormView() {
 	const { id } = Route.useParams();
+	const frame = Route.useLoaderData();
 	const page = useQuery({
 		queryKey: ["intake", id],
 		queryFn: () => openForm({ data: id }),
@@ -26,11 +32,15 @@ function FormView() {
 		gcTime: 0,
 	});
 	return (
-		<main className="mx-auto max-w-2xl space-y-4 p-4 [overflow-wrap:anywhere]">
-			<div className="flex flex-wrap gap-4 text-sm font-medium">
-				<Link to="/">Home</Link>
-				<Link to="/app/forms">My forms</Link>
-			</div>
+		<PublicScreen frame={frame} narrow>
+			{frame.signedIn && (
+				<Link
+					className="text-sm font-medium text-primary hover:underline"
+					to="/app/forms"
+				>
+					My forms
+				</Link>
+			)}
 			{page.isPending ? (
 				<p role="status">Loading…</p>
 			) : !page.data ? (
@@ -38,7 +48,7 @@ function FormView() {
 			) : (
 				<Questionnaire key={page.data.id} form={page.data} />
 			)}
-		</main>
+		</PublicScreen>
 	);
 }
 const result = z.discriminatedUnion("ok", [

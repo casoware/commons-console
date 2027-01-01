@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { input, primary } from "../accounting/style";
-import { choices } from "./cells";
+import { choices, translated } from "./cells";
 import {
 	type Data,
 	DateFormat,
@@ -37,18 +37,31 @@ const first: Column[] = [
 	"charge",
 ];
 const posting: Column[] = ["fund", "offset", "debit", "credit"];
-const more: Column[] = [
+const charge: Column[] = [
+	"invoice",
+	"open",
 	"late",
+	"lateAccount",
 	"legal",
-	"lot",
-	"person",
-	"details",
-	"attachment",
-	"cents",
+	"legalAccount",
 ];
+const moves: Column[] = ["bank", "contra", "inflow", "outflow"];
+const receipt: Column[] = ["invoice", "deposit", "contra"];
+const more: Column[] = ["lot", "person", "details", "attachment", "cents"];
 const hints: Partial<Record<Column, string>> = {
 	category: "Choose what each word means, or one type for every row.",
-	id: "Must differ from row to row, for example the invoice number.",
+	id: "Must differ from row to row, for example the invoice number. Without it, a row is known by its place in the file.",
+	amount: "For bank rows, money out has a minus sign.",
+	invoice:
+		"Rows of one home with the same value become one invoice. On a payment, the invoice it pays. A date counts as its year.",
+	open: "What the earlier system still shows as owed. Payments never reduce the charge below it.",
+	bank: "The bank account the money moved in or out of.",
+	contra:
+		"Choose an account for each category. Use one transfer account for both sides of a transfer. For payments, the account the ledger used when no ledger row matches.",
+	inflow: "Only if the file has separate columns for money in and money out.",
+	deposit: "If the file says which ledger row holds the payment.",
+	lateAccount: "Late fees post here on every basis.",
+	legalAccount: "Legal cost posts here on every basis.",
 	due: "Used as the date if the file has only a due date.",
 	charge: "Everything is an assessment if this is not in the file.",
 	offset: "An equity account, for agreed opening balances.",
@@ -56,6 +69,14 @@ const hints: Partial<Record<Column, string>> = {
 	credit: "For full history: the income account, or the account credited.",
 	attachment: "The name of a supporting file you added with this export.",
 	cents: "Use this only if the file gives whole cents.",
+};
+
+// The kind of account a field takes, where only one makes sense.
+const only: Record<string, string> = {
+	offset: "equity",
+	bank: "asset",
+	lateAccount: "income",
+	legalAccount: "income",
 };
 
 export function RecordsForm({
@@ -98,6 +119,8 @@ export function RecordsForm({
 	);
 	const [dates, setDates] = useState<DateOrder>(before?.dates ?? "iso");
 	const [several, setSeveral] = useState(before?.several === "first");
+	const [billed, setBilled] = useState(before?.billed === true);
+	const [payments, setPayments] = useState<string>(before?.payments ?? "");
 	const [strategy, setStrategy] = useState<string>(prior?.strategy ?? "");
 	const [cutover, setCutover] = useState(prior?.cutover ?? "");
 	const [agreement, setAgreement] = useState(prior?.agreement ?? "");
@@ -108,6 +131,17 @@ export function RecordsForm({
 	}>();
 	const { sheet, header, mapping } = table;
 	const trial = useTrial(id, { source: id, sheet, header, dates, mapping });
+	const full = (basis?.strategy ?? strategy) === "full";
+	// The record types in this sheet, by the words as they are translated now.
+	const kind = mapping.category;
+	const types = new Set(
+		[
+			...(typeof kind === "object"
+				? [kind.otherwise, ...Object.values(kind.values ?? {})]
+				: []),
+			...(trial?.result?.fields.category?.words.map((w) => w.value) ?? []),
+		].filter((type) => type && type !== "skip"),
+	);
 	const lists: Partial<Record<Column, Record<string, string>>> = {
 		category: choices.category,
 		charge: choices.charge,
@@ -115,16 +149,16 @@ export function RecordsForm({
 			data.funds.map((f) => [f.code, `${f.code} ${f.name}`]),
 		),
 		...Object.fromEntries(
-			["offset", "debit", "credit"].map((field) => [
-				field,
-				Object.fromEntries(
-					data.accounts
-						.filter(
-							(a) => !a.control && (field !== "offset" || a.kind === "equity"),
-						)
-						.map((a) => [a.code, `${a.code} ${a.name}`]),
-				),
-			]),
+			translated
+				.slice(1)
+				.map((field) => [
+					field,
+					Object.fromEntries(
+						data.accounts
+							.filter((a) => !a.control && (only[field] ?? a.kind) === a.kind)
+							.map((a) => [a.code, `${a.code} ${a.name}`]),
+					),
+				]),
 		),
 	};
 	async function rehearse(rows = table.rows) {
@@ -141,6 +175,8 @@ export function RecordsForm({
 				mapping,
 				...(rows.length ? { rows } : {}),
 				...(several ? { several: "first" } : {}),
+				...(full && billed && types.has("invoice") ? { billed } : {}),
+				...(full && payments && types.has("payment") ? { payments } : {}),
 			},
 		});
 		if (!parsed.success) {
@@ -164,10 +200,10 @@ export function RecordsForm({
 			sheet={sheets[sheet]}
 			header={header}
 			value={mapping[field]}
-			required={field === "category" || field === "id"}
+			required={field === "category"}
 			type={field === "date" || field === "due" ? "date" : undefined}
 			options={lists[field]}
-			words={field === "category" || field === "charge"}
+			words={field in lists}
 			hint={hints[field]}
 			check={trial?.result?.fields[field]}
 			change={(value) => {
@@ -180,6 +216,22 @@ export function RecordsForm({
 			}}
 		/>
 	);
+	// A field belongs to one section, and stays in view while it is in use.
+	const placed = new Set<Column>();
+	const section = (title: string, fields: Column[], open: boolean) => {
+		const shown = fields.filter(
+			(field) => !placed.has(field) && (open || mapping[field] !== undefined),
+		);
+		for (const field of shown) placed.add(field);
+		return (
+			shown.length > 0 && (
+				<>
+					<h3 className="font-medium">{title}</h3>
+					<div className={`${grid} lg:grid-cols-3`}>{shown.map(picker)}</div>
+				</>
+			)
+		);
+	};
 	return (
 		<div className="grid min-w-0 gap-3">
 			<form
@@ -256,10 +308,68 @@ export function RecordsForm({
 							that post.
 						</p>
 					)}
-					<div className={grid}>{posting.map(picker)}</div>
+					<div className={grid}>
+						{posting
+							.filter(
+								(field) =>
+									field === "fund" ||
+									mapping[field] !== undefined ||
+									types.size !== 1 ||
+									!(
+										types.has("bank") ||
+										(types.has("payment") && full && payments === "ledger")
+									),
+							)
+							.map(picker)}
+					</div>
+					{section("Bank and ledger rows", moves, types.has("bank"))}
+					{section(
+						"Charges",
+						// On a payment the invoice belongs with the payment.
+						charge.filter(
+							(field) => types.has("invoice") || !full || field !== "invoice",
+						),
+						types.has("invoice"),
+					)}
+					{full && types.has("invoice") && (
+						<label>
+							<input
+								type="checkbox"
+								checked={billed}
+								onChange={(e) => {
+									setPreview(undefined);
+									setBilled(e.target.checked);
+								}}
+							/>{" "}
+							The amounts are as billed, and imported payments reduce them
+						</label>
+					)}
+					{section("Payments", receipt, full && types.has("payment"))}
+					{full && types.has("payment") && (
+						<label>
+							Money of these payments
+							<select
+								className={input}
+								value={payments}
+								required
+								onChange={(e) => {
+									setPreview(undefined);
+									setPayments(e.target.value);
+								}}
+							>
+								<option value="">Choose</option>
+								<option value="ledger">
+									Already in the imported ledger. Apply to charges only
+								</option>
+								<option value="post">
+									Not in the ledger. Post each payment to the accounts above
+								</option>
+							</select>
+						</label>
+					)}
 					<details>
 						<summary className="cursor-pointer font-medium">
-							Late fees, legal cost, IDs, details and supporting files
+							IDs, details and supporting files
 						</summary>
 						<div className={`${grid} mt-3 lg:grid-cols-3`}>
 							{more.map(picker)}

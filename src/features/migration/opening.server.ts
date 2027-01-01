@@ -1,6 +1,8 @@
 import { and, asc, eq, lte, sql } from "drizzle-orm";
 import {
 	association,
+	bankAccounts,
+	fiscalPeriods,
 	journalEntries,
 	journalLines,
 	ledgerAccounts,
@@ -12,7 +14,7 @@ import { formatAmount } from "../accounting/journal";
 import type { Tx } from "../billing/context.server";
 import { permission } from "./batch.server";
 import { audit, author, check } from "./files.server";
-import type { HistoryAction, Options } from "./history-model";
+import { type HistoryAction, type Options, stated } from "./history-model";
 
 type Run = typeof runs.$inferSelect;
 export type Basis = Required<Pick<Options, "strategy" | "cutover">>;
@@ -21,7 +23,7 @@ export type Basis = Required<Pick<Options, "strategy" | "cutover">>;
 // vendors and documents carry no balance, so they fix nothing.
 export const settles = (run: Pick<Run, "options" | "totals">) =>
 	run.options.plan.type === "records" &&
-	["invoice", "credit", "opening", "journal", "payment"].some(
+	["invoice", "credit", "opening", "bank", "journal", "payment"].some(
 		(kind) => run.totals.counts[kind],
 	);
 
@@ -44,6 +46,7 @@ export async function balancesAt(
 			account: journalLines.accountCode,
 			name: ledgerAccounts.name,
 			kind: ledgerAccounts.kind,
+			bank: sql<boolean>`exists(select 1 from ${bankAccounts} where ${bankAccounts.accountId}=${ledgerAccounts.id})`,
 			cents,
 		})
 		.from(journalLines)
@@ -53,11 +56,36 @@ export async function balancesAt(
 		.groupBy(
 			journalLines.fundCode,
 			journalLines.accountCode,
+			ledgerAccounts.id,
 			ledgerAccounts.name,
 			ledgerAccounts.kind,
 		)
 		.having(sql`${cents}<>'0'`)
 		.orderBy(asc(journalLines.fundCode), asc(journalLines.accountCode));
+}
+
+// What income and expense the history gives for each fiscal year.
+export async function yearsAt(
+	tx: Pick<Tx, "select">,
+	a: Actor,
+	cutover: string,
+) {
+	const gate = permission(a, ["accounting.view"]);
+	const sum = (kind: "income" | "expense", side: "debit" | "credit") =>
+		sql<string>`coalesce(sum(case when ${journalLines.side}=${side} then ${journalLines.cents} else -${journalLines.cents} end) filter (where ${ledgerAccounts.kind}=${kind}),0)::text`;
+	return tx
+		.select({
+			yearEnd: fiscalPeriods.yearEnd,
+			income: sum("income", "credit"),
+			expense: sum("expense", "debit"),
+		})
+		.from(journalLines)
+		.innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+		.innerJoin(fiscalPeriods, eq(fiscalPeriods.id, journalEntries.periodId))
+		.innerJoin(ledgerAccounts, eq(ledgerAccounts.id, journalLines.accountId))
+		.where(and(gate, lte(journalEntries.accountingDate, cutover)))
+		.groupBy(fiscalPeriods.yearEnd)
+		.orderBy(asc(fiscalPeriods.yearEnd));
 }
 
 export async function declare(
@@ -94,10 +122,7 @@ export async function declare(
 		);
 	const id = (r: { fund: string; account: string }) => `${r.fund} ${r.account}`;
 	const expected = new Map(input.lines.map((r) => [id(r), BigInt(r.cents)]));
-	// Opening equity is the offset of every other balance, so it is not asked for.
-	const asked = posted.filter(
-		(r) => strategy === "full" || r.kind !== "equity",
-	);
+	const asked = posted.filter((r) => stated(strategy, r.kind));
 	const wrong = asked.flatMap((r) => {
 		const value = expected.get(id(r));
 		return value === BigInt(r.cents)
@@ -110,6 +135,21 @@ export async function declare(
 		!wrong.length && expected.size === asked.length,
 		wrong.join(" ") || "The balances changed. Enter them again.",
 	);
+	const dated = new Map(input.lines.map((r) => [id(r), r.asOf]));
+	const old = asked.flatMap((r) => {
+		if (!r.bank) return [];
+		const asOf = dated.get(id(r));
+		const name = `Fund ${r.fund}, ${r.account} ${r.name}`;
+		check(
+			asOf && asOf <= cutover,
+			`${name}: enter the date of the bank statement, no later than the cutover.`,
+		);
+		return asOf < cutover ? [`${name}: the statement is from ${asOf}`] : [];
+	});
+	check(
+		!old.length || input.accepted,
+		`${old.join(". ")}. The cutover is ${cutover}. Use a statement through the cutover, or accept the older balance.`,
+	);
 	await tx.insert(openings).values({
 		...author(a),
 		strategy,
@@ -117,5 +157,7 @@ export async function declare(
 		agreement,
 		controls: input.lines,
 	});
-	await audit(tx, a, "migration_opening", cutover, "declare");
+	await audit(tx, a, "migration_opening", cutover, "declare", {
+		accepted: old.length,
+	});
 }

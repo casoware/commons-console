@@ -183,7 +183,18 @@ export const given = (text: string) =>
 	/^(?:-+|n\/?a|none|null)$/i.test(text.trim()) ? "" : text;
 
 const dateFields = ["starts", "ends", "date", "due"];
-const moneyFields = ["amount", "late", "legal"];
+const moneyFields = ["amount", "late", "legal", "open", "inflow", "outflow"];
+// Fields whose words the operator translates to a fund or an account.
+export const translated = [
+	"fund",
+	"bank",
+	"contra",
+	"lateAccount",
+	"legalAccount",
+	"offset",
+	"debit",
+	"credit",
+];
 // One cell as the import will read it, for the preview beside each field.
 export function interpret(
 	field: string,
@@ -209,7 +220,7 @@ export function interpret(
 		return z.email().safeParse(text).success
 			? { value: text }
 			: { value: text, problem: `"${text}" is not an email address` };
-	if (field === "cents" && !/^\d+$/.test(text))
+	if (field === "cents" && !/^-?\d+$/.test(text))
 		return { value: text, problem: `"${text}" is not whole cents` };
 	return { value: text };
 }

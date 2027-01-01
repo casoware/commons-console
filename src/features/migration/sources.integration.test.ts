@@ -90,6 +90,8 @@ const receivables = (sourceId: string): Options => ({
 			label: fixed("Open balance"),
 			fund: fixed("OP"),
 			offset: fixed("3000"),
+			lateAccount: fixed("4100"),
+			legalAccount: fixed("4200"),
 			attachment: 5,
 		},
 		rows: [{ row: 2, late: 16000, legal: 30000 }],
@@ -336,7 +338,21 @@ it("posts several worksheets, ties the opening to outside balances, then closes 
 				account: "3000",
 				name: "Opening balances",
 				debit: "0",
-				credit: "132550",
+				credit: "86550",
+			},
+			{
+				fund: "OP",
+				account: "4100",
+				name: "Late fees",
+				debit: "0",
+				credit: "16000",
+			},
+			{
+				fund: "OP",
+				account: "4200",
+				name: "Legal cost recovered",
+				debit: "0",
+				credit: "30000",
 			},
 		]);
 		expect(rehearsal.rows[0].outcome).toContain("Late fees $160.00");
@@ -400,39 +416,11 @@ it("posts several worksheets, ties the opening to outside balances, then closes 
 		expect(await importedPayments(db, ownImported(visitor))).toEqual([]);
 		// Each approved owner sees only the payments of their own profile.
 		const resident = async (name: string) => {
-			const actor = await kit.operator([]);
-			const [link] = await db
-				.select({
-					id: schema.propertyRelationships.id,
-					property: schema.propertyRelationships.propertyId,
-				})
-				.from(schema.propertyRelationships)
-				.innerJoin(
-					schema.people,
-					eq(schema.people.id, schema.propertyRelationships.personId),
-				)
+			const [person] = await db
+				.select()
+				.from(schema.people)
 				.where(eq(schema.people.name, name));
-			const [grant] = await db
-				.insert(schema.accessGrants)
-				.values({
-					userId: actor.userId,
-					role: "resident",
-					action: "home.view",
-					propertyId: link.property,
-				})
-				.returning();
-			await db.insert(schema.invitations).values({
-				relationshipId: link.id,
-				userId: actor.userId,
-				email: `${actor.userId}@example.test`,
-				expiresOn: "2099-01-01",
-				claimedAt: new Date(),
-				approvedAt: new Date(),
-				approvedBy: a.userId,
-				grantId: grant.id,
-				createdBy: a.userId,
-			});
-			return actor;
+			return kit.resident(person.id);
 		};
 		const ada = await resident("Ada Birch");
 		const seen = () => importedPayments(db, ownImported(ada));
@@ -453,18 +441,19 @@ it("posts several worksheets, ties the opening to outside balances, then closes 
 			account,
 			cents,
 		});
+		const fees = [line("4100", "-16000"), line("4200", "-30000")];
 		await expect(
 			act({
 				...declaration,
-				lines: [line("1000", "500000"), line("1100", "132500")],
+				lines: [line("1000", "500000"), line("1100", "132500"), ...fees],
 			}),
 		).rejects.toThrow("1100 Receivables: the ledger has $1,325.50");
 		await expect(
-			act({ ...declaration, lines: [line("1000", "500000")] }),
+			act({ ...declaration, lines: [line("1000", "500000"), ...fees] }),
 		).rejects.toThrow("you entered nothing");
 		await act({
 			...declaration,
-			lines: [line("1000", "500000"), line("1100", "132550")],
+			lines: [line("1000", "500000"), line("1100", "132550"), ...fees],
 		});
 		expect((await archiveData(db, a, "")).opening?.cutover).toBe("2025-12-31");
 		const late = bank(

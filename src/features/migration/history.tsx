@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { card, type Data, dollars, grid, small, text } from "./fields";
-import { categories, strategies } from "./history-model";
+import { categories, stated, strategies } from "./history-model";
 import { uses } from "./input";
 import type { loadArchive } from "./migration.functions";
 import { type Act, Agreement, Summary } from "./rehearsal";
@@ -44,6 +44,7 @@ export function Unowned({ homes }: { homes: Data["unowned"] }) {
 export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 	const { opening, basis, balances } = archive;
 	const [notice, setNotice] = useState("");
+	const [dates, setDates] = useState<Record<string, string>>({});
 	if (opening)
 		return (
 			<section className={card}>
@@ -52,12 +53,22 @@ export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 					{strategies[opening.strategy]} at {opening.cutover} · Declared{" "}
 					{day(opening.createdAt)} · {opening.agreement}
 				</p>
+				{opening.controls
+					.filter((c) => c.asOf && c.asOf < opening.cutover)
+					.map((c) => (
+						<p key={`${c.fund} ${c.account}`}>
+							Account {c.account}, fund {c.fund}: accepted with a statement from{" "}
+							{c.asOf}, older than the cutover.
+						</p>
+					))}
 			</section>
 		);
 	if (!basis) return null;
-	const asked = balances.filter(
-		(b) => basis.strategy === "full" || b.kind !== "equity",
-	);
+	const asked = balances.filter((b) => stated(basis.strategy, b.kind));
+	const older = asked.filter((b) => {
+		const from = dates[`${b.fund} ${b.account}`];
+		return b.bank && from && from < basis.cutover;
+	});
 	return (
 		<details className={card}>
 			<summary className="cursor-pointer font-semibold">
@@ -82,6 +93,7 @@ export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 							fund: b.fund,
 							account: b.account,
 							cents: dollars(text(d, `${b.fund} ${b.account}`)),
+							asOf: b.bank ? dates[`${b.fund} ${b.account}`] : undefined,
 							// Liabilities, equity and income are entered as they are stated.
 							sign: ["asset", "expense"].includes(b.kind) ? 1n : -1n,
 						}));
@@ -92,11 +104,13 @@ export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 							kind: "declare",
 							...basis,
 							agreement: text(d, "agreement"),
-							lines: lines.map(({ fund, account, cents, sign }) => ({
+							lines: lines.map(({ fund, account, cents, asOf, sign }) => ({
 								fund,
 								account,
 								cents: String((cents ?? 0n) * sign),
+								...(asOf ? { asOf } : {}),
 							})),
+							...(older.length ? { accepted: true as const } : {}),
 						});
 					}}
 				>
@@ -105,19 +119,81 @@ export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 						earlier system's reports. Use a minus sign for a bank account that
 						was overdrawn.
 					</p>
+					{archive.years.length > 0 && (
+						<div className="overflow-x-auto">
+							<table className="w-full max-w-xl tabular-nums">
+								<caption className="text-left">
+									Income and expense follow from the history. Compare them with
+									the yearly reports of the earlier system.
+								</caption>
+								<thead>
+									<tr className="border-b text-left">
+										<th className="py-1 pr-3">Fiscal year ending</th>
+										<th className="py-1 pr-3 text-right">Income</th>
+										<th className="py-1 text-right">Expense</th>
+									</tr>
+								</thead>
+								<tbody>
+									{archive.years.map((year) => (
+										<tr key={year.yearEnd} className="border-b">
+											<td className="py-1 pr-3">{year.yearEnd}</td>
+											<td className="py-1 pr-3 text-right">
+												{formatAmount(BigInt(year.income))}
+											</td>
+											<td className="py-1 text-right">
+												{formatAmount(BigInt(year.expense))}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					)}
 					<div className={`${grid} lg:grid-cols-3`}>
-						{asked.map((b) => (
-							<label key={`${b.fund} ${b.account}`}>
-								{b.account} {b.name} · {b.fund}
-								<input
-									className={input}
-									name={`${b.fund} ${b.account}`}
-									inputMode="decimal"
-									required
-								/>
-							</label>
-						))}
+						{asked.map((b) => {
+							const id = `${b.fund} ${b.account}`;
+							return (
+								<div key={id} className="grid content-start gap-2">
+									<label>
+										{b.account} {b.name} · {b.fund}
+										<input
+											className={input}
+											name={id}
+											inputMode="decimal"
+											required
+										/>
+									</label>
+									{b.bank && (
+										<label>
+											Date of that bank statement
+											<input
+												className={input}
+												type="date"
+												required
+												max={basis.cutover}
+												value={dates[id] ?? ""}
+												onChange={(e) =>
+													setDates({ ...dates, [id]: e.target.value })
+												}
+											/>
+										</label>
+									)}
+								</div>
+							);
+						})}
 					</div>
+					{older.length > 0 && (
+						<div className="border-l-4 border-l-warning pl-3">
+							<p>
+								Older than the cutover of {basis.cutover}:{" "}
+								{older.map((b) => `${b.account} ${b.name}`).join(", ")}. Money
+								that moved after that statement is not confirmed by the bank.
+							</p>
+							<label>
+								<input type="checkbox" required /> I accept the older balance
+							</label>
+						</div>
+					)}
 					<Agreement />
 					{notice && <p role="alert">{notice}</p>}
 					<button type="submit" className={`${primary} justify-self-start`}>
@@ -264,7 +340,7 @@ export function ArchiveSearch({
 						{r.details && <p className="whitespace-pre-wrap">{r.details}</p>}
 						<p className={small}>
 							{[
-								`Record ${r.external}`,
+								r.numbered && `Record ${r.external}`,
 								r.lot && `Lot ${r.lot}`,
 								r.person && `Person ${r.person}`,
 								`Row ${r.row} of the source`,

@@ -10,9 +10,16 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DocumentsRouteImport } from './routes/documents'
+import { Route as EventsRouteImport } from './routes/events'
 import { Route as FollowUpRouteImport } from './routes/follow-up'
+import { Route as NewsRouteImport } from './routes/news'
 import { Route as RecordsRouteImport } from './routes/records'
+import { Route as ResaleRouteImport } from './routes/resale'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as ApiAssociationLogoRouteImport } from './routes/api/association-logo'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
@@ -27,6 +34,7 @@ import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
 import { Route as ApiMeetingRouteImport } from './routes/api/meeting'
 import { Route as ApiMigrationSourceRouteImport } from './routes/api/migration-source'
 import { Route as ApiPayableEvidenceRouteImport } from './routes/api/payable-evidence'
+import { Route as ApiSiteImageRouteImport } from './routes/api/site-image'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as ApiStripeRouteImport } from './routes/api/stripe'
 import { Route as ApiSubmissionsRouteImport } from './routes/api/submissions'
@@ -61,9 +69,29 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocumentsRoute = DocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsRoute = EventsRouteImport.update({
+  id: '/events',
+  path: '/events',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FollowUpRoute = FollowUpRouteImport.update({
@@ -71,9 +99,24 @@ const FollowUpRoute = FollowUpRouteImport.update({
   path: '/follow-up',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NewsRoute = NewsRouteImport.update({
+  id: '/news',
+  path: '/news',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RecordsRoute = RecordsRouteImport.update({
   id: '/records',
   path: '/records',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResaleRoute = ResaleRouteImport.update({
+  id: '/resale',
+  path: '/resale',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UnsubscribeRoute = UnsubscribeRouteImport.update({
@@ -144,6 +187,11 @@ const ApiMigrationSourceRoute = ApiMigrationSourceRouteImport.update({
 const ApiPayableEvidenceRoute = ApiPayableEvidenceRouteImport.update({
   id: '/api/payable-evidence',
   path: '/api/payable-evidence',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSiteImageRoute = ApiSiteImageRouteImport.update({
+  id: '/api/site-image',
+  path: '/api/site-image',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStatementsRoute = ApiStatementsRouteImport.update({
@@ -289,9 +337,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/app': typeof AppRouteWithChildren
+  '/contact': typeof ContactRoute
+  '/documents': typeof DocumentsRoute
+  '/events': typeof EventsRoute
   '/follow-up': typeof FollowUpRoute
+  '/news': typeof NewsRoute
   '/records': typeof RecordsRoute
+  '/resale': typeof ResaleRoute
+  '/sign-in': typeof SignInRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
@@ -306,6 +361,7 @@ export interface FileRoutesByFullPath {
   '/api/meeting': typeof ApiMeetingRoute
   '/api/migration-source': typeof ApiMigrationSourceRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
+  '/api/site-image': typeof ApiSiteImageRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
@@ -337,8 +393,15 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/contact': typeof ContactRoute
+  '/documents': typeof DocumentsRoute
+  '/events': typeof EventsRoute
   '/follow-up': typeof FollowUpRoute
+  '/news': typeof NewsRoute
   '/records': typeof RecordsRoute
+  '/resale': typeof ResaleRoute
+  '/sign-in': typeof SignInRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
@@ -353,6 +416,7 @@ export interface FileRoutesByTo {
   '/api/meeting': typeof ApiMeetingRoute
   '/api/migration-source': typeof ApiMigrationSourceRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
+  '/api/site-image': typeof ApiSiteImageRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
@@ -385,9 +449,16 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/app': typeof AppRouteWithChildren
+  '/contact': typeof ContactRoute
+  '/documents': typeof DocumentsRoute
+  '/events': typeof EventsRoute
   '/follow-up': typeof FollowUpRoute
+  '/news': typeof NewsRoute
   '/records': typeof RecordsRoute
+  '/resale': typeof ResaleRoute
+  '/sign-in': typeof SignInRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/association-logo': typeof ApiAssociationLogoRoute
   '/api/billing': typeof ApiBillingRoute
@@ -402,6 +473,7 @@ export interface FileRoutesById {
   '/api/meeting': typeof ApiMeetingRoute
   '/api/migration-source': typeof ApiMigrationSourceRoute
   '/api/payable-evidence': typeof ApiPayableEvidenceRoute
+  '/api/site-image': typeof ApiSiteImageRoute
   '/api/statements': typeof ApiStatementsRoute
   '/api/stripe': typeof ApiStripeRoute
   '/api/submissions': typeof ApiSubmissionsRoute
@@ -435,9 +507,16 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/app'
+    | '/contact'
+    | '/documents'
+    | '/events'
     | '/follow-up'
+    | '/news'
     | '/records'
+    | '/resale'
+    | '/sign-in'
     | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
@@ -452,6 +531,7 @@ export interface FileRouteTypes {
     | '/api/meeting'
     | '/api/migration-source'
     | '/api/payable-evidence'
+    | '/api/site-image'
     | '/api/statements'
     | '/api/stripe'
     | '/api/submissions'
@@ -483,8 +563,15 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
+    | '/contact'
+    | '/documents'
+    | '/events'
     | '/follow-up'
+    | '/news'
     | '/records'
+    | '/resale'
+    | '/sign-in'
     | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
@@ -499,6 +586,7 @@ export interface FileRouteTypes {
     | '/api/meeting'
     | '/api/migration-source'
     | '/api/payable-evidence'
+    | '/api/site-image'
     | '/api/statements'
     | '/api/stripe'
     | '/api/submissions'
@@ -530,9 +618,16 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/app'
+    | '/contact'
+    | '/documents'
+    | '/events'
     | '/follow-up'
+    | '/news'
     | '/records'
+    | '/resale'
+    | '/sign-in'
     | '/unsubscribe'
     | '/api/association-logo'
     | '/api/billing'
@@ -547,6 +642,7 @@ export interface FileRouteTypes {
     | '/api/meeting'
     | '/api/migration-source'
     | '/api/payable-evidence'
+    | '/api/site-image'
     | '/api/statements'
     | '/api/stripe'
     | '/api/submissions'
@@ -579,9 +675,16 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   AppRoute: typeof AppRouteWithChildren
+  ContactRoute: typeof ContactRoute
+  DocumentsRoute: typeof DocumentsRoute
+  EventsRoute: typeof EventsRoute
   FollowUpRoute: typeof FollowUpRoute
+  NewsRoute: typeof NewsRoute
   RecordsRoute: typeof RecordsRoute
+  ResaleRoute: typeof ResaleRoute
+  SignInRoute: typeof SignInRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
   ApiAssociationLogoRoute: typeof ApiAssociationLogoRoute
   ApiBillingRoute: typeof ApiBillingRoute
@@ -596,6 +699,7 @@ export interface RootRouteChildren {
   ApiMeetingRoute: typeof ApiMeetingRoute
   ApiMigrationSourceRoute: typeof ApiMigrationSourceRoute
   ApiPayableEvidenceRoute: typeof ApiPayableEvidenceRoute
+  ApiSiteImageRoute: typeof ApiSiteImageRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
   ApiStripeRoute: typeof ApiStripeRoute
   ApiSubmissionsRoute: typeof ApiSubmissionsRoute
@@ -615,11 +719,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app': {
       id: '/app'
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/documents': {
+      id: '/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof DocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events': {
+      id: '/events'
+      path: '/events'
+      fullPath: '/events'
+      preLoaderRoute: typeof EventsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/follow-up': {
@@ -629,11 +761,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FollowUpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/news': {
+      id: '/news'
+      path: '/news'
+      fullPath: '/news'
+      preLoaderRoute: typeof NewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/records': {
       id: '/records'
       path: '/records'
       fullPath: '/records'
       preLoaderRoute: typeof RecordsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resale': {
+      id: '/resale'
+      path: '/resale'
+      fullPath: '/resale'
+      preLoaderRoute: typeof ResaleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/unsubscribe': {
@@ -732,6 +885,13 @@ declare module '@tanstack/react-router' {
       path: '/api/payable-evidence'
       fullPath: '/api/payable-evidence'
       preLoaderRoute: typeof ApiPayableEvidenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/site-image': {
+      id: '/api/site-image'
+      path: '/api/site-image'
+      fullPath: '/api/site-image'
+      preLoaderRoute: typeof ApiSiteImageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/statements': {
@@ -983,9 +1143,16 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   AppRoute: AppRouteWithChildren,
+  ContactRoute: ContactRoute,
+  DocumentsRoute: DocumentsRoute,
+  EventsRoute: EventsRoute,
   FollowUpRoute: FollowUpRoute,
+  NewsRoute: NewsRoute,
   RecordsRoute: RecordsRoute,
+  ResaleRoute: ResaleRoute,
+  SignInRoute: SignInRoute,
   UnsubscribeRoute: UnsubscribeRoute,
   ApiAssociationLogoRoute: ApiAssociationLogoRoute,
   ApiBillingRoute: ApiBillingRoute,
@@ -1000,6 +1167,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeetingRoute: ApiMeetingRoute,
   ApiMigrationSourceRoute: ApiMigrationSourceRoute,
   ApiPayableEvidenceRoute: ApiPayableEvidenceRoute,
+  ApiSiteImageRoute: ApiSiteImageRoute,
   ApiStatementsRoute: ApiStatementsRoute,
   ApiStripeRoute: ApiStripeRoute,
   ApiSubmissionsRoute: ApiSubmissionsRoute,

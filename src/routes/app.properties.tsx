@@ -9,6 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { PropertyMoney } from "#/features/billing/property-money";
 import { Correspondence } from "#/features/correspondence/panel";
 import { finder, homeNames, shortAddress } from "#/features/properties/address";
 import { DeliveryList, Household } from "#/features/properties/delivery";
@@ -509,6 +510,7 @@ function RegisterPage({
 									</div>
 								)}
 							</div>
+							{lot && <PropertyMoney id={lot.id} key={`money-${lot.id}`} />}
 							{party && data.manageAll && (
 								<>
 									<Preferences profile={party} data={data} staff />

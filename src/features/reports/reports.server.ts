@@ -91,6 +91,12 @@ export async function buildReport(
 		journal.map((j) => [j.entry.id, j.entry.accountingDate]),
 	);
 	const known = (id: string | null) => id && dates.has(id);
+	// Undoing an opening balance corrects the opening, not the year's activity.
+	const openings = new Set(
+		journal.flatMap(({ entry: e }) => (e.kind === "opening" ? [e.id] : [])),
+	);
+	const opens = (e: { id: string; reversalOf: string | null }) =>
+		openings.has(e.reversalOf ?? e.id);
 	const accountTotals = new Map<
 		string,
 		{
@@ -126,7 +132,7 @@ export async function buildReport(
 		}
 		if (selected(r.endsOn) && !fundId) {
 			reports.reconciliation.push({
-				label: "Statement closing",
+				label: r.basis ? "Imported history settled" : "Statement closing",
 				detail: r.startsOn + " · " + r.endsOn,
 				date: r.endsOn,
 				amount: r.statement.closing,
@@ -274,7 +280,7 @@ export async function buildReport(
 			closing: 0,
 		};
 		if (kind === "asset" || kind === "liability") {
-			if (e.accountingDate < from || e.kind === "opening")
+			if (e.accountingDate < from || opens(e))
 				fund.opening = total([fund.opening, signed]);
 			fund.closing = total([fund.closing, signed]);
 		}
@@ -285,7 +291,7 @@ export async function buildReport(
 		if (cash.has(l.accountId)) {
 			totals.cash = total([totals.cash, signed]);
 			if (
-				e.kind !== "opening" &&
+				!opens(e) &&
 				!lineMatched.has(l.id) &&
 				!offset.has(register(e.id, l.accountId))
 			)

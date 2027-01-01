@@ -304,6 +304,7 @@ for (const strategy of ["opening", "full"] as const)
 					type: "records",
 					sheet: 0,
 					header: 0,
+					...(opening ? {} : { payments: "post" as const }),
 					mapping: Object.fromEntries(headings.map((k, i) => [k, i])),
 				},
 			};
