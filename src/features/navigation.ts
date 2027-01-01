@@ -188,7 +188,7 @@ const inside: Record<string, ScreenPart[]> = {
 	"/app/announcements": parts({
 		drafts: "Drafts",
 		scheduled: "Scheduled",
-		sent: "Sent",
+		sent: "Sent and withdrawn",
 		rules: "Delivery rules",
 	}),
 	"/app/access": parts({

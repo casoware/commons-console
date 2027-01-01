@@ -1,7 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useRouter } from "@tanstack/react-router";
+import { useBlocker, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import {
+	PageHeader,
+	Section,
+	SectionGroup,
+	SectionLink,
+} from "#/components/section";
 import { PageView } from "./page-view";
 import {
 	type Change,
@@ -17,7 +23,7 @@ import {
 	pagePaths,
 } from "./pages";
 import type { EditorState } from "./pages.server";
-import { button, heading, panel, primary } from "./published";
+import { button, panel, primary } from "./published";
 import {
 	Arrange,
 	type Choices,
@@ -36,8 +42,6 @@ export const views = {
 	posts: "Posts and alerts",
 } as const;
 export type View = keyof typeof views;
-const tab =
-	"rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground";
 const names: Record<Page, string> = {
 	home: "Home",
 	about: "About the community",
@@ -81,75 +85,61 @@ export function Website({
 	});
 	const state = query.data;
 	return (
-		<section className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
-			<header className="flex flex-wrap items-center justify-between gap-3">
-				<h1 className={heading}>Website</h1>
-				<a className={button} href="/">
-					Open the website
-				</a>
-			</header>
-			<nav aria-label="Website parts" className="flex flex-wrap gap-2">
-				{(Object.keys(views) as View[]).map((key) => (
-					<Link
-						key={key}
-						to="/app/website"
-						search={{ view: key }}
-						className={tab}
-						aria-current={key === view ? "page" : undefined}
-					>
-						{views[key]}
-					</Link>
-				))}
-			</nav>
-			{view === "posts" ? (
-				<Workspace forms={false} scope={scope} />
-			) : query.isError ? (
-				<p role="alert">Editor unavailable.</p>
-			) : !state ? (
-				<p role="status">Loading…</p>
-			) : (
-				<>
-					{!state.open && (
-						<p className={`${panel} border-l-4 border-l-warning`}>
-							The public website is closed now. Visitors see only the sign-in
-							screen. You can still prepare pages.
-						</p>
-					)}
-					{view === "menu" ? (
-						<MenuEditor state={state} />
-					) : (
-						<>
-							<nav
-								aria-label="Page to edit"
-								className="flex flex-wrap gap-2 border-t pt-4"
+		<Section
+			at={view}
+			nav={
+				view === "pages" &&
+				state && (
+					<SectionGroup title="Page">
+						{pageList.map((key) => (
+							<SectionLink
+								key={key}
+								to="/app/website"
+								search={{ view: "pages", page: key }}
+								current={key === page}
 							>
-								{pageList.map((key) => {
-									const { draft } = versions(state, key);
-									return (
-										<Link
-											key={key}
-											to="/app/website"
-											search={{ view: "pages", page: key }}
-											className={tab}
-											aria-current={key === page ? "page" : undefined}
-										>
-											{names[key]}
-											{draft && (
-												<span className="font-normal text-muted-foreground">
-													{" "}
-													· draft
-												</span>
-											)}
-										</Link>
-									);
-								})}
-							</nav>
+								{names[key]}
+								{versions(state, key).draft && (
+									<span className="font-normal text-muted-foreground">
+										{" "}
+										· draft
+									</span>
+								)}
+							</SectionLink>
+						))}
+					</SectionGroup>
+				)
+			}
+		>
+			<section className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+				<PageHeader title={view === "pages" ? names[page] : undefined}>
+					<a className={button} href="/">
+						Open the website
+					</a>
+				</PageHeader>
+				{view === "posts" ? (
+					<Workspace forms={false} scope={scope} />
+				) : query.isError ? (
+					<p role="alert">Editor unavailable.</p>
+				) : !state ? (
+					<p role="status">Loading…</p>
+				) : (
+					<>
+						{!state.open && (
+							<p className={`${panel} border-l-4 border-l-warning`}>
+								The public website is closed now. Visitors see only the sign-in
+								screen. You can still prepare pages.
+							</p>
+						)}
+						{view === "menu" ? (
+							<MenuEditor state={state} />
+						) : (
 							<PageEditor key={page} page={page} state={state} />
-						</>
-					)}
-				</>
-			)}
-		</section>
+						)}
+					</>
+				)}
+			</section>
+		</Section>
 	);
 }
 
@@ -369,9 +359,8 @@ function Preview({
 					<button
 						key={String(small)}
 						type="button"
-						className={tab}
+						className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground"
 						aria-pressed={phone === small}
-						aria-current={phone === small ? "page" : undefined}
 						onClick={() => setPhone(small)}
 					>
 						{small ? "Phone" : "Computer"}

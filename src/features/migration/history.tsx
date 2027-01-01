@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { shortAddress } from "../properties/address";
@@ -212,8 +213,7 @@ export function Batches({
 	const { runs, latest, opening } = archive;
 	const names = new Map(sources.map((s) => [s.id, `${s.label} · ${s.name}`]));
 	return (
-		<section className={card}>
-			<h2 className="font-semibold">Import history</h2>
+		<section className="min-w-0">
 			{!runs.length && <p>Nothing is imported yet.</p>}
 			<ul className="divide-y">
 				{runs.map((run) => (
@@ -260,6 +260,39 @@ export function Batches({
 	);
 }
 
+type Kept = Archive["rows"][number];
+const rowId = (r: Kept) => r.id;
+const kindOf = (r: Kept) =>
+	Object.hasOwn(categories, r.category)
+		? categories[r.category as keyof typeof categories]
+		: r.category[0].toUpperCase() + r.category.slice(1);
+const columns: Column<Kept>[] = [
+	{ title: "Date", value: (r) => r.day ?? "" },
+	{ title: "Record", value: (r) => r.label || kindOf(r), opens: true },
+	{ title: "Kind", value: kindOf, wide: true },
+	{
+		title: "Home",
+		value: (r) => (r.street ? shortAddress(r.street) : ""),
+		wide: true,
+	},
+	{
+		title: "State",
+		value: (r) =>
+			[
+				r.category === "request" && (r.resolvedAt ? "Resolved" : "Open"),
+				r.undoneAt && "Undone",
+			]
+				.filter(Boolean)
+				.join(" · "),
+		wide: true,
+	},
+	{
+		title: "Amount",
+		value: (r) => (r.cents === null ? 0 : Number(r.cents)),
+		show: (r) => (r.cents === null ? "" : formatAmount(r.cents)),
+		amount: true,
+	},
+];
 export function ArchiveSearch({
 	archive,
 	search,
@@ -270,8 +303,7 @@ export function ArchiveSearch({
 	act: Act;
 }) {
 	return (
-		<section className={card}>
-			<h2 className="font-semibold">Imported records</h2>
+		<section className="grid min-w-0 gap-3">
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
@@ -290,24 +322,19 @@ export function ArchiveSearch({
 			{archive.rows.length === 100 && (
 				<p className={small}>The first 100 matches. Search to narrow them.</p>
 			)}
-			{archive.rows.map((r) => (
-				<details key={r.id}>
-					<summary className="cursor-pointer">
-						{[
-							r.day,
-							Object.hasOwn(categories, r.category)
-								? categories[r.category as keyof typeof categories]
-								: r.category[0].toUpperCase() + r.category.slice(1),
-							r.street && shortAddress(r.street),
-							r.label,
-							r.cents !== null && formatAmount(r.cents),
-							r.category === "request" && (r.resolvedAt ? "Resolved" : "Open"),
-							r.undoneAt && "Undone",
-						]
-							.filter(Boolean)
-							.join(" · ")}
-					</summary>
-					<div className="mt-2 grid gap-2 pl-4">
+			<Listing
+				label="Imported records"
+				rows={archive.rows}
+				columns={columns}
+				id={rowId}
+				empty="No imported record matches."
+				detail={(r) => (
+					<div key={r.id} className="grid gap-2">
+						<h4 className="font-semibold">
+							{[kindOf(r), r.street && shortAddress(r.street), r.label]
+								.filter(Boolean)
+								.join(" · ")}
+						</h4>
 						{r.details && <p className="whitespace-pre-wrap">{r.details}</p>}
 						<p className={small}>
 							{[
@@ -361,8 +388,8 @@ export function ArchiveSearch({
 								</form>
 							))}
 					</div>
-				</details>
-			))}
+				)}
+			/>
 		</section>
 	);
 }

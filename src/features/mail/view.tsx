@@ -89,7 +89,7 @@ export function Assignee({
 		<label className={slim ? "min-w-0" : "min-w-40 flex-1"} title={name}>
 			<span className={slim ? "sr-only" : ""}>{name}</span>
 			<select
-				className={slim ? "field max-w-44" : input}
+				className={slim ? "field w-full max-w-44" : input}
 				name="assignedTo"
 				disabled={disabled}
 				{...(pick

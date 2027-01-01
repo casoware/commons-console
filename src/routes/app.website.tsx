@@ -4,6 +4,7 @@ import { pageList } from "#/features/site/pages";
 import { views, Website } from "#/features/site/website";
 
 export const Route = createFileRoute("/app/website")({
+	staticData: { section: true },
 	validateSearch: z.object({
 		view: z
 			.enum(Object.keys(views) as [keyof typeof views])

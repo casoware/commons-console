@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { button, field, heading, panel } from "#/features/site/published";
+import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
+import { button, field } from "#/features/site/published";
 import { type HeldAction, type HeldKind, kinds, neverSent } from "./model";
 import { changeHeld, listHeld } from "./outbound.functions";
 
-export function HeldList() {
-	const [kind, setKind] = useState<HeldKind>();
+export function HeldList({ kind }: { kind?: HeldKind }) {
 	const [q, setQ] = useState("");
 	const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
 	const [busy, setBusy] = useState(false);
@@ -70,8 +70,29 @@ export function HeldList() {
 	}
 	const total = data.kinds.reduce((sum, row) => sum + row.count, 0);
 	return (
-		<section className={panel} id="held-mail">
-			<h2 className={heading}>Held mail · {total}</h2>
+		<section className="min-w-0 space-y-3 text-sm" id="held-mail">
+			{total > 0 && (
+				<SectionMore>
+					<SectionGroup title="Type">
+						{[undefined, ...data.kinds.map((row) => row.kind)].map((key) => (
+							<SectionLink
+								key={key ?? ""}
+								to="/app/operations"
+								search={{ view: "held", kind: key }}
+								current={kind === key}
+								count={
+									key
+										? data.kinds.find((row) => row.kind === key)?.count
+										: total
+								}
+								countLabel="messages"
+							>
+								{key ? kinds[key].label : "All types"}
+							</SectionLink>
+						))}
+					</SectionGroup>
+				</SectionMore>
+			)}
 			{message && <p role="status">{message}</p>}
 			{!total ? (
 				<p>No messages are held.</p>
@@ -82,37 +103,16 @@ export function HeldList() {
 						message goes out only if its sender may still send it and the
 						recipients did not change.
 					</p>
-					<div className="grid gap-3 sm:grid-cols-2">
-						<label>
-							Type
-							<select
-								className={field}
-								value={kind ?? ""}
-								onChange={(event) =>
-									filter(() =>
-										setKind((event.target.value || undefined) as HeldKind),
-									)
-								}
-							>
-								<option value="">All types</option>
-								{data.kinds.map((row) => (
-									<option key={row.kind} value={row.kind}>
-										{kinds[row.kind].label} · {row.count}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Recipient or subject
-							<input
-								className={field}
-								type="search"
-								maxLength={120}
-								value={q}
-								onChange={(event) => filter(() => setQ(event.target.value))}
-							/>
-						</label>
-					</div>
+					<label className="block max-w-md">
+						Recipient or subject
+						<input
+							className={field}
+							type="search"
+							maxLength={120}
+							value={q}
+							onChange={(event) => filter(() => setQ(event.target.value))}
+						/>
+					</label>
 					<fieldset disabled={busy} className="min-w-0 space-y-3">
 						<div className="flex flex-wrap items-center gap-2">
 							<label className="mr-auto">

@@ -1,13 +1,24 @@
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNull,
+	or,
+	sql,
+} from "drizzle-orm";
 import {
 	association,
 	documentVersions,
 	custodyHolds as holds,
 	mailboxes,
 	matters,
+	offices,
 	custodyPackages as packs,
 	custodyPolicies as policies,
+	user,
 } from "#/db/schema";
 import {
 	appendAuditEvent,
@@ -106,8 +117,8 @@ export async function custody(db: Database, a: Actor) {
 			files: packs.files,
 			bytes: packs.bytes,
 			digest: packs.digest,
-			actorId: packs.actorId,
-			officeId: packs.officeId,
+			actor: user.name,
+			office: offices.title,
 			disposedAt: packs.disposedAt,
 			disposition: packs.disposition,
 			downloadable,
@@ -115,6 +126,8 @@ export async function custody(db: Database, a: Actor) {
 		})
 		.from(packs)
 		.leftJoin(open, eq(open.id, packs.id))
+		.leftJoin(user, eq(user.id, packs.actorId))
+		.leftJoin(offices, eq(offices.id, packs.officeId))
 		.where(or(manager, downloadable))
 		.orderBy(desc(packs.createdAt));
 	return {
@@ -123,13 +136,15 @@ export async function custody(db: Database, a: Actor) {
 		options: scopes.filter((s) => (s === "mail" ? boxes.length : info[s])),
 		list,
 		rules: await db
-			.select()
+			.select({ ...getTableColumns(policies), actor: user.name })
 			.from(policies)
+			.leftJoin(user, eq(user.id, policies.actorId))
 			.where(manager)
 			.orderBy(desc(policies.createdAt), desc(policies.id)),
 		holds: await db
-			.select()
+			.select({ ...getTableColumns(holds), actor: user.name })
 			.from(holds)
+			.leftJoin(user, eq(user.id, holds.actorId))
 			.where(manager)
 			.orderBy(desc(holds.createdAt)),
 	};

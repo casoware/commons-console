@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { z } from "zod";
+import { PageHeader, Section } from "#/components/section";
 import { button, input, primary } from "#/features/accounting/style";
 import { card, text } from "#/features/migration/fields";
 import {
@@ -35,6 +37,10 @@ import { RosterForm } from "#/features/migration/roster-form";
 import { RosterReview } from "#/features/migration/roster-review";
 
 export const Route = createFileRoute("/app/migration")({
+	staticData: { section: true },
+	validateSearch: z.object({
+		view: z.enum(["files", "history", "records"]).optional().catch(undefined),
+	}),
 	component: Migration,
 	gcTime: 0,
 	preload: false,
@@ -48,6 +54,7 @@ const formatOf = (name: string) =>
 
 function Migration() {
 	const { user, access } = Route.useRouteContext();
+	const { view = "files" } = Route.useSearch();
 	const [source, setSource] = useState<string>();
 	const [preview, setPreview] = useState<string>();
 	const [use, setUse] = useState<Use>();
@@ -180,9 +187,18 @@ function Migration() {
 			setBusy(false);
 		}
 	};
-	if (query.isError || archive.isError)
-		return <p role="alert">Migration unavailable.</p>;
-	if (!data || !archive.data) return <p role="status">Loading sources…</p>;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the message is about the part that was open
+	useEffect(() => setNotice(""), [view]);
+	if (query.isError || archive.isError || !data || !archive.data)
+		return (
+			<Section at={view}>
+				{query.isError || archive.isError ? (
+					<p role="alert">Migration unavailable.</p>
+				) : (
+					<p role="status">Loading sources…</p>
+				)}
+			</Section>
+		);
 	const current = data.list.find((x) => x.id === source);
 	const plan = data.plans.find((p) => p.id === preview);
 	const tables = data.list.filter((s) => s.kind !== "reference");
@@ -190,234 +206,266 @@ function Migration() {
 	const { runs, basis } = archive.data;
 	const ready = current && data.sheets.length > 0 && !query.isPlaceholderData;
 	return (
-		<section className="grid min-w-0 gap-4 text-sm">
-			<h1 className="text-2xl font-semibold">Migration</h1>
-			{notice && (
-				<p
-					role="status"
-					className="sticky top-(--below-bar) z-10 rounded-lg border bg-card p-2"
-				>
-					{notice}
-				</p>
-			)}
-			<fieldset className="grid min-w-0 gap-4" disabled={busy}>
-				<details className={card} open={!data.list.length}>
-					<summary className="cursor-pointer font-semibold">Add files</summary>
-					<form className="mt-3 grid min-w-0 gap-3" onSubmit={upload}>
-						<label>
-							Where these files come from
-							<input className={input} name="label" maxLength={200} required />
-						</label>
-						<label>
-							Files
-							<input
-								className={input}
-								required
-								multiple
-								name="source"
-								type="file"
-							/>
-						</label>
-						<label>
-							<input type="checkbox" name="supporting" /> Keep these as
-							supporting files only
-						</label>
-						<p className="text-xs text-muted-foreground">
-							Add statements and other supporting files together with the export
-							that names them. CSV and XLSX: up to 4 MiB,{" "}
-							{maxRows.toLocaleString("en-US")} rows and {maxColumns} columns.
-							Columns you choose no field for are ignored. Supporting files: up
-							to 16 MiB.
-						</p>
-						<button className={`${primary} justify-self-start`} type="submit">
-							Add files
-						</button>
-					</form>
-					{supporting.length > 0 && (
-						<details className="mt-3">
-							<summary className="cursor-pointer">
-								Supporting files · {supporting.length}
-							</summary>
-							<ul className="mt-2">
-								{supporting.map((s) => (
-									<li key={s.id}>
-										<a
-											className="underline"
-											href={`/api/migration-source?id=${s.id}`}
-											download
-										>
-											{s.name}
-										</a>{" "}
-										· {s.label}
-									</li>
-								))}
-							</ul>
-						</details>
-					)}
-				</details>
-				{tables.length > 0 && (
-					<label>
-						File to import
-						<select
-							className={input}
-							value={source ?? ""}
-							onChange={(e) => open(e.target.value || undefined)}
-						>
-							<option value="">Choose a file</option>
-							{tables.map((s) => (
-								<option value={s.id} key={s.id}>
-									{s.name} · {s.label}
-								</option>
-							))}
-						</select>
-					</label>
+		<Section
+			at={view}
+			counts={{ files: data.list.length, history: runs.length }}
+			countLabel={view === "files" ? "files" : "batches"}
+		>
+			<section className="grid min-w-0 gap-4 text-sm">
+				<PageHeader />
+				{notice && (
+					<p
+						role="status"
+						className="sticky top-(--below-bar) z-10 rounded-lg border bg-card p-2"
+					>
+						{notice}
+					</p>
 				)}
-				{ready && (
-					<article className={card}>
-						<h2 className="text-lg font-semibold">{current.name}</h2>
-						<a
-							className="justify-self-start text-primary underline"
-							href={`/api/migration-source?id=${current.id}`}
-							download
-						>
-							Download original
-						</a>
-						{[
-							{ title: "From an earlier system", ours: false },
-							{ title: "From a public office", ours: true },
-						].map(({ title, ours }) => (
-							<fieldset key={title} className="flex min-w-0 flex-wrap gap-2">
-								<legend className="mb-1">{title}</legend>
-								{(Object.keys(uses) as Use[])
-									.filter((value) => Object.hasOwn(publicUses, value) === ours)
-									.map((value) => (
-										<button
-											key={value}
-											type="button"
-											aria-pressed={use === value}
-											className={use === value ? primary : button}
-											onClick={() => {
-												setUse(value);
-												setPreview(undefined);
-											}}
-										>
-											{uses[value]}
-										</button>
+				<fieldset className="grid min-w-0 gap-4" disabled={busy}>
+					{/* Stays, so that a mapping in progress survives a look elsewhere. */}
+					<div className="grid min-w-0 gap-4" hidden={view !== "files"}>
+						<details className={card} open={!data.list.length}>
+							<summary className="cursor-pointer font-semibold">
+								Add files
+							</summary>
+							<form className="mt-3 grid min-w-0 gap-3" onSubmit={upload}>
+								<label>
+									Where these files come from
+									<input
+										className={input}
+										name="label"
+										maxLength={200}
+										required
+									/>
+								</label>
+								<label>
+									Files
+									<input
+										className={input}
+										required
+										multiple
+										name="source"
+										type="file"
+									/>
+								</label>
+								<label>
+									<input type="checkbox" name="supporting" /> Keep these as
+									supporting files only
+								</label>
+								<p className="text-xs text-muted-foreground">
+									Add statements and other supporting files together with the
+									export that names them. CSV and XLSX: up to 4 MiB,{" "}
+									{maxRows.toLocaleString("en-US")} rows and {maxColumns}{" "}
+									columns. Columns you choose no field for are ignored.
+									Supporting files: up to 16 MiB.
+								</p>
+								<button
+									className={`${primary} justify-self-start`}
+									type="submit"
+								>
+									Add files
+								</button>
+							</form>
+							{supporting.length > 0 && (
+								<details className="mt-3">
+									<summary className="cursor-pointer">
+										Supporting files · {supporting.length}
+									</summary>
+									<ul className="mt-2">
+										{supporting.map((s) => (
+											<li key={s.id}>
+												<a
+													className="underline"
+													href={`/api/migration-source?id=${s.id}`}
+													download
+												>
+													{s.name}
+												</a>{" "}
+												· {s.label}
+											</li>
+										))}
+									</ul>
+								</details>
+							)}
+						</details>
+						{tables.length > 0 && (
+							<label>
+								File to import
+								<select
+									className={input}
+									value={source ?? ""}
+									onChange={(e) => open(e.target.value || undefined)}
+								>
+									<option value="">Choose a file</option>
+									{tables.map((s) => (
+										<option value={s.id} key={s.id}>
+											{s.name} · {s.label}
+										</option>
 									))}
-							</fieldset>
-						))}
-						{use === "records" && (
-							<RecordsForm
-								key={current.id}
-								id={current.id}
-								data={data}
-								basis={basis}
-								prior={
-									runs.find(
-										(r) =>
-											r.undoneAt &&
-											r.sourceId === current.id &&
-											r.options.plan.type === "records",
-									)?.options
-								}
-								act={act}
-							/>
+								</select>
+							</label>
 						)}
-						{use === "fees" && (
-							<FeesForm
-								key={current.id}
-								id={current.id}
-								sheets={data.sheets}
-								act={act}
-							/>
-						)}
-						{use === "accounts" && (
-							<AccountsForm
-								key={current.id}
-								id={current.id}
-								sheets={data.sheets}
-								act={act}
-							/>
-						)}
-						{use && Object.hasOwn(publicUses, use) && (
-							<PublicForm
-								key={`${current.id}-${use}`}
-								id={current.id}
-								use={use as PublicUse}
-								data={data}
-								act={act}
-								refresh={() => query.refetch()}
-							/>
-						)}
-						{use === "roster" && (
-							<>
-								{data.plans.length > 0 && (
-									<label>
-										Saved mappings
-										<select
-											className={input}
-											value={preview ?? ""}
-											onChange={(e) => setPreview(e.target.value || undefined)}
-										>
-											<option value="">New mapping</option>
-											{data.plans.map((p) => (
-												<option key={p.id} value={p.id}>
-													{[
-														new Date(p.createdAt).toLocaleString("en-US", {
-															dateStyle: "medium",
-															timeStyle: "short",
-														}),
-														data.sheets.length > 1 &&
-															data.sheets[p.layout.sheet]?.name,
-														`Rows ${p.layout.header + 2}–${p.layout.end}`,
-														p.applied
-															? "Applied"
-															: p.confirmedAt && "Confirmed",
-													]
-														.filter(Boolean)
-														.join(" · ")}
-												</option>
+						{ready && (
+							<article className={card}>
+								<h2 className="text-lg font-semibold">{current.name}</h2>
+								<a
+									className="justify-self-start text-primary underline"
+									href={`/api/migration-source?id=${current.id}`}
+									download
+								>
+									Download original
+								</a>
+								{[
+									{ title: "From an earlier system", ours: false },
+									{ title: "From a public office", ours: true },
+								].map(({ title, ours }) => (
+									<fieldset
+										key={title}
+										className="flex min-w-0 flex-wrap gap-2"
+									>
+										<legend className="mb-1">{title}</legend>
+										{(Object.keys(uses) as Use[])
+											.filter(
+												(value) => Object.hasOwn(publicUses, value) === ours,
+											)
+											.map((value) => (
+												<button
+													key={value}
+													type="button"
+													aria-pressed={use === value}
+													className={use === value ? primary : button}
+													onClick={() => {
+														setUse(value);
+														setPreview(undefined);
+													}}
+												>
+													{uses[value]}
+												</button>
 											))}
-										</select>
-									</label>
+									</fieldset>
+								))}
+								{use === "records" && (
+									<RecordsForm
+										key={current.id}
+										id={current.id}
+										data={data}
+										basis={basis}
+										prior={
+											runs.find(
+												(r) =>
+													r.undoneAt &&
+													r.sourceId === current.id &&
+													r.options.plan.type === "records",
+											)?.options
+										}
+										act={act}
+									/>
 								)}
-								<div hidden={!!preview}>
-									<RosterForm
+								{use === "fees" && (
+									<FeesForm
 										key={current.id}
 										id={current.id}
 										sheets={data.sheets}
-										save={save}
+										act={act}
 									/>
-								</div>
-								{plan && data.review && (
+								)}
+								{use === "accounts" && (
+									<AccountsForm
+										key={current.id}
+										id={current.id}
+										sheets={data.sheets}
+										act={act}
+									/>
+								)}
+								{use && Object.hasOwn(publicUses, use) && (
+									<PublicForm
+										key={`${current.id}-${use}`}
+										id={current.id}
+										use={use as PublicUse}
+										data={data}
+										act={act}
+										refresh={() => query.refetch()}
+									/>
+								)}
+								{use === "roster" && (
 									<>
-										<RosterReview
-											key={plan.id}
-											plan={plan}
-											review={data.review}
-											save={save}
-										/>
-										{plan.confirmedAt &&
-											!plan.applied &&
-											!data.review.changed && (
-												<RosterBatch
-													key={`${plan.id}-${plan.revision}`}
-													sourceId={current.id}
-													previewId={plan.id}
-													act={act}
+										{data.plans.length > 0 && (
+											<label>
+												Saved mappings
+												<select
+													className={input}
+													value={preview ?? ""}
+													onChange={(e) =>
+														setPreview(e.target.value || undefined)
+													}
+												>
+													<option value="">New mapping</option>
+													{data.plans.map((p) => (
+														<option key={p.id} value={p.id}>
+															{[
+																new Date(p.createdAt).toLocaleString("en-US", {
+																	dateStyle: "medium",
+																	timeStyle: "short",
+																}),
+																data.sheets.length > 1 &&
+																	data.sheets[p.layout.sheet]?.name,
+																`Rows ${p.layout.header + 2}–${p.layout.end}`,
+																p.applied
+																	? "Applied"
+																	: p.confirmedAt && "Confirmed",
+															]
+																.filter(Boolean)
+																.join(" · ")}
+														</option>
+													))}
+												</select>
+											</label>
+										)}
+										<div hidden={!!preview}>
+											<RosterForm
+												key={current.id}
+												id={current.id}
+												sheets={data.sheets}
+												save={save}
+											/>
+										</div>
+										{plan && data.review && (
+											<>
+												<RosterReview
+													key={plan.id}
+													plan={plan}
+													review={data.review}
+													save={save}
 												/>
-											)}
+												{plan.confirmedAt &&
+													!plan.applied &&
+													!data.review.changed && (
+														<RosterBatch
+															key={`${plan.id}-${plan.revision}`}
+															sourceId={current.id}
+															previewId={plan.id}
+															act={act}
+														/>
+													)}
+											</>
+										)}
 									</>
 								)}
-							</>
+							</article>
 						)}
-					</article>
-				)}
-				<Unowned homes={data.unowned} />
-				<Opening archive={archive.data} act={act} />
-				<Batches archive={archive.data} sources={data.list} act={act} />
-				<ArchiveSearch archive={archive.data} search={search} act={act} />
-			</fieldset>
-		</section>
+					</div>
+					{view === "history" && (
+						<>
+							<Unowned homes={data.unowned} />
+							<Opening archive={archive.data} act={act} />
+							<Batches archive={archive.data} sources={data.list} act={act} />
+						</>
+					)}
+					{view === "records" && (
+						<ArchiveSearch archive={archive.data} search={search} act={act} />
+					)}
+				</fieldset>
+			</section>
+		</Section>
 	);
 }

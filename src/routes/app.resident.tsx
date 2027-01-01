@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { PageHeader } from "#/components/section";
 import { HomeBilling } from "#/features/billing/home";
 import { ResidentUpdates } from "#/features/meetings/community";
 import { finder } from "#/features/properties/address";
@@ -44,23 +45,18 @@ function Resident() {
 	const community = (
 		<>
 			<OpenVotes scope={user.id} />
-			<nav
-				aria-label="Resident services"
-				className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border bg-card px-4 py-1 text-sm font-medium text-primary [&_a]:py-2 [&_a]:underline [&_a]:underline-offset-2"
-			>
-				<Link to="/app/documents">Published records</Link>
-				<Link to="/app/forms">Forms and submission status</Link>
-				<Link to="/app/notifications">Messages and notifications</Link>
-				<Link to="/app/meetings">Meetings</Link>
-				{profile && <a href="#profile">Profile and notification settings</a>}
-				<Link to="/app/security">Account security</Link>
-			</nav>
 			<ResidentUpdates scope={user.id} />
 		</>
 	);
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-			<h1 className="text-3xl font-semibold tracking-tight">My homes</h1>
+			<PageHeader title="My homes">
+				{profile && (
+					<a className="text-sm underline" href="#profile">
+						Profile and notification settings
+					</a>
+				)}
+			</PageHeader>
 			{home && (
 				<div id="billing" className="space-y-3">
 					{data.homes.length > 1 && (

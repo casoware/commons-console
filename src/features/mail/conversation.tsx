@@ -8,6 +8,7 @@ import {
 	IconLayoutSidebarRight,
 	IconMailOpened,
 	IconTag,
+	IconUserPlus,
 	IconX,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
@@ -214,7 +215,7 @@ export function Conversation(props: Props) {
 				{box.view && (
 					<Toolbar
 						label="This conversation"
-						className="border-b-0 bg-transparent pt-1"
+						className="border-b-0 bg-transparent pt-1 @max-3xl:flex-nowrap"
 					>
 						<Assignee
 							slim
@@ -226,16 +227,19 @@ export function Conversation(props: Props) {
 						{thread.assignedTo !== me && able && !box.retired && (
 							<button
 								type="button"
-								className={secondary}
+								className={`${secondary} shrink-0 @max-3xl:px-2`}
+								title="Assign to me"
 								onClick={() => change({ assignedTo: me })}
 							>
-								Assign to me
+								{/* One line holds all of it on a phone. */}
+								<IconUserPlus size={17} aria-hidden className="@3xl:hidden" />
+								<span className="@max-3xl:sr-only">Assign to me</span>
 							</button>
 						)}
 						<select
 							aria-label="Status"
 							title={`Status. ${stateHint}`}
-							className="field"
+							className="field min-w-0"
 							value={thread.state}
 							disabled={box.retired}
 							onChange={(e) =>
