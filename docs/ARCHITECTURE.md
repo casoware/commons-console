@@ -167,15 +167,15 @@ Mail leaves through two functions: `getApplicationEmail().sendEmail` in `src/lib
 | `src/integrations/<name>` | Code of one capability, such as jobs, email, webhooks, audit log and observability |
 | `drizzle` | Reviewed, generated migration history |
 | `appearance` | Theme source for generated `src/theme.css` |
-| `capabilities` | Catalog, contracts and installable source of the optional capabilities |
+| `capabilities` | Catalog, contracts and installable source of the capabilities |
 | `scripts` | Operational tools, fixtures and smoke tests |
 | `e2e` | Playwright tests |
-| `fixtures` | Test data |
+| `fixtures` | Test data and the sample Projects domain of the integration examples |
 
 ## Capabilities
 
-The application enables 14 of the 29 reusable [capabilities](CAPABILITIES.md). The catalog keeps the others available for independent installation. Each add-on has a contract in `capabilities/<id>/CAPABILITY.md`.
+The application uses 14 reusable [capabilities](CAPABILITIES.md), all of them in the catalog. Each add-on has a contract in `capabilities/<id>/CAPABILITY.md`.
 
 ## Browser fixtures
 
-The product route tree contains only application pages and endpoints. `bun run test:e2e` exercises that tree. With migrated disposable PostgreSQL and a test authentication secret, run `bun run test:fixtures` to test the integration examples separately. The fixture starts a temporary Vite project under `.tanstack` on loopback port 3011. It combines a copy of the application with the examples under `fixtures/browser/overlay` and removes the copy on shutdown. The overlay is excluded from container builds. No runtime flag mounts the sample routes.
+The product route tree contains only application pages and endpoints. `bun run test:e2e` exercises that tree. With migrated disposable PostgreSQL and a test authentication secret, run `bun run test:fixtures` to test the integration examples separately. The fixture starts a temporary Vite project under `.tanstack` on loopback port 3011. It combines a copy of the application with the examples under `fixtures/browser/overlay` and `fixtures/projects` and removes the copy on shutdown. Both are excluded from container builds. No runtime flag mounts the sample routes.

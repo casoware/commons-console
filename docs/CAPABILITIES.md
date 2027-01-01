@@ -6,7 +6,7 @@ The application separates its always-present baseline from optional reusable cap
 
 - **Baseline:** framework, TypeScript/Bun/Node tooling, PostgreSQL/Drizzle, Better Auth with emailed links and codes, passwords and a second factor for officers, styling/components, containers, and testing.
 - **Capability:** an independently installable feature contract with implementation assets, dependencies, operational impact, verification, and removal guidance.
-- **Reference application:** the root application in this repository. It enables the subset listed in `referenceApplication.enabledCapabilities` in the catalog.
+- **Reference application:** the root application in this repository. It enables every capability in the catalog, as listed in `referenceApplication.enabledCapabilities`.
 - **Generated consumer:** a clean application scaffold. It receives a capability only when the capability is explicitly selected or installed.
 
 The presence of `capabilities/<id>/.add-on` in this repository means the add-on can be authored and tested here. It does not make that capability part of every generated consumer.
@@ -15,39 +15,24 @@ The presence of `capabilities/<id>/.add-on` in this repository means the add-on 
 
 ## Completed capabilities
 
-The catalog retains all twenty-nine add-ons. Each is opt-in for clean consumers.
+The catalog lists the fourteen add-ons the application uses. Each is opt-in for clean consumers.
 
 | ID | TanStack add-on ID | Status | Reference app | Default installed | Official add-on dependencies | Reusable capability requirements | External | Contract |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ops-admin` | `ops-admin` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Ops / Admin](https://github.com/casoware/commons-console/blob/main/capabilities/ops-admin/CAPABILITY.md) |
 | `jobs` | `postgres-jobs` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Jobs](https://github.com/casoware/commons-console/blob/main/capabilities/jobs/CAPABILITY.md) |
-| `api-platform` | `api-platform` | Done | Disabled | No | `better-auth`, `drizzle` | None | None beyond baseline PostgreSQL | [API Platform](https://github.com/casoware/commons-console/blob/main/capabilities/api-platform/CAPABILITY.md) |
 | `observability` | `observability` | Done | Enabled | No | None | None | Optional OTLP | [Observability](https://github.com/casoware/commons-console/blob/main/capabilities/observability/CAPABILITY.md) |
-| `object-storage` | `object-storage` | Done | Disabled | No | None | None | S3 only when used | [Object Storage](https://github.com/casoware/commons-console/blob/main/capabilities/object-storage/CAPABILITY.md) |
-| `command-system` | `command-system` | Done | Disabled | No | None | None | None | [Command System](https://github.com/casoware/commons-console/blob/main/capabilities/command-system/CAPABILITY.md) |
-| `markdown-code` | `markdown-code` | Done | Disabled | No | None | None | None | [Markdown / Code Content](https://github.com/casoware/commons-console/blob/main/capabilities/markdown-code/CAPABILITY.md) |
-| `flow-canvas` | `flow-canvas` | Done | Disabled | No | None | None | None | [Flow / Canvas](https://github.com/casoware/commons-console/blob/main/capabilities/flow-canvas/CAPABILITY.md) |
-| `pwa-offline` | `pwa-offline` | Done | Disabled | No | None | None | None | [PWA / Offline](https://github.com/casoware/commons-console/blob/main/capabilities/pwa-offline/CAPABILITY.md) |
-| `internationalization` | `internationalization` | Done | Disabled | No | None | None | None | [Internationalization](https://github.com/casoware/commons-console/blob/main/capabilities/internationalization/CAPABILITY.md) |
 | `data-table` | `data-table` | Done | Enabled | No | None | None | None | [Data Table](https://github.com/casoware/commons-console/blob/main/capabilities/data-table/CAPABILITY.md) |
 | `rich-text` | `rich-text` | Done | Enabled | No | None | None | None | [Rich Text](https://github.com/casoware/commons-console/blob/main/capabilities/rich-text/CAPABILITY.md) |
-| `file-ui` | `file-ui` | Done | Disabled | No | `object-storage` | Object Storage | S3 only when used | [File UI](https://github.com/casoware/commons-console/blob/main/capabilities/file-ui/CAPABILITY.md) |
 | `charts-visualization` | `charts-visualization` | Done | Enabled | No | None | None | None | [Charts / Visualization](https://github.com/casoware/commons-console/blob/main/capabilities/charts-visualization/CAPABILITY.md) |
 | `email` | `email` | Done | Enabled | No | None | None | SMTP only when used; optional Mailpit | [Email](https://github.com/casoware/commons-console/blob/main/capabilities/email/CAPABILITY.md) |
 | `webhooks` | `webhooks` | Done | Enabled | No | `postgres-jobs` | Jobs | Remote endpoints when used | [Webhooks](https://github.com/casoware/commons-console/blob/main/capabilities/webhooks/CAPABILITY.md) |
 | `audit-log` | `audit-log` | Done | Enabled | No | `drizzle` | None | PostgreSQL | [Audit Log](https://github.com/casoware/commons-console/blob/main/capabilities/audit-log/CAPABILITY.md) |
-| `cache-coordination` | `cache-coordination` | Done | Disabled | No | None | None | Valkey/Redis-compatible service on use | [Cache / Coordination](https://github.com/casoware/commons-console/blob/main/capabilities/cache-coordination/CAPABILITY.md) |
-| `ai` | `ai` | Done | Disabled | No | None | None | Model endpoint only on use | [AI](https://github.com/casoware/commons-console/blob/main/capabilities/ai/CAPABILITY.md) |
 | `search` | `search` | Done | Enabled | No | `drizzle` | None | PostgreSQL only | [Search](https://github.com/casoware/commons-console/blob/main/capabilities/search/CAPABILITY.md) |
-| `realtime` | `realtime` | Done | Enabled | No | None | None | Optional Cache backplane | [Realtime](https://github.com/casoware/commons-console/blob/main/capabilities/realtime/CAPABILITY.md) |
+| `realtime` | `realtime` | Done | Enabled | No | None | None | None | [Realtime](https://github.com/casoware/commons-console/blob/main/capabilities/realtime/CAPABILITY.md) |
 | `notifications` | `notifications` | Done | Enabled | No | `postgres-jobs` | Jobs | Optional ntfy; optional Email adapter | [Notifications](https://github.com/casoware/commons-console/blob/main/capabilities/notifications/CAPABILITY.md) |
 | `import-export` | `import-export` | Done | Enabled | No | `postgres-jobs` | Jobs | Private local directory | [Import / Export](https://github.com/casoware/commons-console/blob/main/capabilities/import-export/CAPABILITY.md) |
-| `invoice-ninja` | `invoice-ninja` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Invoice Ninja on use | [Invoice Ninja](https://github.com/casoware/commons-console/blob/main/capabilities/invoice-ninja/CAPABILITY.md) |
 | `stripe` | `stripe` | Done | Enabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Stripe on use | [Stripe](https://github.com/casoware/commons-console/blob/main/capabilities/stripe/CAPABILITY.md) |
-| `medusa` | `medusa` | Done | Disabled | No | `postgres-jobs`, `webhooks` | Jobs, Webhooks | Medusa 2.21.2 on use | [Medusa](https://github.com/casoware/commons-console/blob/main/capabilities/medusa/CAPABILITY.md) |
-| `organizations` | `organizations` | Done | Disabled | No | `better-auth`, `drizzle` | None | None additional | [Organizations](https://github.com/casoware/commons-console/blob/main/capabilities/organizations/CAPABILITY.md) |
 | `authorization` | `authorization` | Done | Enabled | No | `better-auth`, `drizzle` | None | None additional | [Authorization](https://github.com/casoware/commons-console/blob/main/capabilities/authorization/CAPABILITY.md) |
-| `feature-flags` | `feature-flags` | Done | Disabled | No | `drizzle` | None | None additional | [Feature Flags](https://github.com/casoware/commons-console/blob/main/capabilities/feature-flags/CAPABILITY.md) |
 
 Run `bun run capabilities:status` to render these facts from the catalog and current add-on source.
 
@@ -66,37 +51,21 @@ bunx @tanstack/cli@0.71.0 create my-app \
   --no-git --no-intent --yes
 ```
 
-To create a clean application with API Platform:
-
-```bash
-bunx @tanstack/cli@0.71.0 create my-app \
-  --framework React \
-  --package-manager bun \
-  --add-ons https://raw.githubusercontent.com/casoware/commons-console/main/capabilities/api-platform/add-on.json \
-  --add-on-config '{"drizzle":{"database":"postgresql"}}' \
-  --no-git --no-intent --yes
-```
-
 For an existing TanStack CLI-created application, run from its root:
 
 ```bash
 bunx @tanstack/cli@0.71.0 add https://raw.githubusercontent.com/casoware/commons-console/main/capabilities/jobs/add-on.json
 ```
 
-Replace the URL with the API Platform, Observability, Storage, Email, Audit Log, Cache AI or Search distributable (Webhooks uses the dependency transport described below) to select that capability. Review the resulting diff, configure its environment, apply any declared migrations, and run its `CAPABILITY.md` verification. Observability has no migrations or database dependency. The repository's `bun run add-ons:test <id>` harness serves the same compiled JSON locally and verifies the clean-create flow in a disposable scaffold.
+Replace the URL to select another capability. Webhooks, Notifications, Import / Export and Stripe need the dependency transport described below. Review the resulting diff, configure its environment, apply any declared migrations, and run its `CAPABILITY.md` verification. Observability has no migrations or database dependency. The repository's `bun run add-ons:test <id>` harness serves the same compiled JSON locally and verifies the clean-create flow in a disposable scaffold.
 
 Official TanStack add-on dependencies are resolved by the CLI:
 
 - Jobs declares `dependsOn: ["drizzle"]` because it needs an actual configured Drizzle integration.
-- API Platform declares `dependsOn: ["better-auth", "drizzle"]` because Better Auth alone does not provide its PostgreSQL/Drizzle persistence boundary.
-- Observability declares `dependsOn: []`; its clean fixture proves signals and real optional OTLP export without Jobs, API Platform, authentication, or a database integration.
-- Object Storage declares `dependsOn: []`; its clean fixture rejects database/auth/Jobs/API/telemetry installation, builds backendless, tests real RustFS and Garage, then removes AWS/runtime additions and rebuilds. Local profiles and admin UI are optional infrastructure, not capability dependencies.
+- Observability declares `dependsOn: []`; its clean fixture proves signals and real optional OTLP export without Jobs, authentication, or a database integration.
 - Email declares `dependsOn: []`; a backendless fixture types/builds with SMTP absent, tests real Mailpit SMTP/Chaos, then removes runtime/packages and rebuilds. Better Auth and telemetry are root-only integrations, never clean-consumer requirements.
 - Webhooks declares `dependsOn: ["postgres-jobs"]`; the generic transport resolves custom Jobs and transitive official Drizzle dependencies.
 - Audit Log declares `dependsOn: ["drizzle"]`; the fixture proves real migrations, coupled transactions and retained history on removal.
-- Cache declares `dependsOn: []`; the fixture proves backendless installation, actual Valkey and removal without touching external data.
-- AI declares `dependsOn: []`; the fixture proves backendless installation/build, actual local OpenAI-compatible HTTP generation/streaming/structured/cancellation and clean runtime removal/rebuild. Application telemetry remains outside the assets.
-
 - Search declares `dependsOn: ["drizzle"]`; it installs only helpers/smoke/docs. Domains define their generated vector/GIN and create a new reviewed migration. Disposable fixture SQL is never a production model.
 
 These IDs are framework add-on dependencies. They are not entries in the reusable capability `requires` graph. Webhooks requires Jobs; optional integrations remain independent.
@@ -118,11 +87,11 @@ Each capability contract lists what to remove.
 After the application no longer uses a capability and nobody will reinstall, distribute or develop it here, you may also:
 
 1. Delete `capabilities/<id>/`.
-2. Keep the catalog ID when other catalog entries reference it, set its status to `deferred`, and remove implementation-only fields such as scripts, environment, migrations, runtime services, documentation path, and `tanstackAddOn`.
+2. Delete its catalog entry and every reference to its ID in other entries, in their contracts and in their `test/clean-install.json`. If a planned capability still needs the ID, keep the entry with status `deferred` and remove implementation-only fields such as scripts, environment, migrations, runtime services, documentation path, and `tanstackAddOn`.
 3. Update user-facing docs.
 4. Run `bun run capabilities:check`.
 
-Keeping the stable catalog ID avoids breaking relationship references. This pruning is repository maintenance, not application uninstall behavior.
+This pruning is repository maintenance, not application uninstall behavior.
 
 TanStack CLI currently has no automatic uninstall transaction for custom add-ons. Installing an add-on does not give the CLI enough semantic information to reverse arbitrary later TypeScript edits, so this repository does not pretend otherwise.
 
@@ -130,11 +99,11 @@ TanStack CLI currently has no automatic uninstall transaction for custom add-ons
 
 Additive capabilities such as Jobs are comparatively straightforward: they mostly add owned files and scripts around a baseline integration.
 
-API Platform also registers a Better Auth plugin and extends the shared Drizzle schema. Its clean-scaffold installation is tested, but the official custom add-on format copies assets rather than semantically merging TypeScript. Installing API Platform into an already-customized application therefore requires review of `src/lib/auth.ts`, `src/db/schema.ts`, migrations, and navigation/route integration. The same review is required during removal.
+Authorization also brings its own copies of `src/lib/auth.ts`, `src/db/schema.ts` and the first migration. Its clean-scaffold installation is tested, but the official custom add-on format copies assets rather than semantically merging TypeScript. Installing it into an already-customized application therefore requires review of those files, migrations, and navigation/route integration. The same review is required during removal.
 
 This caveat is why the repository provides exact manual instructions instead of a brittle general-purpose uninstaller.
 
-Observability owns an initial `src/start.ts` middleware registration. Review/merge any existing Start configuration and preserve explicit CSRF middleware. Its independent assets contain no Jobs/API imports; optional integrations live only in reference application route/worker wiring. The existing database-backed readiness endpoint retains its status/HTTP contract with additive safe metadata.
+Observability owns an initial `src/start.ts` middleware registration. Review/merge any existing Start configuration and preserve explicit CSRF middleware. Its independent assets contain no Jobs imports; optional integrations live only in reference application route/worker wiring. The existing database-backed readiness endpoint retains its status/HTTP contract with additive safe metadata.
 
 ## Dependency handling
 
@@ -152,50 +121,40 @@ Hard capability dependencies stay sparse and acyclic. Optional integrations neve
 bun run capabilities:status
 bun run capabilities:check
 bun run add-ons:test jobs
-bun run add-ons:test api-platform
 bun run add-ons:test observability
-bun run add-ons:test object-storage
 bun run add-ons:test webhooks
 bun run check
 ```
 
-Then run the capability-specific database/worker/API smoke commands described in each `CAPABILITY.md`.
+Then run the capability-specific database and worker smoke commands described in each `CAPABILITY.md`.
 
 ## Webhooks
 
-Webhooks is complete and enabled in the reference application. Its add-on declares `dependsOn: ["postgres-jobs"]`. CLI 0.71 changes custom IDs to URLs, so direct raw JSON cannot resolve the stable custom dependency ID. Run `bun scripts/add-ons.ts serve webhooks`, then use its printed `--add-ons` argument with PostgreSQL Drizzle config. The local transport maps catalog dependency IDs to served URLs without changing retained artifacts. The generic catalog harness handles that ordering for `bun run add-ons:test webhooks`. Review the shared Jobs registry composition in customized applications. See [contract](https://github.com/casoware/commons-console/blob/main/capabilities/webhooks/CAPABILITY.md). No API Platform, Audit Log or Observability requirement.
+Webhooks is complete and enabled in the reference application. Its add-on declares `dependsOn: ["postgres-jobs"]`. CLI 0.71 changes custom IDs to URLs, so direct raw JSON cannot resolve the stable custom dependency ID. Run `bun scripts/add-ons.ts serve webhooks`, then use its printed `--add-ons` argument with PostgreSQL Drizzle config. The local transport maps catalog dependency IDs to served URLs without changing retained artifacts. The generic catalog harness handles that ordering for `bun run add-ons:test webhooks`. Review the shared Jobs registry composition in customized applications. See [contract](https://github.com/casoware/commons-console/blob/main/capabilities/webhooks/CAPABILITY.md). No Audit Log or Observability requirement.
 
 ## Audit Log
 
-Audit Log is optional and needs only baseline PostgreSQL/Drizzle; Authentication is application actor wiring. Its official add-on declares `dependsOn: ["drizzle"]` and no consumer dependencies. It owns schema/API source, reviewed SQL and a clean install/removal fixture. Root Projects mutations transactionally append safe user/machine records. See [the contract](https://github.com/casoware/commons-console/blob/main/capabilities/audit-log/CAPABILITY.md).
+Audit Log is optional and needs only baseline PostgreSQL/Drizzle; Authentication is application actor wiring. Its official add-on declares `dependsOn: ["drizzle"]` and no consumer dependencies. It owns schema/API source, reviewed SQL and a clean install/removal fixture. Application features append safe records in the same transaction as the change. See [the contract](https://github.com/casoware/commons-console/blob/main/capabilities/audit-log/CAPABILITY.md).
 
-The clean scaffold gets a Drizzle config overlay including the baseline and capability schema plus an initial audit migration. Existing customized applications must manually register the owned schema and generate a new reviewed migration in their existing history; do not overwrite config or applied journals. No semantic merger/uninstaller is provided. Code removal retains audit schema/history. Operator destructive removal requires a new explicit migration. API Platform, Jobs, Organizations and business consumers remain optional; Audit Log is separate from Observability and supplies no query authorization/UI.
+The clean scaffold gets a Drizzle config overlay including the baseline and capability schema plus an initial audit migration. Existing customized applications must manually register the owned schema and generate a new reviewed migration in their existing history; do not overwrite config or applied journals. No semantic merger/uninstaller is provided. Code removal retains audit schema/history. Operator destructive removal requires a new explicit migration. Jobs and business consumers remain optional; Audit Log is separate from Observability and supplies no query authorization/UI.
 
-Verification: `bun run add-ons:test audit-log`, `bun run audit-log:smoke`, and real PostgreSQL tests under `src/integrations/audit-log` and `src/features/projects/audit.integration.test.ts`.
+Verification: `bun run add-ons:test audit-log`, `bun run audit-log:smoke`, and real PostgreSQL tests under `src/integrations/audit-log` and `fixtures/projects/audit.integration.test.ts`.
 
-## Cache / Coordination
+## Shared-file preflight and reviewed composition
 
-Cache / Coordination declares `dependsOn: []`; clean installation needs no database, Auth, Jobs, API, Realtime or Observability add-on. Select `capabilities/cache-coordination/add-on.json` with the same official CLI URL flow above. Backendless build and unit checks run before actual disposable pinned Valkey compatibility and clean removal/rebuild. Its protocol subset is tested on Valkey only; no second Redis implementation is claimed. Optional reference telemetry is application-owned.
-
-Run `bun run add-ons:test cache-coordination` to verify Cache in an isolated consumer.
-
-The four SMTP/Webhooks/Audit/Cache v1 contracts fix shared behavioral bounds while retaining native add-on packaging. Email uses combined 1 MiB bodies, subject200, counts-only results and socket10s; Webhooks bounds the complete attempt and reads no response body and does not suppress deliberate enqueues; Audit owns event time/ID and uses from-inclusive/until-exclusive ranges; Cache returns Buffer, expires default writes, uses advisory lease seconds and explicit reconnect/subscription recreation. See each contract for exact validation and ownership rules.
-
-### Shared-file preflight and reviewed composition
-
-Run `bun run add-ons:preflight <id ...>` before combining custom add-ons. It exits nonzero for unreviewed shared files (including journals/config); it never merges files or applies migrations. Webhooks' `installation.json` records its reviewed Jobs registry overlay, permitted only for its hard dependency. Existing customized applications still require manual diff review even when this check passes. `bun run add-ons:test:composition` proves a reviewed API + Audit + Jobs clean consumer using this reference application's unified schema/history; it is a fixture, not an installation or upgrade command for a deployed application. Public semantic upgrade/merge support remains deferred.
+Run `bun run add-ons:preflight <id ...>` before combining custom add-ons. It exits nonzero for unreviewed shared files (including journals/config); it never merges files or applies migrations. Webhooks' `installation.json` records its reviewed Jobs registry overlay, permitted only for its hard dependency. Existing customized applications still require manual diff review even when this check passes. `bun run add-ons:test:composition` proves a reviewed Jobs, Audit Log, Search and Notifications clean consumer using this application's unified migration history; it is a fixture, not an installation or upgrade command for a deployed application. Public semantic upgrade/merge support remains deferred.
 
 ## Search ownership
 
-Search requires baseline PostgreSQL/Drizzle and no capability. Jobs, Object Storage and Organizations remain optional future integrations. Application tables own authorization and typed equality filters. Compose owner predicates with explicit `simple` FTS, validate query/page/cursor input, keep descending rank/timestamp/ID order, and retain exact database rank/time for continuation. No generic public table-search function or universal search_documents table is installed. Query text stays out of logs/spans/metric labels; the root uses a session-scoped POST function. See the [contract](https://github.com/casoware/commons-console/blob/main/capabilities/search/CAPABILITY.md) for helpers and defaults.
+Search requires baseline PostgreSQL/Drizzle and no capability. Jobs remains an optional future integration. Application tables own authorization and typed equality filters. Compose owner predicates with explicit `simple` FTS, validate query/page/cursor input, keep descending rank/timestamp/ID order, and retain exact database rank/time for continuation. No generic public table-search function or universal search_documents table is installed. Query text stays out of logs/spans/metric labels; the sample Projects domain uses a session-scoped POST function. See the [contract](https://github.com/casoware/commons-console/blob/main/capabilities/search/CAPABILITY.md) for helpers and defaults.
 
 ## Realtime and Notifications
 
 These remain two independent `defaultInstalled: false` add-ons. Realtime has no custom hard dependency; Notifications requires only Jobs (`postgres-jobs` in official add-on metadata). The reference enables both. Realtime uses Node-native Nitro/H3/CrossWS WebSocket and SSE adapters; `REALTIME_TRANSPORTS` defaults to `sse`. Choose SSE, WebSocket or both explicitly, and remove unused route wiring when appropriate. WebSocket v1 has the same server→client event semantics and no generic RPC/client-command protocol.
 
-The reusable Realtime consumer includes reviewed provider-neutral Nitro Vite configuration, both route adapters and a default-deny application authorizer. Adapt the config with existing Vite plugins when installing into a customized app. Supply the existing human cookie session and authorized exact channels before accepting; no arbitrary logged-in subscriptions, query tokens or API keys. The reference shares its process hub between Nitro and Start module runners; restart development after registry changes.
+The reusable Realtime consumer includes reviewed provider-neutral Nitro Vite configuration, both route adapters and a default-deny application authorizer. Adapt the config with existing Vite plugins when installing into a customized app. Supply the existing human cookie session and authorized exact channels before accepting; no arbitrary logged-in subscriptions, query tokens or machine keys. The reference shares its process hub between Nitro and Start module runners; restart development after registry changes.
 
-Notifications owns durable records/read state and uses caller DB/transaction executors. Its independent adapter registry starts empty. The reference's Project creation couples domain write, Audit and notification row in one transaction, then emits only `{notificationId}` after commit; Realtime failure cannot undo persistence. The `/app/notifications` view refetches on connection/reconnection and uses recipient-authorized server functions; rendering escapes plain text. Optional Email delegates to existing Email; optional ntfy is resolved at execution. Jobs stores only notification ID/channel. Delivery completion includes a business outcome and is not an external-delivery guarantee.
+Notifications owns durable records/read state and uses caller DB/transaction executors. Its independent adapter registry starts empty. Creating a sample Project couples domain write, Audit and notification row in one transaction, then emits only `{notificationId}` after commit; Realtime failure cannot undo persistence. The `/app/notifications` view refetches on connection/reconnection and uses recipient-authorized server functions; rendering escapes plain text. Optional Email delegates to existing Email; optional ntfy is resolved at execution. Jobs stores only notification ID/channel. Delivery completion includes a business outcome and is not an external-delivery guarantee.
 
 `0004_tough_mindworm.sql` is the new additive reviewed root migration; previously applied files remain unchanged. Notifications removal retains schema/validation types, table/data, migrations and Jobs; Realtime removal has no database/external-data effect. See the two contracts for exact limits and removal edits. Generic completed-add-on discovery covers both clean fixtures; root verification additionally tests real cookie auth and Node-worker SMTP/ntfy delivery.
 
@@ -221,10 +180,10 @@ Snapshot links continue from `0007_snapshot.json`, retaining every preceding sch
 
 Rich Text (`rich-text`): completed, reference-enabled, `defaultInstalled: false`, no hard dependencies/services/migrations. Safe JSON/SSR and caller-owned persistence. [Contract](https://github.com/casoware/commons-console/blob/main/capabilities/rich-text/CAPABILITY.md).
 
-## Disabled integrations
+## Sample domain
 
-Removing application routes, configuration, scripts and runtime dependencies leaves the standalone add-on workspaces intact. The catalog and CI matrix still include their clean installation fixtures. Use `bun run add-ons:test <id>` to verify an add-on in a disposable consumer. Test sources that import an uninstalled runtime belong to the consumer and are excluded from the application typecheck.
+`fixtures/projects` holds a small Projects domain with owner checks, audit records, search, notifications and CSV transfers. The integration examples and the audit, authorization and search tests use it. It is not part of the application: `bun run test:fixtures` copies it into a temporary project, and container builds leave it out.
 
-The Drizzle schema retains the API key, organization, note, feature flag, file receipt and provider tables. Their migration history and stored data are unchanged. The application uses the personal authorization policy, with owner checks in SQL. It has no organization selector, machine-key plugin or feature flag endpoint.
+## Retired tables
 
-The PWA registration and demo are disabled. Keep the retirement worker at `/pwa-offline-sw.js` for returning clients. It removes only caches owned by the original scope and unregisters when old tabs close.
+The application started from a template with more integrations. Their code is gone. Their tables, such as the ones for API keys, organizations and feature flags, remain in the migration history and in every database, because removing code never drops data. `src/db/retired-schema.ts` declares them so that `bun run db:generate` does not propose to drop them. No feature reads or writes them.
