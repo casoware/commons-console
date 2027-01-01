@@ -29,6 +29,7 @@ import {
 	relationshipRole,
 } from "#/features/properties/editor";
 import { oneDay } from "#/features/properties/interval";
+import { Merge } from "#/features/properties/merge-view";
 import { Preferences, Problems } from "#/features/properties/preferences";
 import { readRegister } from "#/features/properties/register.functions";
 import { Transfer } from "#/features/properties/transfer-view";
@@ -37,6 +38,8 @@ export const Route = createFileRoute("/app/properties")({
 	validateSearch: z.object({
 		person: z.uuid().optional(),
 		property: z.uuid().optional(),
+		// Another record of that person, to merge.
+		merge: z.uuid().optional(),
 	}),
 	component: Properties,
 });
@@ -64,7 +67,12 @@ function displayDate(value: string) {
 		timeZone: "UTC",
 	});
 }
+// A link to another record on this page starts over with that record.
 function Properties() {
+	const { person, property, merge } = Route.useSearch();
+	return <Records key={[person, property, merge].join()} />;
+}
+function Records() {
 	const { user, access } = Route.useRouteContext();
 	const initial = Route.useSearch();
 	const [selection, select] = useState<Selection>(
@@ -121,6 +129,7 @@ function RegisterPage({
 	setSearch: (value: string) => void;
 }) {
 	const client = useQueryClient();
+	const initial = Route.useSearch();
 	const [editor, setEditor] = useState<{
 		action: Action;
 		relationship?: Relationship;
@@ -557,6 +566,21 @@ function RegisterPage({
 									<Preferences profile={party} data={data} staff />
 									<Problems profile={party} data={data} />
 								</>
+							)}
+							{party && data.canMerge && (
+								<Merge
+									key={`merge-${party.id}`}
+									party={party}
+									parties={data.parties}
+									initial={party.id === initial.person ? initial.merge : ""}
+									panel={panel}
+									heading={heading}
+									done={() =>
+										client.invalidateQueries({
+											queryKey: ["property-register"],
+										})
+									}
+								/>
 							)}
 							{lot?.canTransfer && lot.status === "active" && (
 								<Transfer id={lot.id} key={lot.id} />

@@ -7,6 +7,7 @@ import {
 	isNotNull,
 	isNull,
 	notInArray,
+	or,
 	sql,
 } from "drizzle-orm";
 import {
@@ -25,6 +26,7 @@ import {
 	ownershipNames,
 	parcels,
 	people,
+	personMerges,
 	properties,
 	propertyRelationships,
 	receipts,
@@ -72,6 +74,7 @@ const uses: Record<string, string> = {
 	recorded_instrument_link: "a recorded document that refers to it",
 	ownership_name: "an answer about a name",
 	matter_subject: "a matter",
+	person_merge: "a merge of two records of one person",
 };
 // The database knows every reference to a record, including those of features
 // written later. A delete it refuses means that something depends on the batch.
@@ -247,6 +250,27 @@ export async function undo(
 		}
 	}
 
+	if (created.people.length || created.links.length) {
+		const [joined] = await tx
+			.select({ name: personMerges.name })
+			.from(personMerges)
+			.where(
+				and(
+					gate,
+					isNull(personMerges.undoneAt),
+					or(
+						inArray(personMerges.mergedId, created.people),
+						inArray(personMerges.survivorId, created.people),
+						sql`exists(select 1 from jsonb_array_elements(${personMerges.kept}->'folds') f where ${inArray(sql`(f->>'into')::uuid`, created.links)} or ${inArray(sql`(f->'duplicate'->>'id')::uuid`, created.links)})`,
+					),
+				),
+			)
+			.limit(1);
+		check(
+			!joined,
+			`A person from this batch was merged with the record of ${joined?.name}. Undo the merge in Properties first.`,
+		);
+	}
 	if (created.homes.length || created.people.length) {
 		const [edited] = await tx
 			.select({ id: properties.id })
