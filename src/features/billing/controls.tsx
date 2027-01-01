@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import type { getBilling } from "./billing.functions";
-import type { Delivery } from "./model";
+import { type Delivery, deliveryMethods, deliveryStates } from "./model";
 
 export type Books = NonNullable<
 	Awaited<ReturnType<typeof getBilling>>["result"]
@@ -48,11 +48,22 @@ export function Pdf({
 		</a>
 	);
 }
-export function Fund({ books }: { books: Books }) {
+export function Fund({
+	books,
+	defaultValue = "",
+}: {
+	books: Books;
+	defaultValue?: string;
+}) {
 	return (
 		<label>
 			Fund
-			<select required name="fundId" className={input} defaultValue="">
+			<select
+				required
+				name="fundId"
+				className={input}
+				defaultValue={defaultValue}
+			>
 				<option value="">Select fund</option>
 				{books.funds
 					.filter((f) => f.active)
@@ -69,10 +80,12 @@ export function Account({
 	books,
 	name = "accountId",
 	kind = "income",
+	defaultValue = "",
 }: {
 	books: Books;
 	name?: string;
 	kind?: "income" | "offset" | "bank";
+	defaultValue?: string;
 }) {
 	return (
 		<label>
@@ -81,7 +94,12 @@ export function Account({
 				: kind === "bank"
 					? "Refund bank"
 					: "Offset account"}
-			<select required className={input} name={name} defaultValue="">
+			<select
+				required
+				className={input}
+				name={name}
+				defaultValue={defaultValue}
+			>
 				<option value="">Select account</option>
 				{books.accounts
 					.filter(
@@ -122,7 +140,8 @@ export function DeliveryControls({
 	const attempts = books.deliveries.filter(
 		(row) => (target === "invoice" ? row.invoiceId : row.receiptId) === id,
 	);
-	const uncertain = attempts.some((row) => row.state === "uncertain");
+	const latest = attempts.find((row) => row.method === "email")?.state;
+	const uncertain = latest === "uncertain";
 	async function record(
 		event: FormEvent<HTMLFormElement>,
 		method: Delivery["method"],
@@ -153,12 +172,13 @@ export function DeliveryControls({
 				{attempts.map((row) => (
 					<p key={row.id}>
 						{row.sentOn ?? row.createdAt.toISOString().slice(0, 10)} ·{" "}
-						{row.method} · {row.destination} · {row.state}
+						{deliveryMethods[row.method]} · {row.destination} ·{" "}
+						{deliveryStates[row.state]}
 					</p>
 				))}
 				{books.access.send && (
 					<>
-						{email && (
+						{email && latest !== "queued" && (
 							<form
 								className="space-y-2"
 								onSubmit={(event) => record(event, "email")}

@@ -325,7 +325,9 @@ it("requires reviewed partial fee splits, preserves old receipt totals and retai
 				"email",
 				undefined,
 				automatic,
-				async () => {
+				async (_actor, _input, options) => {
+					if (!(await db.transaction(async (tx) => options?.gate?.(tx))))
+						return "skipped" as const;
 					sends++;
 					return "accepted" as const;
 				},

@@ -3,7 +3,14 @@ import { useState } from "react";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { amount, card, grid, type Screen, value } from "../billing/controls";
-import { chargeKinds, reminderChoices, total } from "../billing/model";
+import {
+	chargeKinds,
+	type Delivery,
+	deliveryMethods,
+	deliveryStates,
+	reminderChoices,
+	total,
+} from "../billing/model";
 import { collectionAction } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
@@ -183,11 +190,11 @@ export function Collections({ books }: Screen) {
 						<p className="sm:col-span-2">
 							Invoice exceptions take priority over charge type and association
 							rules. Use one fee and a maximum. Blank fee fields leave penalties
-							off. Single due date overrides affect collection review only. The
-							original invoice stays unchanged.
+							off. Aging, reminders and late charges count from the due date on
+							the invoice. Grace days are added to that date for late charges.
 						</p>
 						{Object.entries({
-							due: "Days from issue to collection due date",
+							due: "Days until a late charge invoice is due",
 							grace: "Grace days",
 							bps: "Rate in basis points",
 							repeat: "Repeat charge after days",
@@ -464,14 +471,18 @@ export function Collections({ books }: Screen) {
 						)}
 						{row.log.map((e) => (
 							<p key={e.id}>
-								{e.day} · {e.kind} · {e.reason}
+								{e.day} ·{" "}
+								{e.kind === "reminder"
+									? `reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
+									: `${e.kind} · ${e.reason}`}
 							</p>
 						))}
 						{books.deliveries
 							.filter((d) => d.invoiceId === row.id)
 							.map((d) => (
 								<p key={d.id}>
-									{d.sentOn} · {d.method} · {d.state}
+									{d.sentOn ?? d.createdAt.toISOString().slice(0, 10)} ·{" "}
+									{deliveryMethods[d.method]} · {deliveryStates[d.state]}
 								</p>
 							))}
 					</details>

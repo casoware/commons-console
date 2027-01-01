@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import { db } from "#/db";
 import {
 	association,
@@ -18,7 +27,7 @@ import {
 	type Poster as Actor,
 	permittedFor as can,
 } from "../accounting/poster.server";
-import { type Recipient, requireBilling, total } from "./model";
+import { type Delivery, type Recipient, requireBilling, total } from "./model";
 import { allocations, billingPolicies, invoices, receipts } from "./schema";
 
 export type Tx = LedgerTransaction;
@@ -95,6 +104,20 @@ export async function recipient(
 export function emailConsent() {
 	return sql<boolean>`coalesce((select ${contactChoices.emailNotice} from ${contactChoices} where ${contactChoices.personId}=${people.id} and ${contactChoices.revision}=${people.revision} order by ${contactChoices.id} desc limit 1),false)
  and not exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='email' and ${contactIssues.resolvedAt} is null)`;
+}
+
+// The recipient must still hold the address on the issued record, permit the
+// channel and, for a home, still be linked to it.
+export function reachable(
+	method: Delivery["method"],
+	destination: SQLWrapper | string,
+	propertyId: SQLWrapper | string | null,
+) {
+	const address =
+		method === "email"
+			? sql`${people.email}=${destination} and ${emailConsent()}`
+			: sql`${people.mailingAddress}=${destination} and not exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='postal' and ${contactIssues.resolvedAt} is null)`;
+	return sql<boolean>`coalesce(${address} and (${propertyId}::uuid is null or exists(select 1 from ${propertyRelationships} where ${propertyRelationships.personId}=${people.id} and ${propertyRelationships.propertyId}=${propertyId}::uuid and ${currentLink})),false)`;
 }
 
 export async function roster(tx: Tx, allowed: SQL<boolean>) {

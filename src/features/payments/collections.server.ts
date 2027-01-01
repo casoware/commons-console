@@ -1,7 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, lte, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	getTableColumns,
+	isNull,
+	lte,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import { db } from "#/db";
-import { association, invoices, propertyRelationships } from "#/db/schema";
+import {
+	association,
+	billingDeliveries,
+	invoices,
+	propertyRelationships,
+} from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import { nextOccurrence } from "../accounting/journal";
 import type { Poster } from "../accounting/poster.server";
@@ -14,7 +28,7 @@ import {
 	provenance,
 	type Tx,
 } from "../billing/context.server";
-import { deliver } from "../billing/delivery.server";
+import { deliver, sendOverdueQueue } from "../billing/delivery.server";
 import { createDraft, issueInvoice } from "../billing/invoices.server";
 import { remindersFor, requireBilling, total } from "../billing/model";
 import { currentLink, today } from "../properties/access.server";
@@ -39,9 +53,14 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 		.from(rules)
 		.where(allowed)
 		.orderBy(desc(rules.revision));
+	// A reminder shares its id with the delivery attempt, which holds the outcome.
 	const history = await tx
-		.select()
+		.select({
+			...getTableColumns(events),
+			delivery: billingDeliveries.state,
+		})
 		.from(events)
+		.leftJoin(billingDeliveries, eq(billingDeliveries.id, events.id))
 		.where(allowed)
 		.orderBy(desc(events.createdAt));
 	const rows = await balances(tx, allowed);
@@ -76,14 +95,10 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 				["waiver", "plan", "dispute", "release"].includes(e.kind),
 			);
 			const parts = row.installments.map((part) => {
-				const dueOn =
-					rule?.dueDays != null && row.installments.length === 1
-						? plusDays(row.issueDate, rule.dueDays)
-						: part.dueOn;
-				const age = dayDistance(dueOn, day);
+				const age = dayDistance(part.dueOn, day);
 				return {
 					age,
-					dueOn,
+					dueOn: part.dueOn,
 					bucket: bucket(age),
 					remaining: part.remaining,
 					cents: part.cents,
@@ -167,8 +182,8 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 		schedules: await tx.select().from(repeats).where(allowed),
 	};
 }
-export async function readCollections(actor: Actor) {
-	return db.transaction(async (tx) => {
+export async function readCollections(actor: Actor, database = db) {
+	return database.transaction(async (tx) => {
 		const allowed = authorize(actor, "view");
 		const [row] = await tx
 			.select({ today: sql<string>`${today}::text` })
@@ -208,7 +223,9 @@ export async function follow(
 	mail = deliver,
 	database = db,
 ) {
-	const input = await database.transaction(async (tx) => {
+	const reminder = randomUUID();
+	// Logged with the delivery attempt, so a refused send leaves no reminder.
+	const gate = async (tx: Tx) => {
 		const allowed = authorize(actor, "send");
 		const { today: day } = await lockBilling(tx, allowed);
 		const row = (await roll(tx, allowed, day)).list.find((r) => r.id === id);
@@ -220,56 +237,71 @@ export async function follow(
 			row.reminderMode === "none" ||
 			(automatic && row.reminderMode !== "policy")
 		)
-			return;
-		if (method === "postal") requireBilling(sentOn && sentOn <= day);
-		const latest = row.log.find((e) => e.kind === "reminder");
-		const interval = row.selected?.rule?.reminder;
-		if (
-			automatic &&
-			(!interval ||
+			return false;
+		if (automatic) {
+			const interval = row.selected?.rule?.reminder;
+			const log = row.log.filter((e) => e.kind === "reminder");
+			// A failed attempt is tried again on a later day, not after the interval.
+			const sent = log.find((e) => e.delivery && e.delivery !== "rejected");
+			if (
+				!interval ||
 				row.age < interval ||
-				(latest && dayDistance(latest.day, day) < interval) ||
+				(sent && dayDistance(sent.day, day) < interval) ||
+				log[0]?.day === day ||
 				row.selected?.actorId !== actor.userId ||
-				row.selected.officeId !== (actor.officeId ?? null))
-		)
-			return;
-		if (latest?.day === day && automatic) return;
-		const [record] = await tx
-			.insert(events)
-			.values({
-				...provenance(actor),
-				invoiceId: id,
-				day,
-				kind: "reminder",
-				reason: method,
-				revision: row.selected?.revision,
-			})
-			.returning();
-		await logChange(tx, actor, "collection", record.id, "reminder");
-		return {
-			id: record.id,
-			target: "invoice" as const,
+				row.selected.officeId !== (actor.officeId ?? null)
+			)
+				return false;
+		}
+		await tx.insert(events).values({
+			...provenance(actor),
+			id: reminder,
+			invoiceId: id,
+			day,
+			kind: "reminder",
+			reason: method,
+			revision: row.selected?.revision,
+		});
+		await logChange(tx, actor, "collection", reminder, "reminder");
+		return true;
+	};
+	const state = await mail(
+		actor,
+		{
+			id: reminder,
+			target: "invoice",
 			targetId: id,
 			method,
 			sentOn,
 			reviewed: false,
-		};
-	});
-	if (!input) return false;
-	const state = await mail(actor, input);
+		},
+		{ reminder: true, gate, database },
+	);
 	return state === "recorded" || state === "accepted";
 }
-export async function changeCollections(actor: Actor, input: CollectionAction) {
+export async function changeCollections(
+	actor: Actor,
+	input: CollectionAction,
+	database = db,
+) {
 	if (input.action === "follow") {
 		let sent = 0;
 		for (const id of new Set(input.ids))
 			if (
-				await follow(actor, id, input.method, input.sentOn).catch(() => false)
+				await follow(
+					actor,
+					id,
+					input.method,
+					input.sentOn,
+					false,
+					deliver,
+					database,
+				).catch(() => false)
 			)
 				sent++;
 		return `${sent} recorded or accepted · ${input.ids.length - sent} excluded or need review`;
 	}
-	return db.transaction(async (tx) => {
+	return database.transaction(async (tx) => {
 		const allowed = sql<boolean>`${authorize(actor, "approve")} and ${authorize(actor, "correct")}`;
 		const { today: day } = await lockBilling(tx, allowed);
 		if (input.action === "rule") {
@@ -456,6 +488,7 @@ export async function runRecurrence(id: string) {
 	});
 }
 export async function runCollections() {
+	await sendOverdueQueue().catch(() => undefined);
 	const due = await db
 		.select({ id: repeats.id })
 		.from(repeats)

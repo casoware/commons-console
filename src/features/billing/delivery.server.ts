@@ -1,94 +1,189 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { db } from "#/db";
-import { contactIssues, people, propertyRelationships } from "#/db/schema";
+import { people } from "#/db/schema";
 import { env } from "#/env";
 import { formatAmount } from "#/features/accounting/journal";
-import { currentLink, today } from "#/features/properties/access.server";
-import type { EmailMessage } from "#/integrations/email/email.server";
+import { today } from "#/features/properties/access.server";
+import {
+	EmailError,
+	type EmailMessage,
+} from "#/integrations/email/email.server";
 import { getApplicationEmail } from "#/lib/email.server";
 import type { Poster as Actor } from "../accounting/poster.server";
+import { actorOf, pending } from "../payments/authorization.server";
 import {
 	authorize,
-	emailConsent,
+	balances,
 	lockBilling,
 	logChange,
-	numberOf,
 	paymentTotal,
+	reachable,
 	type Tx,
 } from "./context.server";
-import { type Delivery, type Recipient, requireBilling } from "./model";
+import {
+	BillingError,
+	type Change,
+	type Delivery,
+	type DeliveryState,
+	type Recipient,
+	requireBilling,
+	total,
+} from "./model";
 import { invoicePaper } from "./paper.server";
 import { billingDeliveries, invoices, receipts } from "./schema";
 
-async function prepare(tx: Tx, actor: Actor, input: Delivery) {
+type Content = {
+	person: Recipient;
+	propertyId: string | null;
+	subject: string;
+	body: string;
+};
+
+// The issued text never changes. A reminder, or an invoice with payments
+// against it, states what is open now instead of asking for the full total.
+async function invoiceContent(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	id: string,
+	day: string,
+	reminder: boolean,
+): Promise<Content> {
+	const [row] = await balances(tx, allowed, [id]);
+	requireBilling(row?.issuedAt && !row.voidEntryId);
+	const [held] = await tx
+		.select({ processing: pending() })
+		.from(invoices)
+		.where(and(allowed, eq(invoices.id, id)));
+	requireBilling(held);
+	const { snapshot, displayNumber: number } = row;
+	const open = row.installments.filter((part) => part.remaining > 0);
+	const late = total(
+		open.filter((part) => part.dueOn < day).map((part) => part.remaining),
+	);
+	const balance = [
+		`Balance as of ${day} · ${formatAmount(row.remaining)} USD`,
+		...(late ? [`Past due · ${formatAmount(late)}`] : []),
+		...open.map(
+			(part) => `Due ${part.dueOn} · ${formatAmount(part.remaining)}`,
+		),
+		`Original total ${formatAmount(row.totalCents)} · payments and credits ${formatAmount(row.totalCents - row.remaining)}`,
+		...(held.processing
+			? [
+					`Payment processing · ${formatAmount(held.processing)}. It stays in the balance until it clears. Do not pay it again.`,
+				]
+			: []),
+	].join("\n");
+	const common = { person: snapshot.recipient, propertyId: row.propertyId };
+	if (reminder) {
+		requireBilling(row.remaining, "This invoice has no open balance.");
+		return {
+			...common,
+			subject: `Payment reminder · Invoice ${number}`,
+			body: [
+				`${snapshot.association} · Payment reminder`,
+				[`Invoice ${number}`, `Issue date ${row.issueDate}`, snapshot.property]
+					.filter(Boolean)
+					.join(" · "),
+				balance,
+				`Remit payment\n${snapshot.remittance}\n${snapshot.policy.instructions}`,
+			].join("\n\n"),
+		};
+	}
+	const paper = invoicePaper(row, row.issuedAt);
+	return {
+		...common,
+		subject: `Invoice ${number}`,
+		body: [
+			...(row.remaining !== row.totalCents || held.processing
+				? [balance, "The original invoice follows."]
+				: []),
+			paper.title,
+			paper.reference,
+			...paper.sections.map((section) => `${section.heading}\n${section.body}`),
+		].join("\n\n"),
+	};
+}
+async function receiptContent(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	id: string,
+): Promise<Content> {
+	const [row] = await tx
+		.select()
+		.from(receipts)
+		.where(and(allowed, eq(receipts.id, id), isNull(receipts.reversalId)));
+	requireBilling(row);
+	return {
+		person: row.payer,
+		propertyId: row.propertyId,
+		subject: "Payment receipt",
+		body: `Receipt ${row.id}\nReceived ${row.receivedOn} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
+	};
+}
+
+type Options = {
+	reminder?: boolean;
+	// Runs in the transaction that records the attempt. Returning false stops it.
+	gate?: (tx: Tx) => Promise<boolean>;
+	// "hold" records the attempt for the worker. "claim" sends a held attempt.
+	queue?: "hold" | "claim";
+};
+async function prepare(
+	tx: Tx,
+	actor: Actor,
+	input: Delivery,
+	{ reminder = false, gate, queue }: Options = {},
+): Promise<{ status: DeliveryState | "skipped"; message?: EmailMessage }> {
 	const allowed = authorize(actor, "send");
 	const settings = await lockBilling(tx, allowed);
-	const target =
-		input.target === "invoice"
-			? eq(billingDeliveries.invoiceId, input.targetId)
-			: eq(billingDeliveries.receiptId, input.targetId);
 	const [existing] = await tx
 		.select()
 		.from(billingDeliveries)
 		.where(and(allowed, eq(billingDeliveries.id, input.id)));
-	if (existing) {
+	const claimed = queue === "claim" && existing?.state === "queued";
+	if (existing && !claimed) {
 		requireBilling(
 			existing.method === input.method &&
 				(existing.invoiceId ?? existing.receiptId) === input.targetId,
 		);
 		return { status: existing.state };
 	}
-	const [uncertain] = await tx
-		.select()
-		.from(billingDeliveries)
-		.where(and(allowed, target, eq(billingDeliveries.state, "uncertain")))
-		.limit(1);
-	requireBilling(
-		input.method !== "email" || !uncertain || input.reviewed,
-		"Check the prior uncertain send before resending.",
-	);
-	let person: Recipient,
-		subject: string,
-		body: string,
-		propertyId: string | null;
-	if (input.target === "invoice") {
-		const [row] = await tx
-			.select()
-			.from(invoices)
+	if (gate && !(await gate(tx))) return { status: "skipped" };
+	if (input.method === "email" && !claimed) {
+		const [latest] = await tx
+			.select({ state: billingDeliveries.state })
+			.from(billingDeliveries)
 			.where(
 				and(
 					allowed,
-					eq(invoices.id, input.targetId),
-					isNull(invoices.voidEntryId),
+					eq(billingDeliveries.method, "email"),
+					input.target === "invoice"
+						? eq(billingDeliveries.invoiceId, input.targetId)
+						: eq(billingDeliveries.receiptId, input.targetId),
 				),
-			);
-		requireBilling(row?.issuedAt);
-		person = row.snapshot.recipient;
-		propertyId = row.propertyId;
-		subject = `Invoice ${numberOf(row)}`;
-		const paper = invoicePaper(row, row.issuedAt);
-		body = [
-			paper.title,
-			paper.reference,
-			...paper.sections.map((section) => `${section.heading}\n${section.body}`),
-		].join("\n\n");
-	} else {
-		const [row] = await tx
-			.select()
-			.from(receipts)
-			.where(
-				and(
-					allowed,
-					eq(receipts.id, input.targetId),
-					isNull(receipts.reversalId),
-				),
-			);
-		requireBilling(row);
-		person = row.payer;
-		propertyId = row.propertyId;
-		subject = "Payment receipt";
-		body = `Receipt ${row.id}\nReceived ${row.receivedOn} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`;
+			)
+			.orderBy(desc(billingDeliveries.createdAt))
+			.limit(1);
+		requireBilling(
+			latest?.state !== "uncertain" || input.reviewed,
+			"Check the prior uncertain send before resending.",
+		);
+		requireBilling(
+			latest?.state !== "queued",
+			"An email for this record is already waiting to be sent.",
+		);
 	}
+	const { person, propertyId, subject, body } =
+		input.target === "invoice"
+			? await invoiceContent(
+					tx,
+					allowed,
+					input.targetId,
+					settings.today,
+					reminder,
+				)
+			: await receiptContent(tx, allowed, input.targetId);
 	const destination = input.method === "email" ? person.email : person.address;
 	requireBilling(destination, "The issued record lacks this delivery address.");
 	if (input.method === "postal")
@@ -103,34 +198,42 @@ async function prepare(tx: Tx, actor: Actor, input: Delivery) {
 			and(
 				allowed,
 				eq(people.id, person.id),
-				input.method === "email"
-					? and(eq(people.email, destination), emailConsent())
-					: and(
-							eq(people.mailingAddress, destination),
-							sql`not exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='postal' and ${contactIssues.resolvedAt} is null)`,
-						),
-				propertyId
-					? sql`exists(select 1 from ${propertyRelationships} where ${propertyRelationships.personId}=${people.id} and ${propertyRelationships.propertyId}=${propertyId} and ${currentLink})`
-					: undefined,
+				reachable(input.method, destination, propertyId),
 			),
 		);
 	requireBilling(
 		current,
 		"Check current billing contacts, delivery consent and address.",
 	);
-	const state = input.method === "postal" ? "recorded" : "uncertain";
-	const result =
-		await tx.execute(sql`insert into ${billingDeliveries} (id,invoice_id,receipt_id,method,destination,sent_on,state,actor_id,office_id)
+	const state =
+		input.method === "postal"
+			? "recorded"
+			: queue === "hold"
+				? "queued"
+				: "uncertain";
+	const result = claimed
+		? await tx
+				.update(billingDeliveries)
+				.set({ state })
+				.where(
+					and(
+						allowed,
+						eq(billingDeliveries.id, input.id),
+						eq(billingDeliveries.state, "queued"),
+					),
+				)
+		: await tx.execute(sql`insert into ${billingDeliveries} (id,invoice_id,receipt_id,method,destination,sent_on,state,actor_id,office_id)
  select ${input.id},${input.target === "invoice" ? input.targetId : null},${input.target === "receipt" ? input.targetId : null},${input.method},${destination},${input.sentOn ?? null},${state},${actor.userId},${actor.officeId ?? null}
  where ${allowed}`);
 	requireBilling(result.rowCount);
-	await logChange(tx, actor, "delivery", input.id, input.method, {
-		targetId: input.targetId,
-	});
+	if (!claimed)
+		await logChange(tx, actor, "delivery", input.id, input.method, {
+			targetId: input.targetId,
+		});
 	return {
 		status: state,
 		message:
-			input.method === "email"
+			state === "uncertain"
 				? {
 						subject,
 						text: `${body}\n\nApproved residents can check their current balance at ${new URL("/app/resident#billing", env.APP_BASE_URL)}`,
@@ -140,28 +243,199 @@ async function prepare(tx: Tx, actor: Actor, input: Delivery) {
 	};
 }
 
+type Send = (message: EmailMessage) => Promise<{ outcome: string }>;
+const smtp: Send = (message) => getApplicationEmail().sendEmail(message);
+
+// The mail server never took the message. Anything less clear stays uncertain.
+function refused(error: unknown) {
+	return (
+		error instanceof EmailError &&
+		([
+			"configuration",
+			"tls",
+			"authentication",
+			"message",
+			"temporary-rejection",
+			"permanent-rejection",
+		].includes(error.code) ||
+			(error.code === "connection" && error.retryable))
+	);
+}
+
 // The attempt is durable before SMTP. No network retry follows a timeout or a
 // process exit after acceptance. A human must review an uncertain attempt.
 export async function deliver(
 	actor: Actor,
 	input: Delivery,
-	send: (message: EmailMessage) => Promise<{ outcome: string }> = (message) =>
-		getApplicationEmail().sendEmail(message),
+	{
+		send = smtp,
+		database = db,
+		...options
+	}: Options & { send?: Send; database?: typeof db } = {},
 ) {
-	const attempt = await db.transaction((tx) => prepare(tx, actor, input));
+	const attempt = await database.transaction((tx) =>
+		prepare(tx, actor, input, options),
+	);
 	if (!attempt.message) return attempt.status;
 	let status: "accepted" | "rejected" | "uncertain" = "uncertain";
 	try {
 		const result = await send(attempt.message);
 		if (result.outcome === "accepted" || result.outcome === "rejected")
 			status = result.outcome;
-	} catch {
-		return status;
+	} catch (error) {
+		if (!refused(error)) return status;
+		status = "rejected";
 	}
-	const [completed] = await db
+	const [completed] = await database
 		.update(billingDeliveries)
-		.set({ state: status, sentOn: today })
+		.set({ state: status, sentOn: status === "accepted" ? today : null })
 		.where(and(authorize(actor, "send"), eq(billingDeliveries.id, input.id)))
 		.returning({ id: billingDeliveries.id });
 	return completed ? status : "uncertain";
+}
+
+// Issued invoices with an open balance and no delivery so far. A failed email
+// does not count as a delivery. Anything queued or uncertain does.
+export function undelivered(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
+	const emailable = reachable(
+		"email",
+		sql`${invoices.snapshot}#>>'{recipient,email}'`,
+		invoices.propertyId,
+	);
+	return tx
+		.select({
+			id: invoices.id,
+			runId: invoices.runId,
+			method: sql<
+				Delivery["method"]
+			>`case when ${invoices.snapshot}->>'delivery'<>'postal' and ${emailable} then 'email' else 'postal' end`,
+			emailable,
+			mailable: reachable(
+				"postal",
+				sql`${invoices.snapshot}#>>'{recipient,address}'`,
+				invoices.propertyId,
+			),
+		})
+		.from(invoices)
+		.innerJoin(people, eq(people.id, invoices.payerId))
+		.where(
+			and(
+				allowed,
+				ids ? inArray(invoices.id, ids) : undefined,
+				sql`${invoices.entryId} is not null and ${invoices.voidEntryId} is null and not ${invoices.imported}`,
+				sql`not exists(select 1 from ${billingDeliveries} where ${billingDeliveries.invoiceId}=${invoices.id} and ${billingDeliveries.state}<>'rejected')`,
+				sql`${invoices.totalCents}>(select coalesce(sum(a.cents),0) from receipt_allocation a join billing_receipt r on r.id=a.receipt_id where r.reversal_id is null and a.invoice_id=${invoices.id})`,
+			),
+		)
+		.orderBy(invoices.number);
+}
+
+export type Enqueue = (tx: Tx, id: string) => Promise<unknown>;
+const enqueue: Enqueue = async (tx, id) => {
+	const { sendJobInTransaction } = await import(
+		"#/integrations/jobs/client.server"
+	);
+	return sendJobInTransaction(tx, "billing.send", { id });
+};
+
+// The billing lock covers both the check and the new records, so a second
+// request finds nothing left to send.
+export async function sendInvoices(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<Change, { action: "send" }>,
+	queue = enqueue,
+) {
+	const allowed = authorize(actor, "send");
+	await lockBilling(tx, allowed);
+	const open = await undelivered(tx, allowed, input.ids);
+	const chosen = open.filter(
+		(row) =>
+			row.method === input.method && (row.method === "email" || row.mailable),
+	);
+	for (const row of chosen) {
+		const id = randomUUID();
+		await prepare(
+			tx,
+			actor,
+			{
+				id,
+				target: "invoice",
+				targetId: row.id,
+				method: input.method,
+				sentOn: input.sentOn,
+				reviewed: false,
+			},
+			{ queue: "hold" },
+		);
+		if (input.method === "email") await queue(tx, id);
+	}
+	const rest = open.length - chosen.length;
+	return [
+		input.method === "email"
+			? `${chosen.length} waiting to send by email`
+			: `${chosen.length} recorded as mailed`,
+		...(rest
+			? [
+					input.method === "email"
+						? `${rest} need paper delivery`
+						: `${rest} not recorded`,
+				]
+			: []),
+		...(open.length < input.ids.length
+			? [`${input.ids.length - open.length} already sent, paid or void`]
+			: []),
+	].join(" · ");
+}
+
+// Claiming the held record happens once, so repeated jobs send one message.
+export async function sendQueued(id: string, send = smtp, database = db) {
+	const [row] = await database
+		.select()
+		.from(billingDeliveries)
+		.where(
+			and(eq(billingDeliveries.id, id), eq(billingDeliveries.state, "queued")),
+		);
+	if (!row?.invoiceId) return;
+	try {
+		return await deliver(
+			actorOf(row),
+			{
+				id,
+				target: "invoice",
+				targetId: row.invoiceId,
+				method: "email",
+				reviewed: false,
+			},
+			{ send, database, queue: "claim" },
+		);
+	} catch (error) {
+		// Authority, contact details or the invoice changed while it waited.
+		if (!(error instanceof BillingError)) throw error;
+		await database
+			.update(billingDeliveries)
+			.set({ state: "rejected" })
+			.where(
+				and(
+					eq(billingDeliveries.id, id),
+					eq(billingDeliveries.state, "queued"),
+				),
+			);
+		return "rejected" as const;
+	}
+}
+
+// Picks up held emails whose job was lost.
+export async function sendOverdueQueue() {
+	const rows = await db
+		.select({ id: billingDeliveries.id })
+		.from(billingDeliveries)
+		.where(
+			and(
+				eq(billingDeliveries.state, "queued"),
+				sql`${billingDeliveries.createdAt}<now()-interval '30 minutes'`,
+			),
+		)
+		.limit(50);
+	for (const row of rows) await sendQueued(row.id).catch(() => undefined);
 }
