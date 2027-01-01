@@ -14,6 +14,7 @@ import {
 	invoices,
 	journalEntries,
 	mailThreads,
+	matters,
 	meetingResolutions,
 	offices,
 	payables,
@@ -36,6 +37,7 @@ export const correspondence = pgTable(
 		invoice: uuid("invoice_id").references(() => invoices.id),
 		resolution: uuid("resolution_id").references(() => meetingResolutions.id),
 		entry: uuid("entry_id").references(() => journalEntries.id),
+		matter: uuid("matter_id").references(() => matters.id),
 		channel: text("channel", {
 			enum: ["email", "telephone", "postal"],
 		}).notNull(),
@@ -68,6 +70,7 @@ export const correspondence = pgTable(
 				"invoice",
 				"resolution",
 				"entry",
+				"matter",
 			] as const
 		).map((key) =>
 			uniqueIndex(`correspondence_${key}`)
@@ -76,7 +79,7 @@ export const correspondence = pgTable(
 		),
 		check(
 			"correspondence_target",
-			sql`num_nonnulls(${t.person},${t.property},${t.submission},${t.vendor},${t.payable},${t.invoice},${t.resolution},${t.entry})=1`,
+			sql`num_nonnulls(${t.person},${t.property},${t.submission},${t.vendor},${t.payable},${t.invoice},${t.resolution},${t.entry},${t.matter})=1`,
 		),
 		check(
 			"correspondence_channel",

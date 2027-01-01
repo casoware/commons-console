@@ -287,7 +287,149 @@ const email = [
 	"Primary email",
 	"Email 1",
 ];
-const guesses: Record<"roster" | "records" | "accounts", Guess> = {
+const parcel = [
+	"Parcel number",
+	"Parcel ID",
+	"Parcel",
+	"Parcel no",
+	"Tax map number",
+	"Tax map",
+	"Tax ID",
+	"APN",
+	"PIN",
+	"Map number",
+];
+const place = [
+	...street,
+	"Property location",
+	"Location",
+	"Situs address",
+	"Parcel address",
+];
+const mapLot = ["Lot", "Lot number", "Subdivision lot"];
+const instrument = [
+	"Instrument",
+	"Instrument number",
+	"Instrument no",
+	"Document number",
+	"Document no",
+	"Reception number",
+	"Recording number",
+	"CFN",
+	"Instrument ID",
+];
+const book = ["Book and page", "Book/page", "Book page", "Liber and page"];
+const recorded = [
+	"Recording date",
+	"Recorded",
+	"Recorded date",
+	"Date recorded",
+	"Deed date",
+	"Record date",
+	"Recorded on",
+];
+const memo = ["Notes", "Comments", "Remarks", "Conditions", "Condition"];
+const guesses: Record<
+	| "roster"
+	| "records"
+	| "accounts"
+	| "parcels"
+	| "transfers"
+	| "instruments"
+	| "filings",
+	Guess
+> = {
+	parcels: {
+		parcel,
+		street: place,
+		lot: mapLot,
+		taxOwner: [
+			"Owner",
+			"Owner name",
+			"Owner of record",
+			"Owner 1",
+			"Primary owner",
+			"Taxpayer",
+			"Assessed owner",
+		],
+		taxOwner2: [
+			"Second owner",
+			"Owner 2",
+			"Additional owner",
+			"Secondary owner",
+			"Co-owner",
+		],
+		taxMailing: [
+			"Mailing address",
+			"Tax bill address",
+			"Tax mailing address",
+			"Owner address",
+			"Owner mailing address",
+			"Bill to",
+		],
+		class: ["Property class", "Class", "Use code", "Class description"],
+		assessed: [
+			"Assessed value",
+			"Total assessed value",
+			"Assessment",
+			"Total assessment",
+			"Assessed total",
+			"Total assessed",
+		],
+		year: ["Roll year", "Year", "Assessment year", "Tax year"],
+	},
+	transfers: {
+		parcel,
+		street: place,
+		lot: mapLot,
+		recorded,
+		closed: ["Closing date", "Sale date", "Date of sale", "Transfer date"],
+		contract: ["Contract date", "Date of contract"],
+		instrument,
+		book,
+		grantor: ["Grantor", "Seller", "Seller name", "Grantors", "From"],
+		grantor2: ["Grantor 2", "Seller 2", "Second seller"],
+		grantee: ["Grantee", "Buyer", "Buyer name", "Grantees", "To"],
+		grantee2: ["Grantee 2", "Buyer 2", "Second buyer"],
+		price: ["Sale price", "Price", "Consideration", "Full sale price"],
+		transferKind: ["Kind of transfer", "Transfer type", "Sale type"],
+		ordinary: ["Arms length", "Arm's length", "Ordinary sale", "Valid sale"],
+		newHome: ["New construction", "New home"],
+		buyerMailing: ["Buyer address", "Buyer mailing address", "Grantee address"],
+		memo,
+	},
+	instruments: {
+		documentKind: ["Document type", "Type", "Instrument type", "Doc type"],
+		recorded: [...recorded, "Date", "Filed"],
+		instrument,
+		book,
+		grantor: ["Grantor", "From", "First party", "Party 1"],
+		grantee: ["Grantee", "To", "Second party", "Party 2"],
+		subject: ["Subject", "Title", "Description"],
+		parcel,
+		street: place,
+		lot: mapLot,
+		related: [
+			"Related instrument",
+			"Refers to",
+			"Reference",
+			"Related document",
+		],
+		file: ["File", "File name", "Image"],
+	},
+	filings: {
+		filed: ["Filing date", "Filed", "Date filed", "Date", "File date"],
+		filingKind: ["Filing type", "Type", "Document type", "Filing", "Action"],
+		number: ["Filing number", "Number", "File number", "Document number"],
+		address: [
+			"Address for legal papers",
+			"Service address",
+			"Address for service",
+			"Process address",
+			"Address",
+		],
+		memo,
+	},
 	roster: {
 		lot,
 		street,
@@ -462,7 +604,7 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 };
 // "Owner_Name", "OWNER-NAME" and "Owner name:" are one heading.
 const plainHeading = (text: string) =>
-	normalize(text.replace(/[_:*\-\u2010-\u2015]+/g, " "));
+	normalize(text.replace(/[_:*.\-\u2010-\u2015]+/g, " "));
 export function suggested(data: string[][], use: keyof typeof guesses) {
 	const table = findHeader(
 		data.slice(0, 50).map((row) => row.map(plainHeading)),

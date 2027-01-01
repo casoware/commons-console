@@ -118,7 +118,11 @@ function Custody() {
 									? "Import dates, including original worksheets and linked evidence."
 									: scope === "mail"
 										? "Message dates for delivered and received correspondence."
-										: "Document version creation dates."}{" "}
+										: scope === "ownership"
+											? "Days of transfers, recorded documents and state filings, and roll years. Includes every parcel and the association record."
+											: scope === "matters"
+												? "Matters opened or logged in the period, each with its whole log and the files you can open."
+												: "Document version creation dates."}{" "}
 						Timestamps use UTC.
 					</p>
 					<p>

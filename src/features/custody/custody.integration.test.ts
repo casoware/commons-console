@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { unzipSync } from "fflate";
@@ -11,9 +11,16 @@ import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { command } from "../matters/input";
+import { changeMatter } from "../matters/matters.server";
 import { hash } from "../migration/files.server";
+import { associations } from "../migration/testing";
+import { command as ownershipCommand } from "../ownership/input";
+import { changeOwnership } from "../ownership/ownership.server";
 import { changeCustody, custody, download } from "./custody.server";
 import type { Change } from "./model";
+
+const association = associations();
 
 it("checks version and mailbox access on every delivery and holds packages until an adopted term expires", async () => {
 	const name = `preview_${randomUUID().replaceAll("-", "")}`;
@@ -256,3 +263,156 @@ it("checks version and mailbox access on every delivery and holds packages until
 		}
 	}
 }, 30000);
+
+it("packs ownership records and matters by the rules of their screens", () =>
+	association(async ({ db, addRoster, operator, root }) => {
+		await addRoster(
+			"Lot,Address,Owner,Start\n1,12 Alder Lane,Ana Rivera,2020-03-01\n",
+			{
+				sheet: 0,
+				header: 0,
+				end: 2,
+				mapping: { lot: 0, street: 1, name: 2, starts: 3 },
+			},
+		);
+		const [home] = await db.select().from(schema.properties);
+		const records = ["custody.export", "properties.view"];
+		const legal = ["custody.export", "matters.view", "matters.manage"];
+		const clerk = await operator(records);
+		const board = await operator([...legal, "accounting.view", ...records]);
+		// Sees matters, but neither homes nor debts.
+		const member = await operator(legal);
+		await changeOwnership(
+			db,
+			await operator(["properties.view", "properties.correct"]),
+			ownershipCommand.parse({
+				action: "instrument",
+				kind: "lien",
+				title: "Lien",
+				recordedOn: "2026-02-01",
+				instrument: "2026-00000044",
+				book: "",
+				grantors: [],
+				grantees: [],
+				propertyId: home.id,
+				parcelId: "",
+				relatedId: "",
+				documentId: "",
+			}),
+		);
+		const open = async (title: string, kind: string, about: object[]) => {
+			const id = await changeMatter(
+				db,
+				board,
+				command.parse({
+					action: "open",
+					details: {
+						title,
+						kind,
+						sensitivity: "board",
+						officeId: "",
+						summary: "",
+					},
+					subjects: about,
+				}),
+				async () => {},
+			);
+			return id;
+		};
+		const town = await open("Street lights", "town", []);
+		const lien = await open("Lien for 12 Alder Lane", "lien", [
+			{ kind: "property", id: home.id },
+		]);
+		const files = createPrivateFiles(["documents"], root);
+		const documentId = randomUUID();
+		const content = Buffer.from("letter");
+		const storageKey = files.createKey("documents");
+		await files.putObject(storageKey, content);
+		await db.insert(schema.documents).values({
+			id: documentId,
+			createdBy: board.userId,
+			currentVersion: 1,
+			evidence: "matter",
+		});
+		const letter = randomUUID();
+		await db.insert(schema.documentVersions).values({
+			id: letter,
+			documentId,
+			version: 1,
+			createdBy: board.userId,
+			storageKey,
+			name: "letter.pdf",
+			contentType: "application/pdf",
+			byteCount: content.length,
+			sha256: hash(content),
+		});
+		await changeMatter(
+			db,
+			board,
+			command.parse({
+				action: "entry",
+				id: lien,
+				kind: "letter",
+				occurredOn: "2026-02-03",
+				party: "",
+				body: "Sent the notice",
+				files: [letter],
+			}),
+		);
+		const prepare = (
+			a: typeof board,
+			scope: "ownership" | "matters",
+			from = "2001-01-01",
+		) =>
+			changeCustody(
+				db,
+				a,
+				{ kind: "prepare", scope, from, through: "2099-12-31" },
+				root,
+			);
+		const unpack = async (a: typeof board, id: string) =>
+			unzipSync(
+				new Uint8Array(await (await download(db, a, id, root)).arrayBuffer()),
+			);
+		const read = (pack: Record<string, Uint8Array>, name: string) =>
+			JSON.parse(Buffer.from(pack[name]).toString());
+
+		await expect(prepare(member, "ownership")).rejects.toThrow();
+		await expect(prepare(clerk, "matters")).rejects.toThrow();
+		const register = await prepare(clerk, "ownership");
+		const book = await unpack(clerk, register);
+		expect(read(book, "instruments.json")).toMatchObject([{ kind: "lien" }]);
+		expect(read(book, "homes.json")).toMatchObject([{ id: home.id }]);
+		await expect(unpack(member, register)).rejects.toThrow();
+
+		const all = await prepare(board, "matters");
+		const pack = await unpack(board, all);
+		expect(read(pack, "matters.json").map((m: { id: string }) => m.id)).toEqual(
+			[town, lien],
+		);
+		expect(read(pack, "entries.json")).toMatchObject([
+			{ matterId: lien, body: "Sent the notice" },
+		]);
+		expect(Buffer.from(pack[`files/${letter}`]).toString()).toBe("letter");
+		// A package holds what its maker could open, and only somebody who can
+		// open all of it gets the copy.
+		const own = await unpack(member, await prepare(member, "matters"));
+		expect(read(own, "matters.json")).toMatchObject([{ id: town }]);
+		expect(Object.keys(own).join()).not.toContain(letter);
+		await expect(unpack(member, all)).rejects.toThrow();
+		const offered = (await custody(db, member)).list.map((p) => p.id);
+		expect(offered).not.toContain(all);
+		expect(offered).not.toContain(register);
+		const ready = (await custody(db, board)).list.filter((p) => p.downloadable);
+		expect(ready.map((p) => p.id)).toContain(all);
+		await db
+			.update(schema.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(
+				and(
+					eq(schema.accessGrants.userId, board.userId),
+					eq(schema.accessGrants.action, "accounting.view"),
+				),
+			);
+		await expect(unpack(board, all)).rejects.toThrow();
+	}));

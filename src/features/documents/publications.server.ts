@@ -181,7 +181,9 @@ export function attachable(actor: Actor, kind: EvidenceKind) {
 	const own = evidenceVersion(
 		actor,
 		kind,
-		kind === "contact" ? unattached : evidenceReadable,
+		// A call or a matter takes a new file. One from another record would show
+		// it to the readers of this one.
+		kind === "contact" || kind === "matter" ? unattached : evidenceReadable,
 	);
 	return sql<boolean>`(${own} or ${releasedVersion(actor)})`;
 }

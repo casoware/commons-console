@@ -43,6 +43,8 @@ CREATE TRIGGER office_term_open_account BEFORE INSERT OR UPDATE OF user_id ON of
  FOR EACH ROW EXECUTE FUNCTION refuse_closed_account();--> statement-breakpoint
 CREATE TRIGGER delegation_open_account BEFORE INSERT OR UPDATE OF user_id ON delegation
  FOR EACH ROW EXECUTE FUNCTION refuse_closed_account();--> statement-breakpoint
+CREATE TRIGGER matter_party_open_account BEFORE INSERT OR UPDATE OF user_id ON matter_party
+ FOR EACH ROW EXECUTE FUNCTION refuse_closed_account();--> statement-breakpoint
 -- Sessions are the only trace of earlier sign-ins. Signing out removed the rest.
 UPDATE "user" u SET last_sign_in_at=s.at
 FROM (SELECT user_id,max(created_at) AS at FROM "session" GROUP BY user_id) s WHERE s.user_id=u.id;--> statement-breakpoint

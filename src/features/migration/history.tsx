@@ -225,7 +225,10 @@ export function Batches({
 				{runs.map((run) => (
 					<li key={run.id} className="grid gap-1 py-3">
 						<p className="font-medium">
-							{uses[run.options.plan.type]} · {day(run.createdAt)}
+							{run.options.plan.type === "titles"
+								? "Roster changes from deeds"
+								: uses[run.options.plan.type]}{" "}
+							· {day(run.createdAt)}
 							{run.undoneAt && (
 								<span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs">
 									Undone
@@ -276,7 +279,9 @@ function Undo({ run, act }: { run: Run; act: Act }) {
 				<p>
 					{run.financial
 						? "Each posting gets its own reversal on the original date. The invoices are voided and stay on record."
-						: "The records this batch added are removed."}{" "}
+						: run.options.plan.type === "titles"
+							? "The former owners come back. Sign-in access and automatic payments that ended do not: invite those people again."
+							: "The records this batch added are removed."}{" "}
 					Undo is refused if anything already depends on them.
 				</p>
 				<label>

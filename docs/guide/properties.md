@@ -25,6 +25,8 @@ The register of homes and of the people and organizations connected to them, wit
 
 Homes are named and sorted by street address everywhere. Search ignores case, punctuation and extra spaces and knows the usual abbreviations, so "12 alder ln" finds 12 Alder Lane. Only the offices that manage properties see the lot ID, and their lists add it where two homes have the same address. Everybody else sees such homes numbered. To change one, open the property and press **Correct lot ID**. It needs a reason, which the audit trail keeps. Everything recorded for the home stays with it.
 
+**Ownership and public records** on a property shows its deeds and parcel once you [import them](ownership.md).
+
 With `accounting · view`, a property also shows **Balance and payments**: what the home owes, its invoices and its payments.
 
 ## Delivery and access

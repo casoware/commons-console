@@ -108,7 +108,8 @@ A file added as evidence belongs to one kind of record, not to the library. `doc
 | An invoice | `accounting.view`. Residents see the invoice, not its attachment. | `accounting.post` |
 | A proxy | `voting.register` | The same |
 | A logged call or letter | `correspondence.view` and the right to see the linked record | `correspondence.manage` |
-| A checklist update | `checklists.manage`, or `checklists.work` in the office that has the task | `checklists.manage` or `checklists.work` |
+| A checklist update | `checklists.manage`, or `checklists.work` in the office that has the task. For the next action of a matter, also the right to read the matter. | `checklists.manage` or `checklists.work` |
+| An entry in a matter | The right to read that matter | `matters.manage`, or a person added to a matter who may write |
 
 Until a record refers to the file, only its author can open it, while they can still add such evidence. Recovery evidence is open to every current custodian from the start. Records other than a recovery can also refer to a library document that is already released to the person. That document stays under library rules. A meeting always refers to a library document.
 

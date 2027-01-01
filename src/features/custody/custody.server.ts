@@ -5,6 +5,7 @@ import {
 	documentVersions,
 	custodyHolds as holds,
 	mailboxes,
+	matters,
 	custodyPackages as packs,
 	custodyPolicies as policies,
 } from "#/db/schema";
@@ -21,6 +22,7 @@ import {
 	libraryVersion,
 	visibleVersion,
 } from "../documents/publications.server";
+import { readable } from "../matters/access.server";
 import { author, check, type Database } from "../migration/files.server";
 import { allowedBoxes, bundle, rights, sizeLimit } from "./export.server";
 import { type Change, labels, type Scope } from "./model";
@@ -49,10 +51,11 @@ function permitted(a: Actor) {
 		),
 	);
 }
-// Every file in the package is open to the person. Compares all packages with
-// one list of readable files, because the access rule is costly to repeat.
+// Every matter and file in the package is open to the person. Compares all
+// packages with one list of each, because the access rules are costly to repeat.
 const visible = (a: Actor) =>
-	sql<boolean>`(${packs.id} not in (select held.id from ${packs} held cross join unnest(held.versions) as v(id)
+	sql<boolean>`(${packs.id} not in (select held.id from ${packs} held cross join unnest(held.matters) as inside(id) where not ${readable(a, sql`inside.id`)})
+ and ${packs.id} not in (select held.id from ${packs} held cross join unnest(held.versions) as v(id)
  left join (select ${documentVersions.id} from ${documentVersions} where ${visibleVersion(a)}) readable on readable.id=v.id
  where readable.id is null))`;
 export async function custody(db: Database, a: Actor) {
@@ -66,6 +69,8 @@ export async function custody(db: Database, a: Actor) {
 			documents: rights(a, "documents"),
 			history: rights(a, "history"),
 			offices: rights(a, "offices"),
+			ownership: rights(a, "ownership"),
+			matters: rights(a, "matters"),
 		})
 		.from(association)
 		.where(or(manager, read));
@@ -74,8 +79,18 @@ export async function custody(db: Database, a: Actor) {
 		.select({ id: mailboxes.id, title: mailboxes.title })
 		.from(mailboxes)
 		.where(allowedBoxes(a));
-	const downloadable = sql<boolean>`(${permitted(a)} and ${visible(a)} and ${packs.disposedAt} is null)`;
+	// Named once: a second copy of the rule in the filter makes the database
+	// compile it all again, which takes seconds.
+	const open = db.$with("open").as(
+		db
+			.select({ id: packs.id })
+			.from(packs)
+			.leftJoin(mailboxes, eq(mailboxes.id, packs.mailboxId))
+			.where(and(permitted(a), visible(a), isNull(packs.disposedAt))),
+	);
+	const downloadable = sql<boolean>`${open.id} is not null`;
 	const list = await db
+		.with(open)
 		.select({
 			id: packs.id,
 			scope: packs.scope,
@@ -94,7 +109,7 @@ export async function custody(db: Database, a: Actor) {
 			eligible: sql<boolean>`(${manager} and ${packs.storageKey} is not null and (${packs.disposedAt} is not null or coalesce(${eligible},false)))`,
 		})
 		.from(packs)
-		.leftJoin(mailboxes, eq(mailboxes.id, packs.mailboxId))
+		.leftJoin(open, eq(open.id, packs.id))
 		.where(or(manager, downloadable))
 		.orderBy(desc(packs.createdAt));
 	return {
@@ -145,11 +160,24 @@ export async function changeCustody(
 						.where(
 							and(
 								gate,
-								libraryVersion(a),
+								scope === "matters" ? visibleVersion(a) : libraryVersion(a),
 								inArray(documentVersions.id, data.versions),
 							),
 						);
 					check(rows.length === data.versions.length);
+				}
+				if (data.matters.length) {
+					const open = await tx
+						.select({ id: matters.id })
+						.from(matters)
+						.where(
+							and(
+								gate,
+								readable(a, sql`matter.id`),
+								inArray(matters.id, data.matters),
+							),
+						);
+					check(open.length === data.matters.length);
 				}
 				const [saved] = await tx
 					.insert(packs)
@@ -161,6 +189,7 @@ export async function changeCustody(
 						through,
 						storageKey,
 						versions: data.versions,
+						matters: data.matters,
 						bytes: data.bytes.length,
 						digest: data.digest,
 						records: data.records,

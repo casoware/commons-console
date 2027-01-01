@@ -19,6 +19,7 @@ const paths = {
 	payable: "vendors?payable",
 	vendor: "vendors?vendor",
 	resolution: "meetings?resolution",
+	matter: "matters?matter",
 };
 export const recordUrl = (kind: Anchor["kind"], id: string) =>
 	`/app/${paths[kind]}=${id}`;
@@ -230,7 +231,8 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 							Link {thread ? "record" : "thread"}
 						</button>
 					</form>
-					{!thread && (
+					{/* A matter has its own log of calls and letters. */}
+					{!thread && anchor.kind !== "matter" && (
 						<details>
 							<summary className="cursor-pointer">
 								Record a call or letter

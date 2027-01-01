@@ -22,7 +22,9 @@ import { buildReport } from "../reports/reports.server";
 import { archiveData } from "./history.server";
 import type { Options } from "./history-model";
 import type { Layout } from "./input";
-import { association } from "./testing";
+import { associations } from "./testing";
+
+const association = associations();
 
 const fixed = (otherwise: string) => ({
 	parts: [],

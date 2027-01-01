@@ -34,6 +34,7 @@ import {
 	invitationLink,
 	queueMail,
 } from "../account/mail.server";
+import { readsAny } from "../matters/access.server";
 import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
@@ -84,7 +85,7 @@ const invitation = (to: { name: string; email: string }): AccountMail => ({
 
 export function createRegister(database: typeof db, mail = queueMail) {
 	async function context(actor: Actor) {
-		const [choices, available, [identity]] = await Promise.all([
+		const [choices, available, [identity], [party]] = await Promise.all([
 			database
 				.select({ id: offices.id, title: offices.title })
 				.from(offices)
@@ -99,12 +100,17 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				.select({ name: association.displayName })
 				.from(association)
 				.where(verified(actor)),
+			// Somebody invited to one matter may hold no right to matters at all.
+			database
+				.select({ matters: readsAny(actor) })
+				.from(sql`(values(1)) as rights`),
 		]);
 		return {
 			officeId: actor.officeId ?? null,
 			displayName: identity?.name ?? null,
 			choices,
 			actions: available.map((row) => row.action),
+			matters: party.matters,
 		};
 	}
 	async function selectOffice(actor: Actor, officeId: string | null) {

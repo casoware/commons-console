@@ -9,7 +9,9 @@ import {
 	IconFileImport,
 	IconFiles,
 	IconForms,
+	IconGavel,
 	IconHeartbeat,
+	IconHistory,
 	IconHome,
 	IconMail,
 	IconReceipt,
@@ -26,6 +28,8 @@ import type { associationStatus } from "./association/association.functions";
 type Destination = {
 	to:
 		| "/app/properties"
+		| "/app/ownership"
+		| "/app/matters"
 		| "/app/meetings"
 		| "/app/operations"
 		| "/app/voting"
@@ -63,6 +67,14 @@ export function navigationFor(
 			label: "Properties",
 			icon: IconBuildingEstate,
 		});
+	if (access.actions.includes("properties.view"))
+		work.push({
+			to: "/app/ownership",
+			label: "Ownership",
+			icon: IconHistory,
+		});
+	if (access.matters)
+		work.push({ to: "/app/matters", label: "Matters", icon: IconGavel });
 	if (access.actions.includes("accounting.view"))
 		work.push({
 			to: "/app/accounting",

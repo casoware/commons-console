@@ -8,6 +8,7 @@ export const types = {
 	invoice: "Invoice",
 	resolution: "Board resolution",
 	entry: "Journal entry",
+	matter: "Matter",
 };
 const kind = z.enum(Object.keys(types) as (keyof typeof types)[]);
 const id = z.uuid();

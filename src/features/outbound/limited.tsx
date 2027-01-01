@@ -14,6 +14,7 @@ const sending = [
 	"access",
 	"accounts",
 	"forms",
+	"matters",
 ];
 
 /** Shown to offices only. The server tells a person without one nothing. */

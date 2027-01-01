@@ -22,6 +22,7 @@ export const topics = [
 	"Filings",
 	"Renewals",
 	"Handover",
+	"Address for legal papers",
 ];
 export const states = ["open", "in progress", "blocked", "complete"] as const;
 export const change = z.discriminatedUnion("action", [

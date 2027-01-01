@@ -57,7 +57,11 @@ function occupied(row: Pick<Link, "role" | "residence">) {
 		row.residence === "resident"
 	);
 }
-function validateLink(next: Link, existing: Link[], individual: boolean) {
+export function validateLink(
+	next: Link,
+	existing: Link[],
+	individual: boolean,
+) {
 	ensure(
 		!next.endsOn || next.endsOn > start(next),
 		"End date must follow start date.",

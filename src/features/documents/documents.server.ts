@@ -9,6 +9,11 @@ import {
 	can,
 	type Actor as DocumentActor,
 } from "#/features/access/access.server";
+import {
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { canAddEvidence } from "./evidence.server";
 import { details, evidenceKinds, type LibraryInput, ownerInput } from "./input";
@@ -257,6 +262,14 @@ export function createDocuments(
 		const [currentVersion] = await authorized();
 		if (!currentVersion || currentVersion.key !== version.key)
 			throw new DocumentError(404);
+		// Every look at a matter is on record, its papers included.
+		if (actor && file?.evidence === "matter")
+			await appendAuditEvent(db, {
+				actor: createAuditActor("user", actor.userId),
+				subject: createAuditSubject("document-version", id),
+				action: "matter.download",
+				metadata: { officeId: actor.officeId ?? null },
+			});
 		const delivery = fileDelivery({
 			contentType: version.contentType,
 			filename: version.name,

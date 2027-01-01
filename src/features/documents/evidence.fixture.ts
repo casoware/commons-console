@@ -70,6 +70,20 @@ export async function attach(
 				[id, version, by],
 			],
 		],
+		matter: [
+			[
+				"insert into matter(id,title,kind,sensitivity,summary,office_id,actor_id) values ($1,'Sample','other','officers','',$2,$3)",
+				[id, officeId, by],
+			],
+			[
+				"insert into matter_entry(id,matter_id,kind,occurred_on,body,actor_id) values ($1,$1,'note','2024-01-01','Sample',$2)",
+				[id, by],
+			],
+			[
+				"insert into matter_file(entry_id,version_id) values ($1,$2)",
+				[id, version],
+			],
+		],
 	};
 	const client = await pool.connect();
 	try {

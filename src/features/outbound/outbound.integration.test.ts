@@ -15,6 +15,7 @@ import { notificationValues } from "#/integrations/notifications/notifications.s
 import { closeApplicationEmail, getApplicationEmail } from "#/lib/email.server";
 import { notificationEmailAdapter } from "#/lib/notification-email.server";
 import {
+	type AccountMail,
 	changeMail,
 	codeMail,
 	deliverMail,
@@ -45,6 +46,8 @@ import {
 	saveDraft,
 	sendDraft,
 } from "../mail/outbound.server";
+import { command as matterCommand } from "../matters/input";
+import { changeMatter } from "../matters/matters.server";
 import { follow } from "../payments/collections.server";
 import { sendReminder } from "../payments/mandate.server";
 import { plusDays } from "../payments/model";
@@ -321,6 +324,46 @@ async function formReceipt(email: string) {
 	await deliverNotice(db, notice.id);
 	return notice.id;
 }
+// Adds somebody outside the board to a matter, and delivers what it queued.
+async function addToMatter(email: string) {
+	const counsel = uid();
+	await db
+		.insert(s.user)
+		.values({ id: counsel, name: "Counsel", email, emailVerified: true });
+	await db.insert(s.accessGrants).values({
+		userId: counsel,
+		role: "accountant",
+		action: "accounting.view",
+	});
+	const queue: AccountMail[] = [];
+	const run = (input: unknown) =>
+		changeMatter(db, admin, matterCommand.parse(input), async (message) => {
+			queue.push(message);
+		});
+	const id = await run({
+		action: "open",
+		details: {
+			title: secret,
+			kind: "legal",
+			sensitivity: "board",
+			officeId: "",
+			summary: secret,
+		},
+	});
+	expect(queue).toEqual([]);
+	await run({
+		action: "invite",
+		id,
+		userId: counsel,
+		role: "Counsel",
+		write: true,
+		endsOn: "",
+	});
+	expect(queue.map((message) => message.to)).toEqual([email]);
+	// The message says nothing about the matter.
+	expect(JSON.stringify(queue)).not.toContain(secret);
+	for (const message of queue) await deliverMail(message);
+}
 const quietly = (work: Promise<unknown>) => work.catch(() => {});
 
 beforeAll(async () => {
@@ -369,8 +412,9 @@ beforeAll(async () => {
 		),
 		"properties.view",
 	];
+	const running = ["access.manage", "matters.view", "matters.manage"];
 	await db.insert(s.accessGrants).values([
-		...[...work, "access.manage"].map((action) => ({
+		...[...work, ...running].map((action) => ({
 			role: "administrator" as const,
 			userId: admin.userId,
 			action,
@@ -540,6 +584,7 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 		"account.invitation",
 		(to) => deliverMail({ to, subject: "Invitation", text: "Sign in" }),
 	],
+	["notice about a matter", "account.invitation", addToMatter],
 	[
 		"invoice",
 		"billing.invoice",

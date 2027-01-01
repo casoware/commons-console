@@ -4,7 +4,9 @@ import { env } from "#/env";
 import { requireActor } from "../access/access.server";
 import { MigrationError, store } from "./files.server";
 import type { Edit, Trial } from "./input";
+import { editPreset } from "./presets.server";
 import { loadMigration, tryMapping, updateMigration } from "./preview.server";
+import type { PresetEdit } from "./public-model";
 
 export async function read(
 	headers: Headers,
@@ -45,6 +47,19 @@ export async function probe(headers: Headers, input: Trial) {
 				error instanceof MigrationError
 					? error.message
 					: "Could not read this sheet.",
+		};
+	}
+}
+export async function keepPreset(headers: Headers, input: PresetEdit) {
+	try {
+		await editPreset(db, await requireActor(headers), input);
+		return { error: null };
+	} catch (error) {
+		return {
+			error:
+				error instanceof MigrationError
+					? error.message
+					: "Could not save this mapping.",
 		};
 	}
 }

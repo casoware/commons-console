@@ -6,7 +6,9 @@ import { createRegister } from "../properties/register.server";
 import { suggested } from "./files.server";
 import type { Options } from "./history-model";
 import type { Decision, Layout } from "./input";
-import { association } from "./testing";
+import { associations } from "./testing";
+
+const association = associations();
 
 const fixed = (otherwise: string) => ({
 	parts: [],

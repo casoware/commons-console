@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { PropertyMoney } from "#/features/billing/property-money";
 import { Correspondence } from "#/features/correspondence/panel";
+import { MattersAbout } from "#/features/matters/view";
+import { HomeTitle } from "#/features/ownership/home-title";
 import { finder, homeNames, shortAddress } from "#/features/properties/address";
 import { DeliveryList, Household } from "#/features/properties/delivery";
 import {
@@ -510,6 +512,23 @@ function RegisterPage({
 									</div>
 								)}
 							</div>
+							{lot && (
+								<HomeTitle
+									key={`title-${lot.id}`}
+									id={lot.id}
+									panel={panel}
+									heading={heading}
+								/>
+							)}
+							{lot && (
+								<MattersAbout
+									key={`matters-${lot.id}`}
+									kind="property"
+									id={lot.id}
+									panel={panel}
+									heading={heading}
+								/>
+							)}
 							{lot && <PropertyMoney id={lot.id} key={`money-${lot.id}`} />}
 							{party && data.manageAll && (
 								<>

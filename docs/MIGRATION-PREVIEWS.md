@@ -2,7 +2,7 @@
 
 Open **Migration** with association-wide migration.manage and properties.view in the same context. Only operators with both grants can see or download originals, row details and decisions. These grants cover every staged source, including financial originals. Limit them to named migration staff.
 
-The order that works: homes and people, the chart of accounts, open charges and balances, then history. Each file goes through the same steps: add it, choose the columns, rehearse, apply.
+The order that works: homes and people, the chart of accounts, open charges and balances, then history. Public records can come at any time after the homes. Each file goes through the same steps: add it, choose the columns, rehearse, apply.
 
 ## Add files
 
@@ -12,7 +12,7 @@ A table can contain up to 5,000 rows and 64 columns per sheet, 4,096 characters 
 
 ## Choose the columns
 
-Common headings are recognized, whatever their case and with spaces, hyphens or underscores. For each field, choose one of these:
+Common headings are recognized, whatever their case and with spaces, periods, hyphens or underscores. For each field, choose one of these:
 
 - a column
 - several columns combined, such as first and last name or street, city, state and ZIP
@@ -97,6 +97,31 @@ The rehearsal shows the ledger row of each payment. It lists payments without on
 
 Choose **Not in the ledger** only if the ledger does not hold the money. Each payment then posts to the debit and credit accounts you map. It does not reduce a charge.
 
+## Public records
+
+Files from an assessor, a recording office or a state register go through the same steps. Applying them needs `properties.correct`. They add no person, charge, access or vote. [Ownership and public records](guide/ownership.md) is the guide for the office that does this.
+
+| Type | One row is | Needed fields |
+| --- | --- | --- |
+| Assessment roll | One parcel in one year | Parcel number, owner, roll year |
+| Deeds and sales | One deed or sale | Buyer, a recording or closing date, and a parcel number, address or lot |
+| Recorded documents | One document, or one name on it | Document type, recording date |
+| State filings | One filing | Filing date, type |
+
+**Homes.** The parcel number decides, then the street address, then the lot. An assessment roll ties a parcel number to the home whose address it gives. A row that matches no home blocks the batch until somebody chooses the home, marks association land or leaves the row out. **Leave out every row that matches no home** does this for a file that covers a wider area, and the rehearsal counts those rows.
+
+**One transfer, several sources.** Two rows are the same transfer if they give the same reference, whether a file calls it an instrument number or a book and page. Without a shared reference they need the same home, a buyer in common and close dates: the same date within 7 days, or a recording up to 120 days after the closing. If the references differ but everything else agrees, the row needs a decision. Every source row is kept with its file and row number. An index of deeds decides the recording date and the names, and a list of sales the closing date, contract date and price.
+
+**The next file.** A row that says nothing new is counted as already recorded. A row that differs is added as a newer source, and the rehearsal names the fields that changed. A new roll also says which owners and values changed since the earlier year. The register of recorded documents keeps its own values and points out the differences.
+
+**What a deed did** is suggested from the words in the file, the names and the price: a sale, into a trust, between relatives or co-owners, a correction, or another transfer. Change it for a row in the rehearsal, or later on the home.
+
+**Saved mappings** keep the columns by heading, the date order and the type of list under a name you choose. Loading one on a file without one of its headings asks for that field again.
+
+**Roster changes** are their own batch, applied from **Ownership**. They need `properties.correct` and `properties.transfer` too. Each ended or new relationship keeps the deed behind it. Ending an ownership does what a completed sale does: access to that home, billing contacts and automatic payments end. The same batch can add former owners whom an older deed names, as ownership that has already ended, and correct the first day of a present owner. Neither touches access, bills or votes. Undoing the batch restores the relationships, first days and billing contacts, but not sign-in access or automatic payments.
+
+**One deed typed in** on a home becomes a file with one row and follows the same steps.
+
 ## Rehearse and apply
 
 A rehearsal runs the whole batch and then discards it. It shows the records it would add, the postings by fund and account, and the outcome of every row. Problems are listed by row. You can leave a row out with a reason and rehearse again. **Points to check** do not block the batch, but you must accept them to apply it. The batch and the audit trail keep that.
@@ -137,6 +162,8 @@ Grant `custody.export` and the applicable source actions in the same context. Ch
 | Document versions | documents.export and current visibility of each revision, including any applicable publication controls. Withdrawal of access to one version blocks the saved copy. |
 | Mailbox | mailbox.view and mailbox.export for the same mailbox. Received, sent and partially delivered correspondence with attachments. |
 | Migration | migration.manage and properties.view. Applied batches in the range with original sources, attachments, mappings and decisions. |
+| Ownership and public records | properties.view for all properties. Transfers with their sources, roster decisions, recorded documents and state filings dated in the range, assessments of its roll years, and every home, parcel and the association record. Copies of documents belong to their own scope, and original files to the migration scope. |
+| Matters with their logs and files | matters.view, or being added to a matter. Matters opened or logged in the range that the person can open, each with its whole log, people, actions and the files they can open. Linked email stays in the mailbox scope. Losing access to one matter or file blocks the saved copy. |
 | Office history | access.manage. Offices, terms starting in the range and access and custody audit events. Excludes ballots, participation, credentials and audit payloads. |
 
 Every download rechecks current authority. A successor with equivalent authority can retrieve a retained copy. The original officer attribution stays in the manifest. Store downloaded copies securely and account for them outside the application.

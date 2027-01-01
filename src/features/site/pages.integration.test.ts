@@ -13,6 +13,7 @@ import { createPrivateFiles } from "#/lib/private-files.server";
 import * as notices from "../communications/notices.server";
 import { templateFields, templates } from "../forms/templates";
 import { update as meet } from "../meetings/meetings.server";
+import { borrowAccountColumns } from "../migration/testing";
 import { createSiteImages, plainJpeg } from "./images.server";
 import { defaultLayout, defaultPages, pageList, type Section } from "./pages";
 import {
@@ -84,6 +85,7 @@ const publish = (id: string) =>
 	updatePages(db, editor, { action: "publish", id });
 
 describe("public pages", () => {
+	let giveBack = async () => {};
 	beforeAll(async () => {
 		folder = await mkdtemp(join(tmpdir(), "site-pages-"));
 		images = createSiteImages(
@@ -105,8 +107,7 @@ describe("public pages", () => {
 		journal.entries = journal.entries.slice(0, target);
 		await writeFile(path, JSON.stringify(journal));
 		await migrate(drizzle(pool), { migrationsFolder: join(folder, "drizzle") });
-		// The access check of today writes the earlier page and reads this column.
-		await pool.query('alter table "user" add column closed_at timestamptz');
+		giveBack = await borrowAccountColumns(pool);
 		for (const { userId, sessionId } of [editor, owner]) {
 			await pool.query(
 				`insert into "user"(id,name,email,email_verified,two_factor_enabled) values ($1,'Test',$1||'@example.test',true,true)`,
@@ -169,7 +170,7 @@ describe("public pages", () => {
 			startsAt: "2099-04-01T00:00:00.000Z",
 		});
 		await post({ section: "news", title: "Kept news", body: "Still here." });
-		await pool.query('alter table "user" drop column closed_at');
+		await giveBack();
 		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
 		const rows = await db
 			.select()

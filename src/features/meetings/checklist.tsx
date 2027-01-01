@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { EvidenceField } from "../documents/evidence-field";
 import { field, heading, panel } from "../site/published";
 import { Save } from "./controls";
@@ -102,6 +103,7 @@ export function Checklist({
 					<summary className="cursor-pointer">
 						<strong>
 							{row.year ??
+								(row.matter && `Matter: ${row.matter}`) ??
 								data.rows.find((r) => r.id === row.meetingId)?.title ??
 								"Meeting"}{" "}
 							· {row.title}
@@ -109,6 +111,15 @@ export function Checklist({
 						· {row.status} · {office(row.officeId)} ·{" "}
 						{row.dueOn ?? "No due date"}
 					</summary>
+					{row.matterId && (
+						<Link
+							to="/app/matters"
+							search={{ matter: row.matterId }}
+							className="underline"
+						>
+							Open the matter
+						</Link>
+					)}
 					<Save
 						grid
 						label="Record update"

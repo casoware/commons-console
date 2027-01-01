@@ -33,6 +33,7 @@ export const checkMapping = createServerFn({ method: "POST" })
 	});
 
 import { historyAction } from "./history-model";
+import { presetEdit } from "./public-model";
 export const loadArchive = createServerFn({ method: "POST" })
 	.validator(z.string().trim().max(120))
 	.handler(async ({ data }) => {
@@ -46,4 +47,11 @@ export const runHistory = createServerFn({ method: "POST" })
 		setResponseHeader("Cache-Control", "private, no-store");
 		const { runHistory } = await import("./request.server");
 		return runHistory(getRequestHeaders(), data);
+	});
+export const keepPreset = createServerFn({ method: "POST" })
+	.validator(presetEdit)
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { keepPreset } = await import("./request.server");
+		return keepPreset(getRequestHeaders(), data);
 	});

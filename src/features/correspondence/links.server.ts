@@ -3,6 +3,7 @@ import {
 	documentVersions as files,
 	invoices,
 	journalEntries,
+	matters,
 	meetingResolutions,
 	meetings,
 	offices,
@@ -25,6 +26,7 @@ import type { EvidenceRecord } from "../documents/evidence.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import { reviewer } from "../forms/visibility.server";
 import { type Database, right, sendRight } from "../mail/rights.server";
+import { readable as matterReadable } from "../matters/access.server";
 import { readable } from "../meetings/meetings.server";
 import { today } from "../properties/access.server";
 import {
@@ -103,6 +105,13 @@ function records(a: Actor, k: Anchor["kind"]) {
 				name: meetingResolutions.title,
 				permission: sql`exists(select 1 from ${meetings} where ${meetings.id}=${meetingResolutions.meetingId} and ${meetings.kind}='board' and ${meetings.minutesApprovedAt} is not null and ${meetings.cancelledAt} is null and (${can(a, "meetings.manage")} or ${can(a, "meetings.approve")} or ${readable(a)}))`,
 			};
+		case "matter":
+			return {
+				table: matters,
+				id: matters.id,
+				name: matters.title,
+				permission: matterReadable(a, matters.id),
+			};
 		case "thread":
 			return {
 				table: threads,
@@ -112,7 +121,11 @@ function records(a: Actor, k: Anchor["kind"]) {
 			};
 	}
 }
-function allowed(a: Actor, kind: Anchor["kind"], id: string | SQLWrapper) {
+export function allowed(
+	a: Actor,
+	kind: Anchor["kind"],
+	id: string | SQLWrapper,
+) {
 	const r = records(a, kind);
 	return sql<boolean>`exists(select 1 from ${r.table} where ${r.id}=${id} and ${r.permission})`;
 }
@@ -173,8 +186,8 @@ async function threadRows(
 		thread: reverse ? anchor.id : row.target,
 	}));
 }
-async function choices(
-	db: Database,
+export async function choices(
+	db: Pick<Database, "execute">,
 	a: Actor,
 	k: Anchor["kind"],
 	scope: SQL,
@@ -322,6 +335,7 @@ export async function change(db: Database, a: Actor, input: Command) {
 		const actorId = a.userId,
 			officeId = a.officeId;
 		const { kind, id } = input.target;
+		if (kind === "matter" && input.action === "log") throw new Error();
 		const guard = sql<boolean>`(${manage(a)} and ${permitted(a, input.target)} and ${thread ? editThread(a, thread) : sql`true`})`;
 		const [ok] = await tx
 			.select({ id: user.id })
