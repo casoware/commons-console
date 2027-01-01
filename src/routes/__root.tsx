@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
 	createRootRouteWithContext,
 	HeadContent,
+	ScriptOnce,
 	Scripts,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
@@ -52,11 +53,16 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 	),
 });
 
+// The page's policy forbids code made from text. Zod tries it once, for speed,
+// unless this says not to before its first schema.
+const withoutEval = "globalThis.__zod_globalConfig={jitless:true}";
+
 function RootDocument({ children }: { children: React.ReactNode }) {
 	return (
 		<html lang="en" data-theme={activeTheme} suppressHydrationWarning>
 			<head>
-				<script>{initialColorModeScript()}</script>
+				<ScriptOnce>{initialColorModeScript()}</ScriptOnce>
+				<ScriptOnce>{withoutEval}</ScriptOnce>
 				<HeadContent />
 			</head>
 			<body>

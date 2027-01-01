@@ -1,7 +1,20 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
+import {
+	createIsomorphicFn,
+	getGlobalStartContext,
+} from "@tanstack/react-start";
+import { PageError } from "./components/page-error";
 import { getContext } from "./integrations/tanstack-query/root-provider";
 import { routeTree } from "./routeTree.gen";
+
+// The browser hides the nonce of a page from its scripts, and needs none.
+const pageNonce = createIsomorphicFn()
+	.client((): string | undefined => undefined)
+	.server(() => {
+		const context: { nonce?: string } | undefined = getGlobalStartContext();
+		return context?.nonce;
+	});
 
 export function getRouter() {
 	const context = getContext();
@@ -12,6 +25,8 @@ export function getRouter() {
 		scrollRestoration: true,
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
+		defaultErrorComponent: PageError,
+		ssr: { nonce: pageNonce() },
 	});
 
 	setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient });
