@@ -3,8 +3,8 @@ import {
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
-import { env } from "#/env";
 import { requireActor } from "#/features/access/access.server";
+import { fromOwnPage } from "#/lib/origin.server";
 import { createIntake } from "./intake.server";
 
 const service = createIntake(db);
@@ -17,7 +17,7 @@ export async function open(id: string) {
 }
 export async function submit({ request }: { request: Request }) {
 	const headers = { "Cache-Control": "private, no-store" };
-	if (request.headers.get("origin") !== new URL(env.APP_BASE_URL).origin)
+	if (!fromOwnPage(request))
 		return new Response(null, { headers, status: 403 });
 	const result = await service.submit(
 		await requireActor(request.headers).catch(() => null),

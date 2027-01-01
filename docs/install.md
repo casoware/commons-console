@@ -26,6 +26,7 @@ Set these in `.env.local`:
 | `POSTGRES_PASSWORD` | A new random value of 64 hexadecimal characters. Set it before the first start. |
 | `BETTER_AUTH_SECRET` | A different random value of at least 32 characters. Keep it safe and do not change it. It protects authenticator data and stored provider credentials. |
 | `APP_BASE_URL` | The exact public HTTPS address, for example `https://console.example.test` |
+| `APP_ADDITIONAL_ORIGINS` | Optional. [Other addresses](DEPLOYMENT.md#more-than-one-address) people open the same installation at |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` | Your outgoing mail server. `SMTP_SECURITY` is `tls`, `starttls` or `opportunistic`. |
 | `EMAIL_FROM_ADDRESS` | The sender of account mail |
 

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
-import { env } from "#/env";
 import { can, requireActor } from "#/features/access/access.server";
+import { fromOwnPage } from "#/lib/origin.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { modify } from "./finance.server";
 import { bankAccounts, statementImports } from "./finance-schema";
@@ -97,7 +97,7 @@ export async function handleStatement({ request }: { request: Request }) {
 				body.destroy();
 			}
 		}
-		if (request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin)
+		if (!fromOwnPage(request))
 			return new Response(null, { status: 403, headers });
 		const input = statementRequest.parse(
 			JSON.parse(decodeURIComponent(request.headers.get("X-Statement") ?? "")),

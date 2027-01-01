@@ -37,6 +37,7 @@ import { confirmFirst } from "#/features/account/step-up";
 import { recentlyConfirmed } from "#/features/account/step-up.server";
 import { attempt, forgive } from "#/features/account/throttle.server";
 
+import { atAdditionalOrigin, fromOwnPage } from "#/lib/origin.server";
 const socialProviders = {
 	...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
 		? {
@@ -62,6 +63,9 @@ export const availableProviders = Object.keys(socialProviders) as (
 	| "facebook"
 )[];
 
+/** What a page can offer. The providers return to the primary address only. */
+export const offered = (headers: Headers) =>
+	atAdditionalOrigin(headers) ? [] : availableProviders;
 const publicPaths = new Set([
 	"/get-session",
 	"/sign-out",
@@ -175,6 +179,7 @@ export const auth = betterAuth({
 	appName: "Commons Console",
 	baseURL: env.APP_BASE_URL,
 	secret: env.BETTER_AUTH_SECRET,
+	trustedOrigins: env.APP_ADDITIONAL_ORIGINS,
 	database: drizzleAdapter(db, { provider: "pg", transaction: true }),
 	verification: { storeIdentifier: "hashed" },
 	session: {
@@ -520,7 +525,7 @@ export async function signInState(headers: Headers) {
 	if (!current)
 		return {
 			phase: "start" as const,
-			providers: availableProviders,
+			providers: offered(headers),
 			password: false,
 			recent: false,
 			emailedCode: true,
@@ -535,7 +540,7 @@ export async function signInState(headers: Headers) {
 			: current.user.twoFactorEnabled
 				? ("challenge" as const)
 				: ("enroll" as const),
-		providers: availableProviders,
+		providers: offered(headers),
 		password: await hasPassword(current.user.id),
 		recent: await isRecent(current.session.id),
 		emailedCode: row?.by === "password" || row?.by === "social",
@@ -551,11 +556,7 @@ async function verifyLink(request: Request, handler: typeof auth.handler) {
 			{ message: "This link has expired or was already used." },
 			{ status, headers: { "Cache-Control": "no-store" } },
 		);
-	if (
-		request.method !== "POST" ||
-		request.headers.get("origin") !== new URL(env.APP_BASE_URL).origin
-	)
-		return expired(403);
+	if (request.method !== "POST" || !fromOwnPage(request)) return expired(403);
 	const body = linkToken.safeParse(await request.json().catch(() => null));
 	if (!body.success) return expired();
 	const url = new URL("/api/auth/magic-link/verify", env.APP_BASE_URL);

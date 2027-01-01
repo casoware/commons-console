@@ -43,6 +43,19 @@ if (!process.env.APP_BASE_URL) {
 		errors.push("APP_BASE_URL must be a valid URL");
 	}
 }
+for (const value of (process.env.APP_ADDITIONAL_ORIGINS ?? "")
+	.split(/[\s,]+/)
+	.filter(Boolean)) {
+	if (
+		!value.startsWith("https://") ||
+		value.includes("*") ||
+		!URL.canParse(value) ||
+		new URL(value).origin !== value
+	)
+		errors.push(
+			"APP_ADDITIONAL_ORIGINS must list complete https origins, without a path or a wildcard",
+		);
+}
 
 if (errors.length > 0) {
 	console.error(`Invalid production environment:\n- ${errors.join("\n- ")}`);

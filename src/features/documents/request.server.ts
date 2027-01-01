@@ -1,6 +1,6 @@
 import { db } from "#/db";
-import { env } from "#/env";
 import { requireActor } from "#/features/access/access.server";
+import { fromOwnPage } from "#/lib/origin.server";
 import { createDocuments } from "./documents.server";
 import { DocumentRefusal } from "./publications.server";
 
@@ -28,10 +28,7 @@ export async function explain(change: () => Promise<unknown>) {
 export async function documentRequest({ request }: { request: Request }) {
 	const headers = { "Cache-Control": "private, no-store" };
 	try {
-		if (
-			request.method === "POST" &&
-			request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin
-		)
+		if (request.method === "POST" && !fromOwnPage(request))
 			return new Response(null, { status: 403, headers });
 		const actor = await documentActor(request.headers);
 		if (!actor && request.method === "POST")

@@ -4,8 +4,8 @@ import {
 } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { db } from "#/db";
-import { env } from "#/env";
 import { requireActor } from "#/features/access/access.server";
+import { fromOwnPage } from "#/lib/origin.server";
 import { createSiteImages } from "./images.server";
 import type { Page } from "./pages";
 import {
@@ -70,8 +70,7 @@ export async function imageRequest({ request }: { request: Request }) {
 	try {
 		const actor = await requireActor(request.headers).catch(() => null);
 		if (request.method === "POST") {
-			if (request.headers.get("Origin") !== new URL(env.APP_BASE_URL).origin)
-				return none(403);
+			if (!fromOwnPage(request)) return none(403);
 			return actor ? await images.add(actor, request) : none(401);
 		}
 		const query = new URL(request.url).searchParams;

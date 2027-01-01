@@ -33,4 +33,26 @@ describe("production environment validation", () => {
 			]);
 		}
 	});
+
+	it("takes only complete additional origins", () => {
+		const parse = (kind: "production" | "development", value?: string) =>
+			serverSchemaFor(kind).APP_ADDITIONAL_ORIGINS.safeParse(value);
+		const one = "https://console.example.test",
+			two = "https://192.0.2.10:3240";
+		expect(parse("production").data).toEqual([]);
+		expect(parse("production", "").data).toEqual([]);
+		expect(parse("production", `${one}, ${two}`).data).toEqual([one, two]);
+		expect(parse("development", "http://127.0.0.1:3000").success).toBe(true);
+		for (const wrong of [
+			"http://console.example.test",
+			`${one}/`,
+			`${one}/app`,
+			"https://*.example.test",
+			"https://consol?.example.test",
+			"*",
+			"console.example.test",
+			"null",
+		])
+			expect(parse("production", wrong).success).toBe(false);
+	});
 });

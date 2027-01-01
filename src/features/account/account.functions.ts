@@ -17,11 +17,11 @@ export const getAccountSettings = createServerFn({ method: "GET" }).handler(
 		setResponseHeader("Cache-Control", "private, no-store");
 		const { requireActor } = await import("../access/access.server");
 		const { accountOverview } = await import("./account.server");
-		const { availableProviders } = await import("#/lib/auth");
+		const { offered } = await import("#/lib/auth");
 		const overview = await accountOverview(
 			await requireActor(getRequestHeaders()),
 		);
-		return { ...overview, providers: availableProviders };
+		return { ...overview, providers: offered(getRequestHeaders()) };
 	},
 );
 

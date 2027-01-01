@@ -11,6 +11,31 @@ const optionalString = z.preprocess(
 	z.string().min(1).optional(),
 );
 
+// Exact origins only. A path or a wildcard would widen what is trusted, and the
+// sign-in cookie needs HTTPS in production.
+const origins = (production: boolean) =>
+	z
+		.string()
+		.default("")
+		.transform((value) => value.split(/[\s,]+/).filter(Boolean))
+		.pipe(
+			z.array(
+				z.string().refine(
+					(value) => {
+						if (!URL.canParse(value) || value.includes("*")) return false;
+						const { origin, protocol } = new URL(value);
+						return (
+							origin === value &&
+							(protocol === "https:" || (!production && protocol === "http:"))
+						);
+					},
+					{
+						message: `APP_ADDITIONAL_ORIGINS must list complete ${production ? "https " : ""}origins such as https://console.example.test, without a path or a wildcard`,
+					},
+				),
+			),
+		);
+
 export function serverSchemaFor(nodeEnv: string | undefined) {
 	const production = nodeEnv === "production";
 	return {
@@ -37,6 +62,7 @@ export function serverSchemaFor(nodeEnv: string | undefined) {
 						message: "APP_BASE_URL must not use localhost in production",
 					})
 			: z.url().default(DEVELOPMENT_APP_URL),
+		APP_ADDITIONAL_ORIGINS: origins(production),
 		GOOGLE_CLIENT_ID: optionalString,
 		GOOGLE_CLIENT_SECRET: optionalString,
 		FACEBOOK_CLIENT_ID: optionalString,

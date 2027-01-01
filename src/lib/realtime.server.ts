@@ -25,11 +25,8 @@ export async function authorizeRealtime(
 			throw new RealtimeError("unauthorized");
 		// Same-origin browser sockets/streams; cookie auth never travels in the URL.
 		const origin = request.headers.get("origin");
-		if (
-			origin &&
-			origin !==
-				new URL(process.env.APP_BASE_URL ?? "http://localhost:3000").origin
-		)
+		const { origins } = await import("./origin.server");
+		if (origin && !origins.includes(origin))
 			throw new RealtimeError("unauthorized");
 		const { verifiedSession } = await import("./auth");
 		const session = await verifiedSession(request.headers);

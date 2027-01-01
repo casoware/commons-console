@@ -24,6 +24,20 @@ Check `/api/health` through the proxy. To invite a named user, prepare a private
 console_compose exec -T app node .output/provision-account.mjs < "${ACCOUNT_FILE:?Set ACCOUNT_FILE to the private JSON file}"
 ```
 
+### More than one address
+
+People can open the same installation at more than one address, for example a public name and an address on the local network. Keep the main one in `APP_BASE_URL` and list the others in `APP_ADDITIONAL_ORIGINS`, separated by commas:
+
+```sh
+APP_BASE_URL=https://console.example.test
+APP_ADDITIONAL_ORIGINS=https://192.0.2.10:3240
+```
+
+- Give each complete origin: `https://`, the name or number, and the port if it is not 443. The app does not start with a path, a wildcard or plain HTTP in this list. Every address needs its own certificate, and the proxy has to pass the original `Host` header.
+- Sign-in and all changes work at each listed address and are refused from any other.
+- A browser signs in to each address separately.
+- Links in email always use `APP_BASE_URL`, and so do the pages that return from a payment provider. Google and Facebook return there too, so the other addresses do not offer them.
+
 ### Mail limits
 
 A new installation starts restricted. It delivers mail only to its administrators and to the addresses, domains or current office holders that an administrator allows in **Settings**. All other mail is held and listed in **Operations**. This covers the account mail server and every shared mailbox, including scheduled jobs. Commands follow it too. `provision-account.mjs` creates an ordinary account, then reports that its setup email was held until the address is allowed. The `email-smoke` check is the exception. It sends one fixed test message to the address in `EMAIL_SMOKE_TO`.
