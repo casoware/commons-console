@@ -47,16 +47,20 @@ export function attachmentStore(root?: string) {
 	}
 	async function transaction<T>(
 		database: Database,
-		fn: (tx: Tx, pending: string[]) => Promise<T>,
+		fn: (tx: Tx, pending: string[], removed: string[]) => Promise<T>,
 	) {
 		const pending: string[] = [];
+		const removed: string[] = [];
 		let committing = false;
 		try {
-			return await database.transaction(async (tx) => {
-				const result = await fn(tx, pending);
+			const value = await database.transaction(async (tx) => {
+				const result = await fn(tx, pending, removed);
 				committing = true;
 				return result;
 			});
+			// The rows are gone. A file left behind is harmless.
+			await Promise.allSettled(removed.map((k) => files.deleteObject(k)));
+			return value;
 		} finally {
 			if (!committing)
 				await Promise.all(pending.map((k) => files.deleteObject(k)));

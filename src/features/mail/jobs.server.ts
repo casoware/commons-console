@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { mailboxes } from "#/db/schema";
@@ -33,16 +33,17 @@ export const mailJobs = {
 		queue,
 		payload: z.strictObject({
 			mailboxId: z.uuid(),
-			userId: z.string().min(1),
+			// Present only when a person asked for this pass.
+			userId: z.string().min(1).optional(),
 			officeId: z.uuid().optional(),
 		}),
-		async handler({ mailboxId, ...actor }, context) {
+		async handler({ mailboxId, userId, officeId }, context) {
 			try {
 				await syncBox(
 					db,
-					actor,
 					mailboxId,
 					context?.signal ?? AbortSignal.timeout(230000),
+					{ by: userId ? { userId, officeId } : undefined },
 				);
 				return {};
 			} catch {
@@ -57,23 +58,11 @@ export const mailJobs = {
 			try {
 				await flagInterrupted(db);
 				const { sendJob } = await import("#/integrations/jobs/client.server");
-				const configured = await db
-					.select({
-						mailboxId: mailboxes.id,
-						actorId: mailboxes.actorId,
-						officeId: mailboxes.officeId,
-					})
+				const scheduled = await db
+					.select({ mailboxId: mailboxes.id })
 					.from(mailboxes)
-					.where(
-						and(eq(mailboxes.autoSync, true), isNotNull(mailboxes.actorId)),
-					);
-				for (const box of configured)
-					if (box.actorId)
-						await sendJob("mail.sync", {
-							mailboxId: box.mailboxId,
-							userId: box.actorId,
-							officeId: box.officeId ?? undefined,
-						});
+					.where(eq(mailboxes.autoSync, true));
+				for (const box of scheduled) await sendJob("mail.sync", box);
 				return {};
 			} catch {
 				throw new Error("Mail scheduler unavailable");

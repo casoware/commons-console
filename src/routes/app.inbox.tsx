@@ -19,6 +19,7 @@ import {
 	row,
 	split,
 	stamp,
+	syncStatus,
 	type Update,
 } from "#/features/mail/view";
 
@@ -74,7 +75,7 @@ function InboxPage() {
 			setNotice(
 				value.kind === "send"
 					? "Queued for delivery."
-					: value.kind === "sync"
+					: value.kind === "sync" || value.kind === "retryHeld"
 						? "Sync requested."
 						: "Saved.",
 			);
@@ -116,7 +117,7 @@ function InboxPage() {
 			? editor.source.replyToId
 				? composing.reply && composing.view
 				: composing.send
-			: editor.source
+			: editor.source && !editor.forward
 				? composing.reply && composing.view
 				: composing.send);
 	const due = rows.filter(
@@ -207,22 +208,49 @@ function InboxPage() {
 					{!selected && available.some((b) => b.send) && (
 						<p className={minor}>Select a mailbox to compose.</p>
 					)}
-					{available
-						.filter(
-							(b) =>
-								b.syncState === "failed" && (!selected || b.id === selected.id),
-						)
-						.map((b) => (
-							<p key={b.id} role="alert">
-								Sync failed for {b.title}. Check the mailbox connection.
-							</p>
-						))}
+					<ul className="grid gap-1">
+						{available
+							.filter((b) => !selected || b.id === selected.id)
+							.map((b) => {
+								const sync = syncStatus(b);
+								return (
+									<li
+										key={b.id}
+										role={sync.warning ? "alert" : undefined}
+										className={
+											sync.warning ? "border-l-4 border-destructive p-2" : minor
+										}
+									>
+										{sync.warning ? (
+											<strong className="text-destructive">{b.title}</strong>
+										) : (
+											b.title
+										)}{" "}
+										· {sync.text}
+										{b.held > 0 && (
+											<>
+												{" "}
+												<button
+													type="button"
+													className={secondary}
+													onClick={() => change({ mailboxId: b.id })}
+												>
+													{b.held} {b.held === 1 ? "message" : "messages"} set
+													aside
+												</button>
+											</>
+										)}
+									</li>
+								);
+							})}
+					</ul>
 					{selected?.manage && (
 						<Manage
 							key={selected.id}
 							box={selected}
 							data={data}
 							update={update}
+							refresh={refetch}
 						/>
 					)}
 					{notice && <p role="status">{notice}</p>}
@@ -304,10 +332,13 @@ function InboxPage() {
 						<div className="grid min-w-0 gap-3">
 							{showEditor && composing && editor && (
 								<Compose
-									key={editor.source?.id ?? composing.id}
+									key={`${editor.source?.id ?? composing.id} ${editor.all ?? ""} ${editor.forward ?? ""}`}
 									box={composing}
 									edit={editor}
-									version={detail?.thread.version}
+									version={editor.forward ? undefined : detail?.thread.version}
+									files={detail?.attachments.filter(
+										(f) => f.messageId === editor.source?.id,
+									)}
 									close={() => setEditor(undefined)}
 									save={async (draft) => {
 										const saved = await saveMail({ data: draft });

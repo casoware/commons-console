@@ -4,17 +4,21 @@ import { addresses, type Draft, draft } from "./input";
 import {
 	type Box,
 	field,
+	type Inbox,
 	type Message,
 	minor,
 	panel,
 	row,
 	split,
+	stamp,
 } from "./view";
 export type Editing = {
 	boxId: string;
 	version?: number;
 	source?: Message;
 	all?: boolean;
+	// A new message to other people that quotes the source.
+	forward?: boolean;
 };
 function encode(file: File) {
 	return new Promise<string>((resolve, reject) => {
@@ -25,22 +29,41 @@ function encode(file: File) {
 	});
 }
 
+type Files = NonNullable<Inbox["detail"]>["attachments"];
+const quoted = (m: Message) =>
+	[
+		"",
+		"",
+		"---------- Forwarded message ----------",
+		`From: ${m.sender}`,
+		`Date: ${stamp(m.receivedAt)}`,
+		`Subject: ${m.subject}`,
+		`To: ${m.recipients.join(", ")}`,
+		"",
+		m.body,
+	].join("\n");
+
 export function Compose({
 	box,
 	edit,
 	version,
+	files = [],
 	save,
 	close,
 }: {
 	box: Box;
 	edit: Editing;
 	version?: number;
+	// Attachments of the draft or of the message being forwarded.
+	files?: Files;
 	save: (draft: Draft) => Promise<void>;
 	close: () => void;
 }) {
 	const { source, all } = edit;
-	const saved = source?.status === "draft" ? source : undefined;
-	const original = source && !saved ? source : undefined;
+	const forwarded = edit.forward ? source : undefined;
+	const saved = !forwarded && source?.status === "draft" ? source : undefined;
+	const original = source && !saved && !forwarded ? source : undefined;
+	const replying = !!(original || saved?.replyToId);
 	const identities = [box.address, ...box.aliases];
 	const recipients = original
 		? original.status === "sent"
@@ -59,7 +82,11 @@ export function Compose({
 				)
 			: []);
 	const [body, setBody] = useState(
-		saved?.body ?? (box.signature ? `\n\n${box.signature}` : ""),
+		saved?.body ??
+			`${box.signature ? `\n\n${box.signature}` : ""}${forwarded ? quoted(forwarded) : ""}`.slice(
+				0,
+				100000,
+			),
 	);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -70,10 +97,11 @@ export function Compose({
 		setBusy(true);
 		try {
 			const data = new FormData(event.currentTarget);
-			const files = data
+			const kept = data.getAll("keep").map(String);
+			const added = data
 				.getAll("files")
 				.filter((x): x is File => typeof x !== "string" && !!x.name);
-			if (files.length > 5 || files.reduce((n, f) => n + f.size, 0) > 4500000) {
+			if (added.length > 5 || added.reduce((n, f) => n + f.size, 0) > 4500000) {
 				setError("Choose up to five files totaling at most 4.5 MB.");
 				return;
 			}
@@ -82,6 +110,12 @@ export function Compose({
 				sender: field(data, "sender"),
 				to: addresses(field(data, "to")),
 				cc: addresses(field(data, "cc")),
+				bcc: addresses(field(data, "bcc")),
+				forwardOfId: forwarded?.id,
+				forwardFiles: forwarded && kept,
+				removeFiles: saved
+					? files.map((f) => f.id).filter((id) => !kept.includes(id))
+					: undefined,
 				body,
 				subject: field(data, "subject"),
 				replyToId: original?.id ?? saved?.replyToId ?? undefined,
@@ -89,7 +123,7 @@ export function Compose({
 				draftVersion: saved?.draftVersion,
 				threadVersion: version,
 				attachments: await Promise.all(
-					files.map(async (file) => ({
+					added.map(async (file) => ({
 						name: file.name,
 						content: await encode(file),
 					})),
@@ -112,11 +146,13 @@ export function Compose({
 				<h2 className="font-semibold">
 					{saved
 						? "Edit draft"
-						: original
-							? all
-								? "Reply all"
-								: "Reply"
-							: "New message"}
+						: forwarded
+							? "Forward"
+							: original
+								? all
+									? "Reply all"
+									: "Reply"
+								: "New message"}
 				</h2>
 				<button type="button" className={secondary} onClick={close}>
 					Close editor
@@ -160,11 +196,21 @@ export function Compose({
 							defaultValue={cc.join(", ")}
 						/>
 					</label>
+					<label>
+						Bcc
+						<input
+							name="bcc"
+							type="email"
+							multiple
+							className={input}
+							defaultValue={saved?.bcc.join(", ")}
+						/>
+					</label>
 				</div>
 				<p className={minor}>
 					Separate addresses with commas.{" "}
-					{original || saved?.replyToId
-						? "Replies are limited to the original participants."
+					{replying && !box.send
+						? "Your access covers replies to the people already in this conversation."
 						: ""}
 				</p>
 				<label>
@@ -176,7 +222,11 @@ export function Compose({
 						maxLength={200}
 						defaultValue={
 							saved?.subject ??
-							(original ? `Re: ${original.subject.slice(0, 196)}` : "")
+							(original
+								? `Re: ${original.subject.slice(0, 196)}`
+								: forwarded
+									? `Fwd: ${forwarded.subject.slice(0, 195)}`
+									: "")
 						}
 					/>
 				</label>
@@ -215,14 +265,29 @@ export function Compose({
 						onChange={(e) => setBody(e.target.value)}
 					/>
 				</label>
-				{saved ? (
-					<p className={minor}>Saved attachments stay with this draft.</p>
-				) : (
-					<label>
-						Attachments · up to 5 files, 4.5 MB total
-						<input type="file" name="files" multiple className={input} />
-					</label>
+				{files.length > 0 && (
+					<fieldset className="grid gap-1">
+						<legend>
+							{forwarded ? "Attachments to forward" : "Saved attachments"}
+						</legend>
+						{files.map((f) => (
+							<label key={f.id}>
+								<input
+									type="checkbox"
+									name="keep"
+									value={f.id}
+									defaultChecked
+								/>{" "}
+								{f.name} · {f.bytes.toLocaleString()} bytes
+							</label>
+						))}
+					</fieldset>
 				)}
+				<label>
+					{files.length ? "More attachments" : "Attachments"} · up to 5 files,
+					4.5 MB total
+					<input type="file" name="files" multiple className={input} />
+				</label>
 				{stale && (
 					<p role="alert">
 						Conversation changed. Review the latest messages before editing

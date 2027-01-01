@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { button, input, secondary } from "#/features/account/security";
+import { Held } from "./held";
+import { Connection } from "./setup";
 import {
 	Assignee,
 	type Box,
@@ -10,16 +12,19 @@ import {
 	row,
 	split,
 	stamp,
+	syncStatus,
 	type Update,
 } from "./view";
 export function Manage({
 	box,
 	data,
 	update,
+	refresh,
 }: {
 	box: Box;
 	data: Inbox;
 	update: Update;
+	refresh: () => Promise<unknown>;
 }) {
 	const [templates, setTemplates] = useState(
 		box.templates.map((t) => ({ ...t, key: crypto.randomUUID() })),
@@ -32,23 +37,7 @@ export function Manage({
 			</summary>
 			<div className="mt-4 grid min-w-0 gap-4">
 				<div className={row}>
-					<code>{box.id}</code>
-					<button
-						type="button"
-						className={secondary}
-						onClick={async () => {
-							await navigator.clipboard.writeText(box.id);
-							setCopied(true);
-						}}
-					>
-						{copied ? "Copied" : "Copy ID"}
-					</button>
-				</div>
-				<div className={row}>
-					<span>
-						Sync {box.syncState}
-						{box.lastSync ? ` · Last completed ${stamp(box.lastSync)}` : ""}
-					</span>
+					<span>{syncStatus(box).text}</span>
 					<button
 						type="button"
 						className={secondary}
@@ -58,9 +47,8 @@ export function Manage({
 						Sync now
 					</button>
 				</div>
-				{box.syncState === "unconfigured" && (
-					<p>Give the mailbox ID to your installer to connect IMAP and SMTP.</p>
-				)}
+				<Held box={box} items={data.held} update={update} />
+				<Connection box={box} refresh={refresh} />
 				<form
 					className="grid min-w-0 gap-3"
 					onSubmit={(e) => {
@@ -80,12 +68,14 @@ export function Manage({
 				>
 					<label>
 						<input
+							// Connecting turns this on. Saving must not turn it off again.
+							key={String(box.autoSync)}
 							type="checkbox"
 							name="autoSync"
 							defaultChecked={box.autoSync}
 							disabled={box.syncState === "unconfigured"}
 						/>{" "}
-						Sync automatically under my current access
+						Sync automatically every five minutes
 					</label>
 					<label>
 						Signature
@@ -148,6 +138,19 @@ export function Manage({
 						</button>
 					</div>
 				</form>
+				<div className={row}>
+					<span className={minor}>Mailbox ID for the server command</span>
+					<button
+						type="button"
+						className={secondary}
+						onClick={async () => {
+							await navigator.clipboard.writeText(box.id);
+							setCopied(true);
+						}}
+					>
+						{copied ? "Copied" : "Copy ID"}
+					</button>
+				</div>
 				{box.view && (
 					<>
 						<h3 className="font-semibold">Unresolved assignments</h3>
@@ -196,8 +199,7 @@ export function Manage({
 						})}
 						<p className={minor}>
 							Transfers keep follow-up dates. Change appointments and grants in
-							Offices and access. Save settings under a current manager to take
-							over automatic sync.
+							Offices and access. Automatic sync continues when officers change.
 						</p>
 					</>
 				)}

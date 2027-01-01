@@ -1,4 +1,5 @@
 import { input } from "#/features/account/security";
+import { problemText } from "./health";
 import type { Operation } from "./input";
 import type { readInbox } from "./mail.functions";
 
@@ -21,6 +22,30 @@ export const stamp = (time: string | Date | null) =>
 				timeStyle: "short",
 			})
 		: "";
+// Whether new mail is arriving, in words. Everyone with access to the mailbox
+// sees this, because a quiet inbox and a stopped one look the same.
+export function syncStatus(box: Box): { warning: boolean; text: string } {
+	const last = box.lastSync
+		? `Last successful sync ${stamp(box.lastSync)}.`
+		: "It has not synced yet.";
+	if (box.syncState === "unconfigured")
+		return { warning: false, text: "Not connected to a mail server yet." };
+	if (box.failingSince)
+		return {
+			warning: true,
+			text: `Not receiving new mail since ${stamp(box.failingSince)}. ${problemText(box.syncProblem)} ${last}`,
+		};
+	if (box.stale && box.lastSync)
+		return {
+			warning: true,
+			text: `New mail may be missing. ${last} Syncs normally run every five minutes.`,
+		};
+	if (!box.autoSync)
+		return { warning: true, text: `Automatic sync is off. ${last}` };
+	if (box.syncState === "backfill")
+		return { warning: false, text: `Still importing older mail. ${last}` };
+	return { warning: false, text: last };
+}
 export function Assignee({
 	people,
 	label,

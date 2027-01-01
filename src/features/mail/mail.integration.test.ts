@@ -150,11 +150,11 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 			receivedAt: new Date(),
 			sent: false,
 		};
-		expect(await importMail(db, manager, event, files)).toBe(true);
-		expect(await importMail(db, manager, event, files)).toBe(false);
-		expect(
-			await importMail(db, manager, { ...event, box: second.id }, files),
-		).toBe(true);
+		expect(await importMail(db, event, files)).toBe(true);
+		expect(await importMail(db, event, files)).toBe(false);
+		expect(await importMail(db, { ...event, box: second.id }, files)).toBe(
+			true,
+		);
 		const [thread] = (await inbox(db, volunteer, query)).rows;
 		const threadId = thread.id,
 			version = 1;
@@ -280,7 +280,7 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 				"New comment",
 			].join("\r\n"),
 		);
-		await importMail(db, manager, { ...event, raw: follow, uid: 2 }, files);
+		await importMail(db, { ...event, raw: follow, uid: 2 }, files);
 		const updated = (await inbox(db, volunteer, { ...query, threadId })).detail;
 		expect(updated?.thread.state).toBe("open");
 		expect(updated?.internal[0]?.body).toBe("Private note");
@@ -301,7 +301,7 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 				"",
 			].join("\r\n"),
 		);
-		await importMail(db, manager, { ...event, raw: bounce, uid: 3 }, files);
+		await importMail(db, { ...event, raw: bounce, uid: 3 }, files);
 		expect(
 			(
 				await inbox(db, volunteer, { ...query, threadId })
@@ -336,14 +336,20 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 		await processDelivery(db, queued, signal, uncertain, files);
 		expect(sends).toBe(1);
 		let calls = 0;
-		await syncBox(db, volunteer, mailboxId, signal, async () => {
-			calls++;
-			return false;
+		await syncBox(db, mailboxId, signal, {
+			by: volunteer,
+			fetcher: async () => {
+				calls++;
+				return false;
+			},
 		});
 		expect(calls).toBe(0);
-		await syncBox(db, manager, mailboxId, signal, async () => {
-			calls++;
-			return false;
+		await syncBox(db, mailboxId, signal, {
+			by: manager,
+			fetcher: async () => {
+				calls++;
+				return false;
+			},
 		});
 		expect(calls).toBe(1);
 		expect(

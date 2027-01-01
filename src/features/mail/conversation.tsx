@@ -167,6 +167,21 @@ export function Conversation({
 							<p>From {m.sender}</p>
 							<p>To {m.recipients.join(", ")}</p>
 							{m.cc.length > 0 && <p>Cc {m.cc.join(", ")}</p>}
+							{m.bcc.length > 0 && (
+								<p>Bcc {m.bcc.join(", ")} · hidden from the others</p>
+							)}
+							{m.bounced.length > 0 && (
+								<p role="alert">
+									Not delivered to {m.bounced.join(", ")}. The mail was
+									returned.
+								</p>
+							)}
+							{m.sentCopy === "failed" && (
+								<p className={minor}>
+									The mail provider did not accept a copy for its Sent folder.
+									The message itself was sent.
+								</p>
+							)}
 						</div>
 						<p className="max-h-96 overflow-auto whitespace-pre-wrap">
 							{m.body}
@@ -206,26 +221,39 @@ export function Conversation({
 									accepted
 								</p>
 							))}
-						{box.view &&
-							box.reply &&
-							(m.status === "received" || m.status === "sent") && (
-								<div className={row}>
+						{box.view && (m.status === "received" || m.status === "sent") && (
+							<div className={row}>
+								{box.reply && (
+									<>
+										<button
+											type="button"
+											className={secondary}
+											onClick={() => edit({ ...latest, source: m })}
+										>
+											Reply
+										</button>
+										<button
+											type="button"
+											className={secondary}
+											onClick={() => edit({ ...latest, source: m, all: true })}
+										>
+											Reply all
+										</button>
+									</>
+								)}
+								{box.send && !m.incomplete && (
 									<button
 										type="button"
 										className={secondary}
-										onClick={() => edit({ ...latest, source: m })}
+										onClick={() =>
+											edit({ boxId: box.id, source: m, forward: true })
+										}
 									>
-										Reply
+										Forward
 									</button>
-									<button
-										type="button"
-										className={secondary}
-										onClick={() => edit({ ...latest, source: m, all: true })}
-									>
-										Reply all
-									</button>
-								</div>
-							)}
+								)}
+							</div>
+						)}
 						{draft && permission && mine && (
 							<>
 								{stale && (

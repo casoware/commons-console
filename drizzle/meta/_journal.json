@@ -330,6 +330,13 @@
       "when": 1798767522820,
       "tag": "0046_document_custody",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798768470308,
+      "tag": "0047_mail_resilience",
+      "breakpoints": true
     }
   ]
 }

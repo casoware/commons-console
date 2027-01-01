@@ -10,16 +10,19 @@ Each grant names one mailbox.
 |---|---|
 | `mailbox · view` | Read, assign, add private notes, set follow-ups |
 | `mailbox · reply` | Reply to the people in the conversation |
-| `mailbox · send` | Write new messages |
-| `mailbox · manage` | Sync, templates, signature, hand over assignments |
+| `mailbox · send` | Write new messages, forward, add people to a reply |
+| `mailbox · manage` | Connection, sync, templates, signature, messages set aside, hand over assignments |
 
 Linked records also need `correspondence · view`, and `correspondence · manage` to log calls and letters.
 
 ## Set up a mailbox
 
 1. In **Offices and access**, open **Shared addresses** and create the mailbox with its address and aliases. Everybody with access to a mailbox sees all of its aliases.
-2. Give the mailbox ID to whoever runs the server. They [connect it from the command line](../SHARED-MAIL.md#connect-the-provider), so passwords never pass through the browser.
-3. In **Inbox**, open **Mailbox settings and handoff**, press **Sync now**, then save the settings to sync every five minutes.
+2. In **Inbox**, select the mailbox and open **Mailbox settings and handoff**. Enter the servers, user name and password your mail provider gave you.
+3. Press **Test connection**. When every line says OK, press **Save connection**. Mail arrives within five minutes and then every five minutes.
+4. Go through [the provider checklist](../SHARED-MAIL.md#verify-against-your-provider) once.
+
+Whoever runs the server can also [connect it from the command line](../SHARED-MAIL.md#connect-from-the-server).
 
 ## Daily work
 
@@ -32,10 +35,21 @@ Linked records also need `correspondence · view`, and `correspondence · manage
 
 If delivery is uncertain, open **Review delivery** and check your mail account before doing anything. The app does not resend on its own.
 
+## When something goes wrong
+
+Inbox shows when each mailbox last synced.
+
+- **Not receiving new mail** comes with the cause, such as a refused password. Correct it under **Connection** in the mailbox settings and test again.
+- **Messages set aside** are ones the app could not import. Read them at your mail provider, then dismiss them with a reason or try again. Other mail keeps arriving.
+- **Not delivered to** on a sent message means it came back. If the address does not work, the contact is marked too.
+
+Sync does not depend on the officer who set it up. Nothing needs to be saved again after a change of officers.
+
 ## Limits
 
-- It reads Inbox and Sent and does not change anything at the provider.
-- Up to 5 attachments, 4.5 MB together, per outgoing message.
+- It reads Inbox and Sent. The only change it makes at the provider is a copy of your sent mail in Sent.
+- Up to 5 new attachments, 4.5 MB together, each time you save a message. A message can carry 20 attachments and 12 MB in all, including forwarded ones.
+- Messages over 16 MB show only their sender, recipients and subject.
 - A linked message still needs access to its mailbox.
 
 More detail: [Shared mail](../SHARED-MAIL.md).

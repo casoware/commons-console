@@ -1,6 +1,5 @@
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-	mailboxes as boxes,
 	bankFeed as feed,
 	accessGrants as grants,
 	mailAttempts,
@@ -13,6 +12,7 @@ import { env } from "#/env";
 import { resolveEmailConfig } from "#/integrations/email/config.server";
 import { applicationQueues } from "#/integrations/jobs/registry";
 import { type Actor, active, can } from "../access/access-sql.server";
+import { mailHealth } from "../mail/health.server";
 import { merchantId } from "../payments/direct.server";
 import { type Database, ensure, today } from "../properties/access.server";
 import { change } from "./model";
@@ -98,17 +98,7 @@ export async function status(db: Database, a: Actor) {
 		})
 		.from(feed)
 		.where(rights);
-	const [mail] = await db
-		.select({
-			configured: sql<number>`count(*) filter(where ${boxes.autoSync})::int`,
-			stale: sql<number>`count(*) filter(where ${boxes.autoSync} and (${boxes.lastSync} is null or ${boxes.lastSync}<now()-interval '15 minutes'))::int`,
-			failed: sql<number>`count(*) filter(where ${boxes.autoSync} and ${boxes.syncState}='failed')::int`,
-			oldest: sql<
-				string | null
-			>`min(${boxes.lastSync}) filter(where ${boxes.autoSync})`,
-		})
-		.from(boxes)
-		.where(rights);
+	const mail = await mailHealth(db, rights);
 	const [outbound] = await db
 		.select({ uncertain: sql<number>`count(*)::int` })
 		.from(mailAttempts)
