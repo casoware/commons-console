@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useMemo, useState } from "react";
+import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
+import { PageHeader, Section } from "#/components/section";
 import {
 	readAccounts,
 	updateAccess,
@@ -24,28 +26,45 @@ import { Bulk } from "#/features/personal/bulk";
 import { kept, keptElsewhere } from "#/features/personal/model";
 import { PersonalSettings } from "#/features/personal/settings";
 
+const views = [
+	"open",
+	"invited",
+	"closed",
+	"all",
+	"superusers",
+	"administrators",
+	"attention",
+] as const;
 export const Route = createFileRoute("/app/accounts")({
 	loader: () => readAccounts(),
 	gcTime: 0,
 	preload: false,
 	component: AccountsPage,
+	staticData: { section: true },
+	validateSearch: z.object({
+		view: z.enum(views).optional().catch(undefined),
+	}),
 });
 const label = "block min-w-0 text-sm font-medium";
 const failed = "Could not save. Refresh and try again.";
-const filters = {
+type View = (typeof views)[number];
+const titles: Record<View, string> = {
 	open: "Open accounts",
-	levels: "Superusers and Administrators",
-	attention: "Address to check",
+	invited: "Invited, never signed in",
 	closed: "Closed accounts",
 	all: "All accounts",
+	superusers: "Superuser",
+	administrators: "Administrators",
+	attention: "Address to check",
 };
-type Filter = keyof typeof filters;
-const shown: Record<Filter, (a: AccountRow) => boolean> = {
+const shown: Record<View, (a: AccountRow) => boolean> = {
 	open: (a) => !a.closedAt,
-	levels: (a) => !!a.level,
-	attention: (a) => a.warnings.length > 0,
+	invited: (a) => !a.verified && !a.closedAt,
 	closed: (a) => !!a.closedAt,
 	all: () => true,
+	superusers: (a) => a.level === "superuser",
+	administrators: (a) => a.level === "administrator",
+	attention: (a) => a.warnings.length > 0,
 };
 const methods: Record<string, string> = {
 	credential: "password",
@@ -58,9 +77,23 @@ type Message = "invite" | "link" | "reset";
 const id = (a: AccountRow) => a.id;
 
 function AccountsPage() {
+	const { view = "open" } = Route.useSearch();
+	const accounts = Route.useLoaderData()?.accounts ?? [];
+	return (
+		<Section
+			at={view}
+			counts={Object.fromEntries(
+				views.map((name) => [name, accounts.filter(shown[name]).length]),
+			)}
+			countLabel="accounts"
+		>
+			<Accounts view={view} />
+		</Section>
+	);
+}
+function Accounts({ view }: { view: View }) {
 	const data = Route.useLoaderData();
 	const router = useRouter();
-	const [filter, setFilter] = useState<Filter>("open");
 	const [search, setSearch] = useState("");
 	const [open, setOpen] = useState<{
 		id: string;
@@ -118,7 +151,7 @@ function AccountsPage() {
 		const text = [a.name, a.address, ...a.people, ...a.holds]
 			.join(" ")
 			.toLowerCase();
-		return shown[filter](a) && words.every((word) => text.includes(word));
+		return shown[view](a) && words.every((word) => text.includes(word));
 	});
 	const save = (change: AccountChange, done: string) =>
 		run(
@@ -196,34 +229,34 @@ function AccountsPage() {
 	);
 	return (
 		<section className="min-w-0 space-y-5">
-			<header>
-				<h1 className="text-3xl font-semibold tracking-tight">Accounts</h1>
-				<p className="mt-1 text-sm text-muted-foreground">
-					{data.superuser ? (
+			<PageHeader
+				title={titles[view]}
+				detail={
+					data.superuser ? (
 						<>
-							Everybody who can sign in. Give or end rights under{" "}
+							Give or end rights under{" "}
 							<Link to="/app/access" className="underline">
 								Offices and access
 							</Link>
 							.
 						</>
 					) : (
-						"Everybody who can sign in. You help people with their accounts. A superuser gives and ends rights."
-					)}
-				</p>
-			</header>
+						"You help people with their accounts. A superuser gives and ends rights."
+					)
+				}
+			/>
 			{data.superuser && data.superusers > 1 && (
 				<p className="rounded-lg border border-l-4 border-l-destructive p-3 text-sm">
 					{data.superusers} accounts are superuser. Each can change everything,
 					the access of the others included. Keep one, and make the others
 					Administrators.{" "}
-					<button
-						type="button"
+					<Link
+						to="/app/accounts"
+						search={{ view: "superusers" }}
 						className="underline"
-						onClick={() => setFilter("levels")}
 					>
 						Show them
-					</button>
+					</Link>
 				</p>
 			)}
 			<output
@@ -232,7 +265,7 @@ function AccountsPage() {
 			>
 				{message}
 			</output>
-			<div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
+			<div className="max-w-md">
 				<label className={label}>
 					Find a name, address or office
 					<input
@@ -241,20 +274,6 @@ function AccountsPage() {
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
 					/>
-				</label>
-				<label className={label}>
-					Show
-					<select
-						className={input}
-						value={filter}
-						onChange={(e) => setFilter(e.target.value as Filter)}
-					>
-						{(Object.keys(filters) as Filter[]).map((key) => (
-							<option key={key} value={key}>
-								{filters[key]} ({data.accounts.filter(shown[key]).length})
-							</option>
-						))}
-					</select>
 				</label>
 			</div>
 			{offered.length > 0 && (
@@ -381,7 +400,7 @@ function AccountsPage() {
 						)}
 						{a.self ? (
 							<Link to="/app/security" className={secondary}>
-								Account security
+								Your account
 							</Link>
 						) : (
 							<div className="flex flex-wrap gap-x-4 gap-y-2">

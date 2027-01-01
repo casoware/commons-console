@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Frame } from "#/components/frame";
 import { input } from "#/features/account/security";
@@ -219,6 +220,16 @@ function Rights({
 	);
 }
 
+/** Terms and groups of rights that outlasted the day somebody expected. */
+export function decisionsDue(data: Register) {
+	const seats = data.appointments.filter((t) => t.due);
+	const groups = new Map<string, Grant[]>();
+	for (const g of data.permissions.filter((g) => g.due)) {
+		const key = [g.officeId, g.userId, g.role, +(g.expectedEnd ?? 0)].join(" ");
+		groups.set(key, [...(groups.get(key) ?? []), g]);
+	}
+	return { seats, groups, count: seats.length + groups.size };
+}
 // What lasts past the day somebody expected it to end, with what can be done.
 export function Decisions(props: {
 	data: Register;
@@ -232,17 +243,11 @@ export function Decisions(props: {
 		data.positions.find((o) => o.id === id)?.title;
 	const person = (id: string | null) =>
 		data.accounts.find((a) => a.id === id)?.name ?? "Website visitors";
-	const seats = data.appointments.filter((t) => t.due);
-	const groups = new Map<string, Grant[]>();
-	for (const g of data.permissions.filter((g) => g.due)) {
-		const key = [g.officeId, g.userId, g.role, +(g.expectedEnd ?? 0)].join(" ");
-		groups.set(key, [...(groups.get(key) ?? []), g]);
-	}
-	if (!seats.length && !groups.size) return null;
+	const { seats, groups } = decisionsDue(data);
+	if (!seats.length && !groups.size) return <p>Nothing waits for you.</p>;
 	return (
 		<Frame className="text-sm">
-			<h2 className="text-base font-semibold">Decisions due</h2>
-			<p className="mt-1 text-muted-foreground">
+			<p className="text-muted-foreground">
 				Nobody has lost access. It lasts until you decide.
 			</p>
 			<ul className="mt-2">
@@ -257,9 +262,14 @@ export function Decisions(props: {
 						</p>
 						<div className="flex flex-wrap items-start gap-2">
 							<Extend termId={t.id} zone={zone} busy={busy} perform={perform} />
-							<a href="#appoint" className={small}>
+							<Link
+								to="/app/access"
+								search={{ view: "offices" }}
+								hash="appoint"
+								className={small}
+							>
 								Appoint again or a successor
-							</a>
+							</Link>
 							<Confirm
 								label="End term"
 								busy={busy}

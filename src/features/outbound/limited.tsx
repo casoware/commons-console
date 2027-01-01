@@ -26,7 +26,7 @@ const useLimits = (account: string) =>
 		retry: false,
 	}).data;
 const settings = (text: string) => (
-	<Link to="/app/settings" hash="mail-limits" className="underline">
+	<Link to="/app/settings" search={{ view: "mail" }} className="underline">
 		{text}
 	</Link>
 );

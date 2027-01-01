@@ -186,7 +186,6 @@ export function SharedAddresses() {
 	return (
 		<form key={before.join()} id="shared-addresses" onSubmit={save}>
 			<fieldset disabled={busy} className="surface grid min-w-0 gap-4">
-				<h2 className="text-base font-semibold">Shared addresses</h2>
 				<label className={label}>
 					Addresses that more than one person reads
 					<textarea

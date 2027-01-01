@@ -409,11 +409,8 @@ export function Presets({
 		/>
 	);
 	return (
-		<details className="surface text-sm">
-			<summary className="cursor-pointer text-base font-semibold">
-				Presets ({data.presets.length + 1})
-			</summary>
-			<p className="mt-2 text-muted-foreground">
+		<section className="text-sm">
+			<p className="text-muted-foreground">
 				Sets of rights to start from. Change them to fit your association. A
 				preset grants nothing until you apply it to an office, and a later
 				change leaves the rights of the offices as they are.
@@ -496,6 +493,6 @@ export function Presets({
 					New preset
 				</button>
 			)}
-		</details>
+		</section>
 	);
 }

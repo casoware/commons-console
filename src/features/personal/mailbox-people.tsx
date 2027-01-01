@@ -216,7 +216,11 @@ function Person({
 						</div>
 					)}
 					{person.self && (
-						<Link to="/app/security" hash="notices" className={secondary}>
+						<Link
+							to="/app/security"
+							search={{ view: "notices" }}
+							className={secondary}
+						>
 							All my settings
 						</Link>
 					)}

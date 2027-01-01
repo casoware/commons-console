@@ -204,7 +204,8 @@ const inside: Record<string, ScreenPart[]> = {
 		invited: "Invited",
 		closed: "Closed",
 		all: "All",
-		levels: "Superuser and Administrators",
+		superusers: "Superuser",
+		administrators: "Administrators",
 		attention: "Address to check",
 	}),
 	"/app/operations": [
@@ -230,6 +231,7 @@ const inside: Record<string, ScreenPart[]> = {
 		shared: "Shared addresses",
 		requests: "Request limits",
 	}),
+	"/app/notifications": parts({ all: "All", unread: "Unread" }),
 	"/app/security": parts({
 		"sign-in": "Sign-in",
 		devices: "Devices",
@@ -374,7 +376,11 @@ export const account: Group = {
 	title: "Account",
 	icon: IconUser,
 	items: [
-		{ to: "/app/notifications", label: "Notifications" },
+		{
+			to: "/app/notifications",
+			label: "Notifications",
+			parts: inside["/app/notifications"],
+		},
 		{ to: "/app/security", label: "Account", parts: inside["/app/security"] },
 	],
 };

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { type ComponentType, type FormEvent, useEffect, useState } from "react";
+import { type ComponentType, type FormEvent, useState } from "react";
 import { button } from "#/features/account/security";
 import { channelNames, notices } from "../notifications/catalog";
 import { fields, shown } from "./fields";
@@ -20,7 +20,15 @@ import type { PersonalSettings as Data } from "./personal.server";
  * sets the same for that person. Both show every entry of `settings` whose
  * condition the person meets.
  */
-export function PersonalSettings({ userId }: { userId?: string }) {
+export function PersonalSettings({
+	userId,
+	only,
+}: {
+	userId?: string;
+	// The parts to show. What was typed into the others stays.
+	only?: readonly (Setting | "history")[];
+}) {
+	const offers = (key: Setting | "history") => !only || only.includes(key);
 	const router = useRouter();
 	const { data, refetch, isError } = useQuery({
 		queryKey: ["personal-settings", userId ?? ""],
@@ -34,13 +42,6 @@ export function PersonalSettings({ userId }: { userId?: string }) {
 	const [round, setRound] = useState(0);
 	const [message, setMessage] = useState("");
 	const [busy, setBusy] = useState(false);
-	const ready = !!data;
-	// A link to a part of this section arrives before the section does.
-	useEffect(() => {
-		const id = location.hash.slice(1);
-		if (ready && ["signature", "notices", "history"].includes(id))
-			document.getElementById(id)?.scrollIntoView();
-	}, [ready]);
 	if (isError || data === null)
 		return <p role="alert">Settings unavailable. Refresh and try again.</p>;
 	if (!data) return <p>Loading settings…</p>;
@@ -82,16 +83,24 @@ export function PersonalSettings({ userId }: { userId?: string }) {
 	}
 	return (
 		<div className="min-w-0 space-y-6 text-sm">
-			<form className="min-w-0 space-y-6" onSubmit={save}>
+			<form
+				className="min-w-0 space-y-6"
+				hidden={!settingKeys.some(offers)}
+				onSubmit={save}
+			>
 				{settingKeys
 					.filter((key) => shown(key, data))
 					.map((key) => (
 						<section
 							key={`${key} ${round}`}
 							id={key}
+							hidden={!offers(key)}
 							className="min-w-0 scroll-mt-20 space-y-3 border-t pt-5"
 						>
-							<h2 className="text-base font-medium">{settingTitles[key]}</h2>
+							{/* Alone on a page, the heading of the page names it. */}
+							{only?.length !== 1 && (
+								<h2 className="text-base font-medium">{settingTitles[key]}</h2>
+							)}
 							<Field
 								name={key}
 								data={data}
@@ -111,7 +120,7 @@ export function PersonalSettings({ userId }: { userId?: string }) {
 					<output aria-live="polite">{message}</output>
 				</div>
 			</form>
-			<History entries={data.history} />
+			{offers("history") && <History entries={data.history} alone={!!only} />}
 		</div>
 	);
 }
@@ -159,10 +168,16 @@ const roles = {
 };
 
 /** What happened to the account, newest first. The person sees it too. */
-function History({ entries }: { entries: Data["history"] }) {
+function History({
+	entries,
+	alone,
+}: {
+	entries: Data["history"];
+	alone: boolean;
+}) {
 	return (
 		<section id="history" className="scroll-mt-20 space-y-3 border-t pt-5">
-			<h2 className="text-base font-medium">Account history</h2>
+			{!alone && <h2 className="text-base font-medium">Account history</h2>}
 			{entries.length ? (
 				<ul className="divide-y">
 					{entries.map((entry) => (

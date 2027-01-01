@@ -337,7 +337,7 @@ export function Compose({
 							<Body text={sign.text} />
 							<Link
 								to="/app/security"
-								hash="signature"
+								search={{ view: "name" }}
 								className={`${minor} underline`}
 							>
 								{sign.own ? "Change your signature" : "Write one"}

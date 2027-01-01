@@ -10,6 +10,7 @@ import {
 	useEffect,
 	useId,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
@@ -205,16 +206,29 @@ export function SectionMore({ children }: { children: ReactNode }) {
 export const useWaiting = () =>
 	use(PlacesContext).places.find(({ current }) => current)?.count ?? 0;
 /**
- * Opens the part that an older link names after the #. The server never sees
- * that piece of an address, so the page moves on by itself.
+ * Opens the part that holds what an older link names after the #. The server
+ * never sees that piece of an address, so the page moves on by itself.
  */
-export function useOldAnchors(to: string, anchors: Record<string, string>) {
-	const hash = useLocation({ select: (at) => at.hash });
+export function useOldAnchors(
+	to: string,
+	at: string,
+	anchors: Record<string, string>,
+) {
+	const hash = useLocation({ select: (now) => now.hash });
 	const navigate = useNavigate();
-	const view = Object.hasOwn(anchors, hash) ? anchors[hash] : undefined;
+	const moved = useRef("");
+	const view = Object.hasOwn(anchors, hash) ? anchors[hash] : at;
 	useEffect(() => {
-		if (view) void navigate({ to, search: { view } as never, replace: true });
-	}, [navigate, to, view]);
+		// Only once, so that the sidebar still leads elsewhere.
+		if (view !== at && moved.current !== hash)
+			void navigate({
+				to,
+				search: { view } as never,
+				hash,
+				replace: true,
+			});
+		moved.current = hash;
+	}, [navigate, to, view, at, hash]);
 }
 
 /**

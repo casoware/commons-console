@@ -50,9 +50,6 @@ export function RequestLimits() {
 				disabled={busy}
 				className="surface grid min-w-0 gap-4 sm:grid-cols-2"
 			>
-				<h2 className="text-base font-semibold sm:col-span-2">
-					Request limits
-				</h2>
 				<p className={hint}>
 					These slow down robots and password guessing. A network is one
 					internet address. Everybody in a building can share it.

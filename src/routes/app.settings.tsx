@@ -1,6 +1,12 @@
 import { IconBuildingCommunity } from "@tabler/icons-react";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	useNavigate,
+	useRouter,
+} from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { z } from "zod";
+import { PageHeader, Section, useOldAnchors } from "#/components/section";
 import { button, input } from "#/features/account/security";
 import {
 	acceptAdministration,
@@ -12,15 +18,28 @@ import { MailLimits, SharedAddresses } from "#/features/outbound/settings";
 import { NoticeDefaults } from "#/features/personal/defaults";
 import { RequestLimits } from "#/features/protection/settings";
 
+// The first three are one form, which saves them together.
+const together = ["identity", "correspondence", "defaults"] as const;
+const views = [...together, "notices", "mail", "shared", "requests"] as const;
+// What a link named before each part had an address.
+const anchors = {
+	"notice-defaults": "notices",
+	"mail-limits": "mail",
+	"shared-addresses": "shared",
+	"request-limits": "requests",
+};
 export const Route = createFileRoute("/app/settings")({
 	component: SettingsPage,
+	staticData: { section: true },
+	validateSearch: z.object({
+		view: z.enum(views).optional().catch(undefined),
+	}),
 	loader: async () => readSettings(),
 	gcTime: 0,
 	preload: false,
 });
-const group = "surface grid min-w-0 gap-4 sm:grid-cols-2";
+const group = "grid min-w-0 gap-4 sm:grid-cols-2 [&[hidden]]:hidden";
 const field = "block min-w-0 text-sm font-medium";
-const title = "text-base font-semibold sm:col-span-2";
 const hint = "text-sm text-muted-foreground sm:col-span-2";
 
 async function encodeLogo(file: File) {
@@ -37,6 +56,16 @@ async function encodeLogo(file: File) {
 	}
 }
 function SettingsPage() {
+	const { view = "identity" } = Route.useSearch();
+	useOldAnchors("/app/settings", view, anchors);
+	return (
+		<Section at={view}>
+			<Settings view={view} />
+		</Section>
+	);
+}
+function Settings({ view }: { view: (typeof views)[number] }) {
+	const navigate = useNavigate();
 	const { administration, user } = Route.useRouteContext();
 	const data = Route.useLoaderData();
 	const router = useRouter();
@@ -63,6 +92,22 @@ function SettingsPage() {
 	async function save(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!data || busy) return;
+		// A field that is wrong may stand on another part of this form.
+		const wrong = [
+			...event.currentTarget.querySelectorAll<HTMLInputElement>(
+				"input,textarea",
+			),
+		].find((one) => !one.checkValidity());
+		if (wrong) {
+			const at = together.find(
+				(name) =>
+					name === wrong.closest<HTMLElement>("[data-part]")?.dataset.part,
+			);
+			if (at && at !== view)
+				await navigate({ to: "/app/settings", search: { view: at } });
+			wrong.reportValidity();
+			return;
+		}
 		const form = new FormData(event.currentTarget);
 		const file = form.get("image");
 		setBusy(true);
@@ -130,12 +175,20 @@ function SettingsPage() {
 		);
 	return (
 		<section className="space-y-5">
-			<h1 className="text-3xl font-semibold tracking-tight">
-				Association settings
-			</h1>
-			<form key={data.revision} className="grid min-w-0 gap-5" onSubmit={save}>
-				<fieldset disabled={busy || !ready} className={group}>
-					<h2 className={title}>Association identity</h2>
+			<PageHeader />
+			<form
+				key={data.revision}
+				className="min-w-0 space-y-5"
+				hidden={!together.some((name) => name === view)}
+				noValidate
+				onSubmit={save}
+			>
+				<fieldset
+					disabled={busy || !ready}
+					className={group}
+					data-part="identity"
+					hidden={view !== "identity"}
+				>
 					<label className={field}>
 						Legal name
 						<input
@@ -180,8 +233,12 @@ function SettingsPage() {
 						</div>
 					)}
 				</fieldset>
-				<fieldset disabled={busy || !ready} className={group}>
-					<h2 className={title}>Correspondence</h2>
+				<fieldset
+					disabled={busy || !ready}
+					className={group}
+					data-part="correspondence"
+					hidden={view !== "correspondence"}
+				>
 					<label className={field}>
 						Contact address
 						<textarea
@@ -243,8 +300,12 @@ function SettingsPage() {
 						</span>
 					</label>
 				</fieldset>
-				<fieldset disabled={busy || !ready} className={group}>
-					<h2 className={title}>Calendar and billing defaults</h2>
+				<fieldset
+					disabled={busy || !ready}
+					className={group}
+					data-part="defaults"
+					hidden={view !== "defaults"}
+				>
 					<label className={field}>
 						Time zone
 						<input
@@ -309,10 +370,10 @@ function SettingsPage() {
 					</button>
 				</div>
 			</form>
-			<NoticeDefaults />
-			<MailLimits />
-			<SharedAddresses />
-			<RequestLimits />
+			{view === "notices" && <NoticeDefaults />}
+			{view === "mail" && <MailLimits />}
+			{view === "shared" && <SharedAddresses />}
+			{view === "requests" && <RequestLimits />}
 		</section>
 	);
 }

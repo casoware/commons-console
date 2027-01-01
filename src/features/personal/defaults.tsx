@@ -48,7 +48,6 @@ export function NoticeDefaults() {
 				}
 			}}
 		>
-			<h2 className="text-base font-semibold">Notices of a new account</h2>
 			<p className="text-muted-foreground">
 				People who are here already keep what they have. To change them, choose
 				them under{" "}
