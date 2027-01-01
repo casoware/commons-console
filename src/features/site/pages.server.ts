@@ -29,6 +29,7 @@ import { feed } from "../communications/notices.server";
 import { categories } from "../documents/input";
 import { listLibrary } from "../documents/publications.server";
 import { calendar } from "../meetings/meetings.server";
+import { excerpt } from "./excerpt";
 import {
 	type Button,
 	change,
@@ -61,8 +62,8 @@ const off = (page: SQLWrapper) => sql`exists(select 1 from site_revision menu
 // the public site is open.
 export const visitorPage = sql<boolean>`(${publicSiteEnabled()} and ${newest("site_revision")} and not ${off(r.page)})`;
 
-const plain = (value: string, length?: number) =>
-	documentPlainText(textToDocument(value), length).replace(/\s+/g, " ").trim();
+const plain = (value: string, length: number) =>
+	excerpt(documentPlainText(textToDocument(value)), length);
 // Dates become text here, in the association's time zone. Formatting them in
 // the browser gives another result than the server did, and React then throws
 // the page away and draws it again.
