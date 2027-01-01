@@ -583,7 +583,8 @@ function departed(
 			if (!left.grantees.length || listed(name, left.grantees, compare))
 				continue;
 			const from = joined(chain, at - 1, name, compare);
-			if (listed(name, known, compare) || from.day >= left.day) continue;
+			// Bought and sold on one day is a title too. The deeds are in order.
+			if (listed(name, known, compare) || from.day > left.day) continue;
 			found.push({
 				name,
 				on: from.day,
@@ -731,16 +732,19 @@ export function examine(
 						const held = chain
 							.filter((t) => listed(r.name, t.grantees, compare))
 							.at(-1);
+						// On the day somebody came, only a later deed can end it.
+						const ended = (t: Transfer) =>
+							t.day > (r.startsOn ?? "") ||
+							(!!held && t !== held && t.day === r.startsOn);
 						const left =
-							chain
-								.slice(held ? chain.indexOf(held) + 1 : 0)
-								.find((t) => t.day > (r.startsOn ?? "")) ?? last;
+							chain.slice(held ? chain.indexOf(held) + 1 : 0).find(ended) ??
+							last;
 						return {
 							link: r.id,
 							personId: r.personId,
 							name: r.name,
 							// Somebody who came after every deed never left by one.
-							on: left.day > (r.startsOn ?? "") ? left.day : null,
+							on: ended(left) ? left.day : null,
 							transfer: left.id,
 							stays: left.kind === "trust" && r.kind === "individual",
 							unsure:

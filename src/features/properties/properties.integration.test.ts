@@ -557,6 +557,66 @@ describe("home access", () => {
 			reason: "Plat map checked",
 		});
 	});
+	it("records a title held for one day beside its neighbours", async () => {
+		const propertyId = await lot("Pass");
+		const [seller, passes, buyer] = [
+			await person("Sam Seller"),
+			await person("Pat Passes"),
+			await person("Bo Buyer"),
+		];
+		const add = (
+			personId: string,
+			startsOn: string,
+			endsOn: string,
+			rest = {},
+		) =>
+			register.save(manager, {
+				action: "addRelationship",
+				propertyId,
+				personId,
+				role: "owner",
+				representsId: "",
+				documentVersionId: "",
+				startsOn,
+				endsOn,
+				residence: "unknown",
+				...rest,
+			});
+		const day = "2024-05-06";
+		const ok = { ok: true },
+			no = { ok: false };
+		expect(await add(seller, "2020-01-01", day)).toMatchObject(ok);
+		expect(await add(buyer, day, "")).toMatchObject(ok);
+		expect(await add(passes, day, day)).toMatchObject(ok);
+		// Not twice, and not inside or at the start of another title of the same
+		// person.
+		expect(await add(passes, day, day)).toMatchObject(no);
+		expect(await add(passes, "2024-05-01", "")).toMatchObject(no);
+		expect(await add(buyer, day, day)).toMatchObject(no);
+		expect(await add(seller, "2022-02-02", "2022-02-02")).toMatchObject(no);
+		expect(await add(passes, "2023-05-06", "2023-05-05")).toMatchObject(no);
+		// Only a title can last one day.
+		expect(await add(passes, day, day, { role: "tenant" })).toMatchObject(no);
+		await expect(
+			pool.query(
+				"insert into property_relationship(id,property_id,person_id,role,residence,starts_on,ends_on,created_by) values(gen_random_uuid(),$1,$2,'tenant','unknown',$3,$3,$4)",
+				[propertyId, passes, day, manager.userId],
+			),
+		).rejects.toThrow(/relationship_dates/);
+
+		// An open title can end on the day it began.
+		const second = await lot("Pass twice");
+		const open = await link(second, passes);
+		const end = (endsOn: string) =>
+			register.save(manager, {
+				action: "endRelationship",
+				propertyId: second,
+				relationshipId: open,
+				endsOn,
+			});
+		expect(await end("2000-12-31")).toMatchObject(no);
+		expect(await end("2001-01-01")).toMatchObject(ok);
+	});
 	it("mails to the home only when a person gave no address", async () => {
 		const homeId = await save({
 			action: "addProperty",

@@ -93,8 +93,10 @@ function outcome(home: Home, choice: Exclude<TitleChoice, { keep: string }>) {
 		...(choice.corrected ?? []).map(
 			(c) => `${names.get(c.link)} starts ${displayDay(c.on)}`,
 		),
-		...(choice.past ?? []).map(
-			(p) => `${p.name} owned it ${displayDay(p.on)} to ${displayDay(p.until)}`,
+		...(choice.past ?? []).map((p) =>
+			p.on === p.until
+				? `${p.name} owned it for one day, ${displayDay(p.on)}`
+				: `${p.name} owned it ${displayDay(p.on)} to ${displayDay(p.until)}`,
 		),
 	].join(". ");
 }

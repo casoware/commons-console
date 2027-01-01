@@ -35,6 +35,7 @@ import {
 	ensure,
 	today,
 } from "./access.server";
+import { inOrder } from "./interval";
 import { sendInvitation, updateHousehold } from "./residents.server";
 import { transfer } from "./transfer";
 import type { Outstanding } from "./transfer-schema";
@@ -272,7 +273,7 @@ export async function confirmSale(
 			(r) =>
 				sellers.includes(r.id) &&
 				r.role === "owner" &&
-				(r.startsOn ?? "") < effective,
+				inOrder({ ...r, endsOn: effective }),
 		);
 		ensure(departing.length === sellers.length);
 		const sellersIds = departing
@@ -284,7 +285,7 @@ export async function confirmSale(
 				(r.representsId && sellersIds.includes(r.representsId)),
 		);
 		ensure(
-			ended.every((r) => (r.startsOn ?? "") < effective),
+			ended.every((r) => inOrder({ ...r, endsOn: effective })),
 			"Resolve later representative appointments first.",
 		);
 		const incoming = current.parties.filter((p) => buyers.includes(p.id));

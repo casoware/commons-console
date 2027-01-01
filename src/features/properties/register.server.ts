@@ -32,6 +32,7 @@ import {
 import { sortHomes } from "./address";
 import { delivery } from "./households.server";
 import { rosterInput } from "./input";
+import { inOrder, overlaps, start } from "./interval";
 import { keepPreferences } from "./preferences.server";
 import {
 	propertyRelationships as links,
@@ -42,14 +43,6 @@ import {
 import { mayTransfer } from "./transfer.server";
 
 type Link = typeof links.$inferSelect;
-type Interval = Pick<Link, "startsOn" | "endsOn">;
-// A blank start is unknown and lies before every date.
-const start = (row: Interval) => row.startsOn ?? "";
-function overlaps(a: Interval, b: Interval) {
-	return (
-		(!a.endsOn || a.endsOn > start(b)) && (!b.endsOn || b.endsOn > start(a))
-	);
-}
 function occupied(row: Pick<Link, "role" | "residence">) {
 	return (
 		row.role === "occupant" ||
@@ -63,8 +56,10 @@ export function validateLink(
 	individual: boolean,
 ) {
 	ensure(
-		!next.endsOn || next.endsOn > start(next),
-		"End date must follow start date.",
+		inOrder(next),
+		next.role === "owner"
+			? "The end date cannot be before the start date."
+			: "End date must follow start date.",
 	);
 	ensure(
 		(next.role === "vacancy") === !next.personId,
@@ -407,8 +402,10 @@ export function createRegister(db: Database) {
 					const row = existing.find((row) => row.id === input.relationshipId);
 					ensure(row);
 					ensure(
-						!row.endsOn && input.endsOn > start(row),
-						"Choose an end date after the start of an open relationship.",
+						!row.endsOn && inOrder({ ...row, endsOn: input.endsOn }),
+						row.role === "owner"
+							? "Choose an end date on or after the start of an open ownership."
+							: "Choose an end date after the start of an open relationship.",
 					);
 					if (row.role === "owner") {
 						ensure(

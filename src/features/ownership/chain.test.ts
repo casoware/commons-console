@@ -290,6 +290,19 @@ it("orders the deeds of one day by who sold to whom", () => {
 		owners: ["Ana Rivera"],
 		proposal: null,
 	});
+	// Somebody the home passed through in one day held title for that day.
+	expect(
+		examine([bought, land, trust], [owner("Rivera Family Trust", day)]).former,
+	).toMatchObject([
+		{ name: "Birch Homes LLC", on: day, until: day, left: "bought" },
+		{ name: "Ana Rivera", on: day, until: day, left: "trust" },
+	]);
+	expect(
+		examine([bought, land], [owner("Birch Homes LLC", day)]).proposal,
+	).toMatchObject({
+		ends: [{ name: "Birch Homes LLC", on: day, transfer: "bought" }],
+		starts: [{ name: "Ana Rivera", on: day }],
+	});
 	// The chain outranks the numbers of the office.
 	expect(
 		order(
