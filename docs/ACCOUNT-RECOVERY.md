@@ -55,11 +55,11 @@ Nothing changes before that. Then the old address gets a notice, all sessions en
 
 **Close account** is for an account that nobody should use, for example one made for a shared mailbox.
 
-- End or reassign its offices and access first. The application lists what is left, including what starts later.
+- End or reassign its offices and access first, and remove it from the people of each matter. The application lists what is left, including what starts later. It names a matter only if you can open it yourself. Otherwise somebody who can has to remove the account.
 - All sessions end at once, and unused links, codes, invitations and recovery approvals are cancelled. The sign-in page answers as it does for an address without an account.
 - Everything the account recorded stays under its name, and so do past terms of office.
 - The address is free again, for example for an account of its rightful owner.
-- **Reopen** restores the ways to sign in, unless another account uses the address by then. Offices and access do not come back.
+- **Reopen** restores the ways to sign in, unless another account uses the address by then. Offices, access and matters do not come back.
 
 Both notices go to the address through the normal mail path, so they are held while mail is limited and the address is not allowed.
 

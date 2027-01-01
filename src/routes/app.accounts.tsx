@@ -295,7 +295,7 @@ const explained: Record<Panel, { text: string; submit: string }> = {
 		submit: "Close account",
 	},
 	reopen: {
-		text: "Sign-in works again as before. Offices and access do not come back. Give them again if they are still right.",
+		text: "Sign-in works again as before. Offices, access and matters do not come back. Give them again if they are still right.",
 		submit: "Reopen account",
 	},
 	address: {
@@ -352,6 +352,10 @@ function Change({
 					, homes under{" "}
 					<Link to="/app/properties" className="underline">
 						Properties
+					</Link>
+					, matters under{" "}
+					<Link to="/app/matters" className="underline">
+						Matters
 					</Link>
 					.
 				</p>

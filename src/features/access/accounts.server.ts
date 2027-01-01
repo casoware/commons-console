@@ -15,6 +15,8 @@ import {
 	delegations,
 	accessGrants as grants,
 	mailboxes,
+	matterParties,
+	matters,
 	offices,
 	session,
 	officeTerms as terms,
@@ -30,8 +32,11 @@ import { changeMail, queueMail, tryMail } from "../account/mail.server";
 import { cancelAddressChange, cancelPending } from "../account/pending.server";
 import { confirmFirst } from "../account/step-up";
 import { hasConfirmed } from "../account/step-up.server";
+import { readable } from "../matters/access.server";
 import { discard } from "../outbound/gate.server";
-import { ensure, zone } from "../properties/access.server";
+import { displayDay } from "../ownership/model";
+import { parties, union } from "../ownership/names";
+import { ensure, today, zone } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import { invitations, properties } from "../properties/schema";
 import type { Actor } from "./access-sql.server";
@@ -68,6 +73,7 @@ const date = (at: Date | null, timezone: string) =>
 /** Everything an account holds now or from a later date, in plain words. */
 async function holdings(
 	reader: Reader,
+	a: Actor,
 	rights: SQL,
 	target?: string,
 ): Promise<Map<string, string[]>> {
@@ -127,6 +133,24 @@ async function holdings(
 					: eq(association.administratorId, target),
 			),
 		);
+	const matterAccess = await reader
+		.select({
+			userId: matterParties.userId,
+			title: matters.title,
+			endsOn: matterParties.endsOn,
+			readable: readable(a, sql`${matters.id}`),
+		})
+		.from(matterParties)
+		.innerJoin(matters, eq(matters.id, matterParties.matterId))
+		.where(
+			and(
+				rights,
+				target === undefined ? undefined : eq(matterParties.userId, target),
+				isNull(matterParties.revokedAt),
+				sql`(${matterParties.endsOn} is null or ${matterParties.endsOn}>${today})`,
+			),
+		)
+		.orderBy(asc(matters.title));
 	const found = new Map<string, Set<string>>();
 	const add = (id: string | null, text: string) => {
 		if (!id) return;
@@ -151,6 +175,14 @@ async function holdings(
 					: row.street
 						? `Access to ${shortAddress(row.street)}`
 						: `Personal ${row.role} access`,
+		);
+	// A matter's title can name a person or a debt. Only its readers see it here.
+	for (const row of matterAccess)
+		add(
+			row.userId,
+			row.readable
+				? `The matter “${row.title}”${row.endsOn ? ` until ${displayDay(row.endsOn)}` : ""}`
+				: "A matter that you cannot open. Somebody who can has to end it",
 		);
 	return new Map([...found].map(([id, list]) => [id, [...list]]));
 }
@@ -193,7 +225,9 @@ export async function listAccounts(database: Database, a: Actor) {
 				sql`select array_agg(distinct b.title order by b.title) from mailbox b where ${address}=lower(b.address) or ${address}=any(select lower(x) from unnest(b.aliases) x)`,
 			),
 			contact: sql<boolean>`exists(select 1 from association c where lower(c.contact_email)=${address})`,
-			organization: sql<boolean>`exists(select 1 from person p where lower(p.email)=${address} and p.kind<>'individual')`,
+			individuals: names(
+				sql`select array_agg(p.name order by p.name) from person p where lower(p.email)=${address} and p.kind='individual'`,
+			),
 			pending: sql<
 				string | null
 			>`(select c.email from account_address_change c where c.user_id=${me} and c.confirmed_at is null and c.cancelled_at is null and c.expires_at>statement_timestamp())`,
@@ -201,30 +235,40 @@ export async function listAccounts(database: Database, a: Actor) {
 		.from(user)
 		.where(rights)
 		.orderBy(asc(user.name), asc(user.email));
-	const held = await holdings(database, rights);
+	// The addresses the server itself sends from and takes replies at.
+	const own = [
+		process.env.EMAIL_FROM_ADDRESS,
+		process.env.EMAIL_REPLY_TO_ADDRESS,
+	].map((text) => text?.toLowerCase());
+	const held = await holdings(database, a, rights);
 	return {
 		zone: viewer.zone,
-		accounts: rows.map(
-			({ shared, contact, organization, namesakes, ...row }) => ({
+		accounts: rows.map(({ shared, contact, individuals, ...row }) => {
+			const warnings = shared.map(
+				(title) => `Also the shared mailbox ${title}`,
+			);
+			if (contact) warnings.push("Also the association’s contact address");
+			if (own.includes(row.address))
+				warnings.push("Also the address this application sends mail from");
+			// One record can name a couple, and one person can have two records.
+			const residents = union(
+				[],
+				individuals.flatMap((name) => parties(name)),
+			);
+			if (residents.length > 1)
+				warnings.push(
+					`Given for a home: on the roster for ${residents.join(" and ")}`,
+				);
+			else if (!residents.length && row.namesakes.length)
+				warnings.push("On the roster for a trust or an organization");
+			return {
 				...row,
 				self: row.id === a.userId,
 				holds: held.get(row.id) ?? [],
-				namesakes: row.people.length ? [] : namesakes,
-				warnings: row.closedAt
-					? []
-					: [
-							...shared.map((title) => `Also the shared mailbox ${title}`),
-							...(contact ? ["Also the association’s contact address"] : []),
-							...(namesakes.length > 1
-								? [
-										`Given for a home: on the roster for ${namesakes.join(" and ")}`,
-									]
-								: organization
-									? ["On the roster for a trust or an organization"]
-									: []),
-						],
-			}),
-		),
+				namesakes: row.people.length ? [] : row.namesakes,
+				warnings: row.closedAt ? [] : warnings,
+			};
+		}),
 	};
 }
 export type AccountRow = NonNullable<
@@ -301,10 +345,12 @@ export async function changeAccount(
 				ensure(!target.closedAt, "This account is already closed.");
 				// The caller's rights are settled. Filtering by them here would read
 				// as "holds nothing" if they ended just now.
-				const holds = (await holdings(tx, sql`true`, target.id)).get(target.id);
+				const holds = (await holdings(tx, a, sql`true`, target.id)).get(
+					target.id,
+				);
 				ensure(
 					!holds,
-					`End or reassign these first: ${holds?.join("; ")}. Offices and personal access are under Offices and access, homes under Properties.`,
+					`End or reassign these first: ${holds?.join("; ")}. Offices and personal access are under Offices and access, homes under Properties, matters under Matters.`,
 				);
 				const ended = await revoke(tx, target.id);
 				await cancelPending(tx, target.id, target.email);

@@ -50,9 +50,9 @@ From then on new mail goes to everyone. Held messages are not sent by themselves
 
 ## Accounts
 
-Administrators see everybody who can sign in under **Accounts**: the address, the person on the roster, offices and access, the last sign-in, the ways to sign in and the open sessions.
+Administrators see everybody who can sign in under **Accounts**: the address, the person on the roster, offices, access and matters, the last sign-in, the ways to sign in and the open sessions.
 
-Choose **Address to check** to find accounts whose address several people may read: a shared mailbox, the association's contact address, or an address that the roster gives for more than one person or for a trust or organization. Mail to such an address can sign in to the account.
+Choose **Address to check** to find accounts whose address several people may read: a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
 
 | To | Press |
 |---|---|
