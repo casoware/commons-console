@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQLWrapper, sql } from "drizzle-orm";
 import {
 	bigint,
 	boolean,
@@ -13,6 +13,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 import { offices, user } from "#/db/schema";
+import { weightedSearchVector } from "#/integrations/search/schema";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const time = (name: string) =>
@@ -31,6 +32,7 @@ export const mailboxes = pgTable(
 		kind: text("kind").notNull(),
 		address: text("address").unique().notNull(),
 		aliases: strings("aliases"),
+		// Goes around or below the signature of whoever sends. See signature.ts.
 		signature: text("signature").notNull().default(""),
 		templates: jsonb("templates")
 			.$type<{ name: string; body: string }[]>()
@@ -123,10 +125,15 @@ export const mailThreads = pgTable(
 		followUp: time("follow_up"),
 		updatedAt: time("updated_at").notNull().defaultNow(),
 		version: integer("version").notNull().default(1),
+		// Counts only messages that arrived or left. A reply is written against
+		// this number, so a note or an assignment does not hold it up.
+		messageVersion: integer("message_version").notNull().default(1),
+		lastMessageAt: time("last_message_at").notNull().defaultNow(),
 	},
 	(t) => [
 		index("mail_queue_idx").on(t.mailboxId, t.state, t.updatedAt),
 		index("mail_assignment_idx").on(t.assignedTo, t.followUp),
+		index("mail_thread_recent_idx").on(t.mailboxId, t.state, t.lastMessageAt),
 		check(
 			"mail_thread_state",
 			sql`${t.state} in ('open','waiting','resolved')`,
@@ -137,6 +144,11 @@ const thread = () =>
 	uuid("thread_id")
 		.notNull()
 		.references(() => mailThreads.id);
+
+// The words of a message. PostgreSQL limits the size of one entry, so the end of
+// a very long text is not searched.
+export const mailWords = (subject: SQLWrapper, body: SQLWrapper) =>
+	sql`(${weightedSearchVector(subject, sql`left(${body}, 100000)`)})`;
 
 export const mailMessages = pgTable(
 	"mail_message",
@@ -182,7 +194,12 @@ export const mailMessages = pgTable(
 		sentCopyAt: time("sent_copy_at"),
 		source: text("source"),
 		draftVersion: integer("draft_version").notNull().default(1),
+		// The message version of the conversation its author had read.
 		threadVersion: integer("thread_version").notNull().default(1),
+		// The signature as it went out, recorded when the sender pressed Send.
+		signature: text("signature"),
+		// The text uses the light formatting of the editor.
+		formatted: boolean("formatted").notNull().default(false),
 	},
 	(t) => [
 		uniqueIndex("mail_source_idx").on(t.mailboxId, t.source),
@@ -193,6 +210,7 @@ export const mailMessages = pgTable(
 		index("mail_sent_copy_idx")
 			.on(t.mailboxId)
 			.where(sql`${t.sentCopy}='pending'`),
+		index("mail_message_search_idx").using("gin", mailWords(t.subject, t.body)),
 	],
 );
 const message = () =>
@@ -253,6 +271,44 @@ export const mailReads = pgTable(
 			.notNull()
 			.references(() => user.id),
 		version: integer("version").notNull(),
+		// Chosen by the person. Empty means that their part in it decides.
+		following: boolean("following"),
 	},
-	(t) => [uniqueIndex("mail_read_user_idx").on(t.userId, t.threadId)],
+	(t) => [
+		uniqueIndex("mail_read_user_idx").on(t.userId, t.threadId),
+		index("mail_read_thread_idx").on(t.threadId),
+	],
 );
+// What happened to a conversation beside its messages and notes. Without an
+// actor, the application did it. It never holds message text.
+export const mailEvents = pgTable(
+	"mail_event",
+	{
+		id: id(),
+		threadId: thread(),
+		...author(),
+		kind: text("kind", { enum: ["assign", "state", "details"] }).notNull(),
+		// The person a conversation was assigned to.
+		personId: text("person_id").references(() => user.id),
+		state: text("state", { enum: ["open", "waiting", "resolved"] }),
+		reason: text("reason", { enum: ["message", "unsent"] }),
+		createdAt: time("created_at").notNull().defaultNow(),
+	},
+	(t) => [
+		index("mail_event_thread_idx").on(t.threadId, t.createdAt),
+		index("mail_event_actor_idx").on(t.actorId),
+		index("mail_event_office_idx").on(t.officeId),
+		index("mail_event_person_idx").on(t.personId),
+	],
+);
+// How one person works in the shared mailboxes. Only that person changes it.
+export const mailPeople = pgTable("mail_person", {
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => user.id),
+	signature: text("signature").notNull().default(""),
+	notifyNew: boolean("notify_new").notNull().default(true),
+	notifyAssigned: boolean("notify_assigned").notNull().default(true),
+	notifyFollowed: boolean("notify_followed").notNull().default(true),
+	updatedAt: time("updated_at").notNull().defaultNow(),
+});

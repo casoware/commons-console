@@ -188,6 +188,8 @@ The registry in `src/integrations/jobs/registry.ts` selects `applicationQueues` 
 
 Mail leaves through two functions: `getApplicationEmail().sendEmail` in `src/lib/email.server.ts` for the account mail server and `sendSmtp` in `src/features/mail/smtp.server.ts` for the shared mailboxes. Each asks `admit` in `src/features/outbound/gate.server.ts` right before it connects and passes the kind of message and the record that sends it. While mail is limited, a message to anybody who is not allowed is held there. A new kind of message needs an entry in `src/features/outbound/model.ts` and, if it can be released, a case in `held.server.ts`. A test fails when other code imports a mail library.
 
+A shared conversation counts twice. `version` changes with everything and guards edits. `message_version` counts messages in and out, and `thread_version` of a draft is the count its author had read. `sendDraft` compares the two. `signature.ts` builds the text that the composer previews, `outgoing.server.ts` sends and the Sent copy repeats. `people.server.ts` decides who can read or work in a mailbox for lists and notices. Who has a conversation open lives in memory in `presence.server.ts`, and the realtime event about it carries only the conversation ID.
+
 Requests from strangers pass these places:
 
 - `src/lib/client-address.server.ts` decides the visitor's address from `TRUSTED_PROXY_HOPS`. Every limit, the audit record and the session list use it. Never read a forwarded header anywhere else.

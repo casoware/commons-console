@@ -3,8 +3,9 @@ import {
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { z } from "zod";
 import {
 	listNotifications,
 	setNotificationRead,
@@ -59,7 +60,25 @@ function NotificationsPage() {
 							.map((notification) => (
 								<li key={notification.id} className="rounded-lg border p-4">
 									<h2 className="font-medium">{notification.title}</h2>
-									<p className="whitespace-pre-wrap">{notification.body}</p>
+									{notification.type.startsWith("mail.") ? (
+										<>
+											{/* The link of the email, as a link. */}
+											<p>{notification.body.split("\n\nOpen it: ")[0]}</p>
+											<Link
+												to="/app/inbox"
+												search={{
+													threadId: z
+														.uuid()
+														.safeParse(notification.metadata.threadId).data,
+												}}
+												className="mt-3 mr-4 inline-block underline"
+											>
+												Open
+											</Link>
+										</>
+									) : (
+										<p className="whitespace-pre-wrap">{notification.body}</p>
+									)}
 									<button
 										type="button"
 										className="mt-3 underline"

@@ -1,19 +1,43 @@
-import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	ne,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
 	mailAttempts as attempts,
 	mailboxes as boxes,
+	mailEvents as events,
 	mailFiles as files,
+	mailPeople,
 	mailMessages as messages,
 	mailNotes as notes,
+	offices,
 	mailReads as reads,
 	mailThreads as threads,
 	user,
 } from "#/db/schema";
+import { searchQuery } from "#/integrations/search/search.server";
 import type { Actor } from "../access/access.server";
-import { inForce, inOffice, under } from "../access/access-sql.server";
+import { inOffice, under } from "../access/access-sql.server";
+import { administers } from "../outbound/held.server";
 import { heldCount, stale } from "./health.server";
 import type { Lookup, Operation } from "./input";
-import { review, sendDraft } from "./outbound.server";
+import { follows, type Notify } from "./notices.server";
+import {
+	discardDraft,
+	type Enqueue,
+	review,
+	sendDraft,
+} from "./outbound.server";
+import { mayWork } from "./people.server";
 import { listHeld, resolveHeld } from "./quarantine.server";
 import {
 	attribution,
@@ -21,8 +45,18 @@ import {
 	type Database,
 	logMail,
 	right,
+	workRight,
 } from "./rights.server";
+import { mailWords } from "./schema";
+import {
+	moveThreads,
+	record,
+	signatureOf,
+	staysRead,
+	touch,
+} from "./team.server";
 
+const person = sql`"user"."id"`;
 const boxColumn = sql`"mailbox"."id"`;
 const everyone = (a: Actor) =>
 	or(
@@ -31,17 +65,71 @@ const everyone = (a: Actor) =>
 		right(a, "send", boxColumn),
 		right(a, "manage", boxColumn),
 	);
-const touch = {
-	updatedAt: sql`statement_timestamp()`,
-	version: sql`${threads.version}+1`,
-};
-function candidates(box: string) {
-	return sql<boolean>`exists(select 1 from access_grant g where g.mailbox_id=${box} and g.action='mailbox.view' and
- ${inForce("g")} and
- (g.user_id="user"."id" or exists(select 1 from office_term t where t.office_id=g.office_id and ${inForce("t")} and
- (t.user_id="user"."id" or exists(select 1 from delegation d where d.term_id=t.id and d.grant_id=g.id and d.user_id="user"."id"
- and ${inForce("d")})))))`;
+// Columns of the thread for a select list, where a bare name would be ambiguous.
+const holder = sql`"mail_thread"."assigned_to"`;
+const at = sql`"mail_thread"."mailbox_id"`;
+// Somebody has it who can still work here. What a person leaves behind when
+// they lose access goes back to everyone.
+const taken = sql<boolean>`(${holder} is not null and ${mayWork(holder, at)})`;
+const live = sql<boolean>`("mail_thread"."state"<>'resolved')`;
+const messageIn = (states: readonly string[], a: Actor) =>
+	sql<boolean>`exists(select 1 from mail_message m where m.thread_id="mail_thread"."id" and ${seen(a)} and m.status in (${sql.join(
+		states.map((state) => sql`${state}`),
+		sql`,`,
+	)}))`;
+// A draft belongs to its author. Colleagues see that there is one, not its text.
+const seen = (a: Actor) =>
+	sql`(m.status<>'draft' or (m.actor_id=${a.userId} and ${inOffice(a, sql`m.office_id`)}))`;
+function folder(a: Actor, view: Lookup["view"]) {
+	switch (view) {
+		case "all":
+			return undefined;
+		case "unassigned":
+			return sql<boolean>`(${live} and not ${taken})`;
+		case "mine":
+			return sql<boolean>`(${live} and ${holder}=${a.userId})`;
+		case "assigned":
+			return sql<boolean>`(${live} and ${taken})`;
+		case "due":
+			return sql<boolean>`(${live} and coalesce("mail_thread"."follow_up"<=now(),false))`;
+		case "unread":
+			return unread(a);
+		case "sent":
+			return messageIn(["sent", "partial"], a);
+		case "drafts":
+			return messageIn(["draft"], a);
+		case "review":
+			return messageIn(
+				["failed", "held", "partial", "uncertain", "restricted"],
+				a,
+			);
+		default:
+			return sql<boolean>`("mail_thread"."state"=${view})`;
+	}
 }
+const unread = (a: Actor) =>
+	sql<boolean>`not exists(select 1 from mail_read r where r.thread_id="mail_thread"."id" and r.user_id=${a.userId} and r.version>="mail_thread"."version")`;
+// Every word has to occur, and the start of a word is enough. Addresses and
+// subjects also match in the middle.
+function matching(a: Actor, q: string) {
+	const words = sql`regexp_replace(${searchQuery(q)}::text, '''( |$|\\))', ''':*\\1', 'g')::tsquery`;
+	const part = (text: SQL) => sql`position(lower(${q}) in lower(${text}))>0`;
+	return sql`(${part(sql`concat_ws(' ',${threads.subject},array_to_string(${threads.tags},' '))`)}
+ or ${threads.id} in (select m.thread_id from mail_message m where ${mailWords(sql`m.subject`, sql`m.body`)} @@ ${words} and ${seen(a)})
+ or ${threads.id} in (select m.thread_id from mail_message m where ${part(sql`concat_ws(' ',m.subject,m.sender,array_to_string(m.recipients||m.cc||m.bcc,' '))`)} and ${seen(a)})
+ or ${threads.id} in (select n.thread_id from mail_note n where to_tsvector('simple',n.body) @@ ${words}))`;
+}
+const folders = [
+	"open",
+	"waiting",
+	"unassigned",
+	"mine",
+	"assigned",
+	"due",
+	"unread",
+	"drafts",
+	"review",
+] as const;
 
 export async function inbox(database: Database, a: Actor, input: Lookup) {
 	const available = await database
@@ -69,21 +157,13 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 		.from(boxes)
 		.where(everyone(a))
 		.orderBy(asc(boxes.title));
-	const read = right(a, "view", threads.mailboxId);
-	const unread = sql<boolean>`not exists(select 1 from mail_read r where r.thread_id="mail_thread"."id" and r.user_id=${a.userId} and r.version>="mail_thread"."version")`;
+	// A conversation that is only somebody's unsent draft is not there yet.
+	const read = and(
+		right(a, "view", threads.mailboxId),
+		input.mailboxId ? eq(threads.mailboxId, input.mailboxId) : undefined,
+		sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
+	);
 	const { view, q } = input;
-	const filter =
-		view === "all"
-			? undefined
-			: view === "mine"
-				? eq(threads.assignedTo, a.userId)
-				: view === "due"
-					? and(ne(threads.state, "resolved"), sql`${threads.followUp}<=now()`)
-					: view === "unread"
-						? unread
-						: view === "sent" || view === "drafts" || view === "review"
-							? sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${view === "review" ? sql`m.status in ('failed','held','partial','uncertain','restricted')` : sql`m.status=${view === "sent" ? "sent" : "draft"}`})`
-							: eq(threads.state, view);
 	const rows = await database
 		.select({
 			id: threads.id,
@@ -92,26 +172,40 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 			state: threads.state,
 			priority: threads.priority,
 			assignedTo: threads.assignedTo,
+			assignee: sql<
+				string | null
+			>`(select u.name from "user" u where u.id=${holder})`,
+			taken,
+			// The other side: who wrote last, or whom the association wrote to.
+			party: sql<
+				string | null
+			>`coalesce((select m.sender from mail_message m where m.thread_id="mail_thread"."id" and m.status='received' and not m.bounce order by m.received_at desc limit 1),
+ (select m.recipients[1] from mail_message m where m.thread_id="mail_thread"."id" and m.status<>'received' and ${seen(a)} order by m.received_at desc limit 1))`,
 			tags: threads.tags,
-			updatedAt: threads.updatedAt,
+			lastMessageAt: threads.lastMessageAt,
 			followUp: threads.followUp,
-			unread,
+			unread: unread(a),
 		})
 		.from(threads)
-		.where(
-			and(
-				read,
-				input.mailboxId ? eq(threads.mailboxId, input.mailboxId) : undefined,
-				filter,
-				q
-					? sql`(position(lower(${q}) in lower(concat_ws(' ',${threads.subject},array_to_string(${threads.tags},' '))))>0
- or exists(select 1 from mail_message m where m.thread_id=${threads.id} and position(lower(${q}) in lower(concat_ws(' ',m.sender,m.body,m.subject,array_to_string(m.recipients,' '))))>0))`
-					: undefined,
-			),
+		.where(and(read, folder(a, view), q ? matching(a, q) : undefined))
+		.orderBy(
+			desc(threads.priority),
+			desc(threads.lastMessageAt),
+			desc(threads.id),
 		)
-		.orderBy(desc(threads.priority), desc(threads.updatedAt), desc(threads.id))
 		.offset(input.page * 25)
 		.limit(26);
+	const [counts] = await database
+		.select(
+			Object.fromEntries(
+				folders.map((name) => [
+					name,
+					sql<number>`(count(*) filter (where ${folder(a, name)}))::int`,
+				]),
+			) as Record<(typeof folders)[number], SQL<number>>,
+		)
+		.from(threads)
+		.where(read);
 	const own = and(
 		eq(messages.actorId, a.userId),
 		right(a, "send", messages.mailboxId),
@@ -135,17 +229,24 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 	const detail = input.threadId
 		? await conversation(database, a, input.threadId)
 		: null;
-	const box = detail?.thread.mailboxId ?? input.mailboxId;
+	const box =
+		detail?.thread.mailboxId ??
+		input.mailboxId ??
+		(available.length === 1 ? available[0].id : undefined);
 	const access = box ? available.find((b) => b.id === box) : null;
 	const people =
 		box && access?.view
 			? await database
-					.select({ id: user.id, name: user.name, eligible: candidates(box) })
+					.select({
+						id: user.id,
+						name: user.name,
+						eligible: mayWork(person, box),
+					})
 					.from(user)
 					.where(
 						and(
 							right(a, "view", box),
-							sql`(${candidates(box)} or exists(select 1 from mail_thread t where t.mailbox_id=${box} and t.assigned_to="user"."id"))`,
+							sql`(${mayWork(person, box)} or exists(select 1 from mail_thread t where t.mailbox_id=${box} and t.assigned_to="user"."id"))`,
 						),
 					)
 					.orderBy(asc(user.name))
@@ -169,6 +270,36 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 					)
 					.groupBy(threads.assignedTo)
 			: [];
+	// Shown next to the text before it goes out, for a reply and for a new message.
+	const signing = async (action: "reply" | "send") =>
+		box && access?.[action]
+			? signatureOf(
+					database,
+					under(a, `mailbox.${action}`, { mailboxId: box }),
+					box,
+				)
+			: null;
+	// Whoever manages a mailbox sees how everybody signs. Only the person
+	// themselves changes it.
+	const signatures =
+		box && access?.manage && access.view
+			? await database
+					.select({
+						id: user.id,
+						name: user.name,
+						text: sql<string>`coalesce(${mailPeople.signature},'')`,
+					})
+					.from(user)
+					.leftJoin(mailPeople, eq(mailPeople.userId, user.id))
+					.where(
+						and(
+							right(a, "manage", box),
+							right(a, "view", box),
+							mayWork(person, box),
+						),
+					)
+					.orderBy(asc(user.name))
+			: [];
 	const held = box && access?.manage ? await listHeld(database, a, box) : [];
 	return {
 		available,
@@ -178,12 +309,20 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 		detail,
 		drafts,
 		people,
+		// The mailbox that the people and the signature are for.
+		about: box ?? null,
 		summary,
+		counts,
+		signatures,
+		signing: { reply: await signing("reply"), send: await signing("send") },
 	};
 }
 
 async function conversation(database: Database, a: Actor, id: string) {
-	const view = right(a, "view", threads.mailboxId);
+	const view = and(
+		right(a, "view", threads.mailboxId),
+		sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
+	);
 	// A sender without read access can preview their own outgoing draft.
 	// Keep colleagues' assignment, dates, priority and tags out of that response.
 	const reader = right(a, "view", sql`"mail_thread"."mailbox_id"`);
@@ -192,6 +331,10 @@ async function conversation(database: Database, a: Actor, id: string) {
 			id: threads.id,
 			mailboxId: threads.mailboxId,
 			version: threads.version,
+			messageVersion: threads.messageVersion,
+			unread: sql<boolean>`(${reader} and ${unread(a)})`,
+			following: follows(a.userId, sql`"mail_thread"."id"`),
+			taken: sql<boolean>`(${reader} and ${taken})`,
 			subject: threads.subject,
 			assignedTo: sql<
 				string | null
@@ -222,13 +365,20 @@ async function conversation(database: Database, a: Actor, id: string) {
 			),
 		);
 	if (!thread) return null;
+	const mine = and(
+		eq(messages.actorId, a.userId),
+		inOffice(a, messages.officeId),
+	);
 	const visible = or(
-		right(a, "view", messages.mailboxId),
 		and(
-			eq(messages.actorId, a.userId),
+			right(a, "view", messages.mailboxId),
+			or(ne(messages.status, "draft"), mine),
+		),
+		and(
+			mine,
 			right(a, "send", messages.mailboxId),
 			eq(messages.status, "draft"),
-			sql`${messages.replyToId} is null and ${inOffice(a, messages.officeId)}`,
+			isNull(messages.replyToId),
 		),
 	);
 	const contents = await database
@@ -244,9 +394,12 @@ async function conversation(database: Database, a: Actor, id: string) {
 			incomplete: messages.incomplete,
 			sentCopy: messages.sentCopy,
 			body: messages.body,
+			formatted: messages.formatted,
+			signature: messages.signature,
 			subject: messages.subject,
-			actorId: messages.actorId,
 			author: user.name,
+			officeId: messages.officeId,
+			office: offices.title,
 			mine: sql<boolean>`(${messages.actorId}=${a.userId} and ${inOffice(a, messages.officeId)})`,
 			receivedAt: messages.receivedAt,
 			bounce: messages.bounce,
@@ -256,6 +409,7 @@ async function conversation(database: Database, a: Actor, id: string) {
 		})
 		.from(messages)
 		.leftJoin(user, eq(messages.actorId, user.id))
+		.leftJoin(offices, eq(messages.officeId, offices.id))
 		.where(and(eq(messages.threadId, id), visible))
 		.orderBy(asc(messages.receivedAt));
 	const ids = contents.map((m) => m.id);
@@ -277,9 +431,15 @@ async function conversation(database: Database, a: Actor, id: string) {
 			accepted: attempts.accepted,
 			outcome: attempts.outcome,
 			author: user.name,
+			office: offices.title,
+			// For those who may release held mail, as under Operations.
+			heldId: sql<
+				string | null
+			>`case when ${administers(a)} then (select h.id from held_mail h where h.kind='mailbox' and h.state='held' and h.ref=${attempts.id}::text) end`,
 		})
 		.from(attempts)
 		.leftJoin(user, eq(attempts.actorId, user.id))
+		.leftJoin(offices, eq(attempts.officeId, offices.id))
 		.innerJoin(messages, eq(messages.id, attempts.messageId))
 		.where(and(inArray(attempts.messageId, ids), visible))
 		.orderBy(asc(attempts.createdAt));
@@ -287,23 +447,96 @@ async function conversation(database: Database, a: Actor, id: string) {
 		.select({
 			id: notes.id,
 			name: user.name,
+			office: offices.title,
 			body: notes.body,
 			createdAt: notes.createdAt,
 		})
 		.from(notes)
 		.leftJoin(user, eq(notes.actorId, user.id))
+		.leftJoin(offices, eq(notes.officeId, offices.id))
 		.where(and(eq(notes.threadId, id), right(a, "view", thread.mailboxId)))
 		.orderBy(asc(notes.createdAt));
-	return { thread, contents, attachments, history, internal };
+	const person = alias(user, "person");
+	const log = await database
+		.select({
+			id: events.id,
+			kind: events.kind,
+			state: events.state,
+			reason: events.reason,
+			name: user.name,
+			office: offices.title,
+			person: person.name,
+			createdAt: events.createdAt,
+		})
+		.from(events)
+		.leftJoin(user, eq(events.actorId, user.id))
+		.leftJoin(person, eq(events.personId, person.id))
+		.leftJoin(offices, eq(events.officeId, offices.id))
+		.where(and(eq(events.threadId, id), right(a, "view", thread.mailboxId)))
+		.orderBy(asc(events.createdAt), asc(events.id));
+	// Colleagues with an unsent answer of their own.
+	const drafting = await database
+		.selectDistinct({ name: user.name })
+		.from(messages)
+		.innerJoin(user, eq(user.id, messages.actorId))
+		.where(
+			and(
+				eq(messages.threadId, id),
+				eq(messages.status, "draft"),
+				ne(messages.actorId, a.userId),
+				right(a, "view", thread.mailboxId),
+				mayWork(sql`"user"."id"`, thread.mailboxId),
+			),
+		);
+	// What a draft will carry when its author sends it now.
+	const shown = [];
+	for (const { officeId, ...m } of contents)
+		shown.push(
+			m.status === "draft" && m.mine
+				? {
+						...m,
+						signature: (
+							await signatureOf(
+								database,
+								under(
+									a,
+									m.replyToId ? "mailbox.reply" : "mailbox.send",
+									{ mailboxId: thread.mailboxId },
+									officeId,
+								),
+								thread.mailboxId,
+							)
+						).text,
+					}
+				: m,
+		);
+	return {
+		thread,
+		contents: shown,
+		attachments,
+		history,
+		internal,
+		log,
+		drafting: drafting.map((d) => d.name),
+	};
 }
 
-export async function act(database: Database, a: Actor, input: Operation) {
+export async function act(
+	database: Database,
+	a: Actor,
+	input: Operation,
+	{ notify, queue }: { notify?: Notify; queue?: Enqueue } = {},
+) {
 	if (input.kind === "send") {
-		await sendDraft(database, a, input.messageId, input.version);
+		const { messageId, version, seen, state } = input;
+		await sendDraft(database, a, messageId, version, queue, { seen, state });
 		return;
 	}
+	if (input.kind === "discard")
+		return discardDraft(database, a, input.messageId, input.version);
 	if (input.kind === "review")
 		return review(database, a, input.messageId, input.disposition);
+	const actor = a;
 	return database.transaction(async (tx) => {
 		if ("mailboxId" in input) {
 			const box = input.mailboxId;
@@ -339,18 +572,9 @@ export async function act(database: Database, a: Actor, input: Operation) {
 					})
 					.where(and(eq(boxes.id, box), manage));
 			} else {
-				if (input.to)
-					check(
-						(
-							await tx
-								.select({ id: user.id })
-								.from(user)
-								.where(and(eq(user.id, input.to), manage, candidates(box)))
-						).length,
-					);
-				const changed = await tx
-					.update(threads)
-					.set({ assignedTo: input.to, ...touch })
+				const rows = await tx
+					.select()
+					.from(threads)
 					.where(
 						and(
 							eq(threads.mailboxId, box),
@@ -360,19 +584,65 @@ export async function act(database: Database, a: Actor, input: Operation) {
 							right(a, "view", box),
 						),
 					)
-					.returning({ id: threads.id });
-				check(changed.length);
-				for (const t of changed)
-					await logMail(tx, a, "transfer", t.id, "mail_thread");
+					.orderBy(asc(threads.id))
+					.for("update");
+				check(rows.length);
+				await moveThreads(tx, actor, rows, { assignedTo: input.to }, notify);
 			}
 			if (input.kind !== "retryHeld")
 				await logMail(tx, a, input.kind, box, "mailbox");
 			return;
 		}
+		if (input.kind === "triage") {
+			const ids = [...new Set(input.threadIds)];
+			const rows = await tx
+				.select()
+				.from(threads)
+				.where(
+					and(
+						inArray(threads.id, ids),
+						workRight(a, threads.mailboxId),
+						sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
+					),
+				)
+				.orderBy(asc(threads.id))
+				.for("update");
+			check(rows.length === ids.length);
+			await moveThreads(tx, a, rows, input, notify);
+			return;
+		}
+		if (input.kind === "follow") {
+			const [thread] = await tx
+				.select({ id: threads.id })
+				.from(threads)
+				.where(
+					and(
+						eq(threads.id, input.threadId),
+						right(a, "view", threads.mailboxId),
+					),
+				);
+			check(thread);
+			const { following } = input;
+			await tx
+				.insert(reads)
+				.values({
+					threadId: thread.id,
+					userId: a.userId,
+					version: 0,
+					following,
+				})
+				.onConflictDoUpdate({
+					target: [reads.userId, reads.threadId],
+					set: { following },
+				});
+			return;
+		}
 		const access = and(
 			eq(threads.id, input.threadId),
 			eq(threads.version, input.version),
-			right(a, "view", threads.mailboxId),
+			input.kind === "mark"
+				? right(a, "view", threads.mailboxId)
+				: workRight(a, threads.mailboxId),
 		);
 		const [thread] = await tx
 			.select()
@@ -397,33 +667,25 @@ export async function act(database: Database, a: Actor, input: Operation) {
 				.insert(notes)
 				.values({ threadId: thread.id, ...attribution(a), body: input.body });
 			await tx.update(threads).set(touch).where(access);
+			await staysRead(tx, [thread.id], a.userId);
 		} else {
-			if (input.assignedTo)
-				check(
-					(
-						await tx
-							.select({ id: user.id })
-							.from(user)
-							.where(
-								and(
-									eq(user.id, input.assignedTo),
-									right(a, "view", thread.mailboxId),
-									candidates(thread.mailboxId),
-								),
-							)
-					).length,
-				);
+			const { assignedTo, state, priority, tags } = input;
+			await moveThreads(tx, actor, [thread], { assignedTo, state }, notify);
+			const followUp = input.followUp ? new Date(input.followUp) : null;
+			if (
+				priority === thread.priority &&
+				followUp?.getTime() === thread.followUp?.getTime() &&
+				tags.join("\n") === thread.tags.join("\n")
+			)
+				return;
 			await tx
 				.update(threads)
-				.set({
-					...touch,
-					assignedTo: input.assignedTo,
-					state: input.state,
-					followUp: input.followUp ? new Date(input.followUp) : null,
-					priority: input.priority,
-					tags: input.tags,
-				})
-				.where(access);
+				.set({ ...touch, followUp, priority, tags })
+				.where(eq(threads.id, thread.id));
+			await staysRead(tx, [thread.id]);
+			await record(tx, a, thread.id, { kind: "details" });
+			await logMail(tx, a, "details", thread.id, "mail_thread");
+			return;
 		}
 		await logMail(tx, a, input.kind, thread.id, "mail_thread");
 	});

@@ -62,7 +62,7 @@ export async function retireMailbox(tx: Tx, rights: SQL<unknown>, id: string) {
 	];
 	if (reasons.length)
 		throw new PublicError(
-			`${box.title} is still in use by ${new Intl.ListFormat("en").format(reasons)}. Send forms and submissions elsewhere, withdraw announcements and resolve conversations first.`,
+			`${box.title} is still in use by ${new Intl.ListFormat("en").format(reasons)}. Send forms and submissions elsewhere, withdraw announcements and close conversations first.`,
 		);
 	if (open.used) {
 		// The saved password has no more use. Connect it again after a restore.

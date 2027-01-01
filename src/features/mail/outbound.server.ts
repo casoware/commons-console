@@ -7,6 +7,7 @@ import {
 	mailMessages as messages,
 	mailThreads as threads,
 } from "#/db/schema";
+import { PublicError } from "#/lib/public-error";
 import type { Actor, JobActor } from "../access/access.server";
 import { inOffice, under } from "../access/access-sql.server";
 import type { Item } from "../outbound/gate.server";
@@ -14,6 +15,7 @@ import { discard } from "../outbound/gate.server";
 import { type Attachment, store } from "./attachments.server";
 import { type Credentials, transportFor } from "./credentials.server";
 import type { Draft } from "./input";
+import { type Notify, tellFollowers } from "./notices.server";
 import { composeMail, type Outgoing } from "./outgoing.server";
 import {
 	attribution,
@@ -28,8 +30,11 @@ import {
 } from "./rights.server";
 import { fileNow } from "./sent-copies.server";
 import { sendSmtp } from "./smtp.server";
+import { record, type State, signatureOf } from "./team.server";
 
 type Message = typeof messages.$inferSelect;
+export const staleReply =
+	"Somebody answered or a new message arrived since you opened this. Your draft is saved. Read the conversation, then send it.";
 export type Delivery = {
 	// Restricted: not sent, because mail is limited to allowed addresses.
 	outcome: "sent" | "failed" | "partial" | "uncertain" | "restricted";
@@ -87,6 +92,7 @@ export async function saveDraft(
 		const values = {
 			subject: input.subject,
 			body: input.body,
+			formatted: true,
 			sender: input.sender,
 			recipients: input.to,
 			cc: input.cc,
@@ -95,7 +101,7 @@ export async function saveDraft(
 		let message: Message;
 		if (input.messageId) {
 			const [current] = await tx
-				.select({ version: threads.version })
+				.select({ version: threads.messageVersion })
 				.from(threads)
 				.innerJoin(messages, eq(threads.id, messages.threadId))
 				.where(
@@ -104,7 +110,6 @@ export async function saveDraft(
 						eq(messages.id, input.messageId),
 						eq(messages.actorId, a.userId),
 						eq(messages.mailboxId, mailboxId),
-						eq(threads.version, input.threadVersion ?? 0),
 					),
 				)
 				.for("share", { of: threads });
@@ -113,7 +118,8 @@ export async function saveDraft(
 				.update(messages)
 				.set({
 					...values,
-					threadVersion: current.version,
+					// What its author has read so far. Sending asks for the rest.
+					threadVersion: Math.min(input.threadVersion ?? 0, current.version),
 					draftVersion: sql`${messages.draftVersion}+1`,
 				})
 				.where(
@@ -166,13 +172,7 @@ export async function saveDraft(
 				[thread] = await tx
 					.select()
 					.from(threads)
-					.where(
-						and(
-							rights,
-							eq(threads.id, parent.threadId),
-							eq(threads.version, input.threadVersion ?? 0),
-						),
-					)
+					.where(and(rights, eq(threads.id, parent.threadId)))
 					.for("share");
 				check(thread);
 			} else {
@@ -189,7 +189,9 @@ export async function saveDraft(
 					...attribution(a),
 					replyToId,
 					threadId: thread.id,
-					threadVersion: thread.version,
+					threadVersion: replyToId
+						? Math.min(input.threadVersion ?? 0, thread.messageVersion)
+						: thread.messageVersion,
 					status: "draft",
 					references: refs,
 					headerId: `<${randomUUID()}@${box.address.split("@")[1]}>`,
@@ -261,7 +263,67 @@ export async function saveDraft(
 			check(fits);
 		}
 		await logMail(tx, a, "draft", message.id);
-		return { id: message.id, threadId: message.threadId };
+		return {
+			id: message.id,
+			threadId: message.threadId,
+			version: message.draftVersion,
+		};
+	});
+}
+
+/** Throws a draft away. One that was tried before stays as a cancelled message. */
+export async function discardDraft(
+	database: Database,
+	a: Actor,
+	id: string,
+	version: number,
+	files = store,
+) {
+	return files.transaction(database, async (tx, _, removed) => {
+		const [draft] = await tx
+			.select()
+			.from(messages)
+			.where(
+				and(
+					eq(messages.id, id),
+					eq(messages.status, "draft"),
+					eq(messages.draftVersion, version),
+					eq(messages.actorId, a.userId),
+					inOffice(a, messages.officeId),
+					sql`case when ${messages.replyToId} is null then ${right(a, "send", messages.mailboxId)} else ${sendRight(a, messages.mailboxId, true)} end`,
+				),
+			)
+			.for("update");
+		check(draft);
+		const [tried] = await tx
+			.select({ id: attempts.id })
+			.from(attempts)
+			.where(eq(attempts.messageId, id))
+			.limit(1);
+		await logMail(
+			tx,
+			under(
+				a,
+				draft.replyToId ? "mailbox.reply" : "mailbox.send",
+				{ mailboxId: draft.mailboxId },
+				draft.officeId,
+			),
+			"discard",
+			id,
+		);
+		if (tried) {
+			await tx
+				.update(messages)
+				.set({ status: "cancelled" })
+				.where(eq(messages.id, id));
+			return;
+		}
+		const dropped = await tx
+			.delete(mailFiles)
+			.where(eq(mailFiles.messageId, id))
+			.returning({ key: mailFiles.storageKey });
+		removed.push(...dropped.map((f) => f.key));
+		await tx.delete(messages).where(eq(messages.id, id));
 	});
 }
 
@@ -271,6 +333,9 @@ export async function sendDraft(
 	id: string,
 	version: number,
 	queue: Enqueue = enqueue,
+	// `seen` is the message version on the sender's screen, given when they
+	// confirmed that they read what came in. `state` is where it goes from here.
+	{ seen, state }: { seen?: number; state?: State } = {},
 ) {
 	return database.transaction(async (tx) => {
 		const [draft] = await tx
@@ -296,24 +361,40 @@ export async function sendDraft(
 			draft.officeId,
 		);
 		const rights = sendRight(a, draft.mailboxId, !!draft.replyToId);
+		const [before] = await tx
+			.select()
+			.from(threads)
+			.where(and(rights, eq(threads.id, draft.threadId)))
+			.for("update");
+		check(before);
+		if (![draft.threadVersion, seen].includes(before.messageVersion))
+			throw new PublicError(staleReply);
 		const [thread] = await tx
 			.update(threads)
-			.set({ version: sql`${threads.version}+1`, updatedAt: new Date() })
-			.where(
-				and(
-					rights,
-					eq(threads.id, draft.threadId),
-					eq(threads.version, draft.threadVersion),
-				),
-			)
+			.set({
+				version: sql`${threads.version}+1`,
+				messageVersion: sql`${threads.messageVersion}+1`,
+				updatedAt: new Date(),
+				lastMessageAt: new Date(),
+				...(state ? { state } : {}),
+			})
+			.where(eq(threads.id, before.id))
 			.returning();
-		check(thread);
+		// The signature of whoever presses Send, as it is at this moment.
+		const { text: signature } = await signatureOf(tx, a, draft.mailboxId);
 		const [sent] = await tx
 			.update(messages)
-			.set({ status: "queued", threadVersion: thread.version })
+			.set({
+				...attribution(a),
+				status: "queued",
+				threadVersion: thread.messageVersion,
+				signature,
+			})
 			.where(and(rights, eq(messages.id, id)))
 			.returning({ id: messages.id });
 		check(sent);
+		if (state && state !== before.state)
+			await record(tx, a, thread.id, { kind: "state", state });
 		const [attempt] = await tx
 			.insert(attempts)
 			.values({ messageId: id, ...attribution(a), outcome: "queued" })
@@ -349,6 +430,7 @@ export async function processDelivery(
 	send = deliver,
 	files = store,
 	file = fileNow,
+	notify?: Notify,
 ) {
 	const claim = await database.transaction(async (tx) => {
 		const [attempt] = await tx
@@ -409,7 +491,7 @@ export async function processDelivery(
 					rights,
 					eq(messages.id, message.id),
 					eq(messages.status, "sending"),
-					eq(messages.threadVersion, threads.version),
+					eq(messages.threadVersion, threads.messageVersion),
 					or(onlyParticipants, queued(actor, "send", message.box)),
 				),
 			);
@@ -442,10 +524,37 @@ export async function processDelivery(
 			.where(and(eq(messages.id, message.id), eq(messages.status, "sending")))
 			.returning();
 		check(updated);
+		const [thread] = await tx
+			.select()
+			.from(threads)
+			.where(eq(threads.id, updated.threadId))
+			.for("update");
+		// Nobody received it, so the conversation still needs somebody.
+		const back = !accepted && thread.state !== "open";
 		await tx
 			.update(threads)
-			.set({ updatedAt: new Date(), version: sql`${threads.version}+1` })
-			.where(eq(threads.id, updated.threadId));
+			.set({
+				updatedAt: new Date(),
+				version: sql`${threads.version}+1`,
+				...(back ? { state: "open" as const } : {}),
+			})
+			.where(eq(threads.id, thread.id));
+		if (back)
+			await record(tx, null, thread.id, {
+				kind: "state",
+				state: "open",
+				reason: "unsent",
+			});
+		if (accepted)
+			await tellFollowers(
+				tx,
+				{
+					mailboxId: thread.mailboxId,
+					threadId: thread.id,
+					by: actor.userId,
+				},
+				notify,
+			);
 		await logMail(tx, actor, `delivery.${result.outcome}`, id, "mail_attempt");
 	});
 	// The delivery is settled. Filing the copy cannot change or repeat it.
@@ -500,7 +609,7 @@ export async function review(
 			disposition === "retry"
 				? {
 						...attribution(a),
-						threadVersion: thread.version,
+						signature: null,
 						draftVersion: message.draftVersion + 1,
 						bounced: [],
 						sentCopy: null,

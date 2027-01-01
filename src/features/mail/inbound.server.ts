@@ -26,6 +26,7 @@ import {
 	openImap,
 	withImap,
 } from "./imap.server";
+import { type Notify, tellArrival } from "./notices.server";
 import { arrival, glimpse, readMessage } from "./parse.server";
 import {
 	advance,
@@ -39,6 +40,7 @@ import {
 } from "./quarantine.server";
 import { check, type Database, logSync, queued } from "./rights.server";
 import { storeSentCopies } from "./sent-copies.server";
+import { record } from "./team.server";
 
 type MailSource = {
 	box: string;
@@ -57,6 +59,7 @@ export async function importMail(
 	database: Database,
 	data: MailSource,
 	files = store,
+	notify?: Notify,
 ) {
 	const { box, sent, uid, validity } = data;
 	const folder = sent ? "sent" : "inbox";
@@ -67,7 +70,7 @@ export async function importMail(
 	try {
 		return await files.transaction(database, async (tx, pending) => {
 			const [exists] = await tx
-				.select({ id: mailboxes.id })
+				.select({ id: mailboxes.id, lastSync: mailboxes.lastSync })
 				.from(mailboxes)
 				.where(eq(mailboxes.id, box))
 				.for("update");
@@ -105,12 +108,26 @@ export async function importMail(
 							)
 							.limit(1)
 					: [];
+				const [known] = parent
+					? await tx
+							.select()
+							.from(mailThreads)
+							.where(
+								and(
+									eq(mailThreads.id, parent.id),
+									eq(mailThreads.mailboxId, box),
+								),
+							)
+							.for("update")
+					: [];
 				const [thread] = parent
 					? await tx
 							.update(mailThreads)
 							.set({
 								version: sql`${mailThreads.version}+1`,
+								messageVersion: sql`${mailThreads.messageVersion}+1`,
 								updatedAt: new Date(),
+								lastMessageAt: sql`greatest(${mailThreads.lastMessageAt},${data.receivedAt.toISOString()}::timestamptz)`,
 								...(!sent ? { state: "open" as const } : {}),
 							})
 							.where(
@@ -127,6 +144,7 @@ export async function importMail(
 								subject: mail.subject,
 								state: sent ? "waiting" : "open",
 								updatedAt: data.receivedAt,
+								lastMessageAt: data.receivedAt,
 							})
 							.returning({ id: mailThreads.id });
 				check(thread);
@@ -153,6 +171,27 @@ export async function importMail(
 				await files.write(tx, inserted.id, mail.files, pending);
 				if (report) await recordBounce(tx, box, report);
 				await logSync(tx, bounce ? "bounce" : "receive", inserted.id);
+				if (!sent && known && known.state !== "open")
+					await record(tx, null, thread.id, {
+						kind: "state",
+						state: "open",
+						reason: "message",
+					});
+				// Mail from before the mailbox was connected is no news.
+				if (
+					!sent &&
+					exists.lastSync &&
+					data.receivedAt.getTime() > Date.now() - 86400000
+				)
+					await tellArrival(
+						tx,
+						{
+							mailboxId: box,
+							threadId: thread.id,
+							reopened: !known || known.state === "resolved",
+						},
+						notify,
+					);
 			}
 			await advance(tx, { box, folder, validity, uid });
 			return !seen;

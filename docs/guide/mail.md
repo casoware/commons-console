@@ -8,10 +8,10 @@ Each grant names one mailbox.
 
 | Grant | Lets you |
 |---|---|
-| `mailbox · view` | Read, assign, add private notes, set follow-ups |
-| `mailbox · reply` | Reply to the people in the conversation |
+| `mailbox · view` | Read, search, assign, change the status, add internal notes, set follow-ups |
+| `mailbox · reply` | Reply to the people in the conversation, and have conversations assigned to you |
 | `mailbox · send` | Write new messages, forward, add people to a reply |
-| `mailbox · manage` | Connection, sync, templates, signature, messages set aside, hand over assignments |
+| `mailbox · manage` | Connection, sync, saved replies, the text around signatures, messages set aside, hand over assignments |
 
 Linked records also need `correspondence · view`, and `correspondence · manage` to log calls and letters.
 
@@ -28,11 +28,11 @@ Whoever runs the server can also [connect it from the command line](../SHARED-MA
 
 ## Daily work
 
-![The shared inbox: a queue of open conversations beside one resident message about a street light, with status, linked records and the last sync of each mailbox](../images/shared-inbox.png)
+[Working a shared inbox](shared-inbox.md) explains folders, assignment, notes, signatures and what happens when two people answer at once. In short:
 
-1. Open **Inbox**, pick a mailbox and a queue such as *Assigned to me* or *Follow-up due*.
-2. Open a conversation, set its status, assignee, tags and follow-up date.
-3. Write a reply, check the saved preview, then send.
+1. Open **Inbox** and a folder such as *Unassigned* or *Mine*.
+2. Open a conversation and take it, or assign it to somebody who may reply.
+3. Write a reply and send it. It is signed with your name.
 4. Use **Linked records** to connect a conversation to a property, person, vendor, invoice or other record. Log phone calls and letters on the record itself.
 
 If delivery is uncertain, open **Review delivery** and check your mail account before doing anything. The app does not resend on its own.

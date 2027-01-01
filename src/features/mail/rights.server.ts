@@ -21,6 +21,9 @@ const inUse = (p: Permission, mailboxId: Box) =>
 		: sql` and not exists(select 1 from mailbox retired where retired.id=${mailboxId} and retired.retired_at is not null)`;
 export const right = (a: Actor, p: Permission, mailboxId: Box) =>
 	sql<boolean>`(${can(a, `mailbox.${p}`, { mailboxId })}${inUse(p, mailboxId)})`;
+/** For what readers of a mailbox do to its conversations. */
+export const workRight = (a: Actor, mailboxId: Box) =>
+	sql<boolean>`(${right(a, "view", mailboxId)}${inUse("reply", mailboxId)})`;
 export const queued = (a: JobActor, p: Permission, mailboxId: Box) =>
 	sql<boolean>`(${canQueued(a, `mailbox.${p}`, { mailboxId })}${inUse(p, mailboxId)})`;
 export const sendRight = (a: Actor, p: Box, reply: boolean) =>

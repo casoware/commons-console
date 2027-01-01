@@ -1,0 +1,59 @@
+# Working a shared inbox
+
+How several people answer one mailbox without getting in each other's way. For setting a mailbox up, see [Shared mail](mail.md).
+
+![A conversation in a shared inbox: folders with counts, a list with the assigned person of each conversation, and one conversation with its status, a message, who it was assigned to and an internal note](../images/shared-inbox.png)
+
+## Once per person
+
+Open **Account security** and find **Shared mail**.
+
+- Write your **signature**. It goes below every message you send from a shared mailbox, so the other side knows who answered. Write `{office}` where the title of your office belongs. Without a signature, your messages end with your name and your office.
+- Choose what you hear about: a new conversation nobody has taken, a conversation assigned to you, and new messages in conversations you follow. Each notice comes in the application and by email. It names the mailbox and links to the conversation. It does not quote the message.
+
+Nobody else can change your signature. Whoever manages the mailbox can read it.
+
+## The folders
+
+| Folder | Holds |
+|---|---|
+| Open | Somebody in your association has to do something |
+| Unassigned | Not closed, and nobody has it |
+| Mine | Not closed, and assigned to you |
+| Assigned | Not closed, and somebody has it |
+| Pending | You answered and wait for the other side |
+| Closed | Done. A new message opens it again |
+
+**More folders** has unread conversations, follow-ups that are due, your drafts, sent mail and messages that were not delivered. The search looks at senders, subjects, text, tags and notes of all conversations you may read.
+
+## Take and hand over work
+
+1. Open a conversation and press **Assign to me**, or choose a person. Only people who may reply in this mailbox are listed.
+2. To change several at once, tick them in the list. Hold Shift to tick everything in between. Then choose a person or a status.
+
+If somebody loses their access, their conversations go back to **Unassigned**.
+
+## Answer
+
+1. Press **Reply** below a message.
+2. Write, or insert a **saved reply**. Whoever manages the mailbox keeps the list.
+3. Check your signature below the text. The mailbox can add lines around it, such as the name of the association.
+4. Choose what happens next: **Pending**, **Closed** or **Open**. Press **Send**.
+
+The message shows the name and address of the mailbox as its sender, whoever writes it. The conversation shows who sent it, for which office, and exactly what went out.
+
+**Save draft** keeps an answer for later. Others see that you have one, not what it says.
+
+An **internal note** is for your colleagues. It has a dashed border and is never sent.
+
+## Two people at once
+
+- The conversation says who else has it open and who is writing.
+- If somebody answers, or a new message arrives, while you write, **Send** waits. Read what came in and press **I have read it**. Your text stays.
+
+## When a message does not go out
+
+The conversation opens again and the message says why.
+
+- **Held, mail is limited**: nobody received it. An administrator releases it here or under **Operations**.
+- Anything else: open **Review delivery** and follow the text there.

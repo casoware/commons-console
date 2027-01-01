@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { button, input, secondary } from "#/features/account/security";
+import { Body } from "#/features/site/published";
 import { Held } from "./held";
 import { Connection } from "./setup";
 import {
@@ -78,18 +79,32 @@ export function Manage({
 						Sync automatically every five minutes
 					</label>
 					<label>
-						Signature
+						Text around the signature of whoever sends
 						<textarea
 							className={input}
 							defaultValue={box.signature}
 							name="signature"
+							rows={5}
+							placeholder={"{signature}\n\n{association}"}
 							maxLength={5000}
 						/>
+						<span className={minor}>
+							{"{signature}"} is the signature of the person. Without it, their
+							signature comes first. {"{name}"}, {"{office}"}, {"{mailbox}"} and{" "}
+							{"{association}"} are filled in.
+						</span>
 					</label>
+					<p>
+						Saved replies{" "}
+						<span className={minor}>
+							Short texts to insert in an answer. {"{name}"}, {"{office}"},{" "}
+							{"{mailbox}"} and {"{association}"} are filled in.
+						</span>
+					</p>
 					{templates.map((t) => (
 						<fieldset className={panel} key={t.key}>
 							<label>
-								Template name
+								Name
 								<input
 									required
 									name={t.key}
@@ -99,11 +114,12 @@ export function Manage({
 								/>
 							</label>
 							<label>
-								Template text
+								Text
 								<textarea
 									required
 									className={input}
 									name={`${t.key}Body`}
+									rows={5}
 									defaultValue={t.body}
 									maxLength={30000}
 								/>
@@ -115,7 +131,7 @@ export function Manage({
 									setTemplates(templates.filter((v) => v.key !== t.key))
 								}
 							>
-								Remove template
+								Remove saved reply
 							</button>
 						</fieldset>
 					))}
@@ -131,13 +147,38 @@ export function Manage({
 								])
 							}
 						>
-							Add template
+							Add saved reply
 						</button>
 						<button type="submit" className={button}>
 							Save mailbox settings
 						</button>
 					</div>
 				</form>
+				{data.signatures.length > 0 && (
+					<details>
+						<summary className="cursor-pointer">
+							How each person signs here
+						</summary>
+						<p className={`${minor} my-2`}>
+							Only the person can change their signature, under Account
+							security.
+						</p>
+						<ul className="grid gap-3">
+							{data.signatures.map((person) => (
+								<li key={person.id} className="border-l-2 pl-3">
+									<strong>{person.name}</strong>
+									{person.text ? (
+										<Body text={person.text} />
+									) : (
+										<p className={minor}>
+											No signature. Their name and office are used.
+										</p>
+									)}
+								</li>
+							))}
+						</ul>
+					</details>
+				)}
 				<div className={row}>
 					<span className={minor}>Mailbox ID for the server command</span>
 					<button
@@ -154,7 +195,7 @@ export function Manage({
 				{box.view && (
 					<>
 						<h3 className="font-semibold">Unresolved assignments</h3>
-						{!data.summary.length && <p>No open or waiting conversations.</p>}
+						{!data.summary.length && <p>No open or pending conversations.</p>}
 						{data.summary.map((group) => {
 							const person = data.people.find((p) => p.id === group.id);
 							return (

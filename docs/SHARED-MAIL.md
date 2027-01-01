@@ -2,16 +2,16 @@
 
 In **Offices and access**, open **Shared addresses**. Create one mailbox per audience. All aliases have the same readers and the same senders. Configure these identities with the provider first. Each primary address and alias can belong to only one mailbox.
 
-**Retire** takes a mailbox out of use. It is refused, with the reason, while a current form or announcement, an open submission or an unresolved conversation still uses it. A retired mailbox disappears from every choice, its connection and saved password are deleted, and its messages stay readable for those who may view it. **Restore** brings it back without the connection. A mailbox that was never used is deleted.
+**Retire** takes a mailbox out of use. It is refused, with the reason, while a current form or announcement, an open submission or a conversation that is not closed still uses it. A retired mailbox disappears from every choice, its connection and saved password are deleted, and its messages stay readable for those who may view it. Nobody can answer, assign, add a note or change a status there. **Restore** brings it back without the connection. A mailbox that was never used is deleted.
 
 Grant each person or office only the actions they need. Select the same mailbox on each grant.
 
 | Action | Scope |
 | --- | --- |
-| `mailbox.view` | Read the queue and attachments, mark read for yourself, assign, add private notes and follow up |
-| `mailbox.reply` | With view access, reply to original participants |
+| `mailbox.view` | Read and search conversations and attachments, mark read for yourself, follow, assign, change the status, add internal notes, see who else is there |
+| `mailbox.reply` | With view access, reply to original participants, use saved replies and have conversations assigned to you |
 | `mailbox.send` | Draft and send a new message from the mailbox or its aliases. With view access, forward a message. With reply access, add other people to a reply |
-| `mailbox.manage` | Manage the connection, synchronization, templates, signature and messages set aside. With view access, transfer assignments |
+| `mailbox.manage` | Manage the connection, synchronization, saved replies, the text around signatures and messages set aside. With view access, transfer assignments and read how each person signs |
 
 ## Connect the provider
 
@@ -73,13 +73,36 @@ Invoice, form and account mail leaves through the account mail server. Returns o
 
 ## Daily work
 
-Select a mailbox to compose. Check the saved preview, sender, recipients and attachments before sending. A reply reaches the original participants. Adding anyone else, including in Bcc, also requires the right to send new mail. Other recipients do not see Bcc addresses. Everyone with view access to the mailbox does. **Forward** starts a new message with the original text and the attachments you keep. Save an edited draft again after the conversation changes. Private notes are separate from the outgoing body.
+[Working a shared inbox](guide/shared-inbox.md) is the guide for the people who answer. This section states the rules behind it.
 
-While [mail is limited](guide/settings.md#mail-while-you-prepare), a message with any recipient who is not allowed, including in Cc or Bcc, is held for all of them. It reads **Held, mail is limited** and nobody received it. An administrator can release it in **Operations**. The sender can return it to drafts or cancel it under **Review delivery**. Receiving and synchronizing mail works as usual.
+Check sender, recipients and attachments before sending. A reply reaches the original participants. Adding anyone else, including in Bcc, also requires the right to send new mail. Other recipients do not see Bcc addresses. Everyone with view access to the mailbox does. **Forward** starts a new message with the original text and the attachments you keep. Internal notes are separate from the outgoing body and never part of it.
+
+A conversation is open, pending or closed. A message that arrives opens it, and so does an answer that did not go out. Assignment, status and other changes are in the history of the conversation with the person and the office. A conversation can be assigned only to somebody who has view and reply access to its mailbox at that moment. When the person loses either, it is listed as unassigned.
+
+### Signature and sender
+
+The From name and address are always those of the mailbox. Who answered is in the signature, which the app adds when somebody presses **Send**:
+
+1. the personal signature of that person, or their name and the title of the office they act for
+2. within the text of the mailbox, set in **Mailbox settings and handoff**. `{signature}` marks the place of the personal signature. Without it, the personal signature comes first
+
+`{name}`, `{office}`, `{mailbox}` and `{association}` are filled in, also in saved replies. A line with nothing but an empty word, such as the office of somebody without one, is left out. The message keeps the signature as it went out. If somebody takes over a failed message, it is signed and recorded anew with their name.
+
+Messages go out as plain text and as HTML with the formatting of the editor.
+
+### Drafts and newer messages
+
+A draft belongs to its author. Others see that there is one. The app remembers the newest message its author had seen. If another message arrived or went out since then, it refuses to send until the author confirms that they read it. An internal note, an assignment or a status does not count.
+
+### Notices
+
+New unassigned conversations go to everyone who could take them. Assignments go to the person. New messages go to those who follow the conversation: whoever has it, answered it or added a note, until they choose otherwise. Each person turns these off under **Account security**. Notices contain no subject, sender or text. They leave through the account mail server and obey the [mail limits](guide/settings.md#mail-while-you-prepare). Of the same kind, a person gets at most one unread notice in 15 minutes for each mailbox with new conversations, and for each conversation they follow. Mail that is older than a day when it is imported causes none.
+
+While [mail is limited](guide/settings.md#mail-while-you-prepare), a message with any recipient who is not allowed, including in Cc or Bcc, is held for all of them. It reads **Held, mail is limited** and nobody received it. An administrator can release it in **Operations**, or in the conversation with view access of their own. The sender can return it to drafts or cancel it under **Review delivery**. Receiving and synchronizing mail works as usual.
 
 Check **Review delivery** after an interruption. A missing acknowledgement can mean the provider already accepted the message. Inspect the provider record before confirming delivery, cancelling or returning a message to drafts. Partial delivery requires a separate message to any missing recipients. Held messages can indicate expired access, a changed conversation or missing configuration. Delivery jobs never retry an uncertain submission automatically.
 
-Use **Follow-up due** to see reminders. During turnover, open **Mailbox settings and handoff** to review unresolved assignments and their next dates. Transfer them to a current reader or return them to the unassigned queue. Update office terms and revoke any separate grants in **Offices and access**. Authorize coverage explicitly during a vacancy. Automatic sync needs no action. A queued message is checked against its sender's current access when it is delivered.
+Use **Follow-up due** under **More folders** to see reminders. During turnover, open **Mailbox settings and handoff** to review unresolved assignments and their next dates. Transfer them to somebody who may reply, or return them to **Unassigned**. Update office terms and revoke any separate grants in **Offices and access**. Authorize coverage explicitly during a vacancy. Automatic sync needs no action. A queued message is checked against its sender's current access when it is delivered.
 
 ## Verify against your provider
 
