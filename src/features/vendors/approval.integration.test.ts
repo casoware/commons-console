@@ -185,13 +185,13 @@ it("lets one director approve what another entered, with the shipped set for a s
 		const id = await b.bill(await one.actor(), 50000);
 		// Without a limit nobody approves, and the screen says what is missing.
 		const missing =
-			"No approval limit is set for Seat 2. An administrator sets one under Vendors, Authority.";
+			"No approval limit is set for Seat 2. A superuser sets one under Vendors, Authority.";
 		expect(await b.why(id, await two.actor())).toBe(missing);
 		await expect(b.approve(id, await two.actor())).rejects.toThrow(missing);
 		for (const officeId of seats) await b.limit(officeId, 50000);
 		// The person who entered it is refused, in words.
 		const own =
-			"You entered this bill, so somebody else has to approve it. An administrator can allow one person to do both under Vendors, Authority.";
+			"You entered this bill, so somebody else has to approve it. A superuser can allow one person to do both under Vendors, Authority.";
 		expect(await b.why(id, await one.actor())).toBe(own);
 		await expect(b.approve(id, await one.actor())).rejects.toThrow(own);
 		expect(await b.why(id, await two.actor())).toBe(null);
@@ -305,7 +305,9 @@ it("lets whoever manages access set a limit without the right to see vendors", (
 		// An office cannot set its own limit, and is told which right that takes.
 		await expect(
 			b.limit(seats[1], null, false, await two.actor()),
-		).rejects.toThrow("“Administer offices, access and settings”");
+		).rejects.toThrow(
+			"“Manage offices, access, security and settings (superuser)”",
+		);
 		// It may take an approval away. Only the administrator gives it back.
 		await b.save(
 			{ action: "conflict", vendorId: b.vendorId, userId: two.person.userId },

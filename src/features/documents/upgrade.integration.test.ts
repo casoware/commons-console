@@ -316,7 +316,7 @@ it("opens no earlier file for anyone new, and lets an administrator hand it over
 	);
 	await expect(
 		openEvidence(db, await as("bookkeeper"), { kind: "journal" }),
-	).rejects.toThrow("Only an administrator");
+	).rejects.toThrow("Only a superuser");
 	expect(await seen(await as("bookkeeper"))).toEqual([]);
 	expect(
 		await openEvidence(db, await as("administrator"), { kind: "journal" }),

@@ -618,7 +618,7 @@ describe("documents kept by offices", () => {
 			library.reassign(actor, { documentIds: [documentId], officeId });
 		for (const actor of [keeper, heir]) {
 			await expect(move(actor, heir.officeId)).rejects.toThrow(
-				"Only an administrator",
+				"Only a superuser",
 			);
 			expect(await library.keepers(actor, { page: 0 })).toMatchObject({
 				rows: [],
