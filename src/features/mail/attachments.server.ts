@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { buffer } from "node:stream/consumers";
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import { mailFiles, mailMessages } from "#/db/schema";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import type { Actor } from "../access/access.server";
@@ -73,7 +73,15 @@ export function attachmentStore(root?: string) {
 				.from(mailFiles)
 				.innerJoin(mailMessages, eq(mailFiles.messageId, mailMessages.id))
 				.where(
-					and(eq(mailFiles.id, id), right(a, "view", mailMessages.mailboxId)),
+					and(
+						eq(mailFiles.id, id),
+						right(a, "view", mailMessages.mailboxId),
+						// A draft belongs to its author.
+						or(
+							ne(mailMessages.status, "draft"),
+							eq(mailMessages.actorId, a.userId),
+						),
+					),
 				);
 		const [row] = await authorized();
 		check(row);

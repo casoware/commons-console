@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanSignature, signatureLimit } from "./signature";
 export const address = z.email().max(254).toLowerCase();
 export const line = z
 	.string()
@@ -52,7 +53,9 @@ export const lookup = z.strictObject({
 			"open",
 			"waiting",
 			"resolved",
+			"unassigned",
 			"mine",
+			"assigned",
 			"due",
 			"unread",
 			"sent",
@@ -134,11 +137,37 @@ export const setupAction = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("save"), setup }),
 ]);
 
+const states = ["open", "waiting", "resolved"] as const;
 export const operation = z.discriminatedUnion("kind", [
 	z.strictObject({
 		kind: z.literal("send"),
 		messageId: id,
 		version: z.int().positive(),
+		// The message version on the screen, once the sender confirmed that they
+		// read what came in since they began.
+		seen: z.int().positive().optional(),
+		// Where the conversation goes after this.
+		state: z.enum(states).optional(),
+	}),
+	// An answer that its author does not want to send after all.
+	z.strictObject({
+		kind: z.literal("discard"),
+		messageId: id,
+		version: z.int().positive(),
+	}),
+	// One or more conversations at once, as chosen in the list.
+	z
+		.strictObject({
+			kind: z.literal("triage"),
+			threadIds: z.array(id).min(1).max(100),
+			assignedTo: z.string().min(1).max(128).nullable().optional(),
+			state: z.enum(states).optional(),
+		})
+		.refine((x) => x.assignedTo !== undefined || x.state),
+	z.strictObject({
+		kind: z.literal("follow"),
+		threadId: id,
+		following: z.boolean(),
 	}),
 	z.strictObject({
 		kind: z.literal("review"),
@@ -162,7 +191,7 @@ export const operation = z.discriminatedUnion("kind", [
 		threadId: id,
 		version: z.int().positive(),
 		assignedTo: z.string().max(128).nullable(),
-		state: z.enum(["open", "waiting", "resolved"]),
+		state: z.enum(states),
 		priority: z.boolean(),
 		followUp: z.iso.datetime().nullable(),
 		tags: z.array(z.string().trim().min(1).max(40)).max(20),
@@ -188,3 +217,25 @@ export const operation = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("settings"), ...mailSettings.shape }),
 ]);
 export type Operation = z.infer<typeof operation>;
+
+export const beat = z.strictObject({
+	threadId: id,
+	doing: z.enum(["reading", "writing", "gone"]),
+});
+// How the person who is signed in works in the shared mailboxes.
+export const profile = z.strictObject({
+	signature: z
+		.string()
+		.max(4000)
+		.transform(cleanSignature)
+		.refine((text) => text.length <= signatureLimit.characters, {
+			message: `Use at most ${signatureLimit.characters} characters.`,
+		})
+		.refine((text) => text.split("\n").length <= signatureLimit.lines, {
+			message: `Use at most ${signatureLimit.lines} lines.`,
+		}),
+	notifyNew: z.boolean(),
+	notifyAssigned: z.boolean(),
+	notifyFollowed: z.boolean(),
+});
+export type Profile = z.input<typeof profile>;

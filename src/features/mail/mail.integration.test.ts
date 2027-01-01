@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
@@ -177,16 +177,22 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 		await expect(
 			act(db, other, { kind: "note", threadId, version, body: "Stale note" }),
 		).rejects.toThrow();
-		await act(db, volunteer, {
-			kind: "assign",
-			version: 2,
-			threadId,
-			assignedTo: volunteer.userId,
-			priority: true,
-			tags: ["review"],
-			followUp: "2031-05-01T12:00:00Z",
-			state: "waiting",
-		});
+		// A conversation goes only to people who may answer it.
+		const assign = () =>
+			act(db, volunteer, {
+				kind: "assign",
+				version: 2,
+				threadId,
+				assignedTo: volunteer.userId,
+				priority: true,
+				tags: ["review"],
+				followUp: "2031-05-01T12:00:00Z",
+				state: "waiting",
+			});
+		await expect(assign()).rejects.toThrow("may read and answer");
+		const answering = await grant(volunteer.userId, mailboxId, "reply");
+		const assisting = await grant(other.userId, mailboxId, "reply");
+		await assign();
 		await grant(manager.userId, mailboxId, "view");
 		await act(db, manager, {
 			kind: "handoff",
@@ -208,8 +214,12 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 			cc: [],
 			attachments: [],
 			replyToId: details.contents[0].id,
-			threadVersion: 4,
+			threadVersion: 1,
 		};
+		await db
+			.update(schema.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(inArray(schema.accessGrants.id, [answering.id, assisting.id]));
 		await expect(saveDraft(db, volunteer, reply, files)).rejects.toThrow();
 		const replyGrant = await grant(volunteer.userId, mailboxId, "reply");
 		await expect(

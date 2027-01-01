@@ -22,6 +22,21 @@ export const stamp = (time: string | Date | null) =>
 				timeStyle: "short",
 			})
 		: "";
+export const states = {
+	open: "Open",
+	waiting: "Pending",
+	resolved: "Closed",
+} as const;
+export const stateHint =
+	"Pending waits for the other side. A new message opens it again.";
+/** How long ago, short enough for a list. */
+export function age(time: string | Date) {
+	const minutes = Math.max(0, (Date.now() - new Date(time).getTime()) / 60000);
+	if (minutes < 1) return "now";
+	if (minutes < 60) return `${Math.floor(minutes)} min`;
+	if (minutes < 1440) return `${Math.floor(minutes / 60)} h`;
+	return `${Math.floor(minutes / 1440)} d`;
+}
 // Whether new mail is arriving, in words. Everyone with access to the mailbox
 // sees this, because a quiet inbox and a stopped one look the same.
 export function syncStatus(box: Box): { warning: boolean; text: string } {
@@ -52,22 +67,36 @@ export function Assignee({
 	people,
 	label,
 	value,
+	blank = "Unassigned",
+	pick,
 }: {
 	people: Inbox["people"];
 	label?: string;
 	value?: string | null;
+	blank?: string;
+	// Acts on the choice at once. Without it the select is part of a form.
+	pick?: (id: string | null) => void;
 }) {
 	return (
-		<label className="min-w-0 flex-1">
+		<label className="min-w-40 flex-1">
 			{label ?? "Assigned to"}
-			<select className={input} name="assignedTo" defaultValue={value ?? ""}>
-				<option value="">Unassigned</option>
+			<select
+				className={input}
+				name="assignedTo"
+				{...(pick
+					? {
+							value: value ?? "",
+							onChange: (e) => pick(e.target.value || null),
+						}
+					: { defaultValue: value ?? "" })}
+			>
+				<option value="">{blank}</option>
 				{people
 					.filter((person) => person.eligible || person.id === value)
 					.map((person) => (
 						<option key={person.id} value={person.id}>
 							{person.name}
-							{!person.eligible ? " · inactive" : ""}
+							{!person.eligible ? " · can no longer answer" : ""}
 						</option>
 					))}
 			</select>

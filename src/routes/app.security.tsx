@@ -15,6 +15,7 @@ import {
 	RecoveryCodes,
 	secondary,
 } from "#/features/account/security";
+import { MailProfile } from "#/features/mail/profile";
 import { authClient } from "#/lib/auth-client";
 
 export const Route = createFileRoute("/app/security")({
@@ -564,6 +565,7 @@ function Security() {
 					</button>
 				)}
 			</Block>
+			<MailProfile userId={data.email} />
 			<RecoveryPanel options={data.recovery} />
 		</section>
 	);

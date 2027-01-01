@@ -1,7 +1,10 @@
+import { textToDocument } from "@formless63/editor-core/model";
+import { renderDocumentToHtml } from "@formless63/editor-renderer/html";
 import MailComposer from "nodemailer/lib/mail-composer";
 import type { mailMessages } from "#/db/schema";
 import type { Attachment } from "./attachments.server";
 import type { Credentials } from "./credentials.server";
+import { signed, splitForward, unformatted } from "./signature";
 
 type Row = typeof mailMessages.$inferSelect;
 export type Outgoing = Pick<
@@ -14,7 +17,32 @@ export type Outgoing = Pick<
 	| "headerId"
 	| "references"
 > &
-	Partial<Pick<Row, "bcc">>;
+	Partial<Pick<Row, "bcc" | "signature" | "formatted">>;
+
+const escaped = (text: string) =>
+	text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const rendered = (text: string) =>
+	text && renderDocumentToHtml({ document: textToDocument(text) });
+// The same text in both forms. The HTML comes from the document model of the
+// editor, so nothing a person typed reaches it as markup.
+function content({ body, signature = null, formatted }: Outgoing) {
+	if (!formatted)
+		return { text: signed(body, signature && unformatted(signature)) };
+	const { own, forwarded } = splitForward(body);
+	return {
+		text: unformatted(signed(own, signature)).concat(
+			forwarded && `\n\n${forwarded}`,
+		),
+		html: [
+			rendered(own),
+			rendered(signature ?? ""),
+			forwarded &&
+				`<div style="white-space:pre-wrap">${escaped(forwarded)}</div>`,
+		]
+			.filter(Boolean)
+			.join("\n"),
+	};
+}
 
 // The one place an outgoing message takes shape. It sees the message itself
 // and its attachments, never the conversation or its private notes. Blind
@@ -32,7 +60,7 @@ export async function composeMail(
 		bcc: message.bcc,
 		date,
 		subject: message.subject,
-		text: message.body,
+		...content(message),
 		messageId: message.headerId,
 		inReplyTo: message.references[0],
 		references: [...message.references].reverse(),

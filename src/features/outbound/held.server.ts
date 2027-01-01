@@ -137,14 +137,10 @@ async function resume(tx: Tx, { kind, ref, sealed }: Row, queue: Queue) {
 				)
 				.returning({ messageId: mailAttempts.messageId });
 			if (!attempt) return false;
-			// Recording the held attempt counted as a change to the conversation.
-			// Any change after that still stops the message, as it does today.
+			// A message that arrived or left since then still stops this one.
 			const rows = await tx
 				.update(mailMessages)
-				.set({
-					status: "queued",
-					threadVersion: sql`${mailMessages.threadVersion}+1`,
-				})
+				.set({ status: "queued" })
 				.where(
 					and(
 						eq(mailMessages.id, attempt.messageId),
