@@ -39,6 +39,7 @@ import { createPrivateFiles } from "#/lib/private-files.server";
 import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
 import { libraryVersion } from "../documents/publications.server";
+import { readTree } from "../documents/tree.server";
 import { attachmentStore } from "../mail/attachments.server";
 import { readsAny } from "../matters/access.server";
 import { matterRecords } from "../matters/matters.server";
@@ -160,6 +161,20 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 		table(
 			"versions",
 			docs.map(({ storageKey: _key, ...fields }) => fields),
+		);
+		// Where each document is in the library, and who can open it there.
+		const exported = new Set(docs.map((doc) => doc.documentId));
+		const tree = await readTree(tx, a);
+		table(
+			"places",
+			[...tree.documents, ...tree.shared]
+				.filter((item) => exported.has(item.id))
+				.map(({ id, name, path, audience }) => ({
+					documentId: id,
+					name,
+					path,
+					audience,
+				})),
 		);
 		for (const doc of docs) {
 			ids.push(doc.id);
