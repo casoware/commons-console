@@ -24,8 +24,11 @@ export const changeFeed = createServerFn({ method: "POST" })
 		const { configureFeed } = await import("./simplefin.server");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
-			await configureFeed(await requireActor(getRequestHeaders()), data);
-			return { error: null };
+			const { note } = await configureFeed(
+				await requireActor(getRequestHeaders()),
+				data,
+			);
+			return { error: null, note };
 		} catch (error) {
 			const { refusalText } = await import("#/lib/fault.server");
 			return {

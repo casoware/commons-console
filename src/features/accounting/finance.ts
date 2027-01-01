@@ -70,13 +70,23 @@ export const lineChange = z.discriminatedUnion("action", [
 ]);
 export type LineChange = z.infer<typeof lineChange>;
 
+// What tells a register apart in a bank feed or on a statement.
+const identity = {
+	institution: z.string().trim().min(1).max(120).nullable(),
+	lastDigits: z
+		.string()
+		.regex(/^\d{3,4}$/)
+		.nullable(),
+};
 export const financeChange = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("bank"),
 		accountId: id,
 		kind: z.enum(["checking", "savings"]),
 		zeroOpeningOn: date.optional(),
+		...identity,
 	}),
+	z.strictObject({ action: z.literal("identify"), bankId: id, ...identity }),
 	z.strictObject({
 		action: z.literal("clear"),
 		lineId: id,

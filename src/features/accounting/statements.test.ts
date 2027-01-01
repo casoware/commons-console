@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { parseStatement, readColumns } from "./parse-statement.server";
+import { suggestMapping } from "./simplefin";
 import { observations } from "./simplefin-client.server";
 import { mappingSchema } from "./statements";
 
@@ -81,9 +82,6 @@ test("OFX preserves external identity, exact cents and the written date", () => 
 });
 test("pending feed activity uses the transaction date in the association time zone", () => {
 	const sample = {
-		id: "opaque",
-		name: "Savings",
-		currency: "USD",
 		transactions: [
 			{
 				id: "sample",
@@ -95,9 +93,55 @@ test("pending feed activity uses the transaction date in the association time zo
 			},
 		],
 	};
-	expect(observations(sample, "America/New_York")[0]).toMatchObject({
+	expect(observations(sample, "America/New_York").lines[0]).toMatchObject({
 		occurredOn: "2024-01-31",
 		cents: -1,
 		pending: true,
 	});
+});
+test("a register is suggested for a feed account only when one clearly fits", () => {
+	const bank = (
+		id: string,
+		kind: "checking" | "savings",
+		lastDigits: string | null,
+		institution: string | null = "Maple Savings Bank",
+	) => ({ id, name: id, kind, lastDigits, institution });
+	const choice = (name: string, institution = "Maple Savings Bank") => ({
+		key: name,
+		name,
+		institution,
+	});
+	const suggested = (
+		choices: ReturnType<typeof choice>[],
+		banks: ReturnType<typeof bank>[],
+	) =>
+		[...suggestMapping(choices, banks)].map(([key, { bankId }]) => [
+			key,
+			bankId,
+		]);
+	const accounts = [choice("Checking (4321)"), choice("360 Savings")];
+	expect(
+		suggested(accounts, [
+			bank("one", "checking", "4321", null),
+			bank("two", "savings", "8765"),
+		]),
+	).toEqual([
+		["Checking (4321)", "one"],
+		["360 Savings", "two"],
+	]);
+	// Other digits are another account, whatever else agrees.
+	expect(suggested(accounts, [bank("one", "checking", "9999")])).toEqual([]);
+	// Two that fit equally well are left to the person.
+	expect(
+		suggested(accounts, [
+			bank("one", "savings", null),
+			bank("two", "savings", null),
+		]),
+	).toEqual([]);
+	expect(
+		suggested(
+			[choice("Savings", "Hollow Credit Union")],
+			[bank("one", "savings", null)],
+		),
+	).toEqual([]);
 });

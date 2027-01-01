@@ -29,6 +29,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { compareBalances } from "./bank-balance.server";
 import { type FinanceChange, priorYear } from "./finance";
 import {
 	bankAccounts,
@@ -96,6 +97,7 @@ export async function readFinance(
 			return {
 				access,
 				book,
+				balances: await compareBalances(tx, view, banks, book),
 				matches: await tx
 					.select({
 						transactionId: bankMatches.transactionId,
@@ -255,8 +257,8 @@ export async function changeFinance(
 			const {
 				rows: [bank],
 			} = await tx.execute<{ id: string }>(sql`
- insert into ${bankAccounts} (account_id,kind,zero_opening_on,actor_id,office_id)
- select id,${input.kind},${input.zeroOpeningOn ?? null},${actor.userId},${actor.officeId ?? null}
+ insert into ${bankAccounts} (account_id,kind,zero_opening_on,institution,last_digits,actor_id,office_id)
+ select id,${input.kind},${input.zeroOpeningOn ?? null},${input.institution},${input.lastDigits},${actor.userId},${actor.officeId ?? null}
  from ${ledgerAccounts} where ${allowed} and id=${input.accountId} and kind='asset' and active
  on conflict do nothing returning id`);
 			if (!bank)
@@ -265,6 +267,16 @@ export async function changeFinance(
 				accountId: input.accountId,
 				zeroOpeningOn: input.zeroOpeningOn ?? null,
 			});
+		}
+		case "identify": {
+			const { institution, lastDigits } = input;
+			const [bank] = await tx
+				.update(bankAccounts)
+				.set({ institution, lastDigits })
+				.where(and(allowed, eq(bankAccounts.id, input.bankId)))
+				.returning({ id: bankAccounts.id });
+			if (!bank) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "bank", bank.id, "identify");
 		}
 		case "clear": {
 			const paired = await tx.execute(

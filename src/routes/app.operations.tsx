@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { feedStates } from "#/features/accounting/simplefin";
 import { problemText } from "#/features/mail/health";
 import { local, time, timezone } from "#/features/meetings/controls";
 import { areas } from "#/features/operations/model";
@@ -203,7 +204,7 @@ function Health() {
 						: !bank.enabled
 							? "Scheduled sync disabled"
 							: bank.failure
-								? "Failed"
+								? feedStates[bank.failure]
 								: bank.stale
 									? "Stale"
 									: "Current"}{" "}

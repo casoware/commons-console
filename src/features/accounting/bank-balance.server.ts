@@ -1,0 +1,110 @@
+import { type SQL, sql } from "drizzle-orm";
+import { association, reconciliations, stripePayouts } from "#/db/schema";
+import type { BookLine } from "#/features/reports/model";
+import type { Comparison } from "./bank-balance";
+import {
+	type bankAccounts,
+	bankBalances,
+	bankMatches,
+	bankTransactions,
+} from "./finance-schema";
+import { journalEntries, journalLines } from "./schema";
+import type { LedgerTransaction as Tx } from "./setup.server";
+import { openBankLine } from "./statement-book.server";
+
+const waiting = sql`(${openBankLine} and not exists(select 1 from ${stripePayouts} where ${stripePayouts.bankLineId}=${bankTransactions.id}))`;
+const unposted = sql`(${bankTransactions.pending} and ${bankTransactions.resolution} is null)`;
+const amount = sql`(case when l.side='debit' then l.cents else -l.cents end)`;
+
+/**
+ * The latest balance the bank reported for each account, with the register on
+ * the same day and the lines only one side knows. It reads and never posts.
+ */
+export async function compareBalances(
+	tx: Tx,
+	view: SQL<boolean>,
+	banks: (typeof bankAccounts.$inferSelect)[],
+	book: Record<string, BookLine[]>,
+) {
+	const { rows: reported } = await tx.execute<{
+		bank_id: string;
+		cents: string;
+		reported_at: string;
+		day: string;
+		first: string | null;
+		settled: boolean;
+	}>(sql`
+ select distinct on (b.bank_id) b.bank_id,b.cents,b.reported_at,
+ (b.reported_at at time zone ${association.timezone})::date::text as day,
+ (select min(t.occurred_on)::text from ${bankTransactions} t where t.bank_id=b.bank_id) as first,
+ exists(select 1 from ${reconciliations} r where r.bank_id=b.bank_id and r.reopened_at is null) as settled
+ from ${bankBalances} b cross join ${association} where ${view} order by b.bank_id,b.reported_at desc`);
+	const result: Record<string, Comparison> = {};
+	for (const bank of banks) {
+		const latest = reported.find((row) => row.bank_id === bank.id);
+		if (!latest) continue;
+		const { day, settled } = latest;
+		// An opening balance that was undone is none, and neither is its reversal.
+		const {
+			rows: [register],
+		} = await tx.execute<{ opened: string | null; cents: string }>(sql`
+ with held as (
+ select e.kind,e.accounting_date,${amount} as cents from ${journalLines} l join ${journalEntries} e on e.id=l.entry_id
+ left join ${journalEntries} original on original.id=e.reversal_of
+ where ${view} and l.account_id=${bank.accountId} and original.kind is distinct from 'opening'
+ and not (e.kind='opening' and exists(select 1 from ${journalEntries} undo where undo.reversal_of=e.id))
+ ), opened as (select coalesce(${bank.zeroOpeningOn}::date,(select min(accounting_date) from held where kind='opening')) as day)
+ select opened.day::text as opened,(select coalesce(sum(held.cents),0) from held where held.accounting_date between opened.day and ${day}::date)::text as cents from opened`);
+		const {
+			rows: [lines],
+		} = await tx.execute<Record<string, string>>(sql`
+ select count(*) filter(where ${waiting} and ${bankTransactions.occurredOn}<=${day}) as open,
+ coalesce(sum(${bankTransactions.cents}) filter(where ${waiting} and ${bankTransactions.occurredOn}<=${day}),0)::text as open_cents,
+ count(*) filter(where ${unposted}) as pending,coalesce(sum(${bankTransactions.cents}) filter(where ${unposted}),0)::text as pending_cents,
+ count(*) filter(where not ${bankTransactions.pending} and ${bankTransactions.candidateId} is not null and ${bankTransactions.resolution} is null) as undecided
+ from ${bankTransactions} where ${view} and ${bankTransactions.bankId}=${bank.id}`);
+		// A matched pair can straddle the day: one side has it, the other not yet.
+		const { rows: straddling } = await tx.execute<{
+			early: boolean;
+			cents: string;
+		}>(sql`
+ with pairs as (
+ select m.transaction_id as line,m.line_id as entry_line from ${bankMatches} m where m.released_at is null
+ union select p.bank_line_id,l.id from ${stripePayouts} p join ${journalLines} l on l.entry_id=p.entry_id and l.account_id=${bank.accountId} where p.bank_line_id is not null
+ )
+ select t.occurred_on<=${day}::date as early,sum(${amount})::text as cents from pairs
+ join ${bankTransactions} t on t.id=pairs.line join ${journalLines} l on l.id=pairs.entry_line join ${journalEntries} e on e.id=l.entry_id
+ where ${view} and t.bank_id=${bank.id} and (t.occurred_on<=${day}::date)<>(e.accounting_date<=${day}::date)
+ group by t.id,early`);
+		const early = straddling.filter((row) => row.early);
+		const late = straddling.filter((row) => !row.early);
+		// Before the first bank line nobody can say what the bank had shown.
+		const since = settled ? null : latest.first;
+		const unseen = (book[bank.id] ?? []).filter(
+			(row) => row.day <= day && (settled || (!!since && row.day >= since)),
+		);
+		const sum = (rows: { cents: string | number }[]) =>
+			rows.reduce((n, row) => n + Number(row.cents), 0);
+		result[bank.id] = {
+			day,
+			reportedAt: new Date(latest.reported_at),
+			bank: Number(latest.cents),
+			register: register.opened === null ? null : Number(register.cents),
+			since,
+			notInRegister: {
+				count: Number(lines.open) + early.length,
+				cents: Number(lines.open_cents) + sum(early),
+			},
+			notAtBank: {
+				count: unseen.length + late.length,
+				cents: unseen.reduce((n, row) => n + row.amount, 0) + sum(late),
+			},
+			pending: {
+				count: Number(lines.pending),
+				cents: Number(lines.pending_cents),
+			},
+			undecided: Number(lines.undecided),
+		};
+	}
+	return result;
+}

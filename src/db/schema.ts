@@ -16,11 +16,13 @@ import { tsvector, weightedSearchVector } from "../integrations/search/schema";
 
 export {
 	bankAccounts,
+	bankBalances,
 	bankFeed,
 	bankMatches,
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
+	feedExceptions,
 	processorFees,
 	statementImports,
 	statementRows,

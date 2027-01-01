@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { offices, user } from "../../db/schema";
 import { funds, journalEntries, journalLines, ledgerAccounts } from "./schema";
+import type { ExceptionReason, FeedFailure, FeedNotice } from "./simplefin";
 import type { RecordKind, StatementMapping } from "./statements";
 
 function author() {
@@ -41,8 +42,31 @@ export const bankAccounts = pgTable(
 			.references(() => ledgerAccounts.id),
 		kind: text("kind").$type<"checking" | "savings">().notNull(),
 		zeroOpeningOn: date("zero_opening_on"),
+		// What tells this account apart in a bank feed or on a statement.
+		institution: text("institution"),
+		lastDigits: text("last_digits"),
 	},
-	(t) => [check("bank_kind", sql`${t.kind} in ('checking','savings')`)],
+	(t) => [
+		check("bank_kind", sql`${t.kind} in ('checking','savings')`),
+		check("bank_last_digits", sql`${t.lastDigits} ~ '^[0-9]{3,4}$'`),
+	],
+);
+
+// What the bank said an account held, and when. Nothing posts because of it.
+export const bankBalances = pgTable(
+	"bank_balance",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		bankId: uuid("bank_id")
+			.notNull()
+			.references(() => bankAccounts.id),
+		cents: bigint("cents", { mode: "number" }).notNull(),
+		reportedAt: timestamp("reported_at", { withTimezone: true }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [uniqueIndex("bank_balance_reported").on(t.bankId, t.reportedAt)],
 );
 
 export const clearanceEvents = pgTable(
@@ -237,6 +261,30 @@ export const statementRows = pgTable(
 	],
 );
 
+// A line of the feed that could not become a bank line, as the bank wrote it.
+// It counts for nothing. A later sync that can use the line removes it.
+export const feedExceptions = pgTable(
+	"bank_feed_exception",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		bankId: uuid("bank_id")
+			.notNull()
+			.references(() => bankAccounts.id),
+		// The bank's ID of the line, or a digest of a line without one.
+		lineKey: text("line_key").notNull(),
+		reason: text("reason").$type<ExceptionReason>().notNull(),
+		occurredOn: date("occurred_on"),
+		amount: text("amount").notNull(),
+		description: text("description").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		reviewedBy: text("reviewed_by").references(() => user.id),
+		reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+	},
+	(t) => [uniqueIndex("bank_feed_exception_line").on(t.bankId, t.lineKey)],
+);
+
 export const bankFeed = pgTable(
 	"bank_feed",
 	{
@@ -251,7 +299,14 @@ export const bankFeed = pgTable(
 		startedOn: date("started_on").notNull(),
 		through: timestamp("through", { withTimezone: true }),
 		syncedAt: timestamp("synced_at", { withTimezone: true }),
-		failure: text("failure").$type<"reconnect" | "unavailable">(),
+		// How far each mapped account was read. One that failed stays behind, and
+		// the others move on. `through` is the earliest of them.
+		progress: jsonb("progress")
+			.$type<Record<string, string>>()
+			.notNull()
+			.default({}),
+		failure: text("failure").$type<FeedFailure>(),
+		notices: jsonb("notices").$type<FeedNotice[]>().notNull().default([]),
 		leaseId: uuid("lease_id"),
 		leasedUntil: timestamp("leased_until", { withTimezone: true }),
 	},

@@ -172,6 +172,7 @@ function AddRegister({ setup, data, save }: FinanceProps) {
 						accountId: String(fields.get("accountId")),
 						kind: fields.get("kind") === "checking" ? "checking" : "savings",
 						zeroOpeningOn: String(fields.get("date")) || undefined,
+						...identityOf(fields),
 					});
 				}}
 			>
@@ -198,10 +199,80 @@ function AddRegister({ setup, data, save }: FinanceProps) {
 					Confirmed zero opening date (optional)
 					<input type="date" className={input} name="date" />
 				</label>
+				<Identity />
 				<button type="submit" className={primary}>
 					Add register
 				</button>
 				<p>For a nonzero opening, post opening balances in the journal.</p>
+			</form>
+		</details>
+	);
+}
+
+const identityOf = (fields: FormData) => ({
+	institution: String(fields.get("institution") ?? "").trim() || null,
+	lastDigits: String(fields.get("digits") ?? "").trim() || null,
+});
+function Identity({ bank }: { bank?: Finance["banks"][number] }) {
+	return (
+		<>
+			<label className="min-w-0">
+				Bank (optional)
+				<input
+					className={input}
+					name="institution"
+					maxLength={120}
+					defaultValue={bank?.institution ?? ""}
+				/>
+			</label>
+			<label>
+				Last digits of the account (optional)
+				<input
+					className={input}
+					name="digits"
+					inputMode="numeric"
+					pattern="[0-9]{3,4}"
+					maxLength={4}
+					title="The last 3 or 4 digits"
+					autoComplete="off"
+					defaultValue={bank?.lastDigits ?? ""}
+				/>
+			</label>
+		</>
+	);
+}
+/** Helps a bank feed find the register. No full account number is kept. */
+function Identify({
+	bank,
+	save,
+}: {
+	bank: Finance["banks"][number];
+	save: FinanceProps["save"];
+}) {
+	return (
+		<details className="print:hidden">
+			<summary className="cursor-pointer underline">
+				{bank.lastDigits || bank.institution
+					? [bank.institution, bank.lastDigits && `ends in ${bank.lastDigits}`]
+							.filter(Boolean)
+							.join(" · ")
+					: "Add the bank and last digits"}
+			</summary>
+			<form
+				className="mt-2 flex flex-wrap items-end gap-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					void save({
+						action: "identify",
+						bankId: bank.id,
+						...identityOf(new FormData(event.currentTarget)),
+					});
+				}}
+			>
+				<Identity bank={bank} />
+				<button type="submit" className={button}>
+					Save
+				</button>
 			</form>
 		</details>
 	);
@@ -316,6 +387,7 @@ function Register({
 					Enter in journal
 				</button>
 			</div>
+			{data.access.correct && <Identify bank={bank} save={save} />}
 			<h2 className="font-semibold tabular-nums">
 				{openingOn ? `Since ${openingOn}` : "Opening balance unset"} ·{" "}
 				{balance === null ? "Balance unavailable" : formatAmount(balance)}

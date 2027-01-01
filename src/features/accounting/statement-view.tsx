@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { BankLine } from "#/features/reports/model";
+import { type Comparison, explain } from "./bank-balance";
 import { FeedControls } from "./feed-view";
 import type { Finance } from "./finance";
 import type { FinanceProps } from "./finance-view";
@@ -36,6 +37,7 @@ const outcomes = {
 };
 const filters = {
 	todo: "Needs attention",
+	pending: "Pending",
 	matched: "Matched",
 	aside: "Set aside",
 	all: "All lines",
@@ -55,7 +57,10 @@ export function Statements(props: Props) {
 	const waiting = (row: Row) =>
 		isUndecided(row) || (isOpen(row) && !explained.has(row.id));
 	const groups = {
-		todo: rows.filter(waiting),
+		todo: rows.filter(
+			(row) => waiting(row) && (!row.pending || isUndecided(row)),
+		),
+		pending: rows.filter((row) => row.pending && isOpen(row)),
 		matched: rows.filter((row) => explained.has(row.id)),
 		aside: rows.filter((row) => isMerged(row) || row.resolution === "excluded"),
 		all: rows,
@@ -81,6 +86,9 @@ export function Statements(props: Props) {
 	const through = data.reconciled.find((r) => r.bankId === bank.id)?.through;
 	return (
 		<>
+			{data.balances[bank.id] && (
+				<BankBalance comparison={data.balances[bank.id]} />
+			)}
 			{data.access.correct && <FeedControls {...props} />}
 			{data.access.correct && <Uploader {...props} />}
 			{data.access.correct && <EnterLine bankId={bank.id} save={save} />}
@@ -129,8 +137,12 @@ export function Statements(props: Props) {
 									</Amount>
 								)}
 								<p className="text-muted-foreground">
-									{row.pending ? "Pending" : "Posted"} ·{" "}
-									{line.sources?.join(", ")}
+									{row.pending
+										? row.resolution
+											? "Was pending"
+											: "Pending, not counted until the bank posts it"
+										: "Posted"}{" "}
+									· {line.sources?.join(", ")}
 									{match &&
 										` · ${match.recorded ? `Recorded as ${recordKinds[match.recorded].toLowerCase()}` : "Matched"}`}
 									{isMerged(row) &&
@@ -305,6 +317,83 @@ export function Statements(props: Props) {
 				</ul>
 			)}
 		</>
+	);
+}
+
+/** What the bank reports, next to the register. It changes nothing. */
+function BankBalance({ comparison }: { comparison: Comparison }) {
+	const { day, bank, register, since, notInRegister, notAtBank, pending } =
+		comparison;
+	const result = explain(comparison);
+	const rows: [string, number, boolean?][] = [
+		[`Bank’s balance on ${day}`, bank],
+		...(register === null
+			? []
+			: [["Register on the same day", register] as [string, number]]),
+		...(result
+			? [["Difference", result.difference, true] as [string, number, boolean]]
+			: []),
+		...(result?.difference
+			? ([
+					[
+						`Bank lines without a match · ${notInRegister.count}`,
+						notInRegister.cents,
+					],
+					[
+						`Register entries without a match${since ? ` since ${since}` : ""} · ${notAtBank.count}`,
+						-notAtBank.cents,
+					],
+					...(result.pendingCounted
+						? [
+								[
+									`Pending lines the bank already counts · ${pending.count}`,
+									pending.cents,
+								],
+							]
+						: []),
+					["Left to explain", result.rest, true],
+				] as [string, number, boolean?][])
+			: []),
+	];
+	return (
+		<section className="space-y-2 rounded-xl border bg-card p-3">
+			<h2 className="font-semibold">
+				{!result
+					? "Bank balance"
+					: !result.difference
+						? "The register agrees with the bank"
+						: result.rest
+							? "The register differs from the bank"
+							: "The register differs from the bank, and the unmatched lines explain it"}
+			</h2>
+			<dl className="max-w-xl space-y-1">
+				{rows.map(([label, amount, total]) => (
+					<div
+						key={label}
+						className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 ${total ? "border-t pt-1 font-semibold" : ""} ${total && amount ? "text-destructive" : ""}`}
+					>
+						<dt>{label}</dt>
+						<dd className="text-right tabular-nums">{formatAmount(amount)}</dd>
+					</div>
+				))}
+			</dl>
+			{register === null && (
+				<p>
+					This register has no opening balance, so the two cannot be compared.
+				</p>
+			)}
+			{!!result?.rest && comparison.undecided > 0 && (
+				<p>Possible copies still to decide: {comparison.undecided}</p>
+			)}
+			{!result?.pendingCounted && pending.count > 0 && (
+				<p className="text-muted-foreground">
+					Pending at the bank, in neither figure: {pending.count} ·{" "}
+					<span className="whitespace-nowrap">
+						{formatAmount(pending.cents)}
+					</span>
+				</p>
+			)}
+		</section>
 	);
 }
 
