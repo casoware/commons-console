@@ -15,7 +15,6 @@
   "forbiddenOfficialAddOns": [
     "observability",
     "api-platform",
-    "object-storage",
     "better-auth"
   ],
   "expectedFiles": [

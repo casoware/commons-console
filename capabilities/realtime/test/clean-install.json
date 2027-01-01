@@ -8,7 +8,6 @@
   "forbiddenOfficialAddOns": [
     "better-auth",
     "observability",
-    "object-storage",
     "email",
     "audit-log",
     "postgres-jobs",

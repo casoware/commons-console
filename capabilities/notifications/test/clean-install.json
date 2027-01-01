@@ -10,7 +10,6 @@
   "forbiddenOfficialAddOns": [
     "better-auth",
     "observability",
-    "object-storage",
     "email",
     "audit-log",
     "realtime"

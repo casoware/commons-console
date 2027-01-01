@@ -317,7 +317,6 @@
       "integratesWith": [
         "jobs",
         "api-platform",
-        "object-storage",
         "email",
         "webhooks",
         "audit-log",
@@ -431,115 +430,6 @@
         "manifestPath": "capabilities/observability/.add-on/info.json",
         "distributablePath": "capabilities/observability/add-on.json",
         "cleanInstallFixture": "capabilities/observability/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
-      "id": "object-storage",
-      "displayName": "Object Storage",
-      "kind": "foundational-backend",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "jobs",
-        "observability"
-      ],
-      "baselineRequirements": [
-        "node-runtime"
-      ],
-      "externalRequirements": [
-        {
-          "name": "S3-compatible storage",
-          "required": true,
-          "description": "Required only when actively used; tested RustFS 1.1.0 preferred, Garage 2.6.0 supported with optional third-party Noooste Garage UI 0.15.1."
-        }
-      ],
-      "summary": "Private server S3 primitives, streaming, bounded signed PUT/GET, multipart, and post-upload verification; no persistence or auth dependency.",
-      "scripts": [
-        "storage:check",
-        "storage:smoke",
-        "storage:unit",
-        "storage:compat",
-        "storage:bootstrap",
-        "storage:dev:rustfs",
-        "storage:dev:garage",
-        "storage:dev:down"
-      ],
-      "environmentVariables": [
-        {
-          "name": "STORAGE_BUCKET",
-          "required": true,
-          "description": "Required lazily when actively used, not for build/start."
-        },
-        {
-          "name": "STORAGE_REGION",
-          "required": false,
-          "description": "STORAGE_REGION then AWS_REGION then AWS_DEFAULT_REGION, otherwise error; no implicit default."
-        },
-        {
-          "name": "STORAGE_ENDPOINT",
-          "required": false,
-          "description": "Optional custom S3 origin; absent uses AWS endpoint resolution."
-        },
-        {
-          "name": "STORAGE_ACCESS_KEY_ID",
-          "required": false,
-          "description": "Optional complete explicit pair; absent uses SDK credential chain."
-        },
-        {
-          "name": "STORAGE_SECRET_ACCESS_KEY",
-          "required": false,
-          "description": "Explicit secret paired with access ID; never log."
-        },
-        {
-          "name": "STORAGE_SESSION_TOKEN",
-          "required": false,
-          "description": "Optional temporary credential token."
-        },
-        {
-          "name": "STORAGE_FORCE_PATH_STYLE",
-          "required": false,
-          "description": "true/false; custom endpoint defaults true, AWS false."
-        },
-        {
-          "name": "STORAGE_PRESIGN_TTL_SECONDS",
-          "required": false,
-          "default": "600",
-          "description": "Bounded integer 30–3600."
-        },
-        {
-          "name": "STORAGE_KEY_PREFIX",
-          "required": false,
-          "description": "Optional normalized, enforced key prefix."
-        }
-      ],
-      "migrations": [],
-      "runtimeServices": [
-        {
-          "id": "rustfs",
-          "type": "compose-service",
-          "description": "Optional preferred local single-node S3 target."
-        },
-        {
-          "id": "garage",
-          "type": "compose-service",
-          "description": "Optional alternate local single-node S3 target."
-        },
-        {
-          "id": "garage-ui",
-          "type": "compose-service",
-          "description": "Optional third-party local admin UI; not required for Storage."
-        }
-      ],
-      "documentationPath": "capabilities/object-storage/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "object-storage",
-        "sourceDirectory": "capabilities/object-storage/.add-on",
-        "manifestPath": "capabilities/object-storage/.add-on/info.json",
-        "distributablePath": "capabilities/object-storage/add-on.json",
-        "cleanInstallFixture": "capabilities/object-storage/test/clean-install.json",
         "dependsOn": [],
         "conflictsWith": []
       }
@@ -768,7 +658,6 @@
       "requires": [],
       "integratesWith": [
         "jobs",
-        "object-storage",
         "observability",
         "audit-log"
       ],
@@ -915,7 +804,6 @@
       "requires": [],
       "integratesWith": [
         "jobs",
-        "object-storage",
         "organizations"
       ],
       "baselineRequirements": [
@@ -1345,7 +1233,6 @@
         "observability",
         "jobs",
         "audit-log",
-        "object-storage",
         "cache-coordination",
         "webhooks"
       ],
@@ -1447,7 +1334,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "object-storage",
         "ai"
       ],
       "baselineRequirements": [],
@@ -1497,47 +1383,6 @@
       }
     },
     {
-      "id": "file-ui",
-      "displayName": "File UI",
-      "kind": "operations-ui-infrastructure",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [
-        "object-storage"
-      ],
-      "integratesWith": [
-        "jobs",
-        "search"
-      ],
-      "baselineRequirements": [],
-      "externalRequirements": [],
-      "summary": "Upload, browse, preview, and manage object-backed files, with private Markdown previews.",
-      "documentationPath": "capabilities/file-ui/CAPABILITY.md",
-      "scripts": [
-        "file-ui:unit",
-        "file-ui:protocol",
-        "file-ui:compat",
-        "file-ui:browser",
-        "file-ui:protocol:node"
-      ],
-      "environmentVariables": [],
-      "migrations": [
-        "drizzle/0016_file_ui.sql"
-      ],
-      "runtimeServices": [],
-      "tanstackAddOn": {
-        "addOnId": "file-ui",
-        "sourceDirectory": "capabilities/file-ui/.add-on",
-        "manifestPath": "capabilities/file-ui/.add-on/info.json",
-        "distributablePath": "capabilities/file-ui/add-on.json",
-        "cleanInstallFixture": "capabilities/file-ui/test/clean-install.json",
-        "dependsOn": [
-          "object-storage"
-        ],
-        "conflictsWith": []
-      }
-    },
-    {
       "id": "rich-text",
       "displayName": "Rich Text / Tiptap",
       "kind": "operations-ui-infrastructure",
@@ -1545,7 +1390,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "object-storage",
         "markdown-code",
         "realtime",
         "organizations"
@@ -1579,7 +1423,6 @@
       "requires": [],
       "integratesWith": [
         "realtime",
-        "object-storage",
         "audit-log"
       ],
       "baselineRequirements": [],
@@ -1648,7 +1491,6 @@
         "data-table",
         "markdown-code",
         "charts-visualization",
-        "file-ui",
         "rich-text",
         "flow-canvas",
         "pwa-offline"

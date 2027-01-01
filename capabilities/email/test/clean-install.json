@@ -10,8 +10,7 @@
     "better-auth",
     "postgres-jobs",
     "api-platform",
-    "observability",
-    "object-storage"
+    "observability"
   ],
   "expectedFiles": [
     "src/integrations/email/email.server.ts",

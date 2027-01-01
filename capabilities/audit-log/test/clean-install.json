@@ -16,8 +16,7 @@
 		"better-auth",
 		"postgres-jobs",
 		"api-platform",
-		"observability",
-		"object-storage"
+		"observability"
 	],
 	"expectedFiles": [
 		"src/db/index.ts",

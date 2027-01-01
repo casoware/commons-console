@@ -17,7 +17,6 @@
     "postgres-jobs",
     "api-platform",
     "observability",
-    "object-storage",
     "cache-coordination"
   ],
   "expectedFiles": [

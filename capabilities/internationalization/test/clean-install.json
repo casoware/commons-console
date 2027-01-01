@@ -9,8 +9,7 @@
     "drizzle",
     "better-auth",
     "postgres-jobs",
-    "ai",
-    "object-storage"
+    "ai"
   ],
   "expectedFiles": [
     "src/integrations/internationalization/i18n.ts",
