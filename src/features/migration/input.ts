@@ -208,6 +208,7 @@ export type Edit = z.infer<typeof edit>;
 export const uses = {
 	roster: "Homes and people",
 	records: "Charges, payments and other records",
+	fees: "Processing fees of imported payments",
 	accounts: "Chart of accounts",
 	parcels: "Assessment roll",
 	transfers: "Deeds and sales",

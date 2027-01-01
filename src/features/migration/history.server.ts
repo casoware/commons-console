@@ -24,6 +24,7 @@ import { originals } from "../billing/paper.server";
 import { finder } from "../properties/address";
 import { accounts } from "./accounts.server";
 import { type Context, nothing, permission } from "./batch.server";
+import { fees } from "./fees.server";
 import {
 	access,
 	audit,
@@ -59,6 +60,7 @@ class Rehearsed extends Error {
 const rights = {
 	roster: ["properties.correct"],
 	records: [],
+	fees: ["accounting.view", "accounting.post", "accounting.correct"],
 	accounts: ["accounting.view", "accounting.correct"],
 	parcels: ["properties.correct"],
 	transfers: ["properties.correct"],
@@ -70,6 +72,7 @@ const rights = {
 const batches = {
 	roster,
 	records,
+	fees,
 	accounts,
 	parcels: publicRecords,
 	transfers: publicRecords,
@@ -91,9 +94,11 @@ async function segmentOf(tx: Context["tx"], a: Actor, { plan }: Options) {
 }
 
 // How a public record was read. Its rows join what is on record, so a sheet can
-// be read again with another mapping. Money and people cannot.
+// be read again with another mapping. So can fees: each payment gets its fee
+// once. Money and people cannot.
 const reading = ({ plan }: Options) =>
-	Object.hasOwn(publicUses, plan.type) && "mapping" in plan
+	(Object.hasOwn(publicUses, plan.type) || plan.type === "fees") &&
+	"mapping" in plan
 		? fingerprint({ ...plan, rows: null }).slice(0, 16)
 		: "";
 // The same answer for the first application and for every retry.

@@ -3,10 +3,8 @@ import {
 	asc,
 	desc,
 	eq,
-	gte,
 	inArray,
 	isNotNull,
-	lte,
 	type SQL,
 	sql,
 } from "drizzle-orm";
@@ -277,10 +275,11 @@ export async function changeSetup(
 	});
 }
 
-export async function requireOpenPeriod(
+// The open period of each date. Every date must have one.
+export async function requireOpenPeriods(
 	tx: LedgerTransaction,
 	permitted: SQL<boolean>,
-	accountingDate: string,
+	dates: string[],
 ) {
 	const [access] = await tx
 		.select({ id: association.singleton })
@@ -288,24 +287,78 @@ export async function requireOpenPeriod(
 		.where(permitted)
 		.for("share");
 	if (!access) throw new AccountingError(denied);
-	const [period] = await tx
-		.select()
+	const wanted = [...new Set(dates)];
+	const rows = await tx
+		.select({ date: sql<string>`posted.day::text`, period: fiscalPeriods })
 		.from(fiscalPeriods)
+		.innerJoin(
+			sql`unnest(${sql.param(wanted)}::date[]) posted(day)`,
+			sql`posted.day between ${fiscalPeriods.startsOn} and ${fiscalPeriods.endsOn}`,
+		)
 		.where(
 			and(
 				permitted,
-				lte(fiscalPeriods.startsOn, accountingDate),
-				gte(fiscalPeriods.endsOn, accountingDate),
 				eq(fiscalPeriods.locked, false),
-				sql`not exists(select 1 from financial_close where reopened_at is null and ${accountingDate}::date between starts_on and ends_on)`,
+				sql`not exists(select 1 from financial_close where reopened_at is null and posted.day between starts_on and ends_on)`,
 			),
 		)
-		.for("share");
-	if (!period)
+		.for("share", { of: fiscalPeriods });
+	const periods = new Map(rows.map((row) => [row.date, row.period]));
+	if (periods.size !== wanted.length)
 		throw new AccountingError(
 			"An open period is required for the accounting date.",
 		);
-	return period;
+	return periods;
+}
+
+// The fund and the mapped accounts that each fund needs.
+export async function resolvePostingSetups(
+	tx: LedgerTransaction,
+	permitted: SQL<boolean>,
+	required: Map<string, Set<Purpose>>,
+) {
+	const ids = [...required.keys()];
+	const rows = await tx
+		.select()
+		.from(funds)
+		.where(and(permitted, inArray(funds.id, ids), eq(funds.active, true)));
+	if (rows.length !== ids.length)
+		throw new AccountingError("Choose an active fund.");
+	const mapped = [...required.values()].some((purposes) => purposes.size)
+		? await tx
+				.select({
+					fundId: postingMappings.fundId,
+					purpose: postingMappings.purpose,
+					account: ledgerAccounts,
+				})
+				.from(postingMappings)
+				.innerJoin(
+					ledgerAccounts,
+					eq(postingMappings.accountId, ledgerAccounts.id),
+				)
+				.where(
+					and(
+						permitted,
+						inArray(postingMappings.fundId, ids),
+						eq(ledgerAccounts.active, true),
+					),
+				)
+		: [];
+	return new Map(
+		rows.map((fund) => {
+			const accounts = new Map(
+				mapped
+					.filter((row) => row.fundId === fund.id)
+					.map((row) => [row.purpose, row.account]),
+			);
+			for (const purpose of required.get(fund.id) ?? [])
+				if (accounts.get(purpose)?.kind !== purposes[purpose][1])
+					throw new AccountingError(
+						`Map ${purposes[purpose][0]} for this fund before posting.`,
+					);
+			return [fund.id, { fund, accounts }];
+		}),
+	);
 }
 
 // Call inside the journal transaction with the source action's SQL authorization.
@@ -317,30 +370,15 @@ export async function resolvePostingSetup(
 	fundId: string,
 	required: readonly Purpose[],
 ) {
-	const period = await requireOpenPeriod(tx, permitted, accountingDate);
-	const [fund] = await tx
-		.select()
-		.from(funds)
-		.where(and(permitted, eq(funds.id, fundId), eq(funds.active, true)));
-	if (!fund) throw new AccountingError("Choose an active fund.");
-	const mapped = await tx
-		.select({ purpose: postingMappings.purpose, account: ledgerAccounts })
-		.from(postingMappings)
-		.innerJoin(ledgerAccounts, eq(postingMappings.accountId, ledgerAccounts.id))
-		.where(
-			and(
-				permitted,
-				eq(postingMappings.fundId, fundId),
-				eq(ledgerAccounts.active, true),
-				inArray(postingMappings.purpose, [...required]),
-			),
-		);
-	const accounts = new Map(mapped.map((row) => [row.purpose, row.account]));
-	for (const purpose of required) {
-		if (accounts.get(purpose)?.kind !== purposes[purpose][1])
-			throw new AccountingError(
-				`Map ${purposes[purpose][0]} for this fund before posting.`,
-			);
-	}
-	return { period, fund, accounts };
+	const periods = await requireOpenPeriods(tx, permitted, [accountingDate]);
+	const setup = (
+		await resolvePostingSetups(
+			tx,
+			permitted,
+			new Map([[fundId, new Set(required)]]),
+		)
+	).get(fundId);
+	const period = periods.get(accountingDate);
+	if (!setup || !period) throw new AccountingError(denied);
+	return { period, ...setup };
 }

@@ -45,8 +45,9 @@ const charge: Column[] = [
 	"legal",
 	"legalAccount",
 ];
-const moves: Column[] = ["bank", "contra", "inflow", "outflow"];
-const receipt: Column[] = ["invoice", "deposit", "contra"];
+const shares: Column[] = ["late", "lateAccount", "legal", "legalAccount"];
+const moves: Column[] = ["bank", "contra", "inflow", "outflow", "fee"];
+const receipt: Column[] = ["invoice", "deposit", "fee", "contra"];
 const more: Column[] = ["lot", "person", "details", "attachment", "cents"];
 const hints: Partial<Record<Column, string>> = {
 	category: "Choose what each word means, or one type for every row.",
@@ -60,6 +61,7 @@ const hints: Partial<Record<Column, string>> = {
 		"Choose an account for each category. Use one transfer account for both sides of a transfer. For payments, the account the ledger used when no ledger row matches.",
 	inflow: "Only if the file has separate columns for money in and money out.",
 	deposit: "If the file says which ledger row holds the payment.",
+	fee: "What a card or ACH processor kept. On a payment it is part of the amount. On a bank row it comes on top of what the bank received.",
 	lateAccount: "Late fees post here on every basis.",
 	legalAccount: "Legal cost posts here on every basis.",
 	due: "Used as the date if the file has only a due date.",
@@ -121,6 +123,7 @@ export function RecordsForm({
 	const [several, setSeveral] = useState(before?.several === "first");
 	const [billed, setBilled] = useState(before?.billed === true);
 	const [payments, setPayments] = useState<string>(before?.payments ?? "");
+	const [difference, setDifference] = useState(before?.fees === "difference");
 	const [strategy, setStrategy] = useState<string>(prior?.strategy ?? "");
 	const [cutover, setCutover] = useState(prior?.cutover ?? "");
 	const [agreement, setAgreement] = useState(prior?.agreement ?? "");
@@ -142,6 +145,7 @@ export function RecordsForm({
 			...(trial?.result?.fields.category?.words.map((w) => w.value) ?? []),
 		].filter((type) => type && type !== "skip"),
 	);
+	const held = full && payments === "ledger" && types.has("payment");
 	const lists: Partial<Record<Column, Record<string, string>>> = {
 		category: choices.category,
 		charge: choices.charge,
@@ -177,6 +181,9 @@ export function RecordsForm({
 				...(several ? { several: "first" } : {}),
 				...(full && billed && types.has("invoice") ? { billed } : {}),
 				...(full && payments && types.has("payment") ? { payments } : {}),
+				...(held && difference && mapping.deposit !== undefined
+					? { fees: "difference" }
+					: {}),
 			},
 		});
 		if (!parsed.success) {
@@ -323,6 +330,9 @@ export function RecordsForm({
 							.map(picker)}
 					</div>
 					{section("Bank and ledger rows", moves, types.has("bank"))}
+					{types.has("bank") &&
+						!types.has("invoice") &&
+						section("Deposits with late fees or legal cost", shares, true)}
 					{section(
 						"Charges",
 						// On a payment the invoice belongs with the payment.
@@ -365,6 +375,20 @@ export function RecordsForm({
 									Not in the ledger. Post each payment to the accounts above
 								</option>
 							</select>
+						</label>
+					)}
+					{held && mapping.deposit !== undefined && (
+						<label>
+							<input
+								type="checkbox"
+								checked={difference}
+								onChange={(e) => {
+									setPreview(undefined);
+									setDifference(e.target.checked);
+								}}
+							/>{" "}
+							If a ledger row is less than the payments that name it, the
+							difference is the processing fee
 						</label>
 					)}
 					<details>
@@ -521,6 +545,146 @@ export function AccountsForm({
 							check={
 								trial?.result?.fields[field === "kind" ? "account" : field]
 							}
+							change={(value) => {
+								setPreview(undefined);
+								const { [field]: _old, ...rest } = mapping;
+								setTable({
+									...table,
+									mapping:
+										value === undefined ? rest : { ...rest, [field]: value },
+								});
+							}}
+						/>
+					))}
+				</div>
+				<Agreement />
+				{notice && <p role="alert">{notice}</p>}
+				<button type="submit" className={`${primary} justify-self-start`}>
+					Rehearse batch
+				</button>
+			</form>
+			{preview && (
+				<Rehearsal
+					key={preview.result.snapshot}
+					{...preview}
+					act={act}
+					done={() => setPreview(undefined)}
+					adjust={(row, change) => {
+						const rows = [
+							...table.rows.filter((r) => r.row !== row),
+							...(change ? [change] : []),
+						].sort((a, b) => a.row - b.row);
+						setTable({ ...table, rows });
+						void rehearse(preview.options.agreement, rows);
+					}}
+				/>
+			)}
+		</div>
+	);
+}
+
+const feeColumns = {
+	id: "Record ID of the payment",
+	deposit: "Ledger row ID of its deposit",
+	fee: "Processing fee (USD)",
+};
+type FeeColumn = keyof typeof feeColumns;
+const feeHints: Record<FeeColumn, string> = {
+	id: "As in the payments batch. Leave this empty if that batch had no record IDs, and use the same file.",
+	deposit:
+		"Which ledger row holds each payment. Without a fee column, what the row is short of its payments is the fee.",
+	fee: "Without a ledger row ID, the deposit is found by what it paid and its date.",
+};
+
+// Fees of payments that an earlier batch imported.
+export function FeesForm({
+	id,
+	sheets,
+	act,
+}: {
+	id: string;
+	sheets: Data["sheets"];
+	act: Act;
+}) {
+	const start = (sheet: number, header?: number) => {
+		const { records } = sheets[sheet].suggested;
+		const same = header === undefined || header === records.header;
+		const { id, deposit, fee } = (same ? records.mapping : {}) as Partial<
+			Record<FeeColumn, From>
+		>;
+		return {
+			sheet,
+			header: header ?? records.header,
+			mapping: {
+				...(id === undefined ? {} : { id }),
+				...(deposit === undefined ? {} : { deposit }),
+				...(fee === undefined ? {} : { fee }),
+			} as Partial<Record<FeeColumn, From>>,
+			rows: [] as Exception[],
+		};
+	};
+	const [table, setTable] = useState(() => start(0));
+	const [notice, setNotice] = useState("");
+	const [preview, setPreview] = useState<{
+		options: Options;
+		result: Result;
+	}>();
+	const { sheet, header, mapping } = table;
+	const trial = useTrial(id, { source: id, sheet, header, mapping });
+	async function rehearse(agreement: string, rows = table.rows) {
+		if (mapping.fee === undefined && mapping.deposit === undefined)
+			return setNotice(
+				"Choose the column with the fee, or the one that names the deposit.",
+			);
+		const parsed = optionsSchema.safeParse({
+			sourceId: id,
+			agreement,
+			plan: {
+				type: "fees",
+				sheet,
+				header,
+				mapping,
+				...(rows.length ? { rows } : {}),
+			},
+		});
+		if (!parsed.success) return setNotice("Check the selected columns.");
+		setNotice("");
+		const result = await act({ kind: "rehearse", options: parsed.data });
+		setPreview(result ? { options: parsed.data, result } : undefined);
+	}
+	return (
+		<div className="grid min-w-0 gap-3">
+			<form
+				className="grid min-w-0 gap-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					void rehearse(text(new FormData(event.currentTarget), "agreement"));
+				}}
+			>
+				<p>
+					Payments stay as they are. Each deposit gets one entry with the fee of
+					its payments.
+				</p>
+				<SheetPicker
+					sheets={sheets}
+					index={sheet}
+					header={header}
+					choose={(index, row) => {
+						setPreview(undefined);
+						setTable(start(index, row));
+					}}
+				/>
+				{trial?.error && <p role="alert">{trial.error}</p>}
+				<div key={`${sheet}-${header}`} className={grid}>
+					{(Object.keys(feeColumns) as FeeColumn[]).map((field) => (
+						<FieldPicker
+							key={field}
+							label={feeColumns[field]}
+							sheet={sheets[sheet]}
+							header={header}
+							value={mapping[field]}
+							hint={feeHints[field]}
+							check={trial?.result?.fields[field]}
 							change={(value) => {
 								setPreview(undefined);
 								const { [field]: _old, ...rest } = mapping;

@@ -3,6 +3,8 @@ import { association, reconciliations, stripePayouts } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
 import { plusDays } from "#/features/payments/model";
 import { suggest } from "#/features/reports/model";
+import { shareFee } from "./fees";
+import { linkFees } from "./fees.server";
 import type { LineChange } from "./finance";
 import { logChange, modify, unavailable } from "./finance.server";
 import { bankAccounts, bankMatches, bankTransactions } from "./finance-schema";
@@ -139,7 +141,7 @@ async function link(
 	);
 	const result = await tx.execute(sql`
  insert into ${bankMatches} (transaction_id,line_id,position,recorded,actor_id,office_id)
- select ${transactionId},items.line,items.position,${recorded},${actor.userId},${actor.officeId ?? null}::uuid
+ select ${transactionId},items.line,items.position,case when items.position=1 then ${recorded}::text end,${actor.userId},${actor.officeId ?? null}::uuid
  from (values ${sql.join(rows, sql`,`)}) items(line,position) where ${allowed}
  on conflict do nothing`);
 	if (result.rowCount !== lineIds.length)
@@ -293,6 +295,31 @@ async function restore(
 	});
 }
 
+async function requirePosting(tx: Tx, actor: Actor, allowed: SQL<boolean>) {
+	const [permission] = await tx
+		.select({ post: can(actor, "accounting.post") })
+		.from(association)
+		.where(allowed);
+	if (!permission?.post) refuse("Recording an entry requires posting access.");
+}
+// An undone entry stays in the journal, so a new one needs its own key.
+async function nextSource(tx: Tx, allowed: SQL<boolean>, id: string) {
+	const earlier = await tx
+		.select({ id: entries.id })
+		.from(entries)
+		.where(
+			and(
+				allowed,
+				eq(entries.sourceType, lineSource),
+				or(
+					eq(entries.sourceId, id),
+					sql`${entries.sourceId} like ${`${id}/%`}`,
+				),
+			),
+		);
+	return earlier.length ? `${id}/${earlier.length + 1}` : id;
+}
+
 async function match(
 	tx: Tx,
 	actor: Actor,
@@ -309,14 +336,99 @@ async function match(
 	const ids = [...new Set(input.lineIds)];
 	const chosen = book.filter((line) => ids.includes(line.id));
 	const sum = chosen.reduce((n, line) => n + BigInt(line.amount), 0n);
-	if (chosen.length !== ids.length || sum !== BigInt(row.cents))
+	const fee = input.feeCents ?? 0;
+	if (chosen.length !== ids.length || sum - BigInt(fee) !== BigInt(row.cents))
 		refuse(
-			"Select unmatched register lines of this account that equal the bank amount.",
+			fee
+				? "The selected register lines less the processing fee must equal the bank amount."
+				: "Select unmatched register lines of this account that equal the bank amount.",
 		);
-	await link(tx, actor, allowed, row.id, ids, null);
+	const posted = fee
+		? await postFee(tx, actor, allowed, row, bank.accountId, ids, fee)
+		: undefined;
+	await link(
+		tx,
+		actor,
+		allowed,
+		row.id,
+		[...(posted?.lineIds ?? []), ...ids],
+		posted ? "fee" : null,
+	);
 	await logChange(tx, actor, "transaction", row.id, "match", {
 		lines: ids.length,
+		...(posted ? { entryId: posted.id, fee } : {}),
 	});
+}
+
+// The bank received less than the deposits recorded for this line. One entry
+// takes the difference out of the register, and each fund bears the fee of its
+// own deposits.
+async function postFee(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	row: Row,
+	accountId: string,
+	ids: string[],
+	fee: number,
+) {
+	await requirePosting(tx, actor, allowed);
+	if (row.cents < 0) refuse("A processing fee belongs to money in.");
+	const chosen = await tx
+		.select({
+			id: lines.id,
+			fundId: lines.fundId,
+			side: lines.side,
+			cents: lines.cents,
+		})
+		.from(lines)
+		.where(and(allowed, inArray(lines.id, ids)))
+		.orderBy(lines.id);
+	if (chosen.some((line) => line.side === "credit"))
+		refuse("Select only deposits when a processor kept a fee.");
+	const shares = shareFee(
+		fee,
+		chosen.map((line) => line.cents),
+	);
+	const perFund = new Map<string, number>();
+	for (const [i, line] of chosen.entries())
+		perFund.set(line.fundId, (perFund.get(line.fundId) ?? 0) + shares[i]);
+	const posted = await postEntry(tx, actor, {
+		sourceType: lineSource,
+		sourceId: await nextSource(tx, allowed, row.id),
+		kind: "fee",
+		currency: "USD",
+		accountingDate: row.occurredOn,
+		reference: `Processing fee · ${row.description}`.slice(0, 120),
+		lines: [...perFund].flatMap(([fundId, cents]): LineInput[] =>
+			cents
+				? [
+						{ fundId, cents, side: "debit", purpose: "processorFees" },
+						{ fundId, cents, side: "credit", accountId },
+					]
+				: [],
+		),
+	});
+	if (posted.replayed) refuse("This bank line already has an entry.");
+	await linkFees(
+		tx,
+		allowed,
+		chosen.flatMap((line, i) =>
+			shares[i] ? [{ line: line.id, entry: posted.id, cents: shares[i] }] : [],
+		),
+	);
+	const created = await tx
+		.select({ id: lines.id })
+		.from(lines)
+		.where(
+			and(
+				allowed,
+				eq(lines.entryId, posted.id),
+				eq(lines.accountId, accountId),
+			),
+		)
+		.orderBy(lines.position);
+	return { id: posted.id, lineIds: created.map((line) => line.id) };
 }
 
 async function unmatch(
@@ -329,22 +441,26 @@ async function unmatch(
 	const own = await activeMatches(tx, allowed, [id]);
 	if (!own.length) refuse(unavailable);
 	const posted = own.find(({ match }) => match.recorded);
-	let released = own.map(({ match }) => match);
+	const released = own.map(({ match }) => match);
 	if (posted) {
 		// A recorded transfer explains a line of both accounts.
-		released = (
-			await tx
-				.select({ match: bankMatches })
-				.from(bankMatches)
-				.innerJoin(lines, eq(lines.id, bankMatches.lineId))
-				.where(
-					and(
-						allowed,
-						eq(lines.entryId, posted.entryId),
-						isNull(bankMatches.releasedAt),
-					),
-				)
-		).map(({ match }) => match);
+		// The fee a processor kept shares its bank line with the deposits.
+		const others = await tx
+			.select({ match: bankMatches })
+			.from(bankMatches)
+			.innerJoin(lines, eq(lines.id, bankMatches.lineId))
+			.where(
+				and(
+					allowed,
+					eq(lines.entryId, posted.entryId),
+					isNull(bankMatches.releasedAt),
+				),
+			);
+		released.push(
+			...others.flatMap(({ match }) =>
+				released.some((row) => row.id === match.id) ? [] : [match],
+			),
+		);
 	}
 	await requireUnreconciled(
 		tx,
@@ -428,11 +544,7 @@ async function record(
 	allowed: SQL<boolean>,
 	input: Extract<LineChange, { action: "record" }>,
 ) {
-	const [permission] = await tx
-		.select({ post: can(actor, "accounting.post") })
-		.from(association)
-		.where(allowed);
-	if (!permission?.post) refuse("Recording an entry requires posting access.");
+	await requirePosting(tx, actor, allowed);
 	const { row, bank } = await readyLine(tx, allowed, input.transactionId);
 	if (!input.separate) await requireNew(tx, allowed, row, bank.accountId);
 	const { entry, fundId } = input;
@@ -510,23 +622,9 @@ async function record(
 			},
 		);
 	}
-	const earlier = await tx
-		.select({ id: entries.id })
-		.from(entries)
-		.where(
-			and(
-				allowed,
-				eq(entries.sourceType, lineSource),
-				or(
-					eq(entries.sourceId, row.id),
-					sql`${entries.sourceId} like ${`${row.id}/%`}`,
-				),
-			),
-		);
 	const posted = await postEntry(tx, actor, {
 		sourceType: lineSource,
-		// An undone entry stays in the journal, so a new one needs its own key.
-		sourceId: earlier.length ? `${row.id}/${earlier.length + 1}` : row.id,
+		sourceId: await nextSource(tx, allowed, row.id),
 		kind: entry.kind === "other" ? "manual" : entry.kind,
 		currency: "USD",
 		accountingDate,

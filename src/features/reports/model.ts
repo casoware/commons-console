@@ -84,6 +84,9 @@ export type BookLine = {
 	reverses?: string | null;
 	/** Cancelled by a linked reversal. The bank showed neither. */
 	reversed?: boolean;
+	/** What the payments of a deposit came to, and what a processor kept. */
+	gross?: number;
+	fee?: number;
 	/** Recorded after the statement ended, for a line the bank already shows. */
 	later?: boolean;
 };

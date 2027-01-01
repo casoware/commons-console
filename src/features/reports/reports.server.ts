@@ -24,6 +24,7 @@ import {
 	stripePayouts,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
+import { feesOf, grossOf } from "../accounting/fees.server";
 import { formatAmount } from "../accounting/journal";
 import type { Tx } from "../billing/context.server";
 import { requireBilling, total } from "../billing/model";
@@ -675,6 +676,20 @@ export async function buildReport(
 				entry,
 				invoice: a.invoiceId,
 			});
+	}
+	// Deposits of other processors: what the payments came to, and the fee.
+	const kept = await feesOf(tx, view);
+	for (const { entry, line } of journal) {
+		const fee = kept.get(line.id);
+		if (!fee || !selected(entry.accountingDate)) continue;
+		const { gross } = grossOf(line.cents, fee);
+		reports.fees.push({
+			label: "Processing fee",
+			date: entry.accountingDate,
+			detail: `${entry.reference} · gross ${formatAmount(gross)} · fee ${formatAmount(fee.fee)}`,
+			amount: gross - fee.fee,
+			entry: entry.id,
+		});
 	}
 	for (const payout of await tx
 		.select()

@@ -112,6 +112,7 @@ export function importedPayments(
 				reference: ledgerRows.external,
 			},
 			ledgerBasis: archiveRecords.ledgerBasis,
+			fee: archiveRecords.feeCents,
 			// Only full history has a ledger to compare with.
 			compared: sql<boolean>`${migrationRuns.options}->'plan'->>'payments'='ledger'`,
 		})
@@ -331,6 +332,10 @@ export async function readBilling(actor: Actor) {
 				deposits: await tx
 					.select({
 						...getTableColumns(deposits),
+						fee: sql<number>`(select coalesce(sum(f.cents),0) from processor_fee f join journal_line l on l.id=f.line_id
+ where l.entry_id=${deposits.entryId} and not exists(select 1 from journal_entry r where r.reversal_of=f.entry_id))`.mapWith(
+							Number,
+						),
 						reversedOn: journalEntries.accountingDate,
 						reversedBy: user.name,
 						reason: journalEntries.reference,

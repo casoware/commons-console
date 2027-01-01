@@ -98,7 +98,21 @@ export async function recipient(
 	payerId: string,
 	propertyId?: string | null,
 ): Promise<Recipient> {
-	const [person] = await tx
+	const person = (await recipients(tx, allowed, [payerId], propertyId)).get(
+		payerId,
+	);
+	requireBilling(person);
+	return person;
+}
+export async function recipients(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	payerIds: string[],
+	propertyId?: string | null,
+) {
+	const wanted = [...new Set(payerIds)];
+	if (!wanted.length) return new Map<string, Recipient>();
+	const found = await tx
 		.select({
 			id: people.id,
 			name: people.name,
@@ -107,10 +121,10 @@ export async function recipient(
 			email: people.email,
 		})
 		.from(people)
-		.where(and(allowed, eq(people.id, payerId)))
+		.where(and(allowed, inArray(people.id, wanted)))
 		.for("share");
-	requireBilling(person);
-	return mailable(person);
+	requireBilling(found.length === wanted.length);
+	return new Map(found.map((person) => [person.id, mailable(person)]));
 }
 // Without an address of their own, people get paper mail at home.
 const mailable = ({
