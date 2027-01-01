@@ -117,6 +117,9 @@ const date = z.iso.datetime();
 const interval = { startsAt: date.optional(), endsAt: date };
 const officeId = z.uuid(),
 	userId = id;
+export const accountantActions = actions.filter((a) =>
+	allowed("accountant", a),
+);
 export const change = z.discriminatedUnion("kind", [
 	createMailbox,
 	z.strictObject({
@@ -143,6 +146,19 @@ export const change = z.discriminatedUnion("kind", [
 		startsAt: date.optional(),
 		endsAt: date.optional(),
 	}),
+	// A person without a home: an accountant, or the holder of a position such
+	// as a manager or an attorney. Always dated.
+	z
+		.strictObject({
+			kind: z.literal("invite"),
+			name: z.string().trim().min(1).max(120),
+			email: z.email().max(254).toLowerCase(),
+			officeId: officeId.optional(),
+			actions: z.array(z.enum(accountantActions)).max(20).default([]),
+			...interval,
+		})
+		.refine((x) => !!x.officeId !== x.actions.length > 0),
+	z.strictObject({ kind: z.literal("remind"), userId }),
 	z.strictObject({
 		kind: z.literal("revoke"),
 		subject: z.enum(["grant", "term", "delegate"]),

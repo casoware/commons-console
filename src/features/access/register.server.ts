@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
 	and,
 	asc,
@@ -27,6 +28,11 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import {
+	type AccountMail,
+	invitationLink,
+	queueMail,
+} from "../account/mail.server";
 import { ensure, zone } from "../properties/access.server";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
@@ -61,7 +67,20 @@ async function lockRegister(tx: Tx, actor: Actor) {
 	return !!manager;
 }
 
-export function createRegister(database: typeof db) {
+// Signing in with the address proves it, so the message carries no credential
+// and can be sent again.
+const invitation = (to: { name: string; email: string }): AccountMail => ({
+	to: to.email,
+	subject: "Your Commons Console invitation",
+	text: [
+		`${to.name}, you have been invited to use Commons Console.`,
+		`Open ${invitationLink("/", to.email)}`,
+		`Sign in with this email address, ${to.email}. Choose a sign-in link or a code, and it arrives by email. You then set up an authenticator app on your phone.`,
+		"If you did not expect this invitation, ignore this message.",
+	].join("\n\n"),
+});
+
+export function createRegister(database: typeof db, mail = queueMail) {
 	async function context(actor: Actor) {
 		const [choices, available, [identity]] = await Promise.all([
 			database
@@ -140,7 +159,12 @@ export function createRegister(database: typeof db) {
 			homes,
 		] = await Promise.all([
 			database
-				.select({ id: user.id, name: user.name, email: user.email })
+				.select({
+					id: user.id,
+					name: user.name,
+					email: user.email,
+					verified: user.emailVerified,
+				})
 				.from(user)
 				.where(rights)
 				.orderBy(asc(user.name)),
@@ -268,6 +292,35 @@ export function createRegister(database: typeof db) {
 			const endsAt =
 				"endsAt" in input && input.endsAt ? new Date(input.endsAt) : null;
 			if (endsAt && endsAt <= startsAt) return false;
+			async function appoint(officeId: string, userId: string, endsAt: Date) {
+				const [position] = await tx
+					.select()
+					.from(offices)
+					.where(and(rights, eq(offices.id, officeId)));
+				if (!position) return;
+				const overlaps = await tx
+					.select({ id: terms.id })
+					.from(terms)
+					.where(
+						and(
+							rights,
+							eq(terms.officeId, officeId),
+							position.kind === "committee"
+								? eq(terms.userId, userId)
+								: undefined,
+							isNull(terms.revokedAt),
+							lt(terms.startsAt, endsAt),
+							gt(terms.endsAt, startsAt),
+						),
+					)
+					.limit(1);
+				if (overlaps.length) return;
+				const [term] = await tx
+					.insert(terms)
+					.values({ officeId, userId, startsAt, endsAt })
+					.returning({ id: terms.id });
+				return term;
+			}
 			let subject: string = input.kind;
 			let record: { id: string } | undefined;
 			switch (input.kind) {
@@ -301,37 +354,58 @@ export function createRegister(database: typeof db) {
 				}
 				case "term": {
 					if (!endsAt) return false;
-					const [position] = await tx
-						.select()
-						.from(offices)
-						.where(and(rights, eq(offices.id, input.officeId)));
-					if (!position) return false;
-					const overlaps = await tx
-						.select({ id: terms.id })
-						.from(terms)
+					record = await appoint(input.officeId, input.userId, endsAt);
+					break;
+				}
+				case "invite": {
+					if (!endsAt) return false;
+					const [known] = await tx
+						.select({ id: user.id })
+						.from(user)
+						.where(and(rights, eq(user.email, input.email)));
+					ensure(
+						!known,
+						"This address already has an account. Appoint that person or grant the access below.",
+					);
+					const invited = randomUUID();
+					await tx
+						.insert(user)
+						.values({ id: invited, name: input.name, email: input.email });
+					if (input.officeId) {
+						ensure(
+							await appoint(input.officeId, invited, endsAt),
+							"Somebody holds this position in that period.",
+						);
+					} else
+						await tx.insert(grants).values(
+							[...new Set(input.actions)].map((action) => ({
+								userId: invited,
+								role: "accountant" as const,
+								action,
+								startsAt,
+								endsAt,
+							})),
+						);
+					await mail(invitation(input), tx);
+					subject = "user";
+					record = { id: invited };
+					break;
+				}
+				case "remind": {
+					const [invited] = await tx
+						.select({ id: user.id, name: user.name, email: user.email })
+						.from(user)
 						.where(
 							and(
 								rights,
-								eq(terms.officeId, input.officeId),
-								position.kind === "committee"
-									? eq(terms.userId, input.userId)
-									: undefined,
-								isNull(terms.revokedAt),
-								lt(terms.startsAt, endsAt),
-								gt(terms.endsAt, startsAt),
+								eq(user.id, input.userId),
+								eq(user.emailVerified, false),
 							),
-						)
-						.limit(1);
-					if (overlaps.length) return false;
-					[record] = await tx
-						.insert(terms)
-						.values({
-							officeId: input.officeId,
-							userId: input.userId,
-							startsAt,
-							endsAt,
-						})
-						.returning({ id: terms.id });
+						);
+					ensure(invited, "This person has already signed in.");
+					await mail(invitation(invited), tx);
+					subject = "user";
+					record = { id: invited.id };
 					break;
 				}
 				case "grant": {
