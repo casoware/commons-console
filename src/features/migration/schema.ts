@@ -194,6 +194,8 @@ export const archiveRecords = pgTable(
 			(): AnyPgColumn => archiveRecords.id,
 		),
 		ledgerBasis: text("ledger_basis", { enum: ["named", "matched"] }),
+		// What a processor kept from this payment or deposit, once it is posted.
+		feeCents: bigint("fee_cents", { mode: "number" }),
 		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 		resolvedBy: text("resolved_by").references(() => user.id),
 		resolution: text("resolution"),
@@ -215,5 +217,6 @@ export const archiveRecords = pgTable(
 			"archive_ledger_basis",
 			sql`(${t.ledgerId} is null)=(${t.ledgerBasis} is null)`,
 		),
+		check("archive_fee", sql`${t.feeCents}>=0`),
 	],
 );

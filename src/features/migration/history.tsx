@@ -277,11 +277,13 @@ function Undo({ run, act }: { run: Run; act: Act }) {
 				}}
 			>
 				<p>
-					{run.financial
-						? "Each posting gets its own reversal on the original date. The invoices are voided and stay on record."
-						: run.options.plan.type === "titles"
-							? "The former owners come back. Sign-in access and automatic payments that ended do not: invite those people again."
-							: "The records this batch added are removed."}{" "}
+					{run.options.plan.type === "fees"
+						? "The entry of each deposit gets its own reversal on the original date. The payments lose their fee and stay as they were."
+						: run.financial
+							? "Each posting gets its own reversal on the original date. The invoices are voided and stay on record."
+							: run.options.plan.type === "titles"
+								? "The former owners come back. Sign-in access and automatic payments that ended do not: invite those people again."
+								: "The records this batch added are removed."}{" "}
 					Undo is refused if anything already depends on them.
 				</p>
 				<label>

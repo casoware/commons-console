@@ -61,6 +61,11 @@ export function ImportedPayment({
 						: "Not applied to a charge"}
 				</p>
 			)}
+			{!!row.fee && (
+				<p className="text-muted-foreground">
+					Processing fee · {formatAmount(row.fee)}
+				</p>
+			)}
 			{here.length > 0 &&
 				(open ? (
 					<form

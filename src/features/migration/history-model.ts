@@ -51,6 +51,7 @@ export const columns = {
 	lateAccount: "Income account for late fees",
 	legalAccount: "Income account for legal cost",
 	deposit: "Ledger row ID",
+	fee: "Processing fee (USD)",
 	offset: "Offset account code",
 	debit: "Debit account code",
 	credit: "Credit account code",
@@ -120,6 +121,21 @@ export const options = z
 				// Under full history: whether the imported ledger already holds the
 				// money of these payments, or each payment posts on its own.
 				payments: z.enum(["ledger", "post"]).optional(),
+				// What a deposit is short of the payments that name it is the fee a
+				// processor kept.
+				fees: z.literal("difference").optional(),
+			}),
+			// Fees of payments that are already imported. Posts a correction for
+			// each deposit and leaves the payments as they are.
+			z.strictObject({
+				type: z.literal("fees"),
+				...table,
+				mapping: z.strictObject({
+					id: from.optional(),
+					deposit: from.optional(),
+					fee: from.optional(),
+				}),
+				rows: exceptions,
 			}),
 			z.strictObject({
 				type: z.literal("accounts"),
@@ -206,6 +222,8 @@ export type Totals = Omit<
 	// the imported ledger.
 	applied?: string;
 	untied?: string;
+	// What processors kept.
+	fees?: string;
 	// What the operator read and accepted before applying.
 	accepted?: string[];
 };
@@ -233,6 +251,13 @@ export type Created = {
 	filings?: number;
 	// Parcels on record whose blank lot this batch filled in.
 	lots?: string[];
+	// Payments this batch tied to a deposit or gave a fee, as they were before.
+	tied?: {
+		id: string;
+		ledgerId: string | null;
+		ledgerBasis: "named" | "matched" | null;
+		feeCents: number | null;
+	}[];
 	// Relationships this batch ended, with what it took from them.
 	ended?: {
 		id: string;

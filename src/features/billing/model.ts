@@ -227,6 +227,8 @@ export const issueAction = z.discriminatedUnion("action", [
 		depositedOn: date,
 		reference: short,
 		bankId: id,
+		// What a card or ACH processor kept. The bank got that much less.
+		feeCents: z.int().positive().optional(),
 	}),
 ]);
 export type Change = z.infer<typeof issueAction>;

@@ -31,10 +31,7 @@ export interface AuditEventInput {
 	requestId?: string | null;
 	metadata?: unknown;
 }
-export async function appendAuditEvent(
-	dbOrTx: AuditWriter,
-	event: AuditEventInput,
-) {
+function eventValues(event: AuditEventInput) {
 	if (
 		Object.keys(event).some(
 			(key) =>
@@ -51,7 +48,7 @@ export async function appendAuditEvent(
 		throw new AuditLogError("INVALID_EVENT");
 	const actor = createAuditActor(event.actor?.type, event.actor?.id);
 	const subject = createAuditSubject(event.subject?.type, event.subject?.id);
-	const values = {
+	return {
 		id: randomUUID(),
 		createdAt: new Date(),
 		actorType: actor.type,
@@ -63,12 +60,33 @@ export async function appendAuditEvent(
 		requestId: optionalId(event.requestId, 128),
 		metadata: validateAuditMetadata(event.metadata),
 	};
+}
+// Writes the events of one operation together, at most 1,000 in a statement.
+export async function appendAuditEvents(
+	dbOrTx: AuditWriter,
+	events: AuditEventInput[],
+) {
+	const values = events.map(eventValues);
+	const rows: (typeof auditEvents.$inferSelect)[] = [];
 	try {
-		const [row] = await dbOrTx.insert(auditEvents).values(values).returning();
-		return row;
+		for (let from = 0; from < values.length; from += 1000)
+			rows.push(
+				...(await dbOrTx
+					.insert(auditEvents)
+					.values(values.slice(from, from + 1000))
+					.returning()),
+			);
+		return rows;
 	} catch {
 		throw new AuditLogError("DATABASE_ERROR");
 	}
+}
+export async function appendAuditEvent(
+	dbOrTx: AuditWriter,
+	event: AuditEventInput,
+) {
+	const [row] = await appendAuditEvents(dbOrTx, [event]);
+	return row;
 }
 export interface AuditQuery {
 	actorType?: string;

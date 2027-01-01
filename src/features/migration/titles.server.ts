@@ -16,6 +16,7 @@ import { type Compare, judge, nameKey, sameName } from "../ownership/names";
 import { readTitles } from "../ownership/titles.server";
 import { RegisterError } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
+import { inOrder } from "../properties/interval";
 import { validateLink } from "../properties/register.server";
 import { endOwnership } from "../properties/transfer.server";
 import { type Batch, type Context, empty } from "./batch.server";
@@ -232,7 +233,7 @@ export async function titles(c: Context): Promise<Batch> {
 						l.role === "representative" &&
 						(!l.endsOn || l.endsOn > c.today)),
 			);
-			if (both.some((l) => (l.startsOn ?? "") >= end.on)) {
+			if (!both.every((l) => inOrder({ ...l, endsOn: end.on }))) {
 				issues.push(
 					`${name} owns the home since ${displayDay(link.startsOn)}. Choose a later end date`,
 				);
@@ -325,7 +326,9 @@ export async function titles(c: Context): Promise<Batch> {
 				},
 			);
 			words.push(
-				`${person.name} owned it ${displayDay(former.on)} to ${displayDay(former.until)}`,
+				former.on === former.until
+					? `${person.name} owned it for one day, ${displayDay(former.on)}`
+					: `${person.name} owned it ${displayDay(former.on)} to ${displayDay(former.until)}`,
 			);
 		}
 		for (const start of choice.starts) {

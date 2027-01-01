@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Exercise both sides using only new, isolated synthetic records.
+# With REHEARSAL_IMAGE set, also start that image from the same backup behind a
+# TLS proxy, check it and sign in.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -7,7 +9,9 @@ mkdir -p private
 scratch=$(mktemp -d "$PWD/private/.restore-XXXXXXXX")
 source_db=''
 target_db=''
+stack=''
 cleanup() {
+ if [[ -n $stack ]]; then REHEARSAL_NAME=$stack scripts/restore-stack.sh down >/dev/null 2>&1 || echo "Remove $stack by hand" >&2; fi
  for instance in "$source_db" "$target_db"; do
   if [[ -n $instance ]]; then docker stop -t 1 "$instance" >/dev/null || true; fi
  done
@@ -59,3 +63,9 @@ docker exec -i "$target_db" pg_restore --exit-on-error --single-transaction -U p
 mkdir "$restored/private"
 tar -C "$restored/private" -xf "$archive/files.tar"
 fixture "$target_db" "$restored" verify
+if [[ -n ${REHEARSAL_IMAGE:-} ]]; then
+ stack=${database//_/-}-rehearsal
+ REHEARSAL_NAME=$stack scripts/restore-stack.sh up "$archive"
+ REHEARSAL_NAME=$stack scripts/restore-stack.sh certificate > "$scratch/root.crt"
+ bun scripts/restore-sign-in.ts "https://127.0.0.1:${REHEARSAL_PORT:-3443}" "$scratch/root.crt" "$origin/sign-in.json"
+fi

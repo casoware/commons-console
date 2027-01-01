@@ -53,6 +53,7 @@ export function Summary({ totals: t }: { totals: Totals }) {
 				BigInt(t.debits) ? `Posted ${amount(t.debits)}` : "",
 				BigInt(t.inflow ?? 0) ? `Money in ${amount(t.inflow)}` : "",
 				BigInt(t.outflow ?? 0) ? `Money out ${amount(t.outflow)}` : "",
+				BigInt(t.fees ?? 0) ? `Processing fees ${amount(t.fees)}` : "",
 				BigInt(t.applied ?? 0) ? `Applied to charges ${amount(t.applied)}` : "",
 				BigInt(t.untied ?? 0)
 					? `Not matched to the ledger ${amount(t.untied)}`
@@ -103,7 +104,8 @@ export function Rehearsal({
 	// A problem of one row is shown with that row.
 	const general = blockers.filter((b) => !/^Row \d+: /.test(b));
 	const exceptions = new Map(
-		options.plan.type === "records" || options.plan.type === "accounts"
+		"rows" in options.plan &&
+			["records", "fees", "accounts"].includes(options.plan.type)
 			? (options.plan.rows ?? []).map((r) => [r.row, r])
 			: [],
 	);
@@ -124,11 +126,15 @@ export function Rehearsal({
 						String(
 							BigInt(totals.debits) -
 								BigInt(totals.inflow ?? 0) -
-								BigInt(totals.outflow ?? 0),
+								BigInt(totals.outflow ?? 0) -
+								BigInt(totals.fees ?? 0),
 						),
 					],
 				]
-			: [["debits", "Amount posted (USD)", totals.debits]]),
+			: options.plan.type === "fees"
+				? []
+				: [["debits", "Amount posted (USD)", totals.debits]]),
+		["fees", "Processing fees (USD)", totals.fees ?? "0"],
 		["archived", "Payment history (USD)", totals.archived ?? "0"],
 		["attachments", "Supporting files", String(totals.attachments)],
 	].filter(([, , value]) => value !== "0");

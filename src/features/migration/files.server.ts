@@ -605,6 +605,13 @@ const guesses: Record<
 		late: ["Late fees", "Late fee"],
 		legal: ["Legal cost", "Legal fees"],
 		fund: ["Fund", "Fund code"],
+		fee: [
+			"Processing fee",
+			"Processing fees",
+			"Processor fee",
+			"Transaction fee",
+		],
+		deposit: ["Ledger row ID", "Deposit ID", "Payout ID"],
 		debit: ["Debit"],
 		credit: ["Credit"],
 		offset: ["Offset", "Offset account"],

@@ -25,7 +25,11 @@ import {
 } from "#/features/migration/migration.functions";
 import { PublicForm } from "#/features/migration/public-form";
 import { type PublicUse, publicUses } from "#/features/migration/public-model";
-import { AccountsForm, RecordsForm } from "#/features/migration/records-form";
+import {
+	AccountsForm,
+	FeesForm,
+	RecordsForm,
+} from "#/features/migration/records-form";
 import { type Act, RosterBatch } from "#/features/migration/rehearsal";
 import { RosterForm } from "#/features/migration/roster-form";
 import { RosterReview } from "#/features/migration/roster-review";
@@ -316,6 +320,14 @@ function Migration() {
 											r.options.plan.type === "records",
 									)?.options
 								}
+								act={act}
+							/>
+						)}
+						{use === "fees" && (
+							<FeesForm
+								key={current.id}
+								id={current.id}
+								sheets={data.sheets}
 								act={act}
 							/>
 						)}

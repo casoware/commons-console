@@ -28,6 +28,7 @@ import {
 	relationshipLabel,
 	relationshipRole,
 } from "#/features/properties/editor";
+import { oneDay } from "#/features/properties/interval";
 import { Preferences, Problems } from "#/features/properties/preferences";
 import { readRegister } from "#/features/properties/register.functions";
 import { Transfer } from "#/features/properties/transfer-view";
@@ -234,13 +235,13 @@ function RegisterPage({
 								<p>{relationshipLabel(row, data)}</p>
 							)}
 							<p className="mt-1 text-muted-foreground">
-								{row.startsOn
-									? displayDate(row.startsOn)
-									: "Start date not recorded"}{" "}
-								·{" "}
-								{row.endsOn
-									? `${row.endsOn <= asOf ? "Ended" : "Ends"} ${displayDate(row.endsOn)}`
-									: "Open-ended"}
+								{row.startsOn && oneDay(row)
+									? `${displayDate(row.startsOn)} · Held for one day`
+									: `${row.startsOn ? displayDate(row.startsOn) : "Start date not recorded"} · ${
+											row.endsOn
+												? `${row.endsOn <= asOf ? "Ended" : "Ends"} ${displayDate(row.endsOn)}`
+												: "Open-ended"
+										}`}
 							</p>
 						</div>
 						{!row.endsOn && lot?.canEdit && (

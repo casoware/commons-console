@@ -42,6 +42,9 @@ export const lineChange = z.discriminatedUnion("action", [
 		action: z.literal("match"),
 		transactionId: id,
 		lineIds: z.array(id).min(1).max(500),
+		// What a processor kept: the entries come to this much more than the bank
+		// received. Posts the expense.
+		feeCents: z.int().positive().optional(),
 	}),
 	z.strictObject({ action: z.literal("unmatch"), transactionId: id }),
 	// Post the entry that explains a bank line nobody has recorded yet.

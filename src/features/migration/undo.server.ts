@@ -44,6 +44,7 @@ import { reverseReceipt } from "../billing/settlement.server";
 import { permission } from "./batch.server";
 import { audit, check, MigrationError } from "./files.server";
 import { declared } from "./opening.server";
+import { retie } from "./payments.server";
 
 const posted = ["archive_record", "invoice", "billing_receipt", "journal_line"];
 const uses: Record<string, string> = {
@@ -135,7 +136,7 @@ export async function undo(
 		...(created.homes.length ||
 		created.people.length ||
 		created.links.length ||
-		!["roster", "records", "accounts"].includes(run.options.plan.type)
+		!["roster", "records", "fees", "accounts"].includes(run.options.plan.type)
 			? ["properties.correct"]
 			: []),
 		...(created.vendors.length ? ["vendors.view", "vendors.correct"] : []),
@@ -315,6 +316,7 @@ export async function undo(
 			.update(archive)
 			.set({ undoneAt: new Date() })
 			.where(and(gate, eq(archive.runId, id), isNotNull(archive.entryId)));
+	await retie(tx, gate, created.tied ?? []);
 	const removed = await tx
 		.delete(archive)
 		.where(and(gate, eq(archive.runId, id), isNull(archive.entryId)));
@@ -393,7 +395,7 @@ export async function undo(
 						gate,
 						eq(propertyRelationships.id, link),
 						eq(propertyRelationships.startsOn, on),
-						sql`(property_relationship.ends_on is null or ${from}::date is null or property_relationship.ends_on>${from}::date)`,
+						sql`(property_relationship.ends_on is null or ${from}::date is null or property_relationship.ends_on>${from}::date or (property_relationship.role='owner' and property_relationship.ends_on=${from}::date))`,
 						sql`not exists(select 1 from property_relationship r where r.property_id=property_relationship.property_id and r.person_id=property_relationship.person_id and r.role=property_relationship.role and r.represents_id is not distinct from property_relationship.represents_id and r.id<>property_relationship.id
  and (r.ends_on is null or ${from}::date is null or r.ends_on>${from}::date) and (property_relationship.ends_on is null or coalesce(r.starts_on,'-infinity')<property_relationship.ends_on))`,
 					),
@@ -421,7 +423,7 @@ export async function undo(
 				.where(
 					and(
 						gate,
-						sql`exists(select 1 from property_relationship r where r.id=${link} and r.property_id=property_relationship.property_id and r.person_id=property_relationship.person_id and r.role=property_relationship.role and r.represents_id is not distinct from property_relationship.represents_id and r.id<>property_relationship.id and (property_relationship.ends_on is null or property_relationship.ends_on>${on}))`,
+						sql`exists(select 1 from property_relationship r where r.id=${link} and r.property_id=property_relationship.property_id and r.person_id=property_relationship.person_id and r.role=property_relationship.role and r.represents_id is not distinct from property_relationship.represents_id and r.id<>property_relationship.id and (property_relationship.ends_on is null or property_relationship.ends_on>${on} or (property_relationship.ends_on=${on} and property_relationship.starts_on=${on})))`,
 					),
 				)
 				.limit(1);

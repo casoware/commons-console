@@ -214,12 +214,17 @@ it("refuses former owners whose dates are missing, reversed or contradicted", as
 12 Alder Lane,Early Elm,2002-01-01,2001-05-01,Former owner
 12 Alder Lane,Late Larch,,2999-01-01,Former owner
 12 Alder Lane,Ada Birch,2010-01-01,2016-01-01,Former owner
+12 Alder Lane,Pass Poplar,2015-03-01,2015-03-01,Former owner
+12 Alder Lane,Ada Birch,2015-03-01,2015-03-01,Former owner
+12 Alder Lane,Twice Teak,2012-04-02,2012-04-02,Former owner
+12 Alder Lane,Twice Teak,2011-01-01,2013-01-01,Former owner
 `);
 		const id = await kit.change({
 			kind: "map",
 			id: source,
 			layout: {
 				...layout,
+				end: 10,
 				mapping: {
 					street: 0,
 					name: 1,
@@ -235,8 +240,13 @@ it("refuses former owners whose dates are missing, reversed or contradicted", as
 		expect(rows.map((r) => r.issues)).toEqual([
 			[],
 			["Enter the date the former owner's ownership ended"],
-			["The end date must follow the start date"],
+			["The end date is before the start date"],
 			["The end date is in the future"],
+			["Another row has this person as an owner for part of that time"],
+			// Bought and sold on the day the next owner begins.
+			[],
+			["Another row has this person as an owner for part of that time"],
+			["Another row has this person as an owner for part of that time"],
 			["Another row has this person as an owner for part of that time"],
 		]);
 	});

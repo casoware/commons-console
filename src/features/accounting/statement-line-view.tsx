@@ -196,7 +196,14 @@ function Combine({
 }) {
 	const [selected, setSelected] = useState<string[]>([]);
 	const [filter, setFilter] = useState("");
+	const [kept, setKept] = useState(false);
 	const chosen = options.filter((row) => selected.includes(row.id));
+	// A processor pays out less than the payments it covers.
+	const over = sum(chosen) - line.amount;
+	const fee =
+		line.amount > 0 && over > 0 && chosen.every((row) => row.amount > 0)
+			? over
+			: 0;
 	const rows = options.filter((row) =>
 		`${row.day} ${row.reference} ${row.party} ${formatAmount(row.amount)}`
 			.toLowerCase()
@@ -244,15 +251,27 @@ function Combine({
 						</label>
 					))}
 				</div>
+				{fee > 0 && (
+					<label className="block">
+						<input
+							type="checkbox"
+							checked={kept}
+							onChange={(event) => setKept(event.target.checked)}
+						/>{" "}
+						A card or ACH processor kept the difference. Record{" "}
+						{formatAmount(fee)} as its fee
+					</label>
+				)}
 				<button
 					type="button"
 					className={button}
-					disabled={!chosen.length || sum(chosen) !== line.amount}
+					disabled={!chosen.length || (!!over && !(fee && kept))}
 					onClick={() =>
 						save({
 							action: "match",
 							transactionId: line.id,
 							lineIds: selected,
+							...(fee && kept ? { feeCents: fee } : {}),
 						})
 					}
 				>

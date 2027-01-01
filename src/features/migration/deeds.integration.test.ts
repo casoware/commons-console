@@ -133,6 +133,8 @@ it("proposes no wrong owner from five kinds of misleading deeds", () =>
 				["13 Cedar Way", "agrees", false],
 			],
 			waiting: [
+				// The builder held it for one day: history, and no owner now.
+				["1 Cedar Way", undefined, undefined, 0],
 				["7 Cedar Way", undefined, undefined, 1],
 				// Helen's deed says nothing about Samir, and her interest may have
 				// stayed in part: a person has to say so for each of them.
@@ -149,7 +151,14 @@ it("proposes no wrong owner from five kinds of misleading deeds", () =>
 			],
 		});
 		const { changes } = await readOwnership(db, a);
-		expect(changes.flatMap((h) => history(h) ?? [])).toEqual([]);
+		const day = "2021-05-10";
+		expect(changes.flatMap((h) => history(h) ?? [])).toMatchObject([
+			{
+				starts: [],
+				ends: [],
+				past: [{ name: "Birch Homes LLC", on: day, until: day }],
+			},
+		]);
 		// The same rows in another file, and again after the answers below.
 		const again = async (body: string) => {
 			const copy = await (await load(body, indexPlan)).preview();

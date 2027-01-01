@@ -16,6 +16,7 @@ import { card, grid, link, localMoney, value } from "../billing/controls";
 import { total } from "../billing/model";
 import { EvidenceField } from "../documents/evidence-field";
 import { plusDays } from "../payments/model";
+import { Fees, Section } from "./fees-view";
 import {
 	type BankLine,
 	type BookLine,
@@ -31,39 +32,6 @@ import type { Workspace } from "./view";
 const sum = (rows: { amount: number }[] = []) =>
 	total(rows.map((row) => row.amount));
 
-function Section({
-	title,
-	rows,
-	amount,
-	open,
-	children,
-}: {
-	title: string;
-	rows: number;
-	amount?: number;
-	open?: boolean;
-	children: ReactNode;
-}) {
-	return (
-		<details className="rounded-lg border p-3" open={open && rows > 0}>
-			<summary className="cursor-pointer">
-				<span className="inline-grid w-[calc(100%-1.5rem)] grid-cols-[minmax(0,1fr)_auto] gap-3 align-top">
-					<span>
-						{title} · {rows}
-					</span>
-					{amount !== undefined && (
-						<span className="text-right tabular-nums">
-							{formatAmount(amount)}
-						</span>
-					)}
-				</span>
-			</summary>
-			<div className="mt-3 divide-y [&>*]:py-3">
-				{rows ? children : <p>None</p>}
-			</div>
-		</details>
-	);
-}
 function Book({
 	rows,
 	journal,
@@ -539,6 +507,7 @@ export function Reconcile({
 							)
 						}
 					/>
+					<Fees rows={current.result.book} journal={journal} />
 					<Outstanding data={current.result} journal={journal} />
 					{!!current.result.excluded?.length && (
 						<Excluded
@@ -635,6 +604,7 @@ export function Reconcile({
 					)}
 					<Balances data={r.snapshot} closing={r.statement.closing} />
 					<Matched data={r.snapshot} journal={journal} />
+					<Fees rows={r.snapshot.book} journal={journal} />
 					<Outstanding data={r.snapshot} journal={journal} />
 					{!!r.snapshot.excluded?.length && (
 						<Excluded rows={r.snapshot.excluded} />

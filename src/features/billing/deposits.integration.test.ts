@@ -38,6 +38,7 @@ const accounts = {
 	unapplied: uid(),
 	undeposited: uid(),
 };
+const cards = uid();
 let bankId = "",
 	day = "";
 const write = <T>(work: (tx: Tx) => Promise<T>) => db.transaction(work);
@@ -92,6 +93,7 @@ beforeAll(async () => {
 		.values({ id: fundId, name: "Operating", code: "OP", kind: "operating" });
 	await db.insert(s.ledgerAccounts).values([
 		{ id: income, name: "Dues", code: "400", kind: "income" as const },
+		{ id: cards, name: "Cards", code: "500", kind: "expense" as const },
 		...Object.entries(accounts).map(([code, id]) => ({
 			id,
 			code,
@@ -103,6 +105,9 @@ beforeAll(async () => {
 		await db
 			.insert(s.postingMappings)
 			.values({ purpose, fundId, accountId: accounts[purpose] });
+	await db
+		.insert(s.postingMappings)
+		.values({ purpose: "processorFees", fundId, accountId: cards });
 	const [bank] = await db
 		.insert(s.bankAccounts)
 		.values({
@@ -193,7 +198,7 @@ async function receive(
 		}),
 	);
 }
-async function bank(receiptIds: string[]) {
+async function bank(receiptIds: string[], feeCents?: number) {
 	const id = uid();
 	await write((tx) =>
 		deposit(tx, treasurer, {
@@ -203,6 +208,7 @@ async function bank(receiptIds: string[]) {
 			bankId,
 			depositedOn: plusDays(day, -5),
 			reference: "Batch",
+			...(feeCents ? { feeCents } : {}),
 		}),
 	);
 	return id;
@@ -495,4 +501,124 @@ it("keeps a deposit that a completed reconciliation matched", async () => {
 		.where(eq(s.reconciliations.id, id));
 	await correct("undeposit", batch);
 	expect(await moved(before)).toMatchObject({ cash: -10000 });
+});
+
+const spent = async () => {
+	const { rows } = await pool.query<{ cents: number }>(
+		"select coalesce(sum(case side when 'debit' then cents else -cents end),0)::int cents from journal_line where account_id=$1",
+		[cards],
+	);
+	return rows[0].cents;
+};
+// Gross, fee and net of the deposits in the report.
+const kept = async () =>
+	(await report()).reports.fees
+		.map(({ detail, amount }) => [
+			detail?.replace(/^.* · gross/, "gross"),
+			amount,
+		])
+		.sort((a, b) => Number(a[1]) - Number(b[1]));
+
+it("posts what a processor kept together with the deposit", async () => {
+	const payments = [
+		await receive([await invoice()]),
+		await receive([await invoice()]),
+	];
+	const before = await ledger();
+	const expense = await spent();
+	await expect(bank(payments, 20000)).rejects.toThrow(/less than the payments/);
+	const batch = await bank(payments, 590);
+	expect(await moved(before)).toMatchObject({
+		cash: 19410,
+		undeposited: -20000,
+	});
+	expect((await spent()) - expense).toBe(590);
+	expect(await kept()).toEqual([["gross $200.00 · fee $5.90", 19410]]);
+	await correct("undeposit", batch);
+	expect(await moved(before)).toMatchObject({ cash: 0, undeposited: 0 });
+	expect(await spent()).toBe(expense);
+	expect(await kept()).toEqual([]);
+});
+
+it("matches a payout that is less than its deposits, and takes the fee back with the match", async () => {
+	const batches = [
+		await bank([await receive([await invoice()])]),
+		await bank([await receive([await invoice()])]),
+	];
+	const change = (input: Parameters<typeof changeLine>[2], actor = treasurer) =>
+		write((tx) => changeLine(tx, actor, input));
+	await change({
+		action: "line",
+		bankId,
+		occurredOn: plusDays(day, -3),
+		cents: 19409,
+		description: "Card payout",
+	});
+	const [{ id: transactionId }] = await db
+		.select()
+		.from(s.bankTransactions)
+		.where(eq(s.bankTransactions.description, "Card payout"));
+	const lineIds = (
+		await db
+			.select({ id: s.journalLines.id })
+			.from(s.journalLines)
+			.innerJoin(s.deposits, eq(s.deposits.entryId, s.journalLines.entryId))
+			.where(
+				and(
+					inArray(s.deposits.id, batches),
+					eq(s.journalLines.accountId, accounts.cash),
+				),
+			)
+	).map((line) => line.id);
+	const active = async () =>
+		(
+			await db
+				.select()
+				.from(s.bankMatches)
+				.where(
+					and(
+						eq(s.bankMatches.transactionId, transactionId),
+						isNull(s.bankMatches.releasedAt),
+					),
+				)
+		).length;
+	const match = { action: "match", transactionId, lineIds } as const;
+	// What an invoice still owes, and with it "past due" in a vote, comes from
+	// these rows. A fee must leave them alone.
+	const applied = () =>
+		db
+			.select({ allocation: s.allocations, reversed: s.receipts.reversalId })
+			.from(s.allocations)
+			.innerJoin(s.receipts, eq(s.receipts.id, s.allocations.receiptId))
+			.orderBy(s.allocations.receiptId);
+	const paid = await applied();
+	expect(paid.length).toBeGreaterThan(1);
+	const before = await ledger();
+	const expense = await spent();
+	const whole = { cash: 0, undeposited: 0, receivables: 0 };
+	await expect(change(match)).rejects.toThrow(/equal the bank amount/);
+	await expect(change({ ...match, feeCents: 590 })).rejects.toThrow(
+		/less the processing fee/,
+	);
+	for (const undo of [
+		() => change({ action: "unmatch", transactionId }),
+		() => correct("undeposit", batches[0]),
+	]) {
+		await change({ ...match, feeCents: 591 });
+		expect(await moved(before)).toMatchObject({ cash: -591 });
+		expect((await spent()) - expense).toBe(591);
+		expect(await active()).toBe(3);
+		expect(await applied()).toEqual(paid);
+		expect(await kept()).toEqual([
+			["gross $100.00 · fee $2.96", 9704],
+			["gross $100.00 · fee $2.95", 9705],
+		]);
+		await undo();
+		expect(await active()).toBe(0);
+		expect(await applied()).toEqual(paid);
+		expect(await spent()).toBe(expense);
+		expect(await kept()).toEqual([]);
+		const now = await moved(before);
+		expect(now.cash + now.undeposited).toBe(whole.cash);
+	}
 });

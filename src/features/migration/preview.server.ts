@@ -18,6 +18,7 @@ import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
 import { currentLink, today } from "../properties/access.server";
 import { namedHomes, shortAddress, sortHomes } from "../properties/address";
+import { overlaps } from "../properties/interval";
 import {
 	choices,
 	choose,
@@ -546,17 +547,14 @@ export async function evaluate(
 						else if (!endsOn) issues.push(`Check the date "${ends}"`);
 						else if (endsOn > day.today)
 							issues.push("The end date is in the future");
-						else if (startsOn && startsOn >= endsOn)
-							issues.push("The end date must follow the start date");
+						else if (startsOn && startsOn > endsOn)
+							issues.push("The end date is before the start date");
 						else if (
 							[
 								...residents.filter((l) => l.role === "owner"),
 								...(known ? (before.get(known.id) ?? []) : []),
 							].some(
-								(l) =>
-									isPerson(l.person) &&
-									(l.startsOn ?? "") < endsOn &&
-									(!l.endsOn || l.endsOn > (startsOn ?? "")),
+								(l) => isPerson(l.person) && overlaps(l, { startsOn, endsOn }),
 							)
 						)
 							issues.push(
@@ -574,7 +572,10 @@ export async function evaluate(
 									).value ?? "";
 								const to =
 									theirs === "former" ? readDate(r.ends, order).value : null;
-								return from < endsOn && (!to || to > (startsOn ?? ""));
+								return overlaps(
+									{ startsOn: from, endsOn: to },
+									{ startsOn, endsOn },
+								);
 							})
 						)
 							issues.push(

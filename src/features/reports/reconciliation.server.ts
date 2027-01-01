@@ -31,6 +31,7 @@ import {
 	stripePayouts,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
+import { feesOf, grossOf } from "../accounting/fees.server";
 import { openBook } from "../accounting/statement-book.server";
 import {
 	isOpen,
@@ -170,7 +171,11 @@ const reversed = alias(entries, "original_entry");
 // The register lines of an account, with what each one reverses. An opening
 // balance that was undone and its reversal leave nothing behind, so neither is
 // an opening nor activity the bank could show.
-async function registerLines(tx: Tx, where: SQL | undefined) {
+async function registerLines(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	where: SQL | undefined,
+) {
 	const rows = await tx
 		.select({
 			id: lines.id,
@@ -190,11 +195,18 @@ async function registerLines(tx: Tx, where: SQL | undefined) {
 		.from(lines)
 		.innerJoin(entries, eq(entries.id, lines.entryId))
 		.leftJoin(reversed, eq(reversed.id, entries.reversalOf))
-		.where(where)
+		.where(and(allowed, where))
 		.orderBy(asc(entries.accountingDate), asc(lines.id));
-	return rows.filter(
-		(r) => !(r.type === "opening" && r.undone) && r.corrects !== "opening",
+	const fees = await feesOf(
+		tx,
+		allowed,
+		rows.map((r) => r.id),
 	);
+	return rows
+		.filter(
+			(r) => !(r.type === "opening" && r.undone) && r.corrects !== "opening",
+		)
+		.map((r) => ({ ...r, kept: fees.get(r.id) }));
 }
 type Recorded = Awaited<ReturnType<typeof registerLines>>[number];
 const signed = (r: Recorded) => (r.side === "debit" ? r.amount : -r.amount);
@@ -207,6 +219,7 @@ const bookLine = (r: Recorded): BookLine => ({
 	party: "",
 	day: r.day,
 	reverses: r.reverses,
+	...(r.kept && !r.undone ? grossOf(r.amount, r.kept) : {}),
 });
 const latestClearances = (tx: Tx, allowed: SQL<boolean>) =>
 	tx
@@ -315,8 +328,8 @@ async function preview(
 	const linked = new Set(matches.flatMap((m) => m.lineIds));
 	const recorded = await registerLines(
 		tx,
+		allowed,
 		and(
-			allowed,
 			eq(lines.accountId, bank.accountId),
 			or(
 				lte(entries.accountingDate, endsOn),
@@ -519,8 +532,8 @@ async function settle(
 	const recorded = (
 		await registerLines(
 			tx,
+			allowed,
 			and(
-				allowed,
 				eq(lines.accountId, bank.accountId),
 				lte(entries.accountingDate, through),
 			),

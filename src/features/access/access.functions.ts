@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { AccountChange } from "./accounts.server";
-import { change } from "./permissions";
+import { change, presetApply, presetChange, presetUse } from "./permissions";
 
 export const accessContext = createServerFn({ method: "GET" }).handler(
 	async () => {
@@ -44,6 +44,40 @@ export const applyStandardRights = createServerFn({ method: "POST" })
 				await service.applyStandard(actor, data.expected);
 				return { ok: true };
 			}),
+		);
+	});
+
+export const savePreset = createServerFn({ method: "POST" })
+	.validator(presetChange)
+	.handler(async ({ data }) => {
+		const { presets, explain } = await import("./request.server");
+		return presets((service, database, actor) =>
+			explain(async () => {
+				await service.changePreset(database, actor, data);
+				return { ok: true };
+			}),
+		);
+	});
+export const reviewPreset = createServerFn({ method: "POST" })
+	.validator(presetUse)
+	.handler(async ({ data }) => {
+		const { presets, explain } = await import("./request.server");
+		return presets((service, database, actor) =>
+			explain(async () => ({
+				ok: true,
+				review: await service.previewPreset(database, actor, data),
+			})),
+		);
+	});
+export const grantPreset = createServerFn({ method: "POST" })
+	.validator(presetApply)
+	.handler(async ({ data }) => {
+		const { presets, explain } = await import("./request.server");
+		return presets((service, database, actor) =>
+			explain(async () => ({
+				ok: true,
+				done: await service.applyPreset(database, actor, data),
+			})),
 		);
 	});
 

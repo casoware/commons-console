@@ -535,7 +535,7 @@ describe("standard resident rights", () => {
 		const grant = {
 			kind: "grant" as const,
 			role: "owner" as const,
-			action: "documents.view" as const,
+			actions: ["documents.view" as const],
 			userId,
 		};
 		await expect(

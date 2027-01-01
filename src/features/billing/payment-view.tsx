@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { formatAmount } from "#/features/accounting/journal";
+import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { sortHomes } from "#/features/properties/address";
 import {
@@ -571,6 +571,8 @@ function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 export function Deposits({ books, save }: Screen) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
 	const [chosen, setChosen] = useState<string[]>([]);
+	const [fee, setFee] = useState("");
+	const [notice, setNotice] = useState("");
 	const waiting = books.receipts.filter(
 		(row) =>
 			!row.depositId &&
@@ -578,6 +580,10 @@ export function Deposits({ books, save }: Screen) {
 			!row.imported &&
 			["check", "cash", "external"].includes(row.kind),
 	);
+	const gross = total(
+		waiting.filter((r) => chosen.includes(r.id)).map((r) => r.amount),
+	);
+	const kept = fee.trim() ? parseAmount(fee) : 0;
 	return (
 		<>
 			<h2 className="font-semibold">
@@ -590,6 +596,11 @@ export function Deposits({ books, save }: Screen) {
 						event.preventDefault();
 						const form = event.currentTarget;
 						const fields = new FormData(form);
+						if (kept === null || kept >= gross)
+							return setNotice(
+								"Enter a processing fee that is less than the payments.",
+							);
+						setNotice("");
 						if (
 							await save({
 								action: "deposit",
@@ -598,9 +609,11 @@ export function Deposits({ books, save }: Screen) {
 								reference: value(fields, "reference"),
 								bankId: value(fields, "bankId"),
 								depositedOn: value(fields, "date"),
+								...(kept ? { feeCents: kept } : {}),
 							})
 						) {
 							setChosen([]);
+							setFee("");
 							form.reset();
 							setRequest(crypto.randomUUID());
 						}
@@ -655,16 +668,26 @@ export function Deposits({ books, save }: Screen) {
 								maxLength={160}
 							/>
 						</label>
+						<label>
+							Processing fee kept by a processor (USD)
+							<input
+								className={input}
+								inputMode="decimal"
+								value={fee}
+								placeholder="0.00"
+								onChange={(event) => setFee(event.target.value)}
+							/>
+						</label>
 					</div>
+					{!!kept && kept < gross && (
+						<p className="tabular-nums">
+							Payments {formatAmount(gross)} · processing fee{" "}
+							{formatAmount(kept)} · to the bank {formatAmount(gross - kept)}
+						</p>
+					)}
+					{notice && <p role="alert">{notice}</p>}
 					<button className={primary} type="submit" disabled={!chosen.length}>
-						Record deposit ·{" "}
-						{formatAmount(
-							total(
-								waiting
-									.filter((r) => chosen.includes(r.id))
-									.map((r) => r.amount),
-							),
-						)}
+						Record deposit · {formatAmount(Math.max(0, gross - (kept ?? 0)))}
 					</button>
 				</form>
 			)}
@@ -684,6 +707,12 @@ export function Deposits({ books, save }: Screen) {
 							{formatAmount(batch.totalCents)}
 							{batch.reversalId && " · Reversed"}
 						</h2>
+						{batch.fee > 0 && (
+							<p className="tabular-nums">
+								Processing fee {formatAmount(batch.fee)} · to the bank{" "}
+								{formatAmount(batch.totalCents - batch.fee)}
+							</p>
+						)}
 						{batch.reversalId && (
 							<p>
 								Reversed on {batch.reversedOn} by {batch.reversedBy} ·{" "}
@@ -738,8 +767,9 @@ export function Deposits({ books, save }: Screen) {
 							>
 								Use this when the batch was recorded in error, for example with
 								a wrong check, date or bank. It takes{" "}
-								{formatAmount(batch.totalCents)} back out of the bank register
-								and returns {formatAmount(free)} in {held.length - back.length}{" "}
+								{formatAmount(batch.totalCents - batch.fee)} back out of the
+								bank register and returns {formatAmount(free)} in{" "}
+								{held.length - back.length}{" "}
 								{held.length - back.length === 1 ? "payment" : "payments"} to
 								undeposited, selected for a new batch. What owners owe does not
 								change.{" "}

@@ -5,6 +5,7 @@ import { Amount } from "../accounting/statement-line-view";
 import { button, input, primary } from "../accounting/style";
 import { card, value } from "../billing/controls";
 import { EvidenceField } from "../documents/evidence-field";
+import { Fees } from "./fees-view";
 import { type Settlement, settlement, signedInput } from "./model";
 import { getSettlement } from "./reports.functions";
 import type { Workspace } from "./view";
@@ -166,6 +167,7 @@ export function SettleImported({
 							</button>
 						)}
 					</details>
+					<Fees rows={result.lines} />
 					{result.difference ? (
 						<p>
 							The register does not equal this balance, so nothing can be

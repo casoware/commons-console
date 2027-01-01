@@ -44,7 +44,7 @@ Files and the feed may cover the same days. A row that is already held is recogn
 
 Each bank line then needs one explanation. These actions are available under **Statements** and **Reconcile**:
 
-- **Match** it to one or more register entries whose signed amounts equal it.
+- **Match** it to one or more register entries whose signed amounts equal it. If a deposit is less than its entries, because a card or ACH service kept the difference, say so to record the [fee](#processing-fees) with the match.
 - **Record this** posts a bank fee, interest, a transfer between two registers or another income or expense. It needs both the post and correct grants. The entry uses the bank’s date, respects locked periods and is matched in the same transaction. A transfer also settles the other account’s line when it has arrived, and uses the earlier of the two dates. A line that is matched or recorded cannot be recorded again. When an unmatched entry with the same amount exists, confirm that this is a different event.
 - **Set aside** a line that is a copy, belongs to someone else or is a bank mistake, with a reason. It is not counted and can be restored until its period is reconciled.
 
@@ -68,6 +68,20 @@ The connection is encrypted using a key derived from the installation’s authen
    - the opening balance plus the bank lines to equal the closing balance exactly
    - the register balance, adjusted for outstanding items, to equal the closing balance exactly
 5. To correct a statement, reopen the latest reconciliation with approval and a reason. Reopen any overlapping financial lock first. Earlier versions remain available. Reopening restores prior manual clearance dates and keeps the matches, recorded entries and set-aside reasons. Reconcile the corrected period again.
+
+### Processing fees
+
+A card or ACH service often pays out less than the owners paid. Record the payments in full and what the service kept as an expense. Income is then not too low, and the deposit equals the bank to the cent.
+
+First choose the expense account for **Processor fees** of each fund under **Posting mappings**. Then enter the fee in one place:
+
+- with the deposit, under **Billing → Deposits**
+- with the bank line, when you match it to deposits that add up to more. The entry carries the date of the bank line. Undoing the match reverses it. So does reversing one of the deposits
+- with imported payments, in [Migration](MIGRATION-PREVIEWS.md#processing-fees), also long after the payments were imported
+
+Payments collected through the connected Stripe account bring their own fees and need none of this.
+
+A reconciliation lists **Deposits with a processing fee**: the payments, the fee and what went to the bank, for each deposit and in total. **Reports** has the same list for its dates.
 
 ### Settle imported history
 

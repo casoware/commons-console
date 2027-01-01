@@ -1,11 +1,21 @@
-import { and, eq, inArray, isNull, type SQLWrapper, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	ne,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 import { association } from "#/db/schema";
 import type { Actor } from "#/features/access/access-sql.server";
 import { changeFinance, logChange, modify } from "./finance.server";
-import { bankMatches } from "./finance-schema";
+import { bankMatches, processorFees } from "./finance-schema";
 import type { reverseSchema } from "./journal";
 import { reverseEntry } from "./journal.server";
+import { journalEntries as entries, journalLines as lines } from "./schema";
 import { AccountingError, type LedgerTransaction } from "./setup.server";
 
 // An opening balance that a completed reconciliation starts from, directly or
@@ -78,6 +88,32 @@ export async function releaseBankLines(
 	// A bank line matched to several entries loses them all, since the rest no
 	// longer add up to its amount.
 	for (const { id } of matches) {
+		// A processing fee recorded for the line belongs to what it was matched
+		// to, and is recorded again with the next match.
+		const fees = await tx
+			.selectDistinct({
+				id: entries.id,
+				day: entries.accountingDate,
+				reference: entries.reference,
+			})
+			.from(bankMatches)
+			.innerJoin(lines, eq(lines.id, bankMatches.lineId))
+			.innerJoin(entries, eq(entries.id, lines.entryId))
+			.innerJoin(processorFees, eq(processorFees.entryId, entries.id))
+			.where(
+				and(
+					active,
+					eq(bankMatches.transactionId, id),
+					isNotNull(bankMatches.recorded),
+					ne(entries.id, entryId),
+				),
+			);
+		for (const fee of fees)
+			await reverseEntry(tx, actor, {
+				entryId: fee.id,
+				accountingDate: fee.day,
+				reference: `Undo ${fee.reference}`.slice(0, 120),
+			});
 		await tx
 			.update(bankMatches)
 			.set({ releasedAt: new Date() })

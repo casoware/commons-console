@@ -53,13 +53,14 @@ A new installation sends mail only to its administrators. Before you invite anyb
 
 As administrator you can manage settings and access. Every other action has to be granted, to you too. Open **Offices and access**.
 
-1. Under **Grant one action**, choose a role, an account or office, and one action. Press **Grant access**. Times are in the association's time zone.
-2. For an office, first use **Create a position**, for example *Treasurer*. Then **Appoint a person** with a start and an end. Grant actions to the position, not the person.
-3. A person with a current office picks it under **Acting as** at the top of the screen. Personal grants and office grants are separate views.
+1. Use **Create a position**, for example *Treasurer*. Then **Appoint a person** with a start and an end.
+2. Press **Apply a preset** at the office, choose one and review what it would add. The presets are examples: compare them with your governing documents, and change them under **Office presets**. [Offices and rights](guide/offices.md) lists them.
+3. For a single right, or a right for a person, use **Grant rights**. Times are in the time zone of your device.
+4. A person with a current office picks it under **Acting as** at the top of the screen. Personal grants and office grants are separate views.
 
-When the term ends, the access ends. To cover an absence, use **Delegate one action temporarily**.
+When the term ends, the access ends. To cover an absence, use **Delegate one right temporarily**.
 
-The menu shows only the areas you have a grant for. These are the usual first grants:
+The menu shows only the areas you have a grant for. If you grant rights one by one, these are the usual first ones. The search in **Grant rights** finds them by these names:
 
 | To use | Grant |
 |---|---|

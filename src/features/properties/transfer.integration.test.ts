@@ -279,6 +279,37 @@ it("expires only the affected title, mandate, notice and financial access when a
 		expect(await bill(buyer)).toHaveLength(0);
 		expect(await bill(seller)).toHaveLength(0);
 		expect(await db.select().from(s.invoices)).toHaveLength(1);
+
+		// The buyer sells on the same day and keeps nothing.
+		const last = uid();
+		await db
+			.insert(s.people)
+			.values({ ...owner, id: last, email: `${last}@example.test` });
+		const [held] = (await db.select().from(s.propertyRelationships)).filter(
+			(r) => r.personId === incoming,
+		);
+		await confirmSale(
+			db,
+			a,
+			{
+				...input,
+				snapshot: (await previewSale(db, a, propertyId)).snapshot,
+				sellers: [held.id],
+				buyers: [last],
+			},
+			send,
+		);
+		expect(
+			(await db.select().from(s.propertyRelationships))
+				.filter((r) => r.propertyId === propertyId)
+				.map((r) => [r.personId, r.startsOn, r.endsOn])
+				.sort((x, y) => `${x[1]}${x[2]}`.localeCompare(`${y[1]}${y[2]}`)),
+		).toEqual([
+			[payerId, "2020-01-01", input.effective],
+			[incoming, input.effective, input.effective],
+			[last, input.effective, null],
+		]);
+		expect((await resident(db, buyer)).homes).toEqual([]);
 	} finally {
 		await pool.end();
 		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);

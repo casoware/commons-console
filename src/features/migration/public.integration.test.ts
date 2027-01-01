@@ -821,3 +821,85 @@ it("keeps the roster until another file adds to the older deeds", () =>
 		).apply();
 		expect(await listed()).toMatchObject({ pending: false });
 	}));
+
+it("adds somebody who held title for one day, and undoes it", () =>
+	association(async (kit) => {
+		await kit.addRoster(roster, layout);
+		const load = importer(kit);
+		await (await load(roll(2026), rollPlan)).apply();
+		await (
+			await load(
+				`Parcel,Recorded,Instrument,From,To,Type
+MH-01-01,2011-05-04,2011-77,BIRCH HOMES LLC,"DIAZ, JO",Deed
+MH-01-01,2020-03-01,2020-410,"DIAZ, JO",ALDER RELOCATION LLC,Deed
+MH-01-01,2020-03-01,2020-411,ALDER RELOCATION LLC,"RIVERA, ANA M",Deed
+`,
+				indexPlan,
+			)
+		).apply();
+		const { db, operator, act } = kit;
+		const actor = await operator([
+			"migration.manage",
+			"properties.view",
+			"properties.correct",
+			"properties.transfer",
+		]);
+		const [found] = (await readOwnership(db, actor)).changes;
+		expect(found.former).toMatchObject([
+			{ on: "2011-05-04", until: "2020-03-01" },
+			{ on: "2020-03-01", until: "2020-03-01" },
+		]);
+		const plan = options.parse({
+			sourceId: found.sourceId,
+			agreement: "Reviewed by the secretary",
+			plan: {
+				type: "titles",
+				homes: [
+					{
+						home: found.id,
+						transfer: found.last?.id,
+						ends: [],
+						starts: [],
+						past: found.former.map(({ like: _like, ...f }, i) => ({
+							...f,
+							kind: i ? "entity" : "individual",
+							match: null,
+						})),
+					},
+				],
+			},
+		});
+		const owners = async () =>
+			(await db.select().from(schema.propertyRelationships))
+				.filter((r) => r.propertyId === found.id)
+				.map((r) => [r.startsOn, r.endsOn])
+				.sort((a, b) => `${a}`.localeCompare(`${b}`));
+		const before = await owners();
+		const preview = await act({ kind: "rehearse", options: plan }, actor);
+		expect(preview).toMatchObject({ blockers: [] });
+		const applied = await act(
+			{
+				kind: "apply",
+				options: plan,
+				confirmation: {
+					snapshot: preview?.snapshot ?? "",
+					rows: 1,
+					debits: "0",
+					archived: "0",
+					attachments: 0,
+				},
+			},
+			actor,
+		);
+		expect(await owners()).toEqual([
+			["2011-05-04", "2020-03-01"],
+			["2020-03-01", null],
+			["2020-03-01", "2020-03-01"],
+		]);
+		expect((await readOwnership(db, actor)).changes).toEqual([]);
+		await act(
+			{ kind: "undo", id: applied?.id ?? "", reason: "Wrong deed" },
+			actor,
+		);
+		expect(await owners()).toEqual(before);
+	}));

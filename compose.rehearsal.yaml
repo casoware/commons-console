@@ -1,0 +1,91 @@
+# A copy of an installation, restored from a backup to check it. Started and
+# removed by scripts/restore-stack.sh. It has its own name, volumes and networks.
+# The app and the database sit on a network without a way out, so the copy cannot
+# send mail or reach a provider. Only the proxy can be opened, from this host.
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: rehearsal
+      POSTGRES_USER: rehearsal
+      POSTGRES_PASSWORD: ${REHEARSAL_DB_PASSWORD:?Start this with scripts/restore-stack.sh}
+    volumes: ["postgres-data:/var/lib/postgresql"]
+    networks: [inside]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rehearsal -d rehearsal"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    image: ${REHEARSAL_IMAGE:?Start this with scripts/restore-stack.sh}
+    pull_policy: never
+    init: true
+    stop_grace_period: 55s
+    volumes: ["private-files:/app/private"]
+    env_file: ["${REHEARSAL_ENV:?Start this with scripts/restore-stack.sh}"]
+    # These win over the saved file. Everything else is as it was.
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://rehearsal:${REHEARSAL_DB_PASSWORD}@postgres:5432/rehearsal
+      APP_ADDITIONAL_ORIGINS: https://127.0.0.1:${REHEARSAL_PORT:-3443}
+      OTEL_SDK_DISABLED: "true"
+    networks: [inside]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2.11.9-alpine
+    configs:
+      - source: proxy
+        target: /etc/caddy/Caddyfile
+    ports: ["127.0.0.1:${REHEARSAL_PORT:-3443}:443"]
+    networks: [inside, outside]
+    healthcheck:
+      test: ["CMD", "test", "-s", "/data/caddy/pki/authorities/local/root.crt"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      app:
+        condition: service_healthy
+
+configs:
+  proxy:
+    content: |
+      {
+        admin off
+        auto_https disable_redirects
+        skip_install_trust
+        default_sni 127.0.0.1
+      }
+      https://127.0.0.1 {
+        tls internal
+        reverse_proxy app:3000
+      }
+
+networks:
+  inside:
+    internal: true
+    ipam:
+      config: [{ subnet: "${REHEARSAL_SUBNET:-172.31.250.0/28}" }]
+  outside:
+    ipam:
+      config: [{ subnet: "${REHEARSAL_PROXY_SUBNET:-172.31.250.16/28}" }]
+
+volumes:
+  postgres-data:
+  private-files:

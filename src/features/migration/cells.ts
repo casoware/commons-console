@@ -233,6 +233,13 @@ export function readCents(text: string): {
 export const given = (text: string) =>
 	/^(?:-+|n\/?a|none|null)$/i.test(text.trim()) ? "" : text;
 
+// A fee as the file states it. Some exports show it as money out.
+export function readFee(text: string) {
+	if (!given(text)) return 0;
+	const { value } = readCents(text);
+	return value === null ? null : Number(value < 0n ? -value : value);
+}
+
 const dateFields = [
 	"starts",
 	"ends",
@@ -251,6 +258,7 @@ const moneyFields = [
 	"open",
 	"inflow",
 	"outflow",
+	"fee",
 	"price",
 	"assessed",
 ];

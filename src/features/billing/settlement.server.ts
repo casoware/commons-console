@@ -10,6 +10,8 @@ import type { LineInput } from "#/features/accounting/journal";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
 import type { Actor as Officer } from "../access/access-sql.server";
 import { releaseBankLines } from "../accounting/corrections.server";
+import { shareFee } from "../accounting/fees";
+import { feesOf, linkFees } from "../accounting/fees.server";
 import type { Poster as Actor } from "../accounting/poster.server";
 import {
 	authorize,
@@ -254,6 +256,20 @@ export async function allocateReceipt(
 	return input.id;
 }
 
+async function depositFee(tx: Tx, allowed: SQL<boolean>, entryId: string) {
+	const lines = await tx
+		.select({ id: journalLines.id })
+		.from(journalLines)
+		.where(and(allowed, eq(journalLines.entryId, entryId)));
+	const fees = await feesOf(
+		tx,
+		allowed,
+		lines.map((l) => l.id),
+	);
+	// A fee matched to the bank later has an entry of its own.
+	return total([...fees.values()].map((f) => f.within));
+}
+
 export async function deposit(
 	tx: Tx,
 	actor: Actor,
@@ -276,6 +292,7 @@ export async function deposit(
 		.select()
 		.from(deposits)
 		.where(and(allowed, eq(deposits.id, input.id)));
+	const fee = input.feeCents ?? 0;
 	if (batch) {
 		const all = await tx
 			.select()
@@ -286,7 +303,8 @@ export async function deposit(
 				all.length === rows.length &&
 				batch.reference === input.reference &&
 				batch.depositedOn === input.depositedOn &&
-				batch.bankId === input.bankId,
+				batch.bankId === input.bankId &&
+				(await depositFee(tx, allowed, batch.entryId)) === fee,
 		);
 		return;
 	}
@@ -308,16 +326,40 @@ export async function deposit(
 		rows.map((row) => row.entryId),
 		"undeposited",
 	);
-	const lines: LineInput[] = [];
-	for (const fundId of new Set(rows.map((row) => row.fundId))) {
-		const cents = total(
+	const held = [...new Set(rows.map((row) => row.fundId))].map((fundId) => ({
+		fundId,
+		cents: total(
 			rows.filter((r) => r.fundId === fundId).map((row) => row.amount),
-		);
-		lines.push(
-			{ fundId, cents, side: "debit", accountId: bank.accountId },
-			{ fundId, cents, side: "credit", purpose: "undeposited" },
-		);
-	}
+		),
+	}));
+	// Each fund bears the fee of its own payments.
+	const kept = shareFee(
+		fee,
+		held.map((r) => r.cents),
+	);
+	requireBilling(
+		held.every((r, i) => r.cents > kept[i]),
+		"The processing fee must be less than the payments of each fund.",
+	);
+	const lines = held.flatMap(({ fundId, cents }, i): LineInput[] => [
+		{
+			fundId,
+			cents: cents - kept[i],
+			side: "debit",
+			accountId: bank.accountId,
+		},
+		...(kept[i]
+			? [
+					{
+						fundId,
+						cents: kept[i],
+						side: "debit" as const,
+						purpose: "processorFees" as const,
+					},
+				]
+			: []),
+		{ fundId, cents, side: "credit", purpose: "undeposited" },
+	]);
 	const entry = await postEntry(tx, actor, {
 		kind: "source",
 		sourceType: "deposit",
@@ -327,6 +369,23 @@ export async function deposit(
 		currency: "USD",
 		lines,
 	});
+	await linkFees(
+		tx,
+		allowed,
+		held.flatMap(({ fundId }, i) =>
+			kept[i]
+				? [
+						{
+							deposit: entry.id,
+							account: bank.accountId,
+							fund: fundId,
+							entry: entry.id,
+							cents: kept[i],
+						},
+					]
+				: [],
+		),
+	);
 	const result =
 		await tx.execute(sql`insert into ${deposits} (id,bank_id,deposited_on,reference,total_cents,entry_id,actor_id,office_id)
  select ${input.id},${bank.id},${input.depositedOn},${input.reference},${total(rows.map((r) => r.amount))},${entry.id},${actor.userId},${actor.officeId ?? null} where ${allowed}`);

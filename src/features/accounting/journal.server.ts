@@ -19,7 +19,7 @@ import {
 	visibleVersion,
 } from "#/features/documents/publications.server";
 import {
-	appendAuditEvent,
+	appendAuditEvents,
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
@@ -42,8 +42,8 @@ import type { Purpose } from "./setup";
 import {
 	AccountingError,
 	type LedgerTransaction,
-	requireOpenPeriod,
-	resolvePostingSetup,
+	requireOpenPeriods,
+	resolvePostingSetups,
 } from "./setup.server";
 
 type Tx = LedgerTransaction;
@@ -51,163 +51,267 @@ type Entry = z.infer<typeof entrySchema>;
 type Snapshot = Omit<typeof lines.$inferInsert, "entryId" | "position" | "id">;
 const unavailable = "Posting unavailable. Check your access and try again.";
 
-async function resolveLines(tx: Tx, permitted: SQL<boolean>, input: Entry) {
-	const manualIds = input.lines.flatMap((line) =>
-		line.accountId ? [line.accountId] : [],
+type Item = {
+	input: Entry;
+	reversalOf?: string;
+	recurringFrom?: string;
+	original?: Snapshot[];
+};
+
+async function resolveLines(tx: Tx, permitted: SQL<boolean>, inputs: Entry[]) {
+	const wanted = inputs.flatMap((input) => input.lines);
+	if (!wanted.length) return () => [];
+	const manualIds = new Set(
+		wanted.flatMap((line) => (line.accountId ? [line.accountId] : [])),
 	);
-	const accounts = await tx
-		.select()
-		.from(ledgerAccounts)
-		.where(
-			and(
-				permitted,
-				eq(ledgerAccounts.active, true),
-				inArray(ledgerAccounts.id, manualIds),
-			),
-		);
+	const accounts = manualIds.size
+		? await tx
+				.select()
+				.from(ledgerAccounts)
+				.where(
+					and(
+						permitted,
+						eq(ledgerAccounts.active, true),
+						inArray(ledgerAccounts.id, [...manualIds]),
+					),
+				)
+		: [];
 	const explicit = new Map(accounts.map((a) => [a.id, a]));
-	const setups = new Map<
-		string,
-		Awaited<ReturnType<typeof resolvePostingSetup>>
-	>();
-	for (const fundId of new Set(input.lines.map((line) => line.fundId))) {
-		const required = new Set<Purpose>();
-		for (const line of input.lines)
-			if (line.fundId === fundId && line.purpose) required.add(line.purpose);
-		setups.set(
-			fundId,
-			await resolvePostingSetup(tx, permitted, input.accountingDate, fundId, [
-				...required,
-			]),
-		);
+	const required = new Map<string, Set<Purpose>>();
+	for (const line of wanted) {
+		const purposes = required.get(line.fundId) ?? new Set();
+		if (line.purpose) purposes.add(line.purpose);
+		required.set(line.fundId, purposes);
 	}
-	return input.lines.map((line): Snapshot => {
-		const setup = setups.get(line.fundId);
-		const account = line.purpose
-			? setup?.accounts.get(line.purpose)
-			: explicit.get(line.accountId ?? "");
-		if (!setup || !account)
-			throw new AccountingError("Choose active accounts for all lines.");
-		return {
-			...line,
-			accountId: account.id,
-			accountCode: account.code,
-			accountName: account.name,
-			fundCode: setup.fund.code,
-			fundName: setup.fund.name,
-		};
-	});
+	const setups = await resolvePostingSetups(tx, permitted, required);
+	return (input: Entry) =>
+		input.lines.map((line): Snapshot => {
+			const setup = setups.get(line.fundId);
+			const account = line.purpose
+				? setup?.accounts.get(line.purpose)
+				: explicit.get(line.accountId ?? "");
+			if (!setup || !account)
+				throw new AccountingError("Choose active accounts for all lines.");
+			return {
+				...line,
+				accountId: account.id,
+				accountCode: account.code,
+				accountName: account.name,
+				fundCode: setup.fund.code,
+				fundName: setup.fund.name,
+			};
+		});
 }
 
-async function replay(
-	tx: Tx,
-	permitted: SQL<boolean>,
-	input: Entry,
-	fingerprint: string,
-) {
-	const [prior] = await tx
-		.select({ id: entries.id, fingerprint: entries.fingerprint })
+const digestOf = (input: Entry) =>
+	createHash("sha256").update(JSON.stringify(input)).digest("hex");
+const sourceOf = (input: Pick<Entry, "sourceType" | "sourceId">) =>
+	JSON.stringify([input.sourceType, input.sourceId]);
+
+// Entries that an earlier attempt already posted, by their source.
+async function replays(tx: Tx, permitted: SQL<boolean>, inputs: Entry[]) {
+	const rows = await tx
+		.select({
+			id: entries.id,
+			sourceType: entries.sourceType,
+			sourceId: entries.sourceId,
+			fingerprint: entries.fingerprint,
+		})
 		.from(entries)
 		.where(
 			and(
 				permitted,
-				eq(entries.sourceType, input.sourceType),
-				eq(entries.sourceId, input.sourceId),
+				sql`(${entries.sourceType},${entries.sourceId}) in (select * from unnest(${sql.param(inputs.map((i) => i.sourceType))}::text[],${sql.param(inputs.map((i) => i.sourceId))}::text[]))`,
 			),
 		);
-	if (!prior) return null;
-	if (prior.fingerprint !== fingerprint)
-		throw new AccountingError("This source already has a different posting.");
-	return { id: prior.id, replayed: true };
+	const found = new Map(rows.map((row) => [sourceOf(row), row]));
+	for (const input of inputs) {
+		const prior = found.get(sourceOf(input));
+		if (prior && prior.fingerprint !== digestOf(input))
+			throw new AccountingError("This source already has a different posting.");
+	}
+	return found;
 }
 
-async function writeEntry(
-	tx: Tx,
-	actor: Poster,
-	input: Entry,
-	options: {
-		reversalOf?: string;
-		recurringFrom?: string;
-		original?: Snapshot[];
-	} = {},
-) {
-	const permitted = permittedFor(
-		actor,
-		input.kind === "adjustment" || input.kind === "reversal"
-			? "accounting.correct"
-			: "accounting.post",
+// Posts any number of entries with the same few statements.
+async function writeEntries(tx: Tx, actor: Poster, items: Item[]) {
+	if (!items.length) return [];
+	const kinds = new Set(
+		items.map(({ input }) =>
+			input.kind === "adjustment" || input.kind === "reversal"
+				? "accounting.correct"
+				: "accounting.post",
+		),
 	);
-	const invalid = balanceError(input.lines);
-	if (invalid) throw new AccountingError(invalid);
-	const fingerprint = createHash("sha256")
-		.update(JSON.stringify(input))
-		.digest("hex");
-	const prior = await replay(tx, permitted, input, fingerprint);
-	if (prior) return prior;
-	const period = await requireOpenPeriod(tx, permitted, input.accountingDate);
-	const snapshots =
-		options.original ?? (await resolveLines(tx, permitted, input));
-	const evidence = input.evidenceVersionId;
-	const evidenceAllowed = evidence
-		? sql`exists(select 1 from ${documentVersions} where ${documentVersions.id}=${evidence} and ${"sessionId" in actor ? attachable(actor, "journal") : sql`false`})`
-		: sql`true`;
-
-	const {
-		rows: [entry],
-	} = await tx.execute<{ id: string }>(sql`
+	const permitted = sql<boolean>`(${sql.join(
+		[...kinds].map((action) => permittedFor(actor, action)),
+		sql` and `,
+	)})`;
+	for (const { input } of items) {
+		const invalid = balanceError(input.lines);
+		if (invalid) throw new AccountingError(invalid);
+	}
+	const prior = await replays(
+		tx,
+		permitted,
+		items.map((item) => item.input),
+	);
+	const fresh = items.filter((item) => !prior.has(sourceOf(item.input)));
+	const posted = new Map<string, string>();
+	if (fresh.length) {
+		const periods = await requireOpenPeriods(
+			tx,
+			permitted,
+			fresh.map((item) => item.input.accountingDate),
+		);
+		const resolve = await resolveLines(
+			tx,
+			permitted,
+			fresh.flatMap((item) => (item.original ? [] : [item.input])),
+		);
+		const rows = fresh.map((item) => ({
+			...item,
+			key: sourceOf(item.input),
+			period: periods.get(item.input.accountingDate)?.id,
+			snapshots: item.original ?? resolve(item.input),
+		}));
+		const evidence = rows.some((r) => r.input.evidenceVersionId)
+			? sql`(x.evidence_version_id is null or exists(select 1 from ${documentVersions} where ${documentVersions.id}=x.evidence_version_id and ${"sessionId" in actor ? attachable(actor, "journal") : sql`false`}))`
+			: sql`true`;
+		const { rows: saved } = await tx.execute<{
+			id: string;
+			source_type: string;
+			source_id: string;
+		}>(sql`
  insert into ${entries}
  (source_type,source_id,fingerprint,line_count,kind,currency,period_id,accounting_date,service_date,payment_date,import_date,
  reference,memo,evidence_version_id,reversal_of,recurring_from,frequency,actor_id,office_id)
- select ${input.sourceType},${input.sourceId},${fingerprint},${snapshots.length},${input.kind},${input.currency},${period.id},
- ${input.accountingDate},${input.serviceDate ?? null},${input.paymentDate ?? null},${input.importDate ?? null},${input.reference},
- ${input.memo ?? null},${evidence ?? null},${options.reversalOf ?? null},${options.recurringFrom ?? null},${input.frequency ?? null},${actor.userId},${actor.officeId ?? null}
- where ${permitted} and ${evidenceAllowed}
- on conflict do nothing returning id`);
-	if (!entry) {
-		const existing = await replay(tx, permitted, input, fingerprint);
-		if (existing) return existing;
-		throw new AccountingError("Check access to the entry and its evidence.");
-	}
-
-	const rows = snapshots.map(
-		(
-			line,
-			index,
-		) => sql`(${index + 1}::integer,${line.fundId}::uuid,${line.fundCode},${line.fundName},
- ${line.accountId}::uuid,${line.accountCode},${line.accountName},${line.purpose ?? null},${line.side},${line.cents}::bigint,
- ${line.propertyId ?? null}::uuid,${line.payerId ?? null}::uuid,${line.vendorId ?? null}::uuid,${line.memo ?? null})`,
-	);
-	const result = await tx.execute(sql`insert into ${lines}
- (entry_id,position,fund_id,fund_code,fund_name,account_id,account_code,account_name,purpose,side,cents,property_id,payer_id,vendor_id,memo)
- select ${entry.id},items.* from (values ${sql.join(rows, sql`,`)}) items where ${permitted}`);
-	if (result.rowCount !== snapshots.length)
-		throw new AccountingError(unavailable);
-	await appendAuditEvent(tx, {
-		actor: createAuditActor("user", actor.userId),
-		action: "accounting.journal.post",
-		subject: createAuditSubject("entry", entry.id),
-		outcome: "success",
-		metadata: {
-			officeId: actor.officeId ?? null,
+ select x.source_type,x.source_id,x.fingerprint,x.line_count,x.kind,x.currency,x.period_id,x.accounting_date,x.service_date,x.payment_date,x.import_date,
+ x.reference,x.memo,x.evidence_version_id,x.reversal_of,x.recurring_from,x.frequency,${actor.userId},${actor.officeId ?? null}::uuid
+ from jsonb_to_recordset(${JSON.stringify(
+		rows.map(({ input, period, snapshots, reversalOf, recurringFrom }) => ({
+			source_type: input.sourceType,
+			source_id: input.sourceId,
+			fingerprint: digestOf(input),
+			line_count: snapshots.length,
 			kind: input.kind,
-			periodId: period.id,
-			lineCount: snapshots.length,
-			reversalOf: options.reversalOf ?? null,
-		},
+			currency: input.currency,
+			period_id: period,
+			accounting_date: input.accountingDate,
+			service_date: input.serviceDate,
+			payment_date: input.paymentDate,
+			import_date: input.importDate,
+			reference: input.reference,
+			memo: input.memo,
+			evidence_version_id: input.evidenceVersionId,
+			reversal_of: reversalOf,
+			recurring_from: recurringFrom,
+			frequency: input.frequency,
+		})),
+ )}::jsonb) x(source_type text,source_id text,fingerprint text,line_count integer,kind text,currency text,period_id uuid,
+ accounting_date date,service_date date,payment_date date,import_date date,reference text,memo text,evidence_version_id uuid,reversal_of uuid,recurring_from uuid,frequency text)
+ where ${permitted} and ${evidence}
+ on conflict do nothing returning id,source_type,source_id`);
+		for (const row of saved)
+			posted.set(
+				sourceOf({ sourceType: row.source_type, sourceId: row.source_id }),
+				row.id,
+			);
+		const missed = rows.filter((row) => !posted.has(row.key));
+		if (missed.length) {
+			// Another request may have posted the same source meanwhile.
+			const existing = await replays(
+				tx,
+				permitted,
+				missed.map((row) => row.input),
+			);
+			if (existing.size !== missed.length)
+				throw new AccountingError(
+					"Check access to the entry and its evidence.",
+				);
+			for (const [key, row] of existing) prior.set(key, row);
+		}
+		const written = rows.filter((row) => posted.has(row.key));
+		const lineRows = written.flatMap((row) =>
+			row.snapshots.map((line, index) => ({
+				entry_id: posted.get(row.key),
+				position: index + 1,
+				fund_id: line.fundId,
+				fund_code: line.fundCode,
+				fund_name: line.fundName,
+				account_id: line.accountId,
+				account_code: line.accountCode,
+				account_name: line.accountName,
+				purpose: line.purpose,
+				side: line.side,
+				cents: line.cents,
+				property_id: line.propertyId,
+				payer_id: line.payerId,
+				vendor_id: line.vendorId,
+				memo: line.memo,
+			})),
+		);
+		if (lineRows.length) {
+			const result = await tx.execute(sql`insert into ${lines}
+ (entry_id,position,fund_id,fund_code,fund_name,account_id,account_code,account_name,purpose,side,cents,property_id,payer_id,vendor_id,memo)
+ select x.* from jsonb_to_recordset(${JSON.stringify(lineRows)}::jsonb) x(entry_id uuid,position integer,fund_id uuid,fund_code text,fund_name text,
+ account_id uuid,account_code text,account_name text,purpose text,side text,cents bigint,property_id uuid,payer_id uuid,vendor_id uuid,memo text) where ${permitted}`);
+			if (result.rowCount !== lineRows.length)
+				throw new AccountingError(unavailable);
+			await appendAuditEvents(
+				tx,
+				written.map(({ key, input, period, snapshots, reversalOf }) => ({
+					actor: createAuditActor("user", actor.userId),
+					action: "accounting.journal.post",
+					subject: createAuditSubject("entry", posted.get(key) ?? ""),
+					outcome: "success",
+					metadata: {
+						officeId: actor.officeId ?? null,
+						kind: input.kind,
+						periodId: period ?? null,
+						lineCount: snapshots.length,
+						reversalOf: reversalOf ?? null,
+					},
+				})),
+			);
+		}
+	}
+	return items.map(({ input }) => {
+		const key = sourceOf(input);
+		const id = posted.get(key);
+		if (id) return { id, replayed: false };
+		const earlier = prior.get(key);
+		if (!earlier) throw new AccountingError(unavailable);
+		return { id: earlier.id, replayed: true };
 	});
-	return { id: entry.id, replayed: false };
 }
+const writeEntry = async (
+	tx: Tx,
+	actor: Poster,
+	input: Entry,
+	options: Omit<Item, "input"> = {},
+) => (await writeEntries(tx, actor, [{ input, ...options }]))[0];
 
 // Source modules authorize their own records and call this in the same transaction.
 // The journal rechecks the actor's posting permission, including on a retry.
 export async function postEntry(tx: Tx, actor: Poster, input: EntryInput) {
-	const parsed = entrySchema.parse(input);
+	return (await postEntries(tx, actor, [input]))[0];
+}
+// The same for many records, such as the rows of an import. Each needs a source
+// of its own.
+export async function postEntries(tx: Tx, actor: Poster, inputs: EntryInput[]) {
+	const items = inputs.map((input) => ({ input: entrySchema.parse(input) }));
 	if (
-		parsed.kind === "reversal" ||
-		["reversal", "occurrence"].includes(parsed.sourceType)
+		items.some(
+			({ input }) =>
+				input.kind === "reversal" ||
+				["reversal", "occurrence"].includes(input.sourceType),
+		)
 	)
 		throw new AccountingError("Use the linked entry action.");
-	return writeEntry(tx, actor, parsed);
+	if (new Set(items.map(({ input }) => sourceOf(input))).size !== items.length)
+		throw new AccountingError("Each posting needs its own source.");
+	return writeEntries(tx, actor, items);
 }
 
 async function original(tx: Tx, actor: Poster, id: string, permission: string) {
@@ -349,13 +453,8 @@ export async function repeatEntry(
 		})),
 	});
 	if (accountingDate !== due) {
-		const previous = await replay(
-			tx,
-			permitted,
-			input,
-			createHash("sha256").update(JSON.stringify(input)).digest("hex"),
-		);
-		if (previous) return previous;
+		const [previous] = (await replays(tx, permitted, [input])).values();
+		if (previous) return { id: previous.id, replayed: true };
 		throw new AccountingError("Review the next scheduled date and try again.");
 	}
 	return writeEntry(tx, actor, input, { recurringFrom: entry.id });

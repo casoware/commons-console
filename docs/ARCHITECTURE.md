@@ -18,7 +18,9 @@ Include `can(actor, "properties.view", { propertyId: properties.id })` or the co
 
 Queue handlers import the SQL helpers from `src/features/access/access-sql.server.ts` without loading Start. Only trusted handlers use `canQueued({userId, officeId}, action, scope)` with the original actor and office persisted by the authorized enqueue operation. Apply it again at execution and before delivery. Never accept a job actor from a public request. For visitors, `publicSiteEnabled()` only enables site access. Public content still requires an approved release.
 
-Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights.
+Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights. Give each new action its words and area in `src/features/access/rights.ts`. The type check fails without them.
+
+An office preset (`office_preset`) is only a list of actions to copy. Applying one writes ordinary dated grants through the same checks, so changing or deleting a preset changes no access. The review returns a digest of the preset, the office and its grants. Applying locks the register and refuses if the digest no longer matches. A grant adds only the time that no live grant covers yet.
 
 ### Standard resident rights
 

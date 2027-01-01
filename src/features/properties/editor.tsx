@@ -375,6 +375,11 @@ export function Editor({
 								name="endsOn"
 								required={action === "endRelationship"}
 							/>
+							{(relationship?.role ?? role) === "owner" && (
+								<span className="text-sm text-muted-foreground">
+									For a home bought and sold on one day, enter the start date.
+								</span>
+							)}
 						</label>
 					)}
 					{action === "addRecord" && (

@@ -84,7 +84,7 @@ If one deed covers two homes of two neighbors, each owner is suggested only for 
 
 ### Two deeds of one day
 
-A builder can buy and sell a home on the same day. The deeds are put in order by who sold to whom, then by their numbers, then by the closing dates. If all of that says nothing, the home is listed under **Order of deeds and names**, and no change of owners is suggested. Put the earliest deed first with **Earlier** and **Later** and press **Save this order**. You can change the order later on the home. A new deed of the same day asks again.
+A builder can buy and sell a home on the same day. The deeds are put in order by who sold to whom, then by their numbers, then by the closing dates. If all of that says nothing, the home is listed under **Order of deeds and names**, and no change of owners is suggested. Put the earliest deed first with **Earlier** and **Later** and press **Save this order**. You can change the order later on the home. The buyer in between is offered as a former owner for that one day. A new deed of the same day asks again.
 
 ### One person, several spellings
 
