@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { SQLWrapper } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
 	attempts,
@@ -135,6 +135,105 @@ async function review(tx: Tx, a: Actor, id: string) {
 export function previewSale(db: Database, a: Actor, id: string) {
 	return db.transaction((tx) => review(tx, a, id));
 }
+// Ends relationships on the day the home changed hands, with everything that
+// rests on them: sign-in rights, invitations, the billing recipient, automatic
+// payments, repeated invoices and notices not yet sent. Returns the billing
+// recipients it removed.
+export async function endOwnership(
+	tx: Tx,
+	actorId: string,
+	permit: SQL<boolean>,
+	propertyId: string,
+	ended: readonly { id: string; personId: string | null }[],
+	day: string,
+) {
+	const endedIds = ended.map((row) => row.id);
+	const affected = ended.map((r) => r.personId).filter((p): p is string => !!p);
+	const retired = await tx
+		.update(links)
+		.set({ endsOn: day })
+		.where(
+			and(
+				permit,
+				eq(links.propertyId, propertyId),
+				inArray(links.id, endedIds),
+				currentLink,
+			),
+		)
+		.returning({ id: links.id });
+	ensure(retired.length === ended.length);
+	for (const row of ended) await endAccess(tx, row.id, day);
+	const departed = await tx
+		.update(invitations)
+		.set({ revokedAt: new Date(), revokedBy: actorId })
+		.where(
+			and(
+				permit,
+				inArray(invitations.relationshipId, endedIds),
+				isNull(invitations.revokedAt),
+			),
+		)
+		.returning({ id: invitations.userId });
+	if (departed.length)
+		await tx
+			.update(grants)
+			.set({ revokedAt: new Date() })
+			.where(
+				and(
+					permit,
+					eq(grants.propertyId, propertyId),
+					inArray(grants.role, ["resident", "owner"]),
+					inArray(
+						grants.userId,
+						departed.map((r) => r.id),
+					),
+					isNull(grants.revokedAt),
+					sql`not exists(select 1 from home_invitation i join property_relationship h on h.id=i.relationship_id where i.user_id=${grants.userId} and h.property_id=${propertyId} and i.approved_at is not null and i.revoked_at is null and h.starts_on<=${today} and (h.ends_on is null or h.ends_on>${today}))`,
+				),
+			);
+	const contacts = await tx
+		.delete(deliveryContacts)
+		.where(and(permit, inArray(deliveryContacts.relationshipId, endedIds)))
+		.returning();
+	await tx
+		.update(mandates)
+		.set({ cancelledAt: new Date() })
+		.where(
+			and(
+				permit,
+				eq(mandates.propertyId, propertyId),
+				inArray(mandates.relationshipId, endedIds),
+				isNull(mandates.cancelledAt),
+			),
+		);
+	await tx
+		.update(invoiceRecurrences)
+		.set({ stoppedAt: new Date() })
+		.where(
+			and(
+				permit,
+				isNull(invoiceRecurrences.stoppedAt),
+				sql`exists(select 1 from ${invoices} where ${invoices.id}=${invoiceRecurrences.invoiceId} and ${invoices.propertyId}=${propertyId} and ${inArray(invoices.payerId, affected)})`,
+			),
+		);
+	// A notice addressed to a person is still deliverable through another eligible lot.
+	await tx
+		.update(noticeDeliveries)
+		.set({
+			status: "skipped",
+			reason: "Relationship ended",
+			updatedAt: new Date(),
+		})
+		.where(
+			and(
+				permit,
+				inArray(noticeDeliveries.personId, affected),
+				inArray(noticeDeliveries.status, ["queued", "held", "postal"]),
+				sql`not exists(select 1 from ${notices} join ${people} on ${people.id}=${noticeDeliveries.personId} where ${notices.id}=${noticeDeliveries.noticeId} and ${target})`,
+			),
+		);
+	return contacts;
+}
 export async function confirmSale(
 	db: Database,
 	a: Actor,
@@ -213,91 +312,7 @@ export async function confirmSale(
 			})
 			.returning({ id: sales.id });
 		const endedIds = ended.map((row) => row.id);
-		const affected = ended
-			.map((r) => r.personId)
-			.filter((p): p is string => !!p);
-		const retired = await tx
-			.update(links)
-			.set({ endsOn: effective })
-			.where(
-				and(
-					permit,
-					eq(links.propertyId, id),
-					inArray(links.id, endedIds),
-					currentLink,
-				),
-			)
-			.returning({ id: links.id });
-		ensure(retired.length === ended.length);
-		for (const row of ended) await endAccess(tx, row.id, effective);
-		const departed = await tx
-			.update(invitations)
-			.set({ revokedAt: new Date(), revokedBy: a.userId })
-			.where(
-				and(
-					permit,
-					inArray(invitations.relationshipId, endedIds),
-					isNull(invitations.revokedAt),
-				),
-			)
-			.returning({ id: invitations.userId });
-		if (departed.length)
-			await tx
-				.update(grants)
-				.set({ revokedAt: new Date() })
-				.where(
-					and(
-						permit,
-						eq(grants.propertyId, id),
-						inArray(grants.role, ["resident", "owner"]),
-						inArray(
-							grants.userId,
-							departed.map((r) => r.id),
-						),
-						isNull(grants.revokedAt),
-						sql`not exists(select 1 from home_invitation i join property_relationship h on h.id=i.relationship_id where i.user_id=${grants.userId} and h.property_id=${id} and i.approved_at is not null and i.revoked_at is null and h.starts_on<=${today} and (h.ends_on is null or h.ends_on>${today}))`,
-					),
-				);
-		await tx
-			.delete(deliveryContacts)
-			.where(and(permit, inArray(deliveryContacts.relationshipId, endedIds)));
-		await tx
-			.update(mandates)
-			.set({ cancelledAt: new Date() })
-			.where(
-				and(
-					permit,
-					eq(mandates.propertyId, id),
-					inArray(mandates.relationshipId, endedIds),
-					isNull(mandates.cancelledAt),
-				),
-			);
-		await tx
-			.update(invoiceRecurrences)
-			.set({ stoppedAt: new Date() })
-			.where(
-				and(
-					permit,
-					isNull(invoiceRecurrences.stoppedAt),
-					sql`exists(select 1 from ${invoices} where ${invoices.id}=${invoiceRecurrences.invoiceId} and ${invoices.propertyId}=${id} and ${inArray(invoices.payerId, affected)})`,
-				),
-			);
-		// A notice addressed to a person is still deliverable through another eligible lot.
-		await tx
-			.update(noticeDeliveries)
-			.set({
-				status: "skipped",
-				reason: "Relationship ended",
-				updatedAt: new Date(),
-			})
-			.where(
-				and(
-					permit,
-					inArray(noticeDeliveries.personId, affected),
-					inArray(noticeDeliveries.status, ["queued", "held", "postal"]),
-					sql`not exists(select 1 from ${notices} join ${people} on ${people.id}=${noticeDeliveries.personId} where ${notices.id}=${noticeDeliveries.noticeId} and ${target})`,
-				),
-			);
+		await endOwnership(tx, a.userId, permit, id, ended, effective);
 		const newOwners = incoming.map((person) => ({
 			id: randomUUID(),
 			personId: person.id,

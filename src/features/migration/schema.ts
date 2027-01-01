@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { offices, user } from "#/db/schema";
 import type { Controls, Decision, Layout } from "./input";
+import type { Preset } from "./public-model";
 
 const author = () => ({
 	actorId: text("actor_id")
@@ -83,6 +84,23 @@ export const rosterDecisions = pgTable(
 		uniqueIndex("roster_decision_revision").on(t.previewId, t.revision),
 		index("roster_decision_actor").on(t.actorId),
 	],
+);
+
+// A mapping somebody named, to read the next file of the same kind. Columns are
+// kept with their headings, so a file whose columns moved still fits.
+export const importPresets = pgTable(
+	"import_preset",
+	{
+		id: id(),
+		...author(),
+		name: text("name").notNull(),
+		use: text("use").notNull(),
+		preset: jsonb("preset").$type<Preset>().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [uniqueIndex("import_preset_name").on(t.use, sql`lower(${t.name})`)],
 );
 
 import {

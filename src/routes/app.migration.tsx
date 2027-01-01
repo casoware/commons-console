@@ -16,6 +16,8 @@ import {
 	migrationData,
 	runHistory,
 } from "#/features/migration/migration.functions";
+import { PublicForm } from "#/features/migration/public-form";
+import { type PublicUse, publicUses } from "#/features/migration/public-model";
 import { AccountsForm, RecordsForm } from "#/features/migration/records-form";
 import { type Act, RosterBatch } from "#/features/migration/rehearsal";
 import { RosterForm } from "#/features/migration/roster-form";
@@ -262,23 +264,30 @@ function Migration() {
 						>
 							Download original
 						</a>
-						<fieldset className="flex min-w-0 flex-wrap gap-2">
-							<legend className="mb-1">This file holds</legend>
-							{(Object.keys(uses) as Use[]).map((value) => (
-								<button
-									key={value}
-									type="button"
-									aria-pressed={use === value}
-									className={use === value ? primary : button}
-									onClick={() => {
-										setUse(value);
-										setPreview(undefined);
-									}}
-								>
-									{uses[value]}
-								</button>
-							))}
-						</fieldset>
+						{[
+							{ title: "From an earlier system", ours: false },
+							{ title: "From a public office", ours: true },
+						].map(({ title, ours }) => (
+							<fieldset key={title} className="flex min-w-0 flex-wrap gap-2">
+								<legend className="mb-1">{title}</legend>
+								{(Object.keys(uses) as Use[])
+									.filter((value) => Object.hasOwn(publicUses, value) === ours)
+									.map((value) => (
+										<button
+											key={value}
+											type="button"
+											aria-pressed={use === value}
+											className={use === value ? primary : button}
+											onClick={() => {
+												setUse(value);
+												setPreview(undefined);
+											}}
+										>
+											{uses[value]}
+										</button>
+									))}
+							</fieldset>
+						))}
 						{use === "records" && (
 							<RecordsForm
 								key={current.id}
@@ -302,6 +311,16 @@ function Migration() {
 								id={current.id}
 								sheets={data.sheets}
 								act={act}
+							/>
+						)}
+						{use && Object.hasOwn(publicUses, use) && (
+							<PublicForm
+								key={`${current.id}-${use}`}
+								id={current.id}
+								use={use as PublicUse}
+								data={data}
+								act={act}
+								refresh={() => query.refetch()}
 							/>
 						)}
 						{use === "roster" && (

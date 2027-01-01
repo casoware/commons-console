@@ -3,6 +3,8 @@ import {
 	accessGrants as grants,
 	invoices,
 	journalEntries,
+	matterEntries,
+	matterFiles,
 	propertyRecords,
 	proxies,
 	reconciliations,
@@ -17,6 +19,7 @@ import {
 	verified,
 } from "#/features/access/access-sql.server";
 import { contactEvidence } from "../correspondence/links.server";
+import { readable, writesAny } from "../matters/access.server";
 import type { EvidenceKind } from "./input";
 
 type File = { id: SQLWrapper; createdBy: SQLWrapper };
@@ -32,6 +35,8 @@ type Rule = {
 	add: string[];
 	// A grant for one property is enough to add evidence to it.
 	scoped?: true;
+	// People who may add evidence without such a grant.
+	also?: (actor: Actor) => SQLWrapper;
 	record: (actor: Actor) => EvidenceRecord;
 };
 const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
@@ -90,7 +95,17 @@ const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 		record: (actor) => ({
 			from: sql`${workUpdates} join ${workItems} on ${workItems.id}=${workUpdates.taskId}`,
 			file: workUpdates.evidenceId,
-			see: sql`(${can(actor, "checklists.manage")} or (${can(actor, "checklists.work")} and ${workItems.officeId}=${actor.officeId ?? null}::uuid))`,
+			see: sql`((${can(actor, "checklists.manage")} or (${can(actor, "checklists.work")} and ${workItems.officeId}=${actor.officeId ?? null}::uuid))
+ and (${workItems.matterId} is null or ${readable(actor, workItems.matterId)}))`,
+		}),
+	},
+	matter: {
+		add: ["matters.manage"],
+		also: writesAny,
+		record: (actor) => ({
+			from: sql`${matterFiles} join ${matterEntries} on ${matterEntries.id}=${matterFiles.entryId}`,
+			file: matterFiles.versionId,
+			see: readable(actor, matterEntries.matterId),
 		}),
 	},
 };
@@ -100,12 +115,12 @@ const custodian = (actor: Actor) =>
 	sql<boolean>`(${!actor.officeId} and ${can(actor, "account.recover")})`;
 export function canAddEvidence(actor: Actor, kind: EvidenceKind) {
 	if (kind === "recovery") return custodian(actor);
-	const { add, scoped } = rules[kind];
-	return sql<boolean>`(${verified(actor)} and exists(select 1 from ${grants} where ${assigned(actor)} and ${grants.mailboxId} is null
+	const { add, scoped, also } = rules[kind];
+	return sql<boolean>`(${verified(actor)} and (${also ? also(actor) : sql`false`} or exists(select 1 from ${grants} where ${assigned(actor)} and ${grants.mailboxId} is null
  and ${grants.action} in (${sql.join(
 		add.map((action) => sql`${action}`),
 		sql`,`,
- )}) ${scoped ? sql`` : sql`and ${grants.propertyId} is null`}))`;
+ )}) ${scoped ? sql`` : sql`and ${grants.propertyId} is null`})))`;
 }
 // A file its author added and has not attached yet.
 export function unattached(actor: Actor, kind: EvidenceKind, file: File) {

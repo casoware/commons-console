@@ -1,5 +1,7 @@
 import { z } from "zod";
+import type { TransferKind } from "../ownership/model";
 import { dates, from, note } from "./input";
+import { publicPlan, titlePlan } from "./public-model";
 
 export const categories = {
 	invoice: "Open charge",
@@ -130,6 +132,8 @@ export const options = z
 				}),
 				rows: exceptions,
 			}),
+			publicPlan,
+			titlePlan,
 		]),
 	})
 	// Only dated records need the cutover. Homes, people and accounts do not.
@@ -221,6 +225,21 @@ export type Created = {
 	// Absent from batches applied by earlier versions.
 	payments?: number;
 	entries: number;
+	// What a batch of public records added. Its rows carry the batch.
+	parcels?: number;
+	assessments?: number;
+	transfers?: number;
+	instruments?: number;
+	filings?: number;
+	// Parcels on record whose blank lot this batch filled in.
+	lots?: string[];
+	// Relationships this batch ended, with what it took from them.
+	ended?: {
+		id: string;
+		on: string;
+		until: string | null;
+		contact?: { primary: boolean; createdBy: string; createdAt: string };
+	}[];
 };
 export type Outcome = {
 	row: number;
@@ -228,6 +247,14 @@ export type Outcome = {
 	outcome: string;
 	notes: string[];
 	issues: string[];
+	// What the operator can decide about this row of a public record.
+	ask?: {
+		home: string | null;
+		common: boolean;
+		kind: TransferKind | null;
+		// Transfers of the same home that this row may describe.
+		same: { value: string; label: string }[];
+	};
 };
 export type Posting = {
 	fund: string;

@@ -12,6 +12,7 @@ export const evidenceNames: Record<EvidenceKind, string> = {
 	proxy: "Proxies",
 	contact: "Calls and letters",
 	task: "Checklist updates",
+	matter: "Matters",
 };
 export const audienceNames: Record<Audience, string> = {
 	public: "Everyone, on the public site",

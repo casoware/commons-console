@@ -68,6 +68,8 @@ export const actions = [
 	"meetings.view",
 	"checklists.manage",
 	"checklists.work",
+	"matters.view",
+	"matters.manage",
 	"forms.manage",
 	"closings.verify",
 	"closings.prepare",
@@ -107,6 +109,8 @@ export function allowed(role: Role, action: Action) {
 		return role === "board" || role === "administrator";
 	if (action === "account.recover" || action.startsWith("operations."))
 		return role === "administrator" || role === "board";
+	// Legal matters name people and debts. Committees do not see them.
+	if (action.startsWith("matters.") && role === "committee") return false;
 	if (action === "voting.board") return role === "board";
 	if (action === "voting.cast" || action === "voting.proxy") return false;
 	if (action === "access.manage") return role === "administrator";

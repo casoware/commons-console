@@ -7,6 +7,7 @@ import {
 	asc,
 	desc,
 	eq,
+	getTableColumns,
 	inArray,
 	isNull,
 	or,
@@ -17,6 +18,7 @@ import {
 import {
 	documentVersions as files,
 	accessGrants as grants,
+	matters,
 	offices,
 	officeTerms,
 	properties,
@@ -43,6 +45,7 @@ import {
 	RegisterError,
 	zone,
 } from "#/features/properties/access.server";
+import { readable as matterReadable } from "../matters/access.server";
 import { shortAddress } from "../properties/address";
 import { change, topics } from "./input";
 import {
@@ -142,12 +145,16 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 	return withFiles(db, rows, libraryVersion(a));
 }
 const manages = (a: Actor) => can(a, "checklists.manage");
+// The next step of a matter also needs the right to open that matter.
 const works = (a: Actor) =>
-	or(
-		manages(a),
-		a.officeId
-			? and(can(a, "checklists.work"), eq(tasks.officeId, a.officeId))
-			: undefined,
+	and(
+		or(
+			manages(a),
+			a.officeId
+				? and(can(a, "checklists.work"), eq(tasks.officeId, a.officeId))
+				: undefined,
+		),
+		or(isNull(tasks.matterId), matterReadable(a, tasks.matterId)),
 	);
 export async function workspace(db: Database, a: Actor) {
 	const scheduled = await db
@@ -193,8 +200,12 @@ export async function workspace(db: Database, a: Actor) {
 	const decisions = await db.select().from(resolutions).where(staff(a));
 	const disclosures = await db.select().from(conflicts).where(staff(a));
 	const items = await db
-		.select()
+		.select({
+			...getTableColumns(tasks),
+			matter: matters.title,
+		})
 		.from(tasks)
+		.leftJoin(matters, eq(matters.id, tasks.matterId))
 		.where(works(a))
 		.orderBy(desc(tasks.year), asc(tasks.dueOn), asc(tasks.title));
 	const recorded = await db

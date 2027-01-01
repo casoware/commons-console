@@ -13,16 +13,24 @@ import {
 	accessGrants,
 	allocations,
 	archiveRecords as archive,
+	assessments,
 	association,
 	contactChoices,
 	deliveryContacts,
+	entityFilings,
+	instruments,
 	journalEntries,
 	ledgerAccounts,
+	parcels,
 	people,
 	properties,
 	propertyRelationships,
 	receipts,
 	migrationRuns as runs,
+	titleDecisionLinks,
+	titleDecisions,
+	titleSources,
+	titleTransfers,
 	vendors,
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
@@ -53,6 +61,12 @@ const uses: Record<string, string> = {
 	payable: "a vendor bill",
 	vendor_record: "a vendor record",
 	vendor_private: "vendor details",
+	parcel: "a parcel number",
+	title_transfer: "a recorded transfer",
+	title_decision: "a roster change from a deed",
+	title_decision_link: "a roster change from a deed",
+	recorded_instrument: "a recorded document",
+	matter_subject: "a matter",
 };
 // The database knows every reference to a record, including those of features
 // written later. A delete it refuses means that something depends on the batch.
@@ -114,7 +128,10 @@ export async function undo(
 		...(rows.some((r) => r.entryId)
 			? ["accounting.view", "accounting.correct"]
 			: []),
-		...(created.homes.length || created.people.length || created.links.length
+		...(created.homes.length ||
+		created.people.length ||
+		created.links.length ||
+		!["roster", "records", "accounts"].includes(run.options.plan.type)
 			? ["properties.correct"]
 			: []),
 		...(created.vendors.length ? ["vendors.view", "vendors.correct"] : []),
@@ -297,7 +314,50 @@ export async function undo(
 	const removed = await tx
 		.delete(archive)
 		.where(and(gate, eq(archive.runId, id), isNull(archive.entryId)));
+	const { lots = [], ended: restored = [] } = created;
 	await unused(async () => {
+		await tx
+			.update(parcels)
+			.set({ lot: null })
+			.where(and(gate, inArray(parcels.id, lots)));
+		const [touched] = await tx
+			.select({ id: instruments.id })
+			.from(instruments)
+			.where(
+				and(gate, eq(instruments.runId, id), sql`${instruments.revision}>1`),
+			)
+			.limit(1);
+		const [judged] = await tx
+			.select({ id: titleTransfers.id })
+			.from(titleTransfers)
+			.where(
+				and(
+					gate,
+					eq(titleTransfers.runId, id),
+					sql`${titleTransfers.revision}>1`,
+				),
+			)
+			.limit(1);
+		check(
+			!touched && !judged,
+			"A transfer or recorded document from this batch was corrected since. Correct single records in Ownership.",
+		);
+		const decided = sql`${titleDecisionLinks.decisionId} in (select ${titleDecisions.id} from ${titleDecisions} where ${titleDecisions.runId}=${id})`;
+		await tx.delete(titleDecisionLinks).where(and(gate, decided));
+		await tx
+			.delete(titleDecisions)
+			.where(and(gate, eq(titleDecisions.runId, id)));
+		await tx.delete(titleSources).where(and(gate, eq(titleSources.runId, id)));
+		await tx
+			.delete(titleTransfers)
+			.where(and(gate, eq(titleTransfers.runId, id)));
+		await tx.delete(assessments).where(and(gate, eq(assessments.runId, id)));
+		// One statement, because documents of a batch can name each other.
+		await tx.delete(instruments).where(and(gate, eq(instruments.runId, id)));
+		await tx
+			.delete(entityFilings)
+			.where(and(gate, eq(entityFilings.runId, id)));
+		await tx.delete(parcels).where(and(gate, eq(parcels.runId, id)));
 		await tx
 			.delete(contactChoices)
 			.where(and(gate, inArray(contactChoices.id, created.choices)));
@@ -309,6 +369,53 @@ export async function undo(
 		await tx
 			.delete(propertyRelationships)
 			.where(and(gate, inArray(propertyRelationships.id, created.links)));
+		// The ownership comes back with its billing recipient. Sign-in rights and
+		// automatic payments do not: a person gives those.
+		for (const { id: link, on, until, contact } of restored) {
+			const [back] = await tx
+				.update(propertyRelationships)
+				.set({ endsOn: until })
+				.where(
+					and(
+						gate,
+						eq(propertyRelationships.id, link),
+						eq(propertyRelationships.endsOn, on),
+					),
+				)
+				.returning({ propertyId: propertyRelationships.propertyId });
+			const [again] = await tx
+				.select({ id: propertyRelationships.id })
+				.from(propertyRelationships)
+				.where(
+					and(
+						gate,
+						sql`exists(select 1 from property_relationship r where r.id=${link} and r.property_id=property_relationship.property_id and r.person_id=property_relationship.person_id and r.role=property_relationship.role and r.represents_id is not distinct from property_relationship.represents_id and r.id<>property_relationship.id and (property_relationship.ends_on is null or property_relationship.ends_on>${on}))`,
+					),
+				)
+				.limit(1);
+			check(
+				back && !again,
+				"A relationship this batch ended was changed since.",
+			);
+			if (!contact) continue;
+			const [other] = await tx
+				.select({ id: deliveryContacts.relationshipId })
+				.from(deliveryContacts)
+				.where(
+					and(
+						gate,
+						eq(deliveryContacts.propertyId, back.propertyId),
+						eq(deliveryContacts.primary, true),
+					),
+				);
+			await tx.insert(deliveryContacts).values({
+				relationshipId: link,
+				propertyId: back.propertyId,
+				primary: contact.primary && !other,
+				createdBy: contact.createdBy,
+				createdAt: new Date(contact.createdAt),
+			});
+		}
 		await tx
 			.delete(people)
 			.where(and(gate, inArray(people.id, created.people)));

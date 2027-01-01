@@ -2,6 +2,7 @@ import { date, decimal } from "@formless63/messy-table";
 import { z } from "zod";
 import { formatAmount } from "../accounting/journal";
 import { accountKinds } from "../accounting/setup";
+import { instrumentKinds, transferKinds } from "../ownership/model";
 import { normalize, streetKey } from "../properties/address";
 import { categories, charges } from "./history-model";
 import {
@@ -56,6 +57,15 @@ export function readField(cells: readonly string[], from?: From) {
 export const columnsOf = (from: From) =>
 	typeof from === "number" ? [from] : from.parts.map((p) => p.column);
 
+const flags = {
+	y: "yes",
+	true: "yes",
+	"1": "yes",
+	x: "yes",
+	n: "no",
+	false: "no",
+	"0": "no",
+};
 // Words that need no translation. Anything else is the operator's to place.
 const words = {
 	kind: {
@@ -139,6 +149,39 @@ const words = {
 		expense: "expense",
 		"other expense": "expense",
 	},
+	ordinary: flags,
+	newHome: flags,
+	transferKind: {
+		"arms length": "sale",
+		"arm's length": "sale",
+		"ordinary sale": "sale",
+		"trust transfer": "trust",
+		relatives: "family",
+		"between relatives": "family",
+		"correction deed": "correction",
+		"corrective deed": "correction",
+	},
+	documentKind: {
+		plat: "map",
+		"plat map": "map",
+		"subdivision map": "map",
+		"filed map": "map",
+		covenants: "covenant",
+		restrictions: "covenant",
+		"restrictive covenant": "covenant",
+		"declaration of covenants": "declaration",
+		"by-laws": "bylaws",
+		"amended declaration": "amendment",
+		"amendment to declaration": "amendment",
+		"right of way": "easement",
+		"warranty deed": "deed",
+		"quitclaim deed": "deed",
+		"satisfaction of lien": "satisfaction",
+		"release of lien": "satisfaction",
+		release: "satisfaction",
+		"lis pendens": "notice",
+		"notice of pendency": "notice",
+	},
 } satisfies Record<string, Record<string, string>>;
 // What each choice field accepts, with the label people see.
 export const choices: Record<string, Record<string, string>> = {
@@ -148,7 +191,12 @@ export const choices: Record<string, Record<string, string>> = {
 	charge: charges,
 	category: { ...categories, skip: "Leave out" },
 	account: accountKinds,
+	ordinary: { yes: "Yes", no: "No" },
+	newHome: { yes: "Yes", no: "No" },
+	transferKind: transferKinds,
+	documentKind: { ...instrumentKinds, skip: "Leave out" },
 };
+
 export function choose(field: string, text: string) {
 	const word = key(text);
 	if (Object.hasOwn(choices[field], word)) return word;
@@ -182,8 +230,26 @@ export function readCents(text: string): {
 export const given = (text: string) =>
 	/^(?:-+|n\/?a|none|null)$/i.test(text.trim()) ? "" : text;
 
-const dateFields = ["starts", "ends", "date", "due"];
-const moneyFields = ["amount", "late", "legal", "open", "inflow", "outflow"];
+const dateFields = [
+	"starts",
+	"ends",
+	"date",
+	"due",
+	"recorded",
+	"closed",
+	"contract",
+	"filed",
+];
+const moneyFields = [
+	"amount",
+	"late",
+	"legal",
+	"open",
+	"inflow",
+	"outflow",
+	"price",
+	"assessed",
+];
 // Fields whose words the operator translates to a fund or an account.
 export const translated = [
 	"fund",
@@ -210,7 +276,8 @@ export function interpret(
 		const { value, problem } = readCents(text);
 		return { value: value === null ? "" : formatAmount(value), problem };
 	}
-	if (field in choices) {
+	// A kind of transfer the file words its own way only guides the suggestion.
+	if (field in choices && (field !== "transferKind" || choose(field, text))) {
 		const value = choose(field, text);
 		return value
 			? { value: choices[field][value] }

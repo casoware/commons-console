@@ -17,7 +17,7 @@ import {
 import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
 import { currentLink, today } from "../properties/access.server";
-import { shortAddress, sortHomes } from "../properties/address";
+import { namedHomes, shortAddress, sortHomes } from "../properties/address";
 import {
 	choices,
 	choose,
@@ -58,6 +58,7 @@ import type {
 	Relation,
 	Trial,
 } from "./input";
+import { listPresets } from "./presets.server";
 
 type Grid = Awaited<ReturnType<typeof grids>>;
 const slots = 10000;
@@ -755,6 +756,10 @@ export async function loadMigration(
 			roster: suggested(data, "roster"),
 			records: suggested(data, "records"),
 			accounts: suggested(data, "accounts"),
+			parcels: suggested(data, "parcels"),
+			transfers: suggested(data, "transfers"),
+			instruments: suggested(data, "instruments"),
+			filings: suggested(data, "filings"),
 		},
 	}));
 	return database.transaction(
@@ -785,6 +790,7 @@ export async function loadMigration(
 			return {
 				list,
 				sheets,
+				presets: await listPresets(tx, a),
 				plans: plans.map((plan) => ({
 					...plan,
 					applied: applied.some(
@@ -794,6 +800,18 @@ export async function loadMigration(
 					),
 				})),
 				review: selected ? await evaluate(tx, a, selected, workbook) : null,
+				// Every home, for the rows of a file that name none.
+				homes: namedHomes(
+					await tx
+						.select({
+							id: properties.id,
+							street: properties.streetAddress,
+							lot: properties.lotId,
+						})
+						.from(properties)
+						.where(allowed),
+					{ lots: true },
+				),
 				unowned: sortHomes(
 					await tx
 						.select({

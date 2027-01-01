@@ -41,8 +41,10 @@ import {
 	settles,
 	yearsAt,
 } from "./opening.server";
+import { publicRecords } from "./public.server";
 import { records } from "./records.server";
 import { roster } from "./roster.server";
+import { titles } from "./titles.server";
 import { undo } from "./undo.server";
 
 type Books = typeof originals;
@@ -57,8 +59,27 @@ const rights = {
 	roster: ["properties.correct"],
 	records: [],
 	accounts: ["accounting.view", "accounting.correct"],
+	parcels: ["properties.correct"],
+	transfers: ["properties.correct"],
+	instruments: ["properties.correct"],
+	filings: ["properties.correct"],
+	// It ends ownership and access, like a completed sale does.
+	titles: ["properties.correct", "properties.transfer"],
+};
+const batches = {
+	roster,
+	records,
+	accounts,
+	parcels: publicRecords,
+	transfers: publicRecords,
+	instruments: publicRecords,
+	filings: publicRecords,
+	titles,
 };
 async function segmentOf(tx: Context["tx"], a: Actor, { plan }: Options) {
+	// Each review of the roster is its own batch of the deed behind it.
+	if (plan.type === "titles")
+		return `titles-${fingerprint(plan.homes).slice(0, 24)}`;
 	if (plan.type !== "roster")
 		return `${plan.type === "records" ? "sheet" : plan.type}-${plan.sheet}`;
 	const [preview] = await tx
@@ -205,7 +226,7 @@ export async function migrateHistory(
 					rehearsal: input.kind === "rehearse",
 					created: nothing(),
 				};
-				const batch = await { roster, records, accounts }[plan.type](c);
+				const batch = await batches[plan.type](c);
 				const { totals, rows, blockers, financial, signature } = batch;
 				const { warnings = [] } = batch;
 				if (financial && opening)

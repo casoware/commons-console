@@ -208,6 +208,10 @@ export const uses = {
 	roster: "Homes and people",
 	records: "Charges, payments and other records",
 	accounts: "Chart of accounts",
+	parcels: "Assessment roll",
+	transfers: "Deeds and sales",
+	instruments: "Recorded documents",
+	filings: "State filings",
 };
 export type Use = keyof typeof uses;
 // The mapping under construction, before anything is saved.

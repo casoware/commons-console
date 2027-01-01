@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import {
 	documentVersions,
+	matters,
 	offices,
 	properties,
 	propertyRelationships,
@@ -146,6 +147,8 @@ export const workItems = pgTable(
 		id: id(),
 		meetingId: meeting(),
 		year: integer("year"),
+		// The next step of a matter. Only people who can open the matter see it.
+		matterId: uuid("matter_id").references(() => matters.id),
 		title: text("title").notNull(),
 		officeId: uuid("office_id").references(() => offices.id),
 		dueOn: date("due_on"),
@@ -161,7 +164,11 @@ export const workItems = pgTable(
 		uniqueIndex("cycle_item_once").on(t.year, t.title),
 		index("office_item_idx").on(t.officeId, t.status),
 		index("meeting_item_idx").on(t.meetingId),
-		check("office_task_scope", sql`num_nonnulls(${t.meetingId},${t.year})=1`),
+		index("matter_item_idx").on(t.matterId),
+		check(
+			"office_task_scope",
+			sql`num_nonnulls(${t.meetingId},${t.year},${t.matterId})=1`,
+		),
 	],
 );
 export const workUpdates = pgTable(

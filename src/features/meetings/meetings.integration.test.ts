@@ -219,7 +219,7 @@ describe("private audiences and delivery authority", () => {
 		for (const year of [2030, 2031])
 			await update(db, board, { action: "cycle", year });
 		const items = (await workspace(db, board)).items;
-		expect(items).toHaveLength(14);
+		expect(items).toHaveLength(16);
 		expect(items.every((i) => !i.dueOn)).toBe(true);
 		const progress = {
 			action: "progress",

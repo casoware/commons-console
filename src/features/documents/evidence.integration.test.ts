@@ -302,6 +302,7 @@ describe("evidence for a record", () => {
 			["correspondence.view"],
 		],
 		["task", ["checklists.manage"], ["checklists.manage"], ["meetings.manage"]],
+		["matter", ["matters.manage"], ["matters.view"], ["checklists.manage"]],
 	];
 	it.each(cases)(
 		"opens %s evidence with the right to see its record",

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { card, dollars, grid, small, text } from "./fields";
@@ -12,6 +12,8 @@ import {
 	type Result,
 	type Totals,
 } from "./history-model";
+
+import { publicCounts } from "./public-model";
 
 export type Act = (action: HistoryAction) => Promise<Result | null>;
 const size = 20;
@@ -28,6 +30,11 @@ const made: [keyof Created, string][] = [
 	["credits", "Credits"],
 	["payments", "Payments applied"],
 	["entries", "Journal entries"],
+	["parcels", "Parcels"],
+	["assessments", "Assessments"],
+	["transfers", "Transfers"],
+	["instruments", "Recorded documents"],
+	["filings", "Filings"],
 ];
 const counted = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
@@ -54,7 +61,9 @@ export function Summary({ totals: t }: { totals: Totals }) {
 				...Object.entries(t.counts).flatMap(([kind, count]) =>
 					Object.hasOwn(categories, kind)
 						? [`${categories[kind as keyof typeof categories]} × ${count}`]
-						: [],
+						: Object.hasOwn(publicCounts, kind)
+							? [`${publicCounts[kind]} × ${count}`]
+							: [],
 				),
 			]
 				.filter(Boolean)
@@ -69,6 +78,7 @@ export function Rehearsal({
 	result,
 	act,
 	adjust,
+	decide,
 	done,
 }: {
 	options: Options;
@@ -76,6 +86,8 @@ export function Rehearsal({
 	act: Act;
 	// Records let the operator leave a row out or split its amount.
 	adjust?: (row: number, change: Exception | null) => void;
+	// Public records have decisions of their own for each row.
+	decide?: (row: Outcome) => ReactNode;
 	done: () => void;
 }) {
 	const broken = result.rows.some((r) => r.issues.length);
@@ -88,12 +100,13 @@ export function Rehearsal({
 	// A problem of one row is shown with that row.
 	const general = blockers.filter((b) => !/^Row \d+: /.test(b));
 	const exceptions = new Map(
-		options.plan.type === "roster"
-			? []
-			: (options.plan.rows ?? []).map((r) => [r.row, r]),
+		options.plan.type === "records" || options.plan.type === "accounts"
+			? (options.plan.rows ?? []).map((r) => [r.row, r])
+			: [],
 	);
+	const homes = options.plan.type === "titles";
 	const asked = [
-		["rows", "Rows", String(totals.rows)],
+		["rows", homes ? "Homes you reviewed" : "Rows", String(totals.rows)],
 		...(totals.inflow || totals.outflow
 			? [
 					["inflow", "Money in (USD)", totals.inflow ?? "0"],
@@ -183,7 +196,7 @@ export function Rehearsal({
 			)}
 			<details open={broken}>
 				<summary className="cursor-pointer font-medium">
-					Every row · {result.rows.length}
+					{homes ? "Every home" : "Every row"} · {result.rows.length}
 				</summary>
 				<div className="mt-2 grid gap-2">
 					{broken && (
@@ -207,7 +220,10 @@ export function Rehearsal({
 								exception={exceptions.get(r.row)}
 								split={options.plan.type === "records"}
 								adjust={adjust}
-							/>
+								numbered={!homes}
+							>
+								{decide?.(r)}
+							</Row>
 						))}
 					</ul>
 					{shown.length > size && (
@@ -272,7 +288,11 @@ export function Rehearsal({
 						if (applied) done();
 					}}
 				>
-					<h4 className="font-medium">Enter the totals of your source</h4>
+					<h4 className="font-medium">
+						{homes
+							? "Confirm these changes"
+							: "Enter the totals of your source"}
+					</h4>
 					<div className={`${grid} lg:grid-cols-4`}>
 						{asked.map(([field, label]) => (
 							<label key={field}>
@@ -307,8 +327,12 @@ function Row({
 	exception,
 	split,
 	adjust,
+	numbered,
+	children,
 }: {
 	row: Outcome;
+	numbered: boolean;
+	children?: ReactNode;
 	exception?: Exception;
 	split: boolean;
 	adjust?: (row: number, change: Exception | null) => void;
@@ -318,7 +342,7 @@ function Row({
 	return (
 		<li className="grid gap-1 py-2">
 			<p>
-				<span className={small}>Row {r.row}</span> {r.label}
+				{numbered && <span className={small}>Row {r.row}</span>} {r.label}
 			</p>
 			{r.outcome && <p>{r.outcome}</p>}
 			{r.notes.map((note) => (
@@ -329,6 +353,7 @@ function Row({
 			{r.issues.length > 0 && (
 				<p className="font-medium text-destructive">{r.issues.join(" ")}</p>
 			)}
+			{children}
 			{adjust &&
 				(exception ? (
 					<button
