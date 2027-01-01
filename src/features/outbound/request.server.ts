@@ -7,6 +7,7 @@ import { type Actor, requireActor } from "../access/access.server";
 import type { Database } from "../properties/access.server";
 import { changeHeld, listHeld } from "./held.server";
 import {
+	confirmLimits,
 	heldAmong,
 	limitStatus,
 	readLimits,
@@ -14,6 +15,7 @@ import {
 } from "./limits.server";
 
 const service = {
+	confirmLimits,
 	changeHeld,
 	listHeld,
 	heldAmong,

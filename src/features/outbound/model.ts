@@ -17,6 +17,11 @@ export const kinds = {
 		label: "Account change notice",
 		never: "Only useful at the time of the change.",
 	},
+	"account.address": {
+		label: "New address confirmation",
+		never:
+			"Not kept, because it holds a sign-in secret. An administrator can start the address change again under Accounts.",
+	},
 	"account.invitation": { label: "Invitation" },
 	"billing.invoice": { label: "Invoice" },
 	"billing.receipt": { label: "Payment receipt" },

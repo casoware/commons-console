@@ -715,7 +715,7 @@ export async function listLibrary(
 					>`case when ${managedVersion(actor)} then ${releases.withdrawnReason} end`,
 					recipient: sql<
 						string | null
-					>`case when ${managedVersion(actor)} then (select email from "user" recipient where recipient.id=${releases.recipientId}) end`,
+					>`case when ${managedVersion(actor)} then (select coalesce(closed_address,email) from "user" recipient where recipient.id=${releases.recipientId}) end`,
 				})
 				.from(releases)
 				.innerJoin(versions, eq(versions.id, releases.versionId))

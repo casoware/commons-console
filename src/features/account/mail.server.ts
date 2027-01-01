@@ -23,6 +23,7 @@ const content = z.strictObject({
 			"account.code",
 			"account.password",
 			"account.change",
+			"account.address",
 		])
 		.default("account.invitation"),
 	to: z.email(),
@@ -120,6 +121,12 @@ export function passwordMail(to: string, token: string): AccountMail {
 export const changes = {
 	address:
 		"The email address of your account was changed. This address no longer signs in.",
+	"address by administrator":
+		"An administrator of the association changed the email address of your account, and the new address was confirmed. This address no longer signs in.",
+	closed:
+		"An administrator of the association closed your account. It can no longer sign in. Records you made stay as they are.",
+	reopened:
+		"An administrator of the association opened your account again. You can sign in as before.",
 	password: "The password of your account was changed.",
 	"password removed": "The password of your account was removed.",
 	authenticator: "An authenticator app was set up for your account.",
@@ -142,7 +149,23 @@ export function changeMail(
 		kind: "account.change",
 		to,
 		subject: `Your ${appName} sign-in changed`,
-		text: `${changes[change]}\n\nIf this was not you, contact the association now.`,
+		text: `${changes[change]}\n\nIf you did not expect this, contact the association now.`,
+	};
+}
+export function addressMail(to: string, token: string): AccountMail {
+	const link = new URL("/sign-in", env.APP_BASE_URL);
+	link.hash = new URLSearchParams({ address: token }).toString();
+	return {
+		kind: "account.address",
+		to,
+		subject: `Confirm this address for ${appName}`,
+		text: [
+			`An administrator of the association asked to use this address, ${to}, for an account in ${appName}.`,
+			`Confirm it: ${link.href}`,
+			"The link works once and expires in 24 hours. Until then nothing changes.",
+			"If you did not expect this, ignore this message. Whoever confirms can sign in to that account.",
+		].join("\n\n"),
+		expiresAt: later(24 * 60),
 	};
 }
 // No credential inside. Typing the address on the sign-in screen sends a

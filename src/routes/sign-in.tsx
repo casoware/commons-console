@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
-import { getSignInState } from "#/features/account/account.functions";
+import {
+	confirmNewAddress,
+	getSignInState,
+} from "#/features/account/account.functions";
 import { finishRecovery } from "#/features/account/recovery.functions";
 import {
 	AuthenticatorKey,
@@ -42,6 +45,7 @@ const titles = {
 	choose: "Sign in",
 	password: "Enter your password",
 	link: "Finish signing in",
+	address: "Confirm your new address",
 	sent: "Check your email",
 	code: "Enter your code",
 	enroll: "Set up your authenticator",
@@ -88,6 +92,7 @@ function SignIn() {
 		const recover = fragment.get("recover");
 		const reset = recover ?? fragment.get("reset");
 		const link = fragment.get("link");
+		const address = fragment.get("address");
 		const invited = fragment.get("email");
 		if (recover) setRecovering(true);
 		if (invited) setEmail(invited);
@@ -97,7 +102,11 @@ function SignIn() {
 			const target = fragment.get("to");
 			if (link && target) setDestination(safeInternalRedirect(target));
 		}
-		if (reset || link || invited)
+		if (address) {
+			setToken(address);
+			setStep("address");
+		}
+		if (reset || link || address || invited)
 			window.history.replaceState(
 				window.history.state,
 				"",
@@ -180,6 +189,15 @@ function SignIn() {
 						"This link has expired or was already used. Enter your email address for a new one.",
 					);
 				}
+			} else if (step === "address") {
+				const done = await confirmNewAddress({ data: { token } });
+				setToken("");
+				next("start");
+				setMessage(
+					done
+						? "Your new address is confirmed. Sign in with it to continue."
+						: "This link has expired or was already used. Ask the administrator for a new one.",
+				);
 			} else if (step === "code") {
 				const { error } = await authClient.signIn.emailOtp({
 					email,
@@ -273,6 +291,7 @@ function SignIn() {
 		start: "Continue",
 		password: "Sign in",
 		link: "Finish signing in",
+		address: "Use this address",
 		code: "Sign in",
 		forgot: "Send reset link",
 		reset: "Set password",
@@ -307,6 +326,13 @@ function SignIn() {
 							<p>
 								Replace your password, then sign in and set up a new
 								authenticator. Previous recovery codes will expire.
+							</p>
+						)}
+						{step === "address" && (
+							<p>
+								An administrator asked to use this email address for your
+								account. Confirm it to sign in with it from now on. Your old
+								address stops working and every device is signed out.
 							</p>
 						)}
 						{step === "enroll" && (

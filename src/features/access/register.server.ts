@@ -5,6 +5,7 @@ import {
 	eq,
 	getTableColumns,
 	gt,
+	isNotNull,
 	isNull,
 	lt,
 	ne,
@@ -51,11 +52,11 @@ function officeMembership(actor: Actor) {
  and g.revoked_at is null and g.starts_at<=statement_timestamp() and (g.ends_at is null or g.ends_at>statement_timestamp()))))`;
 }
 
-const manage = (actor: Actor) => can(actor, "access.manage");
+export const manage = (actor: Actor) => can(actor, "access.manage");
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 // Serialize register edits. Recheck authority after any wait for the lock.
-async function lockRegister(tx: Tx, actor: Actor) {
+export async function lockRegister(tx: Tx, actor: Actor) {
 	const rights = manage(actor);
 	await tx.execute(
 		sql`select pg_advisory_xact_lock(435975, 1) where ${rights}`,
@@ -163,8 +164,9 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				.select({
 					id: user.id,
 					name: user.name,
-					email: user.email,
+					email: sql<string>`coalesce(${user.closedAddress},${user.email})`,
 					verified: user.emailVerified,
+					closed: sql<boolean>`${user.closedAt} is not null`,
 				})
 				.from(user)
 				.where(rights)
@@ -292,6 +294,13 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			const endsAt =
 				"endsAt" in input && input.endsAt ? new Date(input.endsAt) : null;
 			if (endsAt && endsAt <= startsAt) return false;
+			if ("userId" in input && input.userId) {
+				const [closed] = await tx
+					.select({ id: user.id })
+					.from(user)
+					.where(and(eq(user.id, input.userId), isNotNull(user.closedAt)));
+				ensure(!closed, "This account is closed. Reopen it under Accounts.");
+			}
 			async function appoint(officeId: string, userId: string, endsAt: Date) {
 				const [position] = await tx
 					.select()
@@ -400,6 +409,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 								rights,
 								eq(user.id, input.userId),
 								eq(user.emailVerified, false),
+								isNull(user.closedAt),
 							),
 						);
 					ensure(invited, "This person has already signed in.");

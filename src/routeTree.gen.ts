@@ -44,6 +44,7 @@ import { Route as ApiVoteResultsRouteImport } from './routes/api/vote-results'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
+import { Route as AppAccountsRouteImport } from './routes/app.accounts'
 import { Route as AppAnnouncementsRouteImport } from './routes/app.announcements'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
 import { Route as AppCustodyRouteImport } from './routes/app.custody'
@@ -239,6 +240,11 @@ const AppAccountingRoute = AppAccountingRouteImport.update({
   path: '/accounting',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAccountsRoute = AppAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAnnouncementsRoute = AppAnnouncementsRouteImport.update({
   id: '/announcements',
   path: '/announcements',
@@ -370,6 +376,7 @@ export interface FileRoutesByFullPath {
   '/api/vote-results': typeof ApiVoteResultsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/accounts': typeof AppAccountsRoute
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
@@ -425,6 +432,7 @@ export interface FileRoutesByTo {
   '/api/vote-results': typeof ApiVoteResultsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/accounts': typeof AppAccountsRoute
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
@@ -482,6 +490,7 @@ export interface FileRoutesById {
   '/api/vote-results': typeof ApiVoteResultsRoute
   '/app/access': typeof AppAccessRoute
   '/app/accounting': typeof AppAccountingRoute
+  '/app/accounts': typeof AppAccountsRoute
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
@@ -540,6 +549,7 @@ export interface FileRouteTypes {
     | '/api/vote-results'
     | '/app/access'
     | '/app/accounting'
+    | '/app/accounts'
     | '/app/announcements'
     | '/app/billing'
     | '/app/custody'
@@ -595,6 +605,7 @@ export interface FileRouteTypes {
     | '/api/vote-results'
     | '/app/access'
     | '/app/accounting'
+    | '/app/accounts'
     | '/app/announcements'
     | '/app/billing'
     | '/app/custody'
@@ -651,6 +662,7 @@ export interface FileRouteTypes {
     | '/api/vote-results'
     | '/app/access'
     | '/app/accounting'
+    | '/app/accounts'
     | '/app/announcements'
     | '/app/billing'
     | '/app/custody'
@@ -957,6 +969,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/accounts': {
+      id: '/app/accounts'
+      path: '/accounts'
+      fullPath: '/app/accounts'
+      preLoaderRoute: typeof AppAccountsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/announcements': {
       id: '/app/announcements'
       path: '/announcements'
@@ -1096,6 +1115,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAccessRoute: typeof AppAccessRoute
   AppAccountingRoute: typeof AppAccountingRoute
+  AppAccountsRoute: typeof AppAccountsRoute
   AppAnnouncementsRoute: typeof AppAnnouncementsRoute
   AppBillingRoute: typeof AppBillingRoute
   AppCustodyRoute: typeof AppCustodyRoute
@@ -1119,6 +1139,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAccessRoute: AppAccessRoute,
   AppAccountingRoute: AppAccountingRoute,
+  AppAccountsRoute: AppAccountsRoute,
   AppAnnouncementsRoute: AppAnnouncementsRoute,
   AppBillingRoute: AppBillingRoute,
   AppCustodyRoute: AppCustodyRoute,

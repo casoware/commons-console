@@ -1,7 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
+import { useState } from "react";
+import { button } from "#/features/account/security";
 import { willHold } from "./model";
-import { heldAmong, limitStatus } from "./outbound.functions";
+import { confirmLimits, heldAmong, limitStatus } from "./outbound.functions";
 
 // The screens that send mail.
 const sending = [
@@ -10,20 +12,75 @@ const sending = [
 	"announcements",
 	"inbox",
 	"access",
+	"accounts",
 	"forms",
 ];
 
 /** Shown to offices only. The server tells a person without one nothing. */
 export function LimitBanner({ account }: { account: string }) {
+	const cache = useQueryClient();
 	const path = useLocation({ select: ({ pathname }) => pathname });
 	const here = sending.some((page) => path.startsWith(`/app/${page}`));
 	const { data } = useQuery({
 		queryKey: ["mail-limits", "status", account],
 		queryFn: () => limitStatus(),
-		enabled: here,
 		refetchInterval: 60000,
 		retry: false,
 	});
+	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const ask = data?.ask ?? null;
+	async function confirm() {
+		if (ask === null || busy) return;
+		setBusy(true);
+		setFailed(false);
+		try {
+			// Somebody else may have answered or changed it. The fresh state tells.
+			await confirmLimits({ data: ask });
+			await cache.invalidateQueries({ queryKey: ["mail-limits"] });
+		} catch {
+			setFailed(true);
+		} finally {
+			setBusy(false);
+		}
+	}
+	const settings = (text: string) => (
+		<Link to="/app/settings" hash="mail-limits" className="underline">
+			{text}
+		</Link>
+	);
+	if (data && ask !== null)
+		return (
+			<section
+				aria-label="Confirm who receives mail"
+				className="mb-4 space-y-3 rounded-lg border border-l-4 border-l-primary bg-card p-3 text-sm"
+			>
+				<p>
+					<strong>
+						{data.limited
+							? "Mail goes only to allowed addresses."
+							: "Mail goes to everyone on file."}
+					</strong>{" "}
+					{data.limited
+						? "Other messages are held under Operations. Is that right for now?"
+						: "Owners and residents receive what this installation sends. Is that right?"}
+				</p>
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+					<button
+						type="button"
+						className={button}
+						disabled={busy}
+						onClick={confirm}
+					>
+						{data.limited ? "Yes, keep mail limited" : "Yes, send to everyone"}
+					</button>
+					{settings("Change in Settings")}
+					<span role="status" className="empty:hidden">
+						{failed && "Could not save. Try again."}
+					</span>
+				</div>
+			</section>
+		);
 	if (!here || !data?.limited) return null;
 	return (
 		<p
@@ -31,13 +88,9 @@ export function LimitBanner({ account }: { account: string }) {
 			className="mb-4 rounded-lg border border-l-4 border-l-primary bg-card px-3 py-2 text-sm"
 		>
 			<strong>Preview: mail goes only to allowed addresses.</strong>{" "}
-			{data.manage ? (
-				<Link to="/app/settings" hash="mail-limits" className="underline">
-					Change in Settings
-				</Link>
-			) : (
-				"Other messages are held for an administrator."
-			)}
+			{data.manage
+				? settings("Change in Settings")
+				: "Other messages are held for an administrator."}
 		</p>
 	);
 }

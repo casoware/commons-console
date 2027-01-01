@@ -20,6 +20,12 @@ export const readLimits = createServerFn({ method: "POST" }).handler(
 		return request((s, db, actor) => s.readLimits(db, actor));
 	},
 );
+export const confirmLimits = createServerFn({ method: "POST" })
+	.validator(z.int().nonnegative())
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.confirmLimits(db, actor, data));
+	});
 export const saveLimits = createServerFn({ method: "POST" })
 	.validator((data: LimitsInput) => data)
 	.handler(async ({ data }) => {

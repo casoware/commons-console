@@ -11,6 +11,7 @@ import { env } from "#/env";
 const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
 const template = `outbound_upgrade_${uid().replaceAll("-", "")}`;
 let folder: string;
+let installed: string;
 const connect = (name: string) => {
 	const url = new URL(env.DATABASE_URL);
 	url.pathname = `/${name}`;
@@ -26,6 +27,16 @@ beforeAll(async () => {
 		e.tag.endsWith("_mail_restriction"),
 	);
 	expect(target).toBeGreaterThan(0);
+	// One folder ends before the restriction existed and one right after it.
+	installed = join(folder, "installed");
+	await cp("drizzle", installed, { recursive: true });
+	await writeFile(
+		join(installed, "meta/_journal.json"),
+		JSON.stringify({
+			...journal,
+			entries: journal.entries.slice(0, target + 1),
+		}),
+	);
 	journal.entries = journal.entries.slice(0, target);
 	await writeFile(path, JSON.stringify(journal));
 	await admin.query(`CREATE DATABASE "${template}"`);
@@ -63,9 +74,18 @@ const notice = (who: number, status: string, reason: string) => `
 // These records hang off invoices, forms and mandates that do not matter here.
 const loose = (values: string) => `
  SET session_replication_role=replica; ${values}; SET session_replication_role=origin;`;
-const billed = (to: string, state: string) =>
-	loose(`INSERT INTO billing_delivery (id,actor_id,invoice_id,method,destination,state)
- VALUES (gen_random_uuid(),'admin',gen_random_uuid(),'email','${to}','${state}')`);
+const billed = (to: string, state: string, hours = 0) =>
+	loose(`INSERT INTO billing_delivery (id,actor_id,invoice_id,method,destination,state,created_at)
+ VALUES (gen_random_uuid(),'admin',gen_random_uuid(),'email','${to}','${state}',now()-interval '${hours} hours')`);
+/** Accepted invoices for a number of owners, each an equal time apart. */
+const invoices = (owners: number, hours: number, address = "") =>
+	Array.from({ length: owners }, (_, i) =>
+		billed(
+			address || `owner${i}@example.test`,
+			"accepted",
+			(hours * i) / (owners - 1),
+		),
+	).join("");
 const receipt = (to: string) =>
 	loose(`INSERT INTO form_submission (id,nonce,revision_id,answers,receipt_email) VALUES (${person(6)},gen_random_uuid(),gen_random_uuid(),'[]','${to}');
  INSERT INTO form_notice (submission_id,version,state) VALUES (${person(6)},1,'accepted')`);
@@ -74,63 +94,93 @@ const autopay = (who: number) =>
  VALUES (${person(7)},'owner',${person(who)},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'x',1,'card','{}');
  INSERT INTO mandate_notice (mandate_id,due_on,amount,state) VALUES (${person(7)},now(),1,'accepted')`);
 
+async function upgraded(from: string | null, history: string) {
+	const name = `outbound_upgrade_${uid().replaceAll("-", "")}`;
+	await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
+	const pool = connect(name);
+	try {
+		if (from) await migrate(drizzle(pool), { migrationsFolder: from });
+		if (history) await pool.query(history);
+		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+		const { rows } = await pool.query("SELECT * FROM mail_restriction");
+		expect(rows).toHaveLength(1);
+		return rows[0];
+	} finally {
+		await pool.end();
+		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+	}
+}
+
+const verified = `UPDATE "user" SET email_verified=true WHERE id='owner'`;
 it.each([
 	["nothing was sent", "", true],
 	[
 		"only administrators got mail",
 		message("admin@example.test", "'ADMIN@example.test'", "sent") +
 			notice(2, "sent", "Accepted by mail server") +
-			billed("admin@example.test", "accepted") +
+			invoices(6, 72, "admin@example.test") +
 			receipt("Admin@Example.test") +
 			autopay(2),
 		true,
 	],
+	["somebody else confirmed an address", verified, true],
+	["one owner got invoices for days", invoices(8, 72, "a@example.test"), true],
+	["four owners got mail over days", invoices(4, 72), true],
+	["six owners got mail within a day", invoices(6, 23), true],
 	[
-		"a message to somebody else failed, or nobody knows",
-		message("owner@example.test", "", "failed") +
-			notice(1, "uncertain", "Verify with mailbox before taking action") +
-			billed("owner@example.test", "uncertain"),
+		"mail to most owners failed, was returned or nobody knows",
+		invoices(4, 72) +
+			message("x@example.test", "", "failed") +
+			notice(1, "failed", "Returned by the recipient''s mail server") +
+			billed("y@example.test", "uncertain"),
 		true,
 	],
+	["five owners got mail over days", invoices(5, 72), false],
 	[
-		"somebody else was a blind recipient",
-		message("admin@example.test", "'owner@example.test'", "sent"),
-		false,
-	],
-	["an invoice was accepted", billed("owner@example.test", "accepted"), false],
-	["a form receipt was accepted", receipt("owner@example.test"), false],
-	["a payment notice was accepted", autopay(1), false],
-	["a notice reached an owner", notice(1, "sent", "Accepted"), false],
-	[
-		"a notice was returned",
-		notice(1, "failed", "Returned by the recipient''s mail server"),
-		false,
-	],
-	[
-		"somebody else confirmed an address",
-		`UPDATE "user" SET email_verified=true WHERE id='owner'`,
+		"every kind of mail reached another owner over days",
+		billed("a@example.test", "accepted", 48) +
+			message("admin@example.test", "'b@example.test'", "sent") +
+			notice(1, "sent", "Accepted") +
+			receipt("c@example.test") +
+			`UPDATE person SET email='d@example.test' WHERE id=${person(2)};` +
+			autopay(2),
 		false,
 	],
 ])("decides after an upgrade where %s", async (_, history, limited) => {
-	const name = `outbound_upgrade_${uid().replaceAll("-", "")}`;
-	await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
-	const pool = connect(name);
-	try {
-		if (history) await pool.query(history);
-		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
-		const { rows } = await pool.query("SELECT * FROM mail_restriction");
-		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({
-			limited,
-			addresses: [],
-			domains: [],
-			office_holders: false,
-		});
-	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-	}
+	expect(await upgraded(null, history)).toMatchObject({
+		limited,
+		addresses: [],
+		domains: [],
+		office_holders: false,
+		confirmed_at: null,
+	});
 });
+
+const open = "UPDATE mail_restriction SET limited=false;";
+const saved = (limited: boolean) =>
+	`UPDATE mail_restriction SET limited=${limited},addresses='{kept@example.test}',revision=1,changed_by='admin',changed_at=now()-interval '3 days';`;
+it.each([
+	["open without enough mail is limited", open + verified, true, false],
+	["open with enough mail stays open", open + invoices(5, 72), false, false],
+	["limited stays limited whatever was sent", invoices(9, 99), true, false],
+	["opened by an administrator stays open", saved(false), false, true],
+	[
+		"limited by an administrator stays limited",
+		saved(true) + invoices(9, 99),
+		true,
+		true,
+	],
+])(
+	"re-evaluates the restriction once: %s",
+	async (_, history, limited, decided) => {
+		const row = await upgraded(installed, history);
+		expect(row.limited).toBe(limited);
+		expect(row.confirmed_by).toBe(decided ? "admin" : null);
+		expect(row.confirmed_at).toEqual(decided ? row.changed_at : null);
+		expect(row.addresses).toEqual(decided ? ["kept@example.test"] : []);
+		expect(row.revision).toBe(decided ? 1 : 0);
+	},
+);
 
 it("starts limited on a new installation", async () => {
 	const name = `outbound_new_${uid().replaceAll("-", "")}`;

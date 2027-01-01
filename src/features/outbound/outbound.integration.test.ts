@@ -50,7 +50,12 @@ import { sendReminder } from "../payments/mandate.server";
 import { plusDays } from "../payments/model";
 import { captureMail } from "./capture.fixture";
 import { changeHeld, listHeld, type Queue } from "./held.server";
-import { limitStatus, readLimits, saveLimits } from "./limits.server";
+import {
+	confirmLimits,
+	limitStatus,
+	readLimits,
+	saveLimits,
+} from "./limits.server";
 import type { HeldKind } from "./model";
 
 const name = `outbound_${uid().replaceAll("-", "")}`;
@@ -1039,10 +1044,23 @@ it("lets only an administrator change the restriction, and asks before turning i
 	expect(await limitStatus(db, treasurer)).toEqual({
 		limited: true,
 		manage: false,
+		ask: null,
 	});
 	expect(await limitStatus(db, owner)).toEqual({
 		limited: false,
 		manage: false,
+		ask: null,
+	});
+	// An administrator confirms the state once, and only as it stands.
+	const asked = (await limitStatus(db, admin)).ask;
+	expect(asked).toBe(settings.revision);
+	expect(await confirmLimits(db, treasurer, settings.revision)).toBe(false);
+	expect(await confirmLimits(db, admin, settings.revision + 1)).toBe(false);
+	expect(await confirmLimits(db, admin, settings.revision)).toBe(true);
+	expect(await confirmLimits(db, admin, settings.revision)).toBe(false);
+	expect(await limitStatus(db, admin)).toMatchObject({
+		limited: true,
+		ask: null,
 	});
 
 	expect((await saveLimits(db, admin, { ...values, domains: ["*"] })).ok).toBe(

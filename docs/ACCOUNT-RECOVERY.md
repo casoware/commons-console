@@ -38,8 +38,30 @@ Every change to how an account signs in is recorded, and its owner is told by em
 | Lost authenticator, codes and password | [A named custodian](#a-named-custodian) |
 | No message arrives | Ask for another one. While [mail is limited](guide/settings.md#mail-while-you-prepare), an administrator has to allow the address first. If the page says email is not available, or **Operations** shows account mail as not configured or failed, the operator has to repair [email](DEPLOYMENT.md#first-start). |
 | Lost mailbox, still signed in | Change the email address under **Account security** |
-| Lost mailbox and signed out | For a resident, invite the new address. For an officer, invite the new address and appoint that account. |
+| Lost mailbox and signed out | An administrator can [move the account](#close-or-move-an-account) to a new address. |
 | No administrator can sign in, and no custodian can help | [Restore an administrator](#restore-an-administrator) on the server |
+
+## Close or move an account
+
+For an administrator, under **Accounts**. Both ask for a reason, which the audit record keeps, and for a code unless one was accepted within the last 10 minutes. Nobody can do either to their own account, so an administrator always remains.
+
+**Change address** moves an account whose holder cannot do it.
+
+1. Check with the person that the new address is theirs alone. Whoever reads it can sign in.
+2. Enter the address. Another account must not be using it.
+3. The person opens the link in the message and presses **Use this address**. The link works once and expires after 24 hours.
+
+Nothing changes before that. Then the old address gets a notice, all sessions end, and links and codes sent to the old address stop working. Offices, access and records stay with the account. The authenticator and password stay too. If they are lost as well, a custodian can help once the new address works.
+
+**Close account** is for an account that nobody should use, for example one made for a shared mailbox.
+
+- End or reassign its offices and access first. The application lists what is left, including what starts later.
+- All sessions end at once, and unused links, codes, invitations and recovery approvals are cancelled. The sign-in page answers as it does for an address without an account.
+- Everything the account recorded stays under its name, and so do past terms of office.
+- The address is free again, for example for an account of its rightful owner.
+- **Reopen** restores the ways to sign in, unless another account uses the address by then. Offices and access do not come back.
+
+Both notices go to the address through the normal mail path, so they are held while mail is limited and the address is not allowed.
 
 ## A named custodian
 

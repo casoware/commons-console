@@ -77,6 +77,7 @@ function AccessPage() {
 	} = data;
 	const dates = zonedFormat(zone);
 	const zoneName = zone.replaceAll("_", " ");
+	const unused = accounts.filter((a) => !a.verified && !a.closed);
 	const account = (id: string | null) =>
 		accounts.find((a) => a.id === id)?.name ?? "Visitor";
 	const office = (id: string | null) =>
@@ -91,11 +92,13 @@ function AccessPage() {
 				<option disabled value="">
 					Choose a person
 				</option>
-				{accounts.map((a) => (
-					<option key={a.id} value={a.id}>
-						{a.name} · {a.email}
-					</option>
-				))}
+				{accounts
+					.filter((a) => !a.closed)
+					.map((a) => (
+						<option key={a.id} value={a.id}>
+							{a.name} · {a.email}
+						</option>
+					))}
 			</select>
 		</label>
 	);
@@ -376,30 +379,28 @@ function AccessPage() {
 					</p>
 					{save("Send invitation")}
 				</form>
-				{accounts.some((a) => !a.verified) && (
+				{unused.length > 0 && (
 					<section className="rounded-xl border bg-card p-4">
 						<h2 className={title}>Not signed in yet</h2>
 						<ul>
-							{accounts
-								.filter((a) => !a.verified)
-								.map((a) => (
-									<li
-										key={a.id}
-										className="flex flex-wrap items-center justify-between gap-2 border-t py-3 text-sm"
+							{unused.map((a) => (
+								<li
+									key={a.id}
+									className="flex flex-wrap items-center justify-between gap-2 border-t py-3 text-sm"
+								>
+									<span className="min-w-0 break-words">
+										{a.name} · {a.email}
+									</span>
+									<button
+										type="button"
+										className="rounded-md border px-3 py-2 hover:bg-muted"
+										disabled={busy}
+										onClick={() => perform({ kind: "remind", userId: a.id })}
 									>
-										<span className="min-w-0 break-words">
-											{a.name} · {a.email}
-										</span>
-										<button
-											type="button"
-											className="rounded-md border px-3 py-2 hover:bg-muted"
-											disabled={busy}
-											onClick={() => perform({ kind: "remind", userId: a.id })}
-										>
-											Send invitation again
-										</button>
-									</li>
-								))}
+										Send invitation again
+									</button>
+								</li>
+							))}
 						</ul>
 					</section>
 				)}

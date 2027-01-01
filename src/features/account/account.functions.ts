@@ -115,6 +115,15 @@ export const confirmCode = createServerFn({ method: "POST" })
 		return acceptConfirmationCode(getRequestHeaders(), data.code);
 	});
 
+// Opened from the message to the new address, without a session.
+export const confirmNewAddress = createServerFn({ method: "POST" })
+	.validator(z.strictObject({ token: z.string().min(16).max(128) }))
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { confirmAddress } = await import("./address.server");
+		return confirmAddress(data.token).catch(() => false);
+	});
+
 export const getCurrentUser = createServerFn({ method: "GET" }).handler(
 	async () => {
 		const { verifiedSession } = await import("#/lib/auth");

@@ -32,23 +32,40 @@ export {
 	postingMappings,
 } from "../features/accounting/schema";
 
-export const user = pgTable("user", {
-	id: text("id").primaryKey(),
-	name: text("name").notNull(),
-	email: text("email").notNull().unique(),
-	twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
-	emailVerified: boolean("email_verified").default(false).notNull(),
-	// The password came from an emailed link and no other factor has backed it
-	// since. Until then it proves no more than access to the mailbox.
-	passwordByMail: boolean("password_by_mail").default(false).notNull(),
-	image: text("image"),
-	createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
-		.defaultNow()
-		.notNull(),
-	updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
-		.defaultNow()
-		.notNull(),
-});
+export const user = pgTable(
+	"user",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		email: text("email").notNull().unique(),
+		twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
+		emailVerified: boolean("email_verified").default(false).notNull(),
+		// The password came from an emailed link and no other factor has backed it
+		// since. Until then it proves no more than access to the mailbox.
+		passwordByMail: boolean("password_by_mail").default(false).notNull(),
+		image: text("image"),
+		lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+		// An administrator closed the account. Its address moves to closedAddress,
+		// and email holds a placeholder nobody can receive mail at. Everything that
+		// looks an account up by address then finds none, exactly as for an address
+		// that never had one.
+		closedAt: timestamp("closed_at", { withTimezone: true }),
+		closedAddress: text("closed_address"),
+		closedReason: text("closed_reason"),
+		createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		check(
+			"user_closed",
+			sql`num_nulls(${t.closedAt},${t.closedAddress},${t.closedReason}) in (0,3)`,
+		),
+	],
+);
 
 export const session = pgTable(
 	"session",

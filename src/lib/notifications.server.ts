@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db";
 import { user } from "../db/schema";
 import {
@@ -18,7 +18,7 @@ const email = notificationEmailAdapter({
 		const [recipient] = await db
 			.select({ email: user.email })
 			.from(user)
-			.where(eq(user.id, recipientId))
+			.where(and(eq(user.id, recipientId), isNull(user.closedAt)))
 			.limit(1);
 		return recipient?.email ?? null;
 	},

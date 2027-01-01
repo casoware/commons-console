@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
 	bankFeed as feed,
 	accessGrants as grants,
@@ -25,6 +25,7 @@ import {
 const manage = (a: Actor) => can(a, "operations.manage");
 const authorized = (a: Actor) => or(manage(a), can(a, "operations.view"));
 const ready = and(
+	isNull(user.closedAt),
 	eq(user.emailVerified, true),
 	eq(user.twoFactorEnabled, true),
 );
@@ -67,8 +68,8 @@ export async function status(db: Database, a: Actor) {
 		.selectDistinctOn([contacts.area], {
 			area: contacts.area,
 			name: user.name,
-			email: user.email,
-			current: sql<boolean>`${user.emailVerified} and ${user.twoFactorEnabled}`,
+			email: sql<string>`coalesce(${user.closedAddress},${user.email})`,
+			current: sql<boolean>`${user.closedAt} is null and ${user.emailVerified} and ${user.twoFactorEnabled}`,
 			assignedAt: contacts.createdAt,
 		})
 		.from(contacts)

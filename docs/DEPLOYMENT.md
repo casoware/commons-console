@@ -44,7 +44,9 @@ A new installation starts restricted. It delivers mail only to its administrator
 
 An administrator turns the restriction off in **Settings** to go live. Held messages are not sent by this step. See [Settings](guide/settings.md#go-live).
 
-The upgrade that adds the restriction decides once, from the delivery history. An installation stays unrestricted if it has a confirmed delivery to anybody who was never an administrator, or if such an account has confirmed its address, which takes an emailed link or code. Otherwise it becomes restricted. Check **Settings** after this upgrade. If the restriction cannot be read, nothing is sent.
+An upgrade from a version without this prompt decides from the delivery history. Mail stays unrestricted only after confirmed deliveries to at least 5 different addresses with more than a day between the first and the last. Addresses of administrators, past ones included, do not count. Neither do failed, returned or uncertain deliveries, or an account that confirmed its address. Otherwise the installation becomes restricted. An upgrade never lifts a restriction, and it leaves one alone that an administrator has saved in **Settings**.
+
+Whatever the result, every administrator then sees whether mail is limited, with a request to confirm it, until one of them does. If the restriction cannot be read, nothing is sent.
 
 ## Startup and updates
 

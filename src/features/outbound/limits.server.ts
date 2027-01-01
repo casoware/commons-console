@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -21,10 +21,45 @@ const staff = (a: Actor) => and(verified(a), elevated(a.userId));
 
 export async function limitStatus(database: Database, a: Actor) {
 	const [row] = await database
-		.select({ limited: restricted, manage: can(a, "access.manage") })
+		.select({
+			limited: restricted,
+			manage: can(a, "access.manage"),
+			// Ask an administrator, once, whether this state is right.
+			ask: sql<
+				number | null
+			>`case when ${can(a, "access.manage")} then (select r.revision from mail_restriction r where r.confirmed_at is null) end`,
+		})
 		.from(sql`(values(1)) as installation`)
 		.where(staff(a));
-	return row ?? { limited: false, manage: false };
+	return row ?? { limited: false, manage: false, ask: null };
+}
+/** An administrator says that mail is limited, or open, on purpose. */
+export async function confirmLimits(
+	database: Database,
+	a: Actor,
+	revision: number,
+) {
+	return database.transaction(async (tx) => {
+		const [saved] = await tx
+			.update(setting)
+			.set({ confirmedAt: new Date(), confirmedBy: a.userId })
+			.where(
+				and(
+					administers(a),
+					eq(setting.revision, revision),
+					isNull(setting.confirmedAt),
+				),
+			)
+			.returning({ limited: setting.limited });
+		if (!saved) return false;
+		await appendAuditEvent(tx, {
+			actor: createAuditActor("user", a.userId),
+			action: "mail.limits.confirm",
+			subject: createAuditSubject("mail_restriction", "settings"),
+			metadata: { officeId: a.officeId ?? null, limited: saved.limited },
+		});
+		return true;
+	});
 }
 /** For a confirmation: which of these would be held. */
 export async function heldAmong(
@@ -97,6 +132,8 @@ export async function saveLimits(database: Database, a: Actor, raw: unknown) {
 				revision: revision + 1,
 				changedAt: new Date(),
 				changedBy: a.userId,
+				confirmedAt: new Date(),
+				confirmedBy: a.userId,
 			})
 			.where(current);
 		// Counts only. The audit record holds no address.

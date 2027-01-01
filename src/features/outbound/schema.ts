@@ -28,6 +28,10 @@ export const mailRestriction = pgTable(
 		revision: integer("revision").notNull().default(0),
 		changedAt: instant("changed_at").notNull().defaultNow(),
 		changedBy: text("changed_by").references(() => user.id),
+		// An administrator saw this state and said that it is right. Until then
+		// every administrator is asked.
+		confirmedAt: instant("confirmed_at"),
+		confirmedBy: text("confirmed_by").references(() => user.id),
 	},
 	(t) => [check("mail_restriction_singleton", sql`${t.singleton}`)],
 );

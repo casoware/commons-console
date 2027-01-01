@@ -20,10 +20,10 @@ export function elevated(userId: string | SQLWrapper) {
  where deputy.user_id=${userId} and ${current("deputy")} and ${current("source")})
  or exists(select 1 from association nominee where nominee.administrator_id=${userId} and nominee.accepted_at is null))`;
 }
-// The account can use what it holds: a verified address and, with authority
-// beyond a home, an authenticator.
+// The account can use what it holds: it is open and has a verified address and,
+// with authority beyond a home, an authenticator.
 export function enrolled(userId: string | SQLWrapper) {
-	return sql<boolean>`exists(select 1 from "user" holder where holder.id=${userId} and holder.email_verified
+	return sql<boolean>`exists(select 1 from "user" holder where holder.id=${userId} and holder.closed_at is null and holder.email_verified
  and (holder.two_factor_enabled or not ${elevated(userId)}))`;
 }
 
@@ -33,7 +33,7 @@ export function enrolled(userId: string | SQLWrapper) {
 export function signedIn(actor: Actor) {
 	return sql<boolean>`exists(select 1 from "session" s join "user" u on u.id=s.user_id
  where s.id=${actor.sessionId} and s.user_id=${actor.userId} and s.expires_at>statement_timestamp()
- and u.email_verified and ((s.factor_verified and u.two_factor_enabled) or not ${elevated(actor.userId)}))`;
+ and u.closed_at is null and u.email_verified and ((s.factor_verified and u.two_factor_enabled) or not ${elevated(actor.userId)}))`;
 }
 export function verified(actor: Actor) {
 	return sql<boolean>`(${signedIn(actor)} and

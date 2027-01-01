@@ -16,6 +16,7 @@ import {
 	IconSettings,
 	IconShieldLock,
 	IconSpeakerphone,
+	IconUserCog,
 	IconUsersGroup,
 	IconWorld,
 } from "@tabler/icons-react";
@@ -40,6 +41,7 @@ type Destination = {
 		| "/app/vendors"
 		| "/app/inbox"
 		| "/app/access"
+		| "/app/accounts"
 		| "/app/migration"
 		| "/app/custody"
 		| "/app/settings";
@@ -108,6 +110,8 @@ export function navigationFor(
 			label: "Offices and access",
 			icon: IconUsersGroup,
 		});
+	if (access.actions.includes("access.manage"))
+		work.push({ to: "/app/accounts", label: "Accounts", icon: IconUserCog });
 	if (administration !== "none")
 		work.push({
 			to: "/app/settings",

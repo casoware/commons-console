@@ -49,7 +49,17 @@ export async function restoreAdministrator(
 			.from(user)
 			.where(eq(user.email, values.email.trim().toLowerCase()))
 			.for("update");
-		if (!target) throw new RestoreError("No account has that email address.");
+		if (!target) {
+			const [closed] = await tx
+				.select({ id: user.id })
+				.from(user)
+				.where(eq(user.closedAddress, values.email.trim().toLowerCase()));
+			throw new RestoreError(
+				closed
+					? "The account with that email address is closed. Choose another account, or provision a new one for this address first."
+					: "No account has that email address.",
+			);
+		}
 		const administrators = await tx
 			.selectDistinct({
 				id: user.id,

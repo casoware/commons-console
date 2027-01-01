@@ -1,6 +1,6 @@
 # Settings
 
-Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail.
+Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail. Who can sign in is under [Accounts](#accounts).
 
 ## Mail while you prepare
 
@@ -18,6 +18,8 @@ Under **Preview: mail is limited**:
 | Also allow everyone who currently holds an office | Follows the appointments in **Offices and access** |
 
 Administrators always receive mail. Otherwise nobody could sign in to change these settings.
+
+Until an administrator has confirmed the current state, every page asks administrators whether it is right. This happens once on a new installation and once after the upgrade that added the question. Press the button to keep the state, or change it here.
 
 The settings show how many of the addresses on file the list allows. Check this number before you let others in.
 
@@ -45,3 +47,17 @@ Released and discarded messages and every change of these settings are in the au
 3. The page shows how many messages are still held. Type the phrase it asks for and press **Save mail limits**.
 
 From then on new mail goes to everyone. Held messages are not sent by themselves. They stay in **Operations** until you release or discard them.
+
+## Accounts
+
+Administrators see everybody who can sign in under **Accounts**: the address, the person on the roster, offices and access, the last sign-in, the ways to sign in and the open sessions.
+
+Choose **Address to check** to find accounts whose address several people may read: a shared mailbox, the association's contact address, or an address that the roster gives for more than one person or for a trust or organization. Mail to such an address can sign in to the account.
+
+| To | Press |
+|---|---|
+| Move an account to a person's own address | **Change address** |
+| End every session of an account | **Sign out everywhere** |
+| Stop an account from signing in | **Close account** |
+
+[Close or move an account](../ACCOUNT-RECOVERY.md#close-or-move-an-account) explains what each one does.

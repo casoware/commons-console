@@ -39,6 +39,7 @@ const eligible = (a: Actor) =>
 	and(
 		can(a, "account.recover"),
 		ne(user.id, a.userId),
+		isNull(user.closedAt),
 		eq(user.emailVerified, true),
 		eq(user.twoFactorEnabled, true),
 		eq(twoFactor.verified, true),

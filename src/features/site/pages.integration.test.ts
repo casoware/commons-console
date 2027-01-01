@@ -105,6 +105,8 @@ describe("public pages", () => {
 		journal.entries = journal.entries.slice(0, target);
 		await writeFile(path, JSON.stringify(journal));
 		await migrate(drizzle(pool), { migrationsFolder: join(folder, "drizzle") });
+		// The access check of today writes the earlier page and reads this column.
+		await pool.query('alter table "user" add column closed_at timestamptz');
 		for (const { userId, sessionId } of [editor, owner]) {
 			await pool.query(
 				`insert into "user"(id,name,email,email_verified,two_factor_enabled) values ($1,'Test',$1||'@example.test',true,true)`,
@@ -167,6 +169,7 @@ describe("public pages", () => {
 			startsAt: "2099-04-01T00:00:00.000Z",
 		});
 		await post({ section: "news", title: "Kept news", body: "Still here." });
+		await pool.query('alter table "user" drop column closed_at');
 		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
 		const rows = await db
 			.select()

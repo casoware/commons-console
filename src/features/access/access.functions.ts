@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { AccountChange } from "./accounts.server";
 import { change } from "./permissions";
 
 export const accessContext = createServerFn({ method: "GET" }).handler(
@@ -41,6 +42,26 @@ export const applyStandardRights = createServerFn({ method: "POST" })
 		return request((service, actor) =>
 			explain(async () => {
 				await service.applyStandard(actor, data.expected);
+				return { ok: true };
+			}),
+		);
+	});
+
+export const readAccounts = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { accounts } = await import("./request.server");
+		return accounts((service, database, actor) =>
+			service.listAccounts(database, actor),
+		);
+	},
+);
+export const updateAccount = createServerFn({ method: "POST" })
+	.validator((data: AccountChange) => data)
+	.handler(async ({ data }) => {
+		const { accounts, explain } = await import("./request.server");
+		return accounts((service, database, actor) =>
+			explain(async () => {
+				await service.changeAccount(database, actor, data);
 				return { ok: true };
 			}),
 		);

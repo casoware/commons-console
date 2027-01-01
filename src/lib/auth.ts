@@ -32,12 +32,13 @@ import {
 	signInLink,
 	withMail,
 } from "#/features/account/mail.server";
+import { cancelPending } from "#/features/account/pending.server";
 import { recordChange } from "#/features/account/record.server";
 import { confirmFirst } from "#/features/account/step-up";
 import { recentlyConfirmed } from "#/features/account/step-up.server";
 import { attempt, forgive } from "#/features/account/throttle.server";
-
 import { atAdditionalOrigin, fromOwnPage } from "#/lib/origin.server";
+
 const socialProviders = {
 	...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
 		? {
@@ -62,10 +63,10 @@ export const availableProviders = Object.keys(socialProviders) as (
 	| "google"
 	| "facebook"
 )[];
-
 /** What a page can offer. The providers return to the primary address only. */
 export const offered = (headers: Headers) =>
 	atAdditionalOrigin(headers) ? [] : availableProviders;
+
 const publicPaths = new Set([
 	"/get-session",
 	"/sign-out",
@@ -178,8 +179,8 @@ const enrolling = new WeakSet<Request>();
 export const auth = betterAuth({
 	appName: "Commons Console",
 	baseURL: env.APP_BASE_URL,
-	secret: env.BETTER_AUTH_SECRET,
 	trustedOrigins: env.APP_ADDITIONAL_ORIGINS,
+	secret: env.BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: "pg", transaction: true }),
 	verification: { storeIdentifier: "hashed" },
 	session: {
@@ -202,6 +203,13 @@ export const auth = betterAuth({
 		session: {
 			create: {
 				async before(created, ctx) {
+					// Every way to sign in ends here, also one that was under way while
+					// an administrator closed the account.
+					const [open] = await db
+						.select({ id: user.id })
+						.from(user)
+						.where(and(eq(user.id, created.userId), isNull(user.closedAt)));
+					if (!open) return false;
 					switch (ctx?.path) {
 						case "/magic-link/verify":
 						case "/sign-in/email-otp":
@@ -218,6 +226,12 @@ export const auth = betterAuth({
 							};
 						}
 					}
+				},
+				async after(created) {
+					await db
+						.update(user)
+						.set({ lastSignInAt: created.createdAt })
+						.where(eq(user.id, created.userId));
 				},
 			},
 		},
@@ -511,7 +525,7 @@ async function finishAddressChange(
 			.where(
 				and(eq(session.userId, current.userId), ne(session.id, current.id)),
 			);
-		await tx.delete(verification).where(eq(verification.value, current.userId));
+		await cancelPending(tx, current.userId, previous);
 		return recordChange(tx, current.userId, "address", previous);
 	});
 	await changed();
@@ -583,10 +597,25 @@ export async function handleAuth(request: Request, handler = auth.handler) {
 		);
 	}
 }
+// The provider's answer says in the address why it was refused, which would tell
+// an account that was closed from one that never existed.
+function sameRefusal(response: Response) {
+	const location = response.headers.get("location");
+	if (!location || !URL.canParse(location, env.APP_BASE_URL)) return response;
+	const target = new URL(location, env.APP_BASE_URL);
+	if (!target.searchParams.has("error")) return response;
+	target.searchParams.set("error", "provider");
+	target.searchParams.delete("error_description");
+	const headers = new Headers(response.headers);
+	headers.set("location", target.href);
+	return new Response(null, { status: response.status, headers });
+}
 async function route(request: Request, handler: typeof auth.handler) {
 	const { pathname } = new URL(request.url);
 	if (pathname.endsWith("/magic-link/verify"))
 		return verifyLink(request, handler);
+	if (pathname.includes("/callback/"))
+		return sameRefusal(await handler(request));
 	if (!pathname.includes("/two-factor/")) return handler(request);
 	const current = await auth.api.getSession({ headers: request.headers });
 	if (!current) return handler(request);
