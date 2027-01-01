@@ -80,6 +80,8 @@ const publish = (a: Actor) => can(a, "announcements.publish");
 const send = (a: Actor) => can(a, "announcements.send");
 const staff = (a: Actor) =>
 	or(can(a, "announcements.manage"), publish(a), send(a));
+// Somebody will see the answers: the mailbox syncs, whoever set that up.
+export const synced = sql<boolean>`(${boxes.autoSync} and coalesce(${boxes.lastSync}>now()-interval '15 minutes',false) and ${boxes.syncState} in ('ready','syncing') and exists(select 1 from ${mailTransports} where ${mailTransports.mailboxId}=${boxes.id}))`;
 export function monitored(a: Actor | JobActor, box: string | SQLWrapper) {
 	const allowed =
 		"sessionId" in a
@@ -87,9 +89,7 @@ export function monitored(a: Actor | JobActor, box: string | SQLWrapper) {
 			: (action: string) => canQueued(a, action, { mailboxId: box });
 	return and(
 		eq(boxes.id, sql`${box}`),
-		eq(boxes.autoSync, true),
-		sql`${boxes.actorId} is not null`,
-		sql`${boxes.lastSync}>now()-interval '15 minutes' and ${boxes.syncState} in ('ready','syncing') and exists(select 1 from ${mailTransports} where ${mailTransports.mailboxId}=${boxes.id})`,
+		synced,
 		allowed("mailbox.view"),
 		allowed("mailbox.send"),
 	);

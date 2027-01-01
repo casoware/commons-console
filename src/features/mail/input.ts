@@ -6,6 +6,12 @@ export const line = z
 	.min(1)
 	.max(200)
 	.regex(/^[^\p{Cc}]+$/u);
+export const folder = z
+	.string()
+	.trim()
+	.min(1)
+	.max(250)
+	.regex(/^[^\p{Cc}]+$/u);
 export const categories = [
 	"Board",
 	"President",
@@ -68,6 +74,13 @@ export const draft = z
 		sender: address,
 		to: z.array(address).min(1).max(50),
 		cc: z.array(address).max(50),
+		bcc: z.array(address).max(50).optional(),
+		// Starts a new message from one in the same mailbox.
+		forwardOfId: id.optional(),
+		// Attachments to carry over from the forwarded message.
+		forwardFiles: z.array(id).max(20).optional(),
+		// Saved attachments to drop from an existing draft.
+		removeFiles: z.array(id).max(50).optional(),
 		subject: line,
 		body: z.string().trim().min(1).max(100000),
 		attachments: z
@@ -81,11 +94,46 @@ export const draft = z
 	})
 	.refine(
 		(d) =>
-			d.to.length + d.cc.length <= 50 &&
+			d.to.length + d.cc.length + (d.bcc?.length ?? 0) <= 50 &&
+			!(d.forwardOfId && (d.replyToId || d.messageId)) &&
 			d.attachments.reduce((n, a) => n + a.content.length, 0) <=
 				6 * 1024 * 1024,
 	);
 export type Draft = z.infer<typeof draft>;
+const server = z.strictObject({
+	host: z
+		.string()
+		.trim()
+		.toLowerCase()
+		.max(253)
+		.regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/),
+	port: z.int().min(1).max(65535),
+	security: z.enum(["tls", "starttls"]),
+	user: z.string().trim().min(1).max(320),
+	// Empty keeps the saved password.
+	password: z.string().max(2048),
+});
+// The choices in the form. Any other port can only be set with the server
+// command, so the form cannot be used to look around the internal network.
+export const connections = {
+	imap: ["993 tls", "143 starttls"],
+	smtp: ["465 tls", "587 starttls", "2525 starttls", "25 starttls"],
+};
+export const setup = z.strictObject({
+	mailboxId: id,
+	displayName: line.max(100).or(z.literal("")),
+	imap: server,
+	smtp: server,
+	inboxFolder: folder,
+	sentFolder: folder,
+});
+export type Setup = z.infer<typeof setup>;
+export const setupAction = z.discriminatedUnion("kind", [
+	z.strictObject({ kind: z.literal("read"), mailboxId: id }),
+	z.strictObject({ kind: z.literal("test"), setup }),
+	z.strictObject({ kind: z.literal("save"), setup }),
+]);
+
 export const operation = z.discriminatedUnion("kind", [
 	z.strictObject({
 		kind: z.literal("send"),
@@ -126,6 +174,17 @@ export const operation = z.discriminatedUnion("kind", [
 		to: z.string().max(128).nullable(),
 	}),
 	z.strictObject({ kind: z.literal("sync"), mailboxId: id }),
+	z.strictObject({
+		kind: z.literal("retryHeld"),
+		mailboxId: id,
+		itemId: id,
+	}),
+	z.strictObject({
+		kind: z.literal("dismissHeld"),
+		mailboxId: id,
+		itemId: id,
+		reason: line,
+	}),
 	z.strictObject({ kind: z.literal("settings"), ...mailSettings.shape }),
 ]);
 export type Operation = z.infer<typeof operation>;

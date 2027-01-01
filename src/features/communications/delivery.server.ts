@@ -1,9 +1,10 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, eq, isNotNull, isNull, not, notExists, sql } from "drizzle-orm";
 import type { db } from "#/db";
 import { mailboxes as boxes } from "#/db/schema";
 import { env } from "#/env";
 import { canQueued } from "#/features/access/access-sql.server";
+import { noticeMessageId } from "#/features/mail/bounces.server";
 import { transportFor } from "#/features/mail/credentials.server";
 import { deliver } from "#/features/mail/outbound.server";
 import type { Database } from "#/features/properties/access.server";
@@ -12,7 +13,14 @@ import {
 	contactIssues as issues,
 	people as p,
 } from "#/features/properties/schema";
-import { channel, digest, live, monitored, target } from "./notices.server";
+import {
+	channel,
+	digest,
+	live,
+	monitored,
+	synced,
+	target,
+} from "./notices.server";
 import {
 	noticeDeliveries as d,
 	notices as n,
@@ -45,6 +53,15 @@ export async function plan(database: Database) {
 					)
 					.onConflictDoNothing();
 		}
+		const waiting = "Waiting for the mailbox to sync";
+		for (const [reason, ready] of [
+			[waiting, not(mailboxReady(tx))],
+			["Awaiting delivery", and(eq(d.reason, waiting), mailboxReady(tx))],
+		] as const)
+			await tx
+				.update(d)
+				.set({ reason })
+				.where(and(eq(d.status, "queued"), ready));
 		await tx
 			.update(d)
 			.set({
@@ -60,6 +77,16 @@ export async function plan(database: Database) {
 			);
 	});
 }
+// A stopped mailbox is not a decision about a recipient. Deliveries wait in the
+// queue and continue by themselves once the mailbox syncs again.
+const mailboxReady = (tx: Pick<Database, "select">) =>
+	notExists(
+		tx
+			.select({ id: n.id })
+			.from(n)
+			.innerJoin(boxes, eq(boxes.id, n.mailboxId))
+			.where(and(eq(n.id, d.noticeId), live, not(synced))),
+	);
 const problem = (channel: "email" | "postal") =>
 	sql<boolean>`exists(select 1 from ${issues} where ${issues.personId}=${p.id} and ${issues.channel}=${channel} and ${issues.address}=${channel === "email" ? p.email : p.mailingAddress} and ${issues.resolvedAt} is null)`;
 // Claim exactly one address. No plaintext recipient or message enters a job.
@@ -69,7 +96,7 @@ async function claim(database: Database) {
 		const [item] = await tx
 			.select()
 			.from(d)
-			.where(eq(d.status, "queued"))
+			.where(and(eq(d.status, "queued"), mailboxReady(tx)))
 			.orderBy(d.updatedAt, d.id)
 			.limit(1)
 			.for("update", { skipLocked: true });
@@ -105,7 +132,7 @@ async function claim(database: Database) {
 				),
 			);
 		if (!box)
-			return mark("held", "Check sending grants and mailbox synchronization");
+			return mark("held", "The person who approved this may no longer send it");
 		const [contact] = await tx
 			.select({
 				email: p.email,
@@ -175,7 +202,7 @@ async function claim(database: Database) {
 				body,
 				cc: [],
 				references: [],
-				headerId: `<${randomUUID()}@${box.address.split("@")[1]}>`,
+				headerId: noticeMessageId(item.id, item.attempts + 1, box.address),
 			},
 		};
 	});

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { problemText } from "#/features/mail/health";
 import { local, time, timezone } from "#/features/meetings/controls";
 import { areas } from "#/features/operations/model";
 import { overview, record } from "#/features/operations/status.functions";
@@ -181,7 +182,14 @@ function Operations() {
 					{mail.configured
 						? `${mail.configured} scheduled · ${mail.stale} stale · ${mail.failed} failed · Oldest sync ${date(mail.oldest)}`
 						: "Scheduled sync disabled"}
+					{mail.paused > 0 && ` · ${mail.paused} with automatic sync off`}
+					{mail.held > 0 && ` · Messages set aside: ${mail.held}`}
 				</p>
+				{mail.problems.map((x) => (
+					<p key={x.title} role="alert">
+						{x.title} · {problemText(x.problem)}
+					</p>
+				))}
 				<p>
 					Outgoing mail · {data.uncertain} uncertain or partial · {data.held}{" "}
 					notices need review

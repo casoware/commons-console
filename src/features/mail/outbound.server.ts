@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import nodemailer from "nodemailer";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import {
 	mailAttempts as attempts,
 	mailboxes,
@@ -12,22 +11,30 @@ import type { Actor, JobActor } from "../access/access.server";
 import { type Attachment, store } from "./attachments.server";
 import { type Credentials, transportFor } from "./credentials.server";
 import type { Draft } from "./input";
+import { composeMail, type Outgoing } from "./outgoing.server";
 import {
 	attribution,
 	check,
 	type Database,
 	logMail,
+	queued,
 	queuedSend,
 	right,
 	sendRight,
 	type Tx,
 } from "./rights.server";
+import { fileNow } from "./sent-copies.server";
+import { openSmtp } from "./smtp.server";
 
 type Message = typeof messages.$inferSelect;
 export type Delivery = {
 	outcome: "sent" | "failed" | "partial" | "uncertain";
 	accepted: number;
 };
+const needsCopy = () => ({
+	sentCopy: "pending" as const,
+	sentCopyAt: new Date(),
+});
 export type Enqueue = (tx: Tx, attemptId: string) => Promise<unknown>;
 async function enqueue(tx: Tx, attemptId: string): Promise<unknown> {
 	const { sendJobInTransaction } = await import(
@@ -35,6 +42,14 @@ async function enqueue(tx: Tx, attemptId: string): Promise<unknown> {
 	);
 	return sendJobInTransaction(tx, "mail.deliver", { attemptId });
 }
+
+// About 16 MB once encoded, which common providers accept.
+const maxAttached = 12000000;
+// A reply right covers the people already in the conversation. Anyone else on a
+// reply needs the right to send new mail, at every step up to the delivery.
+const onlyParticipants = sql<boolean>`(${messages.replyToId} is null or not exists(
+ select 1 from unnest(${messages.recipients}||${messages.cc}||${messages.bcc}) as x(address)
+ where x.address not in (select unnest(array_append(p.reply_to||p.recipients||p.cc,p.sender)) from mail_message p where p.id=${messages.replyToId} and p.mailbox_id=${messages.mailboxId})))`;
 
 export async function saveDraft(
 	database: Database,
@@ -44,7 +59,13 @@ export async function saveDraft(
 ) {
 	const { mailboxId, replyToId } = input;
 	const rights = sendRight(a, mailboxId, !!replyToId);
-	return files.transaction(database, async (tx, pending) => {
+	const {
+		attachments,
+		forwardOfId,
+		forwardFiles = [],
+		removeFiles = [],
+	} = input;
+	return files.transaction(database, async (tx, pending, removed) => {
 		const [box] = await tx
 			.select({ address: mailboxes.address, aliases: mailboxes.aliases })
 			.from(mailboxes)
@@ -57,6 +78,7 @@ export async function saveDraft(
 			sender: input.sender,
 			recipients: input.to,
 			cc: input.cc,
+			bcc: input.bcc ?? [],
 		};
 		let message: Message;
 		if (input.messageId) {
@@ -95,8 +117,20 @@ export async function saveDraft(
 					),
 				)
 				.returning();
-			check(saved && !input.attachments.length);
+			check(saved);
 			message = saved;
+			if (removeFiles.length) {
+				const dropped = await tx
+					.delete(mailFiles)
+					.where(
+						and(
+							eq(mailFiles.messageId, message.id),
+							inArray(mailFiles.id, removeFiles),
+						),
+					)
+					.returning({ key: mailFiles.storageKey });
+				removed.push(...dropped.map((f) => f.key));
+			}
 		} else {
 			let thread: typeof threads.$inferSelect,
 				refs: string[] = [];
@@ -148,34 +182,70 @@ export async function saveDraft(
 					headerId: `<${randomUUID()}@${box.address.split("@")[1]}>`,
 				})
 				.returning();
-			await files.write(
-				tx,
-				message.id,
-				input.attachments.map((part) => ({
-					name: part.name,
-					bytes: Buffer.from(part.content, "base64"),
-				})),
-				pending,
-			);
+			if (forwardOfId) {
+				const [original] = await tx
+					.select({ id: messages.id })
+					.from(messages)
+					.where(
+						and(
+							right(a, "view", mailboxId),
+							eq(messages.id, forwardOfId),
+							eq(messages.mailboxId, mailboxId),
+							eq(messages.incomplete, false),
+							inArray(messages.status, ["sent", "received"]),
+						),
+					);
+				check(original);
+				if (forwardFiles.length) {
+					const rows = await tx
+						.select()
+						.from(mailFiles)
+						.where(
+							and(
+								eq(mailFiles.messageId, original.id),
+								inArray(mailFiles.id, forwardFiles),
+							),
+						);
+					check(rows.length === new Set(forwardFiles).size);
+					check(rows.reduce((n, f) => n + f.bytes, 0) <= maxAttached);
+					for (const f of rows)
+						await files.write(
+							tx,
+							message.id,
+							[{ name: f.name, bytes: await files.read(f) }],
+							pending,
+						);
+				}
+			}
 		}
+		await files.write(
+			tx,
+			message.id,
+			attachments.map((part) => ({
+				name: part.name,
+				bytes: Buffer.from(part.content, "base64"),
+			})),
+			pending,
+		);
+		const [attached] = await tx
+			.select({
+				count: sql<number>`count(*)::int`,
+				bytes: sql<number>`coalesce(sum(${mailFiles.bytes}),0)::float8`,
+			})
+			.from(mailFiles)
+			.where(eq(mailFiles.messageId, message.id));
+		check(attached.count <= 20 && attached.bytes <= maxAttached);
 		if (replyToId) {
-			const [parent] = await tx
-				.select()
+			const [fits] = await tx
+				.select({ id: messages.id })
 				.from(messages)
 				.where(
 					and(
-						rights,
-						eq(messages.id, replyToId),
-						eq(messages.mailboxId, mailboxId),
+						eq(messages.id, message.id),
+						or(onlyParticipants, right(a, "send", mailboxId)),
 					),
 				);
-			const eligible = [
-				parent.sender,
-				...parent.replyTo,
-				...parent.recipients,
-				...parent.cc,
-			];
-			check([...input.to, ...input.cc].every((to) => eligible.includes(to)));
+			check(fits);
 		}
 		await logMail(tx, a, "draft", message.id);
 		return { id: message.id, threadId: message.threadId };
@@ -201,6 +271,7 @@ export async function sendDraft(
 					eq(messages.actorId, a.userId),
 					sql`${messages.officeId} is not distinct from ${a.officeId ?? null}::uuid`,
 					sql`case when ${messages.replyToId} is null then ${right(a, "send", messages.mailboxId)} else ${sendRight(a, messages.mailboxId, true)} end`,
+					or(onlyParticipants, right(a, "send", messages.mailboxId)),
 				),
 			)
 			.for("update");
@@ -236,51 +307,14 @@ export async function sendDraft(
 
 export async function deliver(
 	c: Credentials,
-	message: Pick<
-		Message,
-		| "sender"
-		| "recipients"
-		| "cc"
-		| "subject"
-		| "body"
-		| "headerId"
-		| "references"
-	>,
+	message: Outgoing,
 	parts: Attachment[],
 ): Promise<Delivery> {
-	const { smtp } = c;
-	const transport = nodemailer.createTransport({
-		host: smtp.host,
-		port: smtp.port,
-		secure: smtp.security === "tls",
-		requireTLS: smtp.security === "starttls",
-		auth: { user: smtp.user, pass: smtp.password },
-		forceAuth: true,
-		disableFileAccess: true,
-		disableUrlAccess: true,
-		logger: false,
-		debug: false,
-		connectionTimeout: 10000,
-		greetingTimeout: 10000,
-		socketTimeout: 30000,
-		dnsTimeout: 5000,
-	});
+	const transport = openSmtp(c.smtp);
 	try {
-		const result = await transport.sendMail({
-			from: message.sender,
-			to: message.recipients,
-			cc: message.cc,
-			subject: message.subject,
-			text: message.body,
-			messageId: message.headerId,
-			inReplyTo: message.references[0],
-			references: [...message.references].reverse(),
-			attachments: parts.map((p) => ({
-				filename: p.name,
-				content: p.bytes,
-				contentType: "application/octet-stream",
-			})),
-		});
+		const result = await transport.sendMail(
+			await composeMail(c, message, parts),
+		);
 		return {
 			outcome: result.rejected.length ? "partial" : "sent",
 			accepted: result.accepted.length,
@@ -304,6 +338,7 @@ export async function processDelivery(
 	signal: AbortSignal,
 	send = deliver,
 	files = store,
+	file = fileNow,
 ) {
 	const claim = await database.transaction(async (tx) => {
 		const [attempt] = await tx
@@ -340,13 +375,14 @@ export async function processDelivery(
 		accepted: 0,
 	};
 	let handedOff = false;
+	let c: Credentials | undefined;
 	try {
 		const [allowed] = await database
 			.select({ id: mailboxes.id })
 			.from(mailboxes)
 			.where(and(eq(mailboxes.id, message.box), rights));
 		check(allowed);
-		const c = await transportFor(database, message.box);
+		c = await transportFor(database, message.box);
 		const rows = await database
 			.select()
 			.from(mailFiles)
@@ -364,6 +400,7 @@ export async function processDelivery(
 					eq(messages.id, message.id),
 					eq(messages.status, "sending"),
 					eq(messages.threadVersion, threads.version),
+					or(onlyParticipants, queued(actor, "send", message.box)),
 				),
 			);
 		check(outgoing);
@@ -373,6 +410,7 @@ export async function processDelivery(
 	} catch {
 		if (handedOff) result = { outcome: "uncertain", accepted: 0 };
 	}
+	const accepted = result.outcome === "sent" || result.outcome === "partial";
 	await database.transaction(async (tx) => {
 		const [stored] = await tx
 			.update(attempts)
@@ -382,7 +420,11 @@ export async function processDelivery(
 		if (!stored) return;
 		const [updated] = await tx
 			.update(messages)
-			.set({ status: result.outcome, receivedAt: new Date() })
+			.set({
+				status: result.outcome,
+				receivedAt: new Date(),
+				...(accepted ? needsCopy() : {}),
+			})
 			.where(and(eq(messages.id, message.id), eq(messages.status, "sending")))
 			.returning();
 		check(updated);
@@ -392,6 +434,8 @@ export async function processDelivery(
 			.where(eq(threads.id, updated.threadId));
 		await logMail(tx, actor, `delivery.${result.outcome}`, id, "mail_attempt");
 	});
+	// The delivery is settled. Filing the copy cannot change or repeat it.
+	if (accepted && c) await file(database, c, signal, files);
 }
 export async function review(
 	database: Database,
@@ -431,8 +475,13 @@ export async function review(
 						...attribution(a),
 						threadVersion: thread.version,
 						draftVersion: message.draftVersion + 1,
+						bounced: [],
+						sentCopy: null,
+						sentCopyAt: null,
 					}
-				: {};
+				: disposition === "sent" && !message.sentCopy
+					? needsCopy()
+					: {};
 		const status =
 			disposition === "retry"
 				? "draft"

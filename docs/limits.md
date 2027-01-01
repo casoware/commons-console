@@ -42,8 +42,8 @@ What Commons Console does not do, and the sizes it accepts.
 |---|---|
 | Document | 16 MiB per file |
 | Upload in a public or resident form | 8 MiB per file, 16 MiB per submission |
-| Outgoing attachments in shared mail | 5 files, 4.5 MB together |
-| Incoming message | 16 MiB |
+| Outgoing attachments in shared mail | 5 new files, 4.5 MB together, per save. 20 files, 12 MB per message |
+| Incoming message | 16 MiB. Only the headers of a larger one are imported |
 | Evidence file on a vendor bill | 4.5 MB |
 | Bank statement | 2 MB and 2,000 transactions, UTF-8 CSV or single-account USD OFX |
 | Association logo | PNG, 256 KB, 2,048 pixels per side |

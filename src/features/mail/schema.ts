@@ -40,6 +40,8 @@ export const mailboxes = pgTable(
 		syncState: text("sync_state").notNull().default("unconfigured"),
 		syncStarted: time("sync_started"),
 		autoSync: boolean("auto_sync").notNull().default(false),
+		syncProblem: text("sync_problem"),
+		failingSince: time("failing_since"),
 		...author(),
 	},
 	(t) => [
@@ -66,6 +68,42 @@ export const mailCursors = pgTable(
 		lastUid: bigint("last_uid", { mode: "number" }).notNull(),
 	},
 	(t) => [uniqueIndex("mail_cursor_box_folder_idx").on(t.mailboxId, t.folder)],
+);
+
+// One message the sync could not import. It never holds message text.
+export const mailQuarantine = pgTable(
+	"mail_quarantine",
+	{
+		id: id(),
+		mailboxId: box(),
+		folder: text("folder", { enum: ["inbox", "sent"] }).notNull(),
+		validity: text("validity").notNull(),
+		uid: bigint("uid", { mode: "number" }).notNull(),
+		bytes: bigint("bytes", { mode: "number" }),
+		receivedAt: time("received_at"),
+		sender: text("sender"),
+		subject: text("subject"),
+		reason: text("reason").notNull(),
+		state: text("state", {
+			enum: ["waiting", "retry", "imported", "dismissed", "replaced"],
+		})
+			.notNull()
+			.default("waiting"),
+		attempts: integer("attempts").notNull().default(1),
+		createdAt: time("created_at").notNull().defaultNow(),
+		resolvedAt: time("resolved_at"),
+		resolvedBy: text("resolved_by").references(() => user.id),
+		note: text("note"),
+	},
+	(t) => [
+		uniqueIndex("mail_quarantine_uid_idx").on(
+			t.mailboxId,
+			t.folder,
+			t.validity,
+			t.uid,
+		),
+		index("mail_quarantine_state_idx").on(t.mailboxId, t.state),
+	],
 );
 
 export const mailThreads = pgTable(
@@ -125,11 +163,19 @@ export const mailMessages = pgTable(
 		replyTo: strings("reply_to"),
 		recipients: strings("recipients"),
 		cc: strings("cc"),
+		bcc: strings("bcc"),
 		subject: text("subject").notNull(),
 		body: text("body").notNull(),
 		receivedAt: time("received_at").notNull().defaultNow(),
 		replyToId: uuid("reply_to_id"),
 		bounce: boolean("bounce").notNull().default(false),
+		// Recipients a later delivery report named as undeliverable.
+		bounced: strings("bounced"),
+		// Only the headers were imported; the body is a placeholder.
+		incomplete: boolean("incomplete").notNull().default(false),
+		// Progress of the copy in the provider's Sent folder.
+		sentCopy: text("sent_copy", { enum: ["pending", "stored", "failed"] }),
+		sentCopyAt: time("sent_copy_at"),
 		source: text("source"),
 		draftVersion: integer("draft_version").notNull().default(1),
 		threadVersion: integer("thread_version").notNull().default(1),
@@ -140,6 +186,9 @@ export const mailMessages = pgTable(
 		index("mail_message_thread_idx").on(t.threadId, t.receivedAt),
 		index("mail_message_actor_idx").on(t.actorId),
 		index("mail_message_office_idx").on(t.officeId),
+		index("mail_sent_copy_idx")
+			.on(t.mailboxId)
+			.where(sql`${t.sentCopy}='pending'`),
 	],
 );
 const message = () =>

@@ -42,6 +42,14 @@ export function logMail(
 		metadata: { officeId: a.officeId ?? null },
 	});
 }
+// Synchronization acts for the association, not for a person.
+export function logSync(tx: AuditWriter, action: string, id: string) {
+	return appendAuditEvent(tx, {
+		actor: createAuditActor("system"),
+		subject: createAuditSubject("mail", id),
+		action: `mail.${action}`,
+	});
+}
 export function attribution(a: JobActor) {
 	return { actorId: a.userId, officeId: a.officeId ?? null };
 }

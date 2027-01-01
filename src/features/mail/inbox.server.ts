@@ -10,8 +10,10 @@ import {
 	user,
 } from "#/db/schema";
 import type { Actor } from "../access/access.server";
+import { heldCount, stale } from "./health.server";
 import type { Lookup, Operation } from "./input";
 import { review, sendDraft } from "./outbound.server";
+import { listHeld, resolveHeld } from "./quarantine.server";
 import {
 	attribution,
 	check,
@@ -53,6 +55,10 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 			autoSync: boxes.autoSync,
 			lastSync: boxes.lastSync,
 			syncState: boxes.syncState,
+			syncProblem: boxes.syncProblem,
+			failingSince: boxes.failingSince,
+			stale,
+			held: sql<number>`case when ${right(a, "manage", boxColumn)} then ${heldCount} else 0 end`,
 			view: right(a, "view", boxColumn),
 			reply: right(a, "reply", boxColumn),
 			send: right(a, "send", boxColumn),
@@ -161,8 +167,10 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 					)
 					.groupBy(threads.assignedTo)
 			: [];
+	const held = box && access?.manage ? await listHeld(database, a, box) : [];
 	return {
 		available,
+		held,
 		rows: rows.slice(0, 25),
 		more: rows.length > 25,
 		detail,
@@ -229,6 +237,10 @@ async function conversation(database: Database, a: Actor, id: string) {
 			recipients: messages.recipients,
 			replyTo: messages.replyTo,
 			cc: messages.cc,
+			bcc: messages.bcc,
+			bounced: messages.bounced,
+			incomplete: messages.incomplete,
+			sentCopy: messages.sentCopy,
 			body: messages.body,
 			subject: messages.subject,
 			actorId: messages.actorId,
@@ -300,8 +312,10 @@ export async function act(database: Database, a: Actor, input: Operation) {
 				.where(and(eq(boxes.id, box), manage))
 				.for("update");
 			check(row);
-			if (input.kind === "sync") {
+			if (input.kind === "dismissHeld") return resolveHeld(tx, a, input);
+			if (input.kind === "sync" || input.kind === "retryHeld") {
 				check(row.state !== "unconfigured");
+				if (input.kind === "retryHeld") await resolveHeld(tx, a, input);
 				const { sendJobInTransaction } = await import(
 					"#/integrations/jobs/client.server"
 				);
@@ -348,7 +362,8 @@ export async function act(database: Database, a: Actor, input: Operation) {
 				for (const t of changed)
 					await logMail(tx, a, "transfer", t.id, "mail_thread");
 			}
-			await logMail(tx, a, input.kind, box, "mailbox");
+			if (input.kind !== "retryHeld")
+				await logMail(tx, a, input.kind, box, "mailbox");
 			return;
 		}
 		const access = and(
