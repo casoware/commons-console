@@ -264,9 +264,7 @@
         "realtime",
         "notifications",
         "import-export",
-        "organizations",
         "authorization",
-        "feature-flags",
         "stripe"
       ],
       "baselineRequirements": [
@@ -544,7 +542,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "organizations",
         "jobs",
         "stripe"
       ],
@@ -592,8 +589,7 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "jobs",
-        "organizations"
+        "jobs"
       ],
       "baselineRequirements": [
         "postgresql",
@@ -815,45 +811,6 @@
       }
     },
     {
-      "id": "organizations",
-      "displayName": "Organizations / Tenancy",
-      "kind": "identity-policy",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "audit-log",
-        "notifications"
-      ],
-      "baselineRequirements": [
-        "authentication",
-        "postgresql",
-        "drizzle",
-        "node-runtime"
-      ],
-      "externalRequirements": [
-        {
-          "name": "PostgreSQL",
-          "required": true,
-          "description": "Tenant membership and boundary persistence."
-        }
-      ],
-      "summary": "Organization membership, tenant context, and isolation conventions on the baseline authentication.",
-      "documentationPath": "capabilities/organizations/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "organizations",
-        "sourceDirectory": "capabilities/organizations/.add-on",
-        "manifestPath": "capabilities/organizations/.add-on/info.json",
-        "distributablePath": "capabilities/organizations/add-on.json",
-        "cleanInstallFixture": "capabilities/organizations/test/clean-install.json",
-        "dependsOn": [
-          "better-auth",
-          "drizzle"
-        ],
-        "conflictsWith": []
-      }
-    },
-    {
       "id": "authorization",
       "displayName": "Authorization",
       "kind": "identity-policy",
@@ -861,7 +818,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "organizations",
         "audit-log"
       ],
       "baselineRequirements": [
@@ -893,47 +849,6 @@
       "summary": "Application policy and permission primitives layered on authenticated identity."
     },
     {
-      "id": "feature-flags",
-      "displayName": "Feature Flags",
-      "kind": "identity-policy",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "organizations",
-        "authorization",
-        "audit-log"
-      ],
-      "baselineRequirements": [
-        "postgresql",
-        "drizzle",
-        "node-runtime"
-      ],
-      "baselineIntegrations": [
-        "authentication"
-      ],
-      "externalRequirements": [
-        {
-          "name": "PostgreSQL",
-          "required": true,
-          "description": "Flag definitions, targeting, and evaluation state."
-        }
-      ],
-      "documentationPath": "capabilities/feature-flags/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "feature-flags",
-        "sourceDirectory": "capabilities/feature-flags/.add-on",
-        "manifestPath": "capabilities/feature-flags/.add-on/info.json",
-        "distributablePath": "capabilities/feature-flags/add-on.json",
-        "cleanInstallFixture": "capabilities/feature-flags/test/clean-install.json",
-        "dependsOn": [
-          "drizzle"
-        ],
-        "conflictsWith": []
-      },
-      "summary": "Database-backed release and targeting controls without a required SaaS provider."
-    },
-    {
       "id": "stripe",
       "displayName": "Stripe",
       "kind": "business-integration",
@@ -944,7 +859,6 @@
         "webhooks"
       ],
       "integratesWith": [
-        "organizations",
         "authorization",
         "audit-log",
         "notifications"
@@ -1018,7 +932,6 @@
       "requires": [],
       "integratesWith": [
         "search",
-        "organizations",
         "authorization"
       ],
       "baselineRequirements": [],
@@ -1074,8 +987,7 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "realtime",
-        "organizations"
+        "realtime"
       ],
       "baselineRequirements": [],
       "externalRequirements": [],

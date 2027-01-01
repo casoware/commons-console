@@ -14,11 +14,9 @@
     "drizzle"
   ],
   "forbiddenOfficialAddOns": [
-    "organizations",
     "audit-log",
     "notifications",
-    "postgres-jobs",
-    "feature-flags"
+    "postgres-jobs"
   ],
   "expectedFiles": [
     "src/integrations/authorization/authorization.server.ts",
@@ -31,8 +29,7 @@
     ],
     [
       "bun",
-      "capabilities/authorization/test/node.ts",
-      "authorization"
+      "capabilities/authorization/test/node.ts"
     ],
     [
       "bun",
@@ -45,8 +42,7 @@
   "postBuildVerificationCommands": [
     [
       "bun",
-      "capabilities/authorization/test/lifecycle.ts",
-      "authorization"
+      "capabilities/authorization/test/lifecycle.ts"
     ]
   ]
 }
