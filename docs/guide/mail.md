@@ -44,7 +44,7 @@ Inbox shows when each mailbox last synced.
 - **Not receiving new mail** comes with the cause, such as a refused password. Correct it under **Connection** in the mailbox settings and test again.
 - **Messages set aside** are ones the app could not import. Read them at your mail provider, then dismiss them with a reason or try again. Other mail keeps arriving.
 - **Not delivered to** on a sent message means it came back. If the address does not work, the contact is marked too.
-- **Held, mail is limited** on a message means that nobody received it, because a recipient is not allowed yet. An administrator can [release it](settings.md#held-mail).
+- **Held, mail is limited** on a message means that nobody received it, because a recipient is not allowed yet. A superuser can [release it](settings.md#held-mail).
 
 Sync does not depend on the officer who set it up. Nothing needs to be saved again after a change of officers.
 

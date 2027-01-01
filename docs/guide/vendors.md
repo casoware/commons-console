@@ -14,9 +14,9 @@ Who the association hires, what was agreed, and how each bill was approved and p
 | Record a payment | `payables · pay` and `accounting · post` |
 | Void a posted payment, bill or credit | `accounting · correct` |
 
-Nobody can approve a bill until an administrator sets and enables a limit for their office, or for them, under **Vendors → Authority**. Until then the bill names the office that has none. Approving posts the bill, and needs no right to post.
+Nobody can approve a bill until a superuser sets and enables a limit for their office, or for them, under **Vendors → Authority**. Until then the bill names the office that has none. Approving posts the bill, and needs no right to post.
 
-Whoever entered a bill does not approve it. Under **Authority** an administrator can allow it for an office or a person, if the association decides so. Setting limits needs only the right to administer access, not the right to see vendors: the tab then shows offices, people and limits, and no vendor. The same place lists conflicts of interest. Whoever may correct vendors can record one; an administrator clears it. You cannot review your own reimbursement.
+Whoever entered a bill does not approve it. Under **Authority** a superuser can allow it for an office or a person, if the association decides so. Setting limits needs only the right to administer access, not the right to see vendors: the tab then shows offices, people and limits, and no vendor. The same place lists conflicts of interest. Whoever may correct vendors can record one; an administrator clears it. You cannot review your own reimbursement.
 
 ## Pay a bill
 

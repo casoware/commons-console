@@ -14,7 +14,7 @@ Documents belong to an office, not to the person who uploaded them. Act for your
 | Open drafts and earlier versions | An office with either of these rights |
 | Read a release | The audience it was released to. Board, committee and officer releases need `documents · view`. |
 | Export the page index | `documents · export` |
-| Move a document to another office | An administrator with `access · manage` |
+| Move a document to another office | A superuser |
 
 An office works with the documents it keeps and the shared ones. Board members and administrators with a personal grant work with the shared ones.
 
@@ -39,7 +39,7 @@ Open **Withdraw another office's release**, find the file, give the reason and p
 
 ## Move documents to another office
 
-As administrator, acting as yourself, open **Which office keeps each document**. Documents that nobody in office can manage now come first. Select them, choose the office and press **Move**. The list shows names only. The audit log records every move.
+As superuser, acting as yourself, open **Which office keeps each document**. Documents that nobody in office can manage now come first. Select them, choose the office and press **Move**. The list shows names only. The audit log records every move.
 
 Do this when an office is retired or loses its document rights.
 
@@ -49,7 +49,7 @@ Add the file where you work on the record: a property record, journal entry, ban
 
 ## After the upgrade
 
-Files from before offices kept documents stay with the person who uploaded them until an administrator moves them. Under **Which office keeps each document**, choose **Only the person who uploaded it** to list them. **Earlier evidence** lets a kind of evidence follow its records.
+Files from before offices kept documents stay with the person who uploaded them until a superuser moves them. Under **Which office keeps each document**, choose **Only the person who uploaded it** to list them. **Earlier evidence** lets a kind of evidence follow its records.
 
 ## Find things
 
@@ -58,7 +58,7 @@ Search by name, folder or category. **Published records checklist** shows which 
 ## Limits
 
 - 16 MiB per file.
-- One office cannot open, revise or publish another office's documents. Share the document when you upload it, or ask an administrator to move it.
+- One office cannot open, revise or publish another office's documents. Share the document when you upload it, or ask a superuser to move it.
 - Public releases show on **Public records** only while [visitor access](../first-setup.md#6-open-the-public-site) is on.
 - Member releases need an [approved home](../first-setup.md#7-add-homes-and-invite-residents).
 - An unreleased library document cannot be chosen as evidence. Add the file to the record instead.

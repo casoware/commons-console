@@ -2,7 +2,9 @@
 
 From a running installation to officers and residents who can sign in. The names below are examples.
 
-## 1. Create the first administrator
+## 1. Create the superuser
+
+The first account is the superuser, which can change everything. Use a separate account for it, not the one you use as a homeowner or board member: it has no home and no office to choose between. Keep it to one.
 
 Account creation is closed to the public. Put the name and address in a private file outside the source folder:
 
@@ -31,7 +33,7 @@ Everybody with an office or a right beyond their own home needs the authenticato
 
 ## 3. Accept administration
 
-Choose **Accept administration** in the menu, check the name and address shown, and press **Accept administrator role**.
+Choose **Accept administration** in the menu, check the name and address shown, and press **Accept the superuser role**.
 
 ## 4. Enter the association settings
 
@@ -47,14 +49,14 @@ Leave amounts and dates blank until the association has confirmed them. Saving s
 
 ### Who can receive mail
 
-A new installation sends mail only to its administrators. Before you invite anybody else, enter their addresses under **Preview: mail is limited**, or allow everyone who holds an office. All other mail is held in **Operations**, so you can load the real roster without writing to an owner by accident. Turn the limit off when the association goes live. [Settings](guide/settings.md) explains how.
+A new installation sends mail only to its superuser. Before you invite anybody else, enter their addresses under **Preview: mail is limited**, or allow everyone who holds an office. All other mail is held in **Operations**, so you can load the real roster without writing to an owner by accident. Turn the limit off when the association goes live. [Settings](guide/settings.md) explains how.
 
 ## 5. Grant access
 
-As administrator you can manage settings and access. Every other action has to be granted, to you too. Open **Offices and access**.
+As superuser you can manage settings and access. Every other action has to be granted, to you too. Open **Offices and access**.
 
 1. Use **Create a position**, for example *Treasurer*. Then **Appoint a person** with an expected end, such as the day of the next election.
-2. Press **Apply a preset** at the office, choose one and review what it would add. The presets are examples: compare them with your governing documents, and change them under **Office presets**. [Offices and rights](guide/offices.md) lists them.
+2. Press **Apply a preset** at the office, choose one and review what it would add. The presets are examples: compare them with your governing documents, and change them under **Presets**. [Offices and rights](guide/offices.md) lists them.
 3. For a single right, or a right for a person, use **Grant rights**. Times are in the time zone of your device.
 4. A person who holds an office acts for it, or for all of their offices at once. **Acting as** at the top of the screen switches to one office or to the personal account. Personal grants and office grants are separate views.
 
@@ -82,9 +84,13 @@ Use **Invite a person without a home** for an accountant, a manager or an attorn
 
 Until the first sign-in, the person is listed under **Not signed in yet**, where you can send the invitation again.
 
+### Let somebody else help with accounts
+
+People will ask for a new sign-in link, a changed address or fewer emails. Somebody on the board can do this without being superuser. Once the person has an account, open it under **Accounts** and press **Make Administrator**. [Superuser and Administrator](guide/offices.md#superuser-and-administrator) lists what each can do and what neither can.
+
 ### Set people up
 
-Decide which notices a new account starts with under **Settings**, **Notices of a new account**, before you invite people. Afterwards, open a person under **Accounts** and press **Settings** to write their signature or choose their notices for them. [Set up an account for somebody](guide/settings.md#set-up-an-account-for-somebody) says what you can do for a person and what only they can.
+Decide which notices a new account starts with under **Settings**, **Notices of a new account**, before you invite people. Afterwards, open a person under **Accounts** and press **Settings** to choose their notices for them or, for somebody who answers a shared mailbox, write their signature. [Set up an account for somebody](guide/settings.md#set-up-an-account-for-somebody) says what you can do for a person and what only they can.
 
 ## 6. Open the public site
 

@@ -24,7 +24,7 @@ The calendar lists the next meeting first. Past ones are under **Earlier meeting
 
 ## Send a notice
 
-1. For official notices and for anything sent directly, an administrator first records the adopted rule under **Announcements → Delivery rules**.
+1. For official notices and for anything sent directly, an authorized person first records the adopted rule under **Announcements → Delivery rules**.
 2. Draft the announcement with its audience and time window.
 3. Somebody with `announcements · publish` approves the release. It appears on the site or in the portal. Email from a [shared mailbox](mail.md) also needs `announcements · send`.
 

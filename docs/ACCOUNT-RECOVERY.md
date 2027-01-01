@@ -7,7 +7,7 @@ What an account needs depends on what it can do at that moment. The server check
 | Account | Signs in with | Second factor |
 |---|---|---|
 | Resident, no office | An emailed link or 6-digit code, a password, or linked Google or Facebook | None. A resident who sets up an authenticator is asked for it after a password. |
-| Anybody with an office or a right beyond their own home, administrators included | The same | Always: the authenticator, a recovery code, or an emailed code |
+| Anybody with an office or a right beyond their own home, superusers and Administrators included | The same | Always: the authenticator, a recovery code, or an emailed code |
 
 - Links expire after 15 minutes and codes after 10. Each works once.
 - The emailed code is a second factor only after a password or a linked account. After an emailed link or code, or after a password reset by email, the authenticator or a recovery code is needed, because the mailbox has been used already.
@@ -27,23 +27,24 @@ Under **Account security**, signed in:
 | Add, change or remove a password, or a Google or Facebook link | A fresh code. An account with an office keeps at least one of them. |
 | Sign out other devices | Nothing more |
 
-Every change to how an account signs in is recorded, and its owner is told by email. **Account history** lists these changes and every [setting that somebody else changed](guide/settings.md#set-up-an-account-for-somebody). Nobody can set a password, an authenticator or recovery codes for another person.
+Every change to how an account signs in is recorded, and its owner is told by email. **Account history** lists these changes and every [setting that somebody else changed](guide/settings.md#set-up-an-account-for-somebody). Nobody can set or see a password, a link, a code, an authenticator or recovery codes of another person. A superuser or an Administrator can [send a message to sign in with](guide/settings.md#help-somebody-to-sign-in) to the address of the account.
 
 ## Which recovery to use
 
 | Situation | Use |
 |---|---|
-| Forgotten password | An emailed link or code, or **Forgot password?** |
+| Forgotten password | An emailed link or code, or **Forgot password?**. An Administrator can also send either to the person. |
+| Never signed in, invitation lost | An Administrator sends the invitation again. |
 | Lost authenticator | A recovery code, or a password and an emailed code. Then replace the authenticator. |
-| Lost authenticator, codes and password | [A named custodian](#a-named-custodian) |
-| No message arrives | Ask for another one. While [mail is limited](guide/settings.md#mail-while-you-prepare), an administrator has to allow the address first. If the page says email is not available, or **Operations** shows account mail as not configured or failed, the operator has to repair [email](DEPLOYMENT.md#first-start). |
+| Lost authenticator, codes and password | Ask the superuser, and then [a named custodian](#a-named-custodian). An Administrator cannot reset a second factor. |
+| No message arrives | Ask for another one. While [mail is limited](guide/settings.md#mail-while-you-prepare), a superuser has to allow the address first. If the page says email is not available, or **Operations** shows account mail as not configured or failed, the operator has to repair [email](DEPLOYMENT.md#first-start). |
 | Lost mailbox, still signed in | Change the email address under **Account security** |
-| Lost mailbox and signed out | An administrator can [move the account](#close-or-move-an-account) to a new address. |
-| No administrator can sign in, and no custodian can help | [Restore an administrator](#restore-an-administrator) on the server |
+| Lost mailbox and signed out | An Administrator or a superuser can [move the account](#close-or-move-an-account) to a new address. |
+| No superuser can sign in, and no custodian can help | [Restore a superuser](#restore-a-superuser) on the server |
 
 ## Close or move an account
 
-For an administrator, under **Accounts**. Both ask for a reason, which the audit record keeps, and for a code unless one was accepted within the last 10 minutes. Nobody can do either to their own account, so an administrator always remains.
+For a superuser or an [Administrator](guide/offices.md#superuser-and-administrator), under **Accounts**. Both ask for a reason, which the audit record keeps, and for a code unless one was accepted within the last 10 minutes. Nobody can do either to their own account, so a superuser always remains. An Administrator can do neither to a superuser or another Administrator.
 
 **Change address** moves an account whose holder cannot do it.
 
@@ -52,6 +53,8 @@ For an administrator, under **Accounts**. Both ask for a reason, which the audit
 3. The person opens the link in the message and presses **Use this address**. The link works once and expires after 24 hours.
 
 Nothing changes before that. Then the old address gets a notice, all sessions end, and links and codes sent to the old address stop working. Offices, access and records stay with the account. The authenticator and password stay too. If they are lost as well, a custodian can help once the new address works.
+
+Two cases are left to a superuser, because the address alone would open more than the account of one person: a new address that is a shared mailbox of the association, and somebody who holds an office or a right but has no authenticator yet. Everything is checked again when the address is confirmed.
 
 **Close account** is for an account that nobody should use, for example one made for a shared mailbox.
 
@@ -65,7 +68,7 @@ Both notices go to the address through the normal mail path, so they are held wh
 
 ## A named custodian
 
-When both the authenticator and codes are lost, another named custodian can approve recovery for an enrolled account with a verified email address. In **Offices and access**, assign `account.recover` directly to an individual with a board or administrator role. It lets that person add and open recovery evidence, and needs no document right. Keep this authority separate from the accounts that may need help.
+When both the authenticator and codes are lost, another named custodian can approve recovery for an enrolled account with a verified email address. In **Offices and access**, assign `account.recover` directly to an individual with the role of a board member or **A person, by name**. It lets that person add and open recovery evidence, and needs no document right. Keep this authority separate from the accounts that may need help. The Administrator level does not include it.
 
 1. Verify the requester under the association’s policy. Have the evidence ready as a file. Do not put passwords, authenticator secrets or recovery codes in the evidence.
 2. Acting as yourself, open **Account security → Recover another account**. Choose the account and add the file under **Identity evidence**. Confirm your review. Approval immediately signs out existing devices and invalidates earlier links.
@@ -76,14 +79,14 @@ The application records approval, cancellation, failed delivery and completion. 
 
 Recovery evidence is not a library document. Every person who currently holds `account.recover` can open it, acting as themselves. Nobody else can, including offices that manage documents, and it appears in no document list, search or export.
 
-## Restore an administrator
+## Restore a superuser
 
-For the person who runs the server, when every administrator is locked out. It gives administrator access to an account that exists already. Confirm with the board who that should be.
+For the person who runs the server, when every superuser is locked out. It makes an account that exists already a superuser. Confirm with the board who that should be.
 
 Put the address and the reason in a private file outside the source folder:
 
 ```json
-{"email": "secretary@example.test", "reason": "Both administrators lost access. Approved by the board."}
+{"email": "secretary@example.test", "reason": "The superuser lost access. Approved by the board."}
 ```
 
 ```sh
@@ -92,9 +95,9 @@ docker compose --env-file .env.local exec -T app \
 ```
 
 - Add `"removeAuthenticator": true` if that person has lost the authenticator and the recovery codes. They set up a new one at the next sign-in.
-- It refuses while an administrator has used the application within the last 48 hours. That administrator can grant access instead. Add `"force": true` only when you know that nobody can, for example because that session belongs to an intruder.
+- It refuses while a superuser has used the application within the last 48 hours. That superuser can grant access instead. Add `"force": true` only when you know that nobody can, for example because that session belongs to an intruder.
 - All sessions of the account end. The person opens the sign-in page, enters the address and follows the steps.
-- The audit record keeps the reason, without naming who ran the command. The account and every other administrator get an email.
-- Other administrators keep their access. Revoke what is no longer right under **Offices and access**.
+- The audit record keeps the reason, without naming who ran the command. The account and every other superuser get an email.
+- Other superusers keep their access. Revoke what is no longer right under **Offices and access**.
 
-If nobody has accepted administration yet, [send the setup message again](first-setup.md#1-create-the-first-administrator) instead.
+If nobody has accepted administration yet, [send the setup message again](first-setup.md#1-create-the-superuser) instead.

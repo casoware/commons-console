@@ -83,7 +83,7 @@ A conversation is open, pending or closed. A message that arrives opens it, and 
 
 The From name and address are always those of the mailbox. Who answered is in the signature, which the app adds when somebody presses **Send**:
 
-1. the personal signature of that person, or their name and the title of the office they act for
+1. the personal signature of that person, which only somebody with `mailbox.reply` on a mailbox in use has, or their name and the title of the office they act for
 2. within the text of the mailbox, set in **Mailbox settings and handoff**. `{signature}` marks the place of the personal signature. Without it, the personal signature comes first
 
 `{name}`, `{office}`, `{mailbox}` and `{association}` are filled in, also in saved replies. A line with nothing but an empty word, such as the office of somebody without one, is left out. The message keeps the signature as it went out. If somebody takes over a failed message, it is signed and recorded anew with their name.

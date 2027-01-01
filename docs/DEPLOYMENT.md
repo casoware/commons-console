@@ -18,7 +18,7 @@ console_compose up --build -d --wait
 console_compose ps
 ```
 
-Check `/api/health` through the proxy. Behind a trusted proxy it answers without version details. Ask the loopback port for those. To invite a named user, prepare a private JSON file outside the checkout containing `name` and `email` strings. For the first administrator only, confirm the address and add `"administrator":true` to this object. A single nomination is allowed. Omit that field on retries and for ordinary accounts. Pass the file via standard input. The command fails if the mail server does not accept the message. The recipient follows the emailed link to set a password. The administrator also enrolls an authenticator. Store recovery codes privately. If every administrator is locked out later, [restore one](ACCOUNT-RECOVERY.md#restore-an-administrator). The named administrator signs in, selects **Accept administration**, confirms their identity and opens **Settings**.
+Check `/api/health` through the proxy. Behind a trusted proxy it answers without version details. Ask the loopback port for those. To invite a named user, prepare a private JSON file outside the checkout containing `name` and `email` strings. For the superuser only, confirm the address and add `"administrator":true` to this object. A single nomination is allowed. Omit that field on retries and for ordinary accounts. Pass the file via standard input. The command fails if the mail server does not accept the message. The recipient follows the emailed link to set a password. The superuser also enrolls an authenticator. Store recovery codes privately. If every superuser is locked out later, [restore one](ACCOUNT-RECOVERY.md#restore-a-superuser). The named superuser signs in, selects **Accept administration**, confirms their identity and opens **Settings**.
 
 ```sh
 console_compose exec -T app node .output/provision-account.mjs < "${ACCOUNT_FILE:?Set ACCOUNT_FILE to the private JSON file}"
@@ -51,13 +51,13 @@ APP_ADDITIONAL_ORIGINS=https://192.0.2.10:3240
 
 ### Mail limits
 
-A new installation starts restricted. It delivers mail only to its administrators and to the addresses, domains or current office holders that an administrator allows in **Settings**. All other mail is held and listed in **Operations**. This covers the account mail server and every shared mailbox, including scheduled jobs. Commands follow it too. `provision-account.mjs` creates an ordinary account, then reports that its setup email was held until the address is allowed. The `email-smoke` check is the exception. It sends one fixed test message to the address in `EMAIL_SMOKE_TO`.
+A new installation starts restricted. It delivers mail only to its superusers and to the addresses, domains or current office holders that a superuser allows in **Settings**. All other mail is held and listed in **Operations**. This covers the account mail server and every shared mailbox, including scheduled jobs. Commands follow it too. `provision-account.mjs` creates an ordinary account, then reports that its setup email was held until the address is allowed. The `email-smoke` check is the exception. It sends one fixed test message to the address in `EMAIL_SMOKE_TO`.
 
-An administrator turns the restriction off in **Settings** to go live. Held messages are not sent by this step. See [Settings](guide/settings.md#go-live).
+A superuser turns the restriction off in **Settings** to go live. Held messages are not sent by this step. See [Settings](guide/settings.md#go-live).
 
 An upgrade from a version without this prompt decides from the delivery history. Mail stays unrestricted only after confirmed deliveries to at least 5 different addresses with more than a day between the first and the last. Addresses of administrators, past ones included, do not count. Neither do failed, returned or uncertain deliveries, or an account that confirmed its address. Otherwise the installation becomes restricted. An upgrade never lifts a restriction, and it leaves one alone that an administrator has saved in **Settings**.
 
-Whatever the result, every administrator then sees whether mail is limited, with a request to confirm it, until one of them does. If the restriction cannot be read, nothing is sent.
+Whatever the result, every superuser then sees whether mail is limited, with a request to confirm it, until one of them does. If the restriction cannot be read, nothing is sent.
 
 ## Startup and updates
 
@@ -155,7 +155,7 @@ scripts/restore-stack.sh down
 
 ## Operations and recovery ownership
 
-Grant `operations.view` to a named administrator or board member to inspect **Operations**. Without it an administrator sees only **Held mail** there. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
+Grant `operations.view` to a named administrator or board member to inspect **Operations**. Without it a superuser sees only **Held mail** there. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
 
 The application records the latest completion and failure of each background handler and its cumulative failures. A completed handler can skip an unconfigured provider. Integration status uses actual stored sync observations or configuration state, without contacting providers. Scheduled mail sync becomes stale after 15 minutes. The bank feed becomes stale if the last successful sync or covered data is older than 48 hours, and shows whether it needs attention, a new connection or only another try. No connection or disabled scheduling remains visible.
 

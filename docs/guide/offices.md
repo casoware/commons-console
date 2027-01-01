@@ -1,12 +1,39 @@
 # Offices and rights
 
-Who may do what and on whose behalf. Only an administrator can open **Offices and access**.
+Who may do what and on whose behalf. Only a superuser can open **Offices and access**.
 
 An office, such as Treasurer, holds rights. A person is appointed to it and uses its rights until somebody ends the term. The next officer finds them in place. A right can also go to a person directly, for example to an accountant.
 
-**No term runs out by itself.** Volunteers are busy, and a meeting can come late. A term has an expected end, which is a reminder. When the day passes, the person stays in office, and the administrator is asked [what should happen](#decisions-due).
+**No term runs out by itself.** Volunteers are busy, and a meeting can come late. A term has an expected end, which is a reminder. When the day passes, the person stays in office, and the superuser is asked [what should happen](#decisions-due).
 
 All dates and times on this screen are in the time zone of your device, which is named next to them.
+
+## Superuser and Administrator
+
+Two levels look after the installation. Both belong to a person, never to an office.
+
+- The **superuser** can do everything here: offices, rights and presets, security, the limits on mail, recovery and the settings of the association. Keep one such account, apart from your own account as a homeowner or board member, and store its recovery codes somewhere safe. **Accounts** warns when there is more than one.
+- An **Administrator** helps people with their accounts. Use this for a board member whom others ask when they cannot sign in.
+
+To make somebody an Administrator, open the person under **Accounts** and press **Make Administrator**. It lasts until you press **End the Administrator level** at the same place. The person needs an authenticator app, like everybody with a right beyond their own home.
+
+| For another person | Administrator | Superuser |
+|---|---|---|
+| See accounts, what they hold and when they signed in | Yes | Yes |
+| Send the invitation again, a sign-in link or a message to choose a password | Yes | Yes |
+| Start a change of address, which the new address confirms | Yes | Yes |
+| Sign somebody out everywhere, close or reopen an account | Yes | Yes |
+| Set name, notices, signature and the rest under **Settings** of the person | Yes | Yes |
+| Do any of this for a superuser | No | Yes |
+| Help another Administrator to sign in, change their address, sign them out or close their account | No | Yes |
+| Give, extend or end a right, an office, a preset or a level, also their own | No | Yes |
+| Change the limits on mail, request limits, security or the association | No | Yes |
+| Decide who may reset a lost authenticator | No | Yes |
+| Read mail, documents or accounts | Only with a right of their own | Only with a right of their own |
+
+Neither of them ever sees or sets a password, a link, a code or an authenticator of somebody else. Messages to sign in with go to the address of the person only. Each of these steps is in the **Account history** of the person, with the name of who did it. [Help somebody to sign in](settings.md#help-somebody-to-sign-in) has the steps.
+
+The last superuser cannot be removed, and nobody ends their own superuser right.
 
 ## Set up an office
 
@@ -24,7 +51,7 @@ Nothing changes before the last step. If somebody changed the access of the offi
 
 ## Decisions due
 
-A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every administrator. Somebody who acts for an office sees it there too, and the button opens it in their personal account. Administrators also get a notification and an email, and again every 30 days until somebody decides.
+A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every superuser. Somebody who acts for an office sees it there too, and the button opens it in their personal account. Superusers also get a notification and an email, and again every 30 days until somebody decides.
 
 | Choose | What happens |
 |---|---|
@@ -52,7 +79,7 @@ A small board often gives every director the same broad rights. Know what the ap
 |---|---|
 | Counting and certifying a vote | No example holds either right, and a preset cannot hold both. Grant each to a different person for one vote |
 | Result certificate of a secret ballot | One person enters it, another confirms it |
-| Vendor bill | Whoever entered it does not approve it, unless an administrator allows that for an office or person under **Vendors → Authority** |
+| Vendor bill | Whoever entered it does not approve it, unless a superuser allows that for an office or person under **Vendors → Authority** |
 | Reimbursement | Nobody decides their own |
 
 **Nothing separates posting from approving in Accounting.** Somebody who holds both rights can do both, and so can every director with a broad set. If your association wants two people there, give the rights to different offices and check that nobody holds both.
@@ -76,9 +103,9 @@ No example includes counting or certifying votes. Grant those rights for one vot
 
 The examples for one officer keep posting and approving in Accounting apart. **Board member** holds both, and no preset holds administration. Releasing a closing statement is only in **Board member**. Otherwise grant `closings · release` to whoever does it.
 
-**To approve bills, an office also needs a limit.** No preset sets one. An administrator enters it under **Vendors → Authority**, and until then the bill says so.
+**To approve bills, an office also needs a limit.** No preset sets one. A superuser enters it under **Vendors → Authority**, and until then the bill says so.
 
-Under **Office presets**, press **Edit**, **Copy**, **Delete** or **New preset**. A change does not touch an office that got the preset earlier. Apply it again to see the difference.
+Under **Presets**, press **Edit**, **Copy**, **Delete** or **New preset**. A change does not touch an office that got the preset earlier. Apply it again to see the difference.
 
 ## Grant or end single rights
 
@@ -105,6 +132,6 @@ Before this version somebody with several offices acted for one of them at a tim
 
 ## Limits
 
-- Presets are for offices and committees. Residents get their [standard rights](../first-setup.md#7-add-homes-and-invite-residents) when their home is approved.
-- A preset never contains administration. Grant that to a person, with the action `access.manage`.
+- These presets are for offices and committees. The one for a person, **Administrator**, always stays as it is. Residents get their [standard rights](../first-setup.md#7-add-homes-and-invite-residents) when their home is approved.
+- A preset for an office never contains administration. Make a person superuser with the role **A person, by name** and the right `access.manage`.
 - Ending a right for an office ends it for everybody who holds the office.

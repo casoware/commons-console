@@ -30,7 +30,7 @@ After a change, restart the application and check the address under **Request li
 
 ## Request limits
 
-An administrator sees and changes them in [**Settings**](settings.md#request-limits). Over a limit, the answer is always the same: "Too many requests", with the time to wait. It never says whether an account exists.
+A superuser sees and changes them in [**Settings**](settings.md#request-limits). Over a limit, the answer is always the same: "Too many requests", with the time to wait. It never says whether an account exists.
 
 The counts are in the database, so a restart does not clear them. The first time in a period that somebody reaches a limit is in the audit record with the address. Counts are removed when their period ends.
 

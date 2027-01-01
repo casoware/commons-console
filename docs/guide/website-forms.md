@@ -104,7 +104,7 @@ The reviewer of the form can read the answers. Somebody who assigns submissions 
 ## Limits
 
 - Uploads are PDF, JPEG or PNG, 8 MiB each and 16 MiB per submission.
-- One form takes 200 submissions in 24 hours from people who did not sign in. It then asks them to come back. An administrator can [change this](settings.md#request-limits).
+- One form takes 200 submissions in 24 hours from people who did not sign in. It then asks them to come back. A superuser can [change this](settings.md#request-limits).
 - At most 100 submissions to check can wait for one form.
 - A survey is not a vote.
 - Assigning a submission gives nobody account or property access.

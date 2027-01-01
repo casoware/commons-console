@@ -1,6 +1,6 @@
 # Settings
 
-Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail, about the notices of new accounts and about limits for visitors. Who can sign in is under [Accounts](#accounts).
+Only a superuser can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail, about the notices of new accounts and about limits for visitors. Who can sign in is under [Accounts](#accounts).
 
 The header, the sign-in screen, the browser tab and email from the application can use a shorter **Community name**. It is set under [Website, Menu and footer](website-forms.md#menu-and-footer). Invoices and their PDF files keep the **Display name** from **Settings**.
 
@@ -19,9 +19,9 @@ Under **Preview: mail is limited**:
 | Allowed domains | For example `example.org`. Allows every address that ends in exactly `@example.org`, not its subdomains. Do not enter the domain of a public mail service. |
 | Also allow everyone who currently holds an office | Follows the appointments in **Offices and access**. Never allows a [shared address](#shared-addresses) |
 
-Administrators always receive mail. Otherwise nobody could sign in to change these settings.
+A superuser always receives mail. Otherwise nobody could sign in to change these settings.
 
-Until an administrator has confirmed the current state, every page asks administrators whether it is right. This happens once on a new installation and once after the upgrade that added the question. Press the button to keep the state, or change it here.
+Until a superuser has confirmed the current state, every page asks superusers whether it is right. This happens once on a new installation and once after the upgrade that added the question. Press the button to keep the state, or change it here.
 
 The settings show how many of the addresses on file the list allows. Check this number before you let others in.
 
@@ -41,7 +41,7 @@ The sign-in page tells nobody that mail is limited. A person who is not allowed 
 
 ## Held mail
 
-An administrator finds these messages in **Operations**, under **Held mail**. Filter by type, recipient or subject, and select one message or a range with Shift.
+A superuser finds these messages in **Operations**, under **Held mail**. Filter by type, recipient or subject, and select one message or a range with Shift.
 
 - **Release** sends the message, also to an address that is not allowed. The app checks first that the sender may still send it and that the record has not changed. Each release covers one message.
 - **Discard** closes the message. An invoice then counts as not sent, and a message from a shared mailbox as cancelled.
@@ -80,18 +80,40 @@ Above the limits the page shows the address your own request came from. If it is
 
 ## Accounts
 
-Administrators see everybody who can sign in under **Accounts**: the address, the person on the roster, offices, access and matters, the last sign-in, the ways to sign in and the open sessions.
+A superuser and every [Administrator](offices.md#superuser-and-administrator) see everybody who can sign in under **Accounts**: who is superuser or Administrator, the address, the person on the roster, offices, access and matters, the last sign-in, the ways to sign in and the open sessions.
 
 Choose **Address to check** to find accounts whose address several people may read: a [shared address](#shared-addresses), a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
 
 | To | Press |
 |---|---|
+| Send a sign-in link, a message to choose a password, or the invitation again | **Help to sign in** |
 | Move an account to a person's own address | **Change address** |
 | End every session of an account | **Sign out everywhere** |
 | Stop an account from signing in | **Close account** |
 | Set up name, signature, notices and the rest for a person | **Settings** |
+| Let a person help with accounts. For a superuser only | **Make Administrator** |
 
-[Close or move an account](../ACCOUNT-RECOVERY.md#close-or-move-an-account) explains what the first three do.
+[Close or move an account](../ACCOUNT-RECOVERY.md#close-or-move-an-account) explains changing the address, signing out and closing.
+
+An Administrator has none of these for a superuser, and only **Settings** for another Administrator.
+
+### Help somebody to sign in
+
+1. Find the person under **Accounts** and press **Help to sign in**.
+2. Read the address. The message goes there and nowhere else, and you never see what is in it. If the person no longer reads that address, press **Change address** instead.
+3. Press one of these:
+
+| Button | The person gets |
+|---|---|
+| **Send a sign-in link** | A link that signs in with one press. It works once, for 15 minutes |
+| **Send a message to choose a password** | A link to choose a new password. It works once, for 30 minutes |
+| **Send the invitation again** | For somebody who never signed in, instead of the other two: how to sign in the first time |
+
+- While [mail is limited](#mail-while-you-prepare) and the address is not allowed, the screen says so before you press. A message to sign in with is not kept for later, so a superuser has to allow the address first.
+- The person can ask for as many messages as before. Yours count toward the same limit for their address.
+- Somebody with an office still needs the authenticator app or a recovery code after the link. If both are lost, ask the superuser. An Administrator cannot reset them.
+- If the address is a shared mailbox of the association, only a superuser can send the message, because everybody who reads the mailbox could sign in with it.
+- The **Account history** of the person says who asked for which message and when.
 
 ### Set up an account for somebody
 
@@ -100,7 +122,7 @@ Use this for a board member who would rather not do it. Open the person under **
 | Setting | What it does |
 |---|---|
 | Name | Shown wherever the application says who did something |
-| Signature | Below every message from a shared mailbox. The preview shows how a reply ends for each of their mailboxes |
+| Signature | Only for somebody who can reply from a shared mailbox. It goes below every message from there. The preview shows how a reply ends for each of their mailboxes |
 | Notices | What they hear about, in the application and by email, for all mailboxes or for one |
 | Acting as | The office they act for after signing in |
 | Inbox | The mailbox and folder that the inbox opens with |
@@ -113,12 +135,12 @@ Some things only the person can do, and the screen lists them: the password, the
 
 Tick people in the list. Click one, then hold Shift and click another to take everybody between them. Then:
 
-- turn a notice, or all notices about shared mail, on or off for all of them
+- turn a notice, or all notices about shared mail, on or off for all of them: **By email only**, **In the application only** or **Both**. The email copies the notice in the application, so without that one there is no email either
 - press **Apply the defaults for notices**, which replaces every notice choice they have
-- press **Fill in signatures** and write one text with `{name}` and `{office}`. It replaces the signatures they have
+- press **Fill in signatures** and write one text with `{name}` and `{office}`. It replaces the signatures they have. It counts only those who can reply from a shared mailbox, and is not offered when there are none
 
 ## Notices of a new account
 
 Under **Settings**, **Notices of a new account** says which notices somebody starts with. Saving changes nobody who already has an account. To give them the same, [apply the defaults](#several-accounts-at-once).
 
-For example, to keep the notices of shared mailboxes to yourself: turn the three notices about conversations off here. Then, under **Accounts**, tick **Choose everybody listed except yourself**, pick **All notices about shared mail** and press **Turn off**.
+For example, to keep the notices of shared mailboxes to yourself: turn the three notices about conversations off here. Then, under **Accounts**, tick **Choose everybody listed except yourself**, pick **All notices about shared mail** and press **Turn off**. To keep the notices in the application and stop only the emails, choose **By email only** first.

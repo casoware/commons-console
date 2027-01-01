@@ -28,7 +28,7 @@ Each record still names one office. Call `under(actor, action, scope, named)` be
 
 | Date | Set by | When the day comes |
 |---|---|---|
-| `office_term.expected_end`, and the same column on a grant to a board member | Appointing a person, or granting a right for a board term | Nothing ends. The register and the overview list it, and administrators are reminded. |
+| `office_term.expected_end`, and the same column on a grant to a board member | Appointing a person, or granting a right for a board term | Nothing ends. The register and the overview list it, and superusers are reminded. |
 | `property_relationship.expected_end` | Recording a relationship with a later end date, or **Expected end** | Nothing ends. The overview lists it for everybody who manages properties, and they are reminded. |
 | `office_term.ends_at` | A successor who takes over from this term | The term ends when the successor’s begins. |
 | `property_relationship.ends_on` | **End relationship** with today or an earlier day, or a transfer | It has come. The rights for that home end in the same transaction. |
@@ -45,6 +45,31 @@ Queue handlers import the SQL helpers from `src/features/access/access-sql.serve
 Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights. Give each new action its words and area in `src/features/access/rights.ts`. The type check fails without them.
 
 An office preset (`office_preset`) is only a list of actions to copy. Applying one writes ordinary grants through the same checks, so changing or deleting a preset changes no access. The review returns a digest of the preset, the office and its grants. Applying locks the register and refuses if the digest no longer matches. A grant adds only the time that no live grant covers yet.
+
+### Superuser and Administrator
+
+Two levels administer an installation. Both are personal grants with the role `administrator`, without an end, and a check on `access_grant` keeps both away from offices, mailboxes and homes.
+
+| Level | Grants | Given by |
+| --- | --- | --- |
+| Superuser | `access.manage` | Accepting the nomination, **Grant rights**, or `restore-administrator` on the server |
+| Administrator | The seven `accounts.*` rights together, from `administratorRights` in `src/features/access/levels.ts` | `level` in `register.apply`, for a superuser only. `grantError` refuses a single one |
+
+What neither ever does: set, read or receive a password, link, code, authenticator secret or recovery codes of somebody else, or read mail, documents or money without a right for it. Every step is an audit event of the account with `as`, and the account history shows it.
+
+`helps(actor, right, person)` in `levels.server.ts` is the one rule for acting on somebody’s account, and every query and change asks it in SQL. A superuser passes. An Administrator passes unless the person
+
+- is a superuser, will be one, or is nominated;
+- is another Administrator, for everything but the personal settings;
+- holds an office or a right without an authenticator yet, for a change of address. Whoever opened the link could set one up and use the office.
+
+`stillHelps` asks the same again when a change of address is confirmed. An Administrator also gets no message to sign in with sent to an address of a shared mailbox, because they may read it.
+
+Help to sign in goes through Better Auth: `changeAccount` checks, counts the message against the limit of the address, writes the audit event, and after the commit calls the sign-in page’s own `requestPasswordReset` or `signInMagicLink` inside `withMail(…, true)`. That queues the message like one the person asked for, through the same mail gate, and says in it who sent it. Nothing of it comes back to the caller. An account that never signed in gets its invitation instead (`invite.server.ts`).
+
+`keepSuperuser` runs under the register lock before a grant of `access.manage` ends. Another open account with a verified address and an authenticator has to hold it already. Nothing limits how many do. **Accounts** counts them and warns.
+
+`access.administration` in the access context is `superuser`, `administrator` or null: the level the person holds in their own name, whatever they act for. Use it for display only.
 
 ### Standard resident rights
 
@@ -64,12 +89,13 @@ A manual grant must name a property in the register. One that adds no time to an
 
 ### Settings of a person
 
-`settings` in `src/features/personal/model.ts` lists everything a person can set. The account screen, the same screen for an administrator and the server all follow it, so a new entry needs a field, a writer and a sample in the test, and is then manageable for somebody else too. `src/features/notifications/catalog.ts` does the same for notices. Whoever sends one asks `wants` in `choices.server.ts`, which looks at the choice for the mailbox, the choice in general and what the notice starts with.
+`settings` in `src/features/personal/model.ts` lists everything a person can set. The account screen, the same screen for somebody who helps and the server all follow it, so a new entry needs a field, a writer and a sample in the test, and is then manageable for somebody else too. A setting that not everybody has names its condition in `conditions`: `signature` needs `mailbox.reply` on a mailbox in use. Both screens leave it out otherwise, and every writer refuses it. `src/features/notifications/catalog.ts` does the same for notices. Whoever sends one asks `wants` in `choices.server.ts`, which looks at the choice for the mailbox, the choice in general and what the notice starts with.
 
 | Who | May change |
 | --- | --- |
 | The person | All of their own |
 | `access.manage`, held personally | All of anybody else with an open account |
+| `accounts.settings`, held personally | The same, but nothing of a superuser |
 | `mailbox.manage` | The signature, and the notices of that mailbox, of people who hold a right on it |
 
 `reach` in `personal.server.ts` is this table in SQL. Every change is an audit event `account.settings` of the account, with the person who did it and never the text of a name or signature. The account history reads these events.

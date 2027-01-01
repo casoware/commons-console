@@ -14,7 +14,7 @@ Needs `access · manage`.
 4. In **Inbox**, open **Mailbox settings and handoff** and transfer open conversations.
 5. Have the new officer save the settings that run under an officer's authority, such as the bank feed and online payments. Mail sync continues by itself.
 
-To transfer administration, grant the successor the role **administrator** with **access · manage**. The successor then revokes yours. You cannot revoke your own.
+To hand over the superuser account, grant the successor the role **A person, by name** with **access · manage**. The successor signs in with an authenticator and then revokes yours. You cannot revoke your own, and the last superuser always stays. To let somebody only help with accounts, [make them an Administrator](offices.md#superuser-and-administrator).
 
 ## Bring in old records
 
@@ -51,7 +51,7 @@ With `operations · view`, **Operations** shows background jobs, integrations an
 
 ## Limits
 
-- [Documents](documents.md) pass to the next holder of the office that keeps them. Evidence stays with its record. Before you retire an office, have an administrator move its documents.
+- [Documents](documents.md) pass to the next holder of the office that keeps them. Evidence stays with its record. Before you retire an office, have a superuser move its documents.
 - An export covers the scope you chose. It is not a backup of the installation.
 - Imported invoices get no automatic reminders, penalties or payments.
 
