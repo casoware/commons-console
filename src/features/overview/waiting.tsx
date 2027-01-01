@@ -23,10 +23,13 @@ export function WaitingWork({
 	work: w,
 	office,
 	treasurer,
+	works,
 }: {
 	work: Waiting;
 	office: boolean;
 	treasurer: boolean;
+	// Whether this person has work of the association at all.
+	works: boolean;
 }) {
 	const [failed, setFailed] = useState(false);
 	const inside = (
@@ -174,7 +177,8 @@ export function WaitingWork({
 			</Link>
 		),
 	].filter(Boolean);
-	const idle = !(w.forms + w.bills + w.bank + w.aside + w.held);
+	if (!works && !cards.length) return null;
+	const idle = works && !(w.forms + w.bills + w.bank + w.aside + w.held);
 	return (
 		<section aria-label="Waiting for you">
 			<h2 className="mb-2 text-sm font-semibold">Waiting for you</h2>

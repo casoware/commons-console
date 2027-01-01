@@ -16,8 +16,13 @@ function Overview() {
 	const { due, work } = Route.useLoaderData();
 	const groups = navigationFor(access, administration);
 	// Somebody with work here starts with what waits. Their menu names the
-	// screens. A resident has a few screens and starts with those.
-	const works = groups.some((group) => group.title === "Association");
+	// screens. A resident has a few screens and sees those too.
+	const open = ["/app/meetings", "/app/voting", "/app/forms"];
+	const works = groups.some(
+		(group) =>
+			group.title === "Association" &&
+			group.items.some((item) => !open.includes(item.to)),
+	);
 	const offices = access.choices.filter(
 		(o) => access.every || o.id === access.officeId,
 	);
@@ -32,13 +37,12 @@ function Overview() {
 				<h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
 			</header>
 			<DueDecisions due={due} />
-			{works && (
-				<WaitingWork
-					work={work}
-					office={!!access.officeId}
-					treasurer={access.actions.includes("accounting.view")}
-				/>
-			)}
+			<WaitingWork
+				work={work}
+				office={!!access.officeId}
+				treasurer={access.actions.includes("accounting.view")}
+				works={works}
+			/>
 			{(works ? [] : groups).map((group) => (
 				<section key={group.title}>
 					<h2 className="mb-2 text-sm font-semibold">{group.title}</h2>
