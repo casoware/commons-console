@@ -14,7 +14,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import { type Actor, under } from "../access/access.server";
+import { type Actor, under } from "../access/access-sql.server";
 import { SyncFault } from "./faults.server";
 import { folder, line } from "./input";
 import { check, logMail, right } from "./rights.server";
