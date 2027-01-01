@@ -1072,31 +1072,6 @@
       "summary": "Hosted one-time Checkout and scoped durable reconciliation."
     },
     {
-      "id": "command-system",
-      "displayName": "Command System",
-      "kind": "operations-ui-infrastructure",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "search",
-        "authorization"
-      ],
-      "baselineRequirements": [],
-      "externalRequirements": [],
-      "summary": "Accessible application commands, shortcuts, and command palette conventions.",
-      "documentationPath": "capabilities/command-system/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "command-system",
-        "sourceDirectory": "capabilities/command-system/.add-on",
-        "manifestPath": "capabilities/command-system/.add-on/info.json",
-        "distributablePath": "capabilities/command-system/add-on.json",
-        "cleanInstallFixture": "capabilities/command-system/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
       "id": "data-table",
       "displayName": "Data Table",
       "kind": "operations-ui-infrastructure",
@@ -1124,35 +1099,6 @@
         "manifestPath": "capabilities/data-table/.add-on/info.json",
         "distributablePath": "capabilities/data-table/add-on.json",
         "cleanInstallFixture": "capabilities/data-table/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
-      "id": "markdown-code",
-      "displayName": "Markdown / Code Content",
-      "kind": "operations-ui-infrastructure",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [],
-      "baselineRequirements": [],
-      "externalRequirements": [],
-      "summary": "Safe Markdown and highlighted code rendering and authoring primitives.",
-      "documentationPath": "capabilities/markdown-code/CAPABILITY.md",
-      "scripts": [
-        "markdown-code:unit",
-        "markdown-code:browser"
-      ],
-      "environmentVariables": [],
-      "migrations": [],
-      "runtimeServices": [],
-      "tanstackAddOn": {
-        "addOnId": "markdown-code",
-        "sourceDirectory": "capabilities/markdown-code/.add-on",
-        "manifestPath": "capabilities/markdown-code/.add-on/info.json",
-        "distributablePath": "capabilities/markdown-code/add-on.json",
-        "cleanInstallFixture": "capabilities/markdown-code/test/clean-install.json",
         "dependsOn": [],
         "conflictsWith": []
       }
@@ -1190,7 +1136,6 @@
       "defaultInstalled": false,
       "requires": [],
       "integratesWith": [
-        "markdown-code",
         "realtime",
         "organizations"
       ],
@@ -1210,100 +1155,6 @@
         "manifestPath": "capabilities/rich-text/.add-on/info.json",
         "distributablePath": "capabilities/rich-text/add-on.json",
         "cleanInstallFixture": "capabilities/rich-text/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
-      "id": "flow-canvas",
-      "displayName": "Flow / Canvas",
-      "kind": "operations-ui-infrastructure",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "realtime",
-        "audit-log"
-      ],
-      "baselineRequirements": [],
-      "externalRequirements": [],
-      "summary": "Composable node, edge, and spatial workflow interfaces.",
-      "documentationPath": "capabilities/flow-canvas/CAPABILITY.md",
-      "scripts": [
-        "flow-canvas:unit",
-        "flow-canvas:browser"
-      ],
-      "environmentVariables": [],
-      "migrations": [],
-      "runtimeServices": [],
-      "tanstackAddOn": {
-        "addOnId": "flow-canvas",
-        "sourceDirectory": "capabilities/flow-canvas/.add-on",
-        "manifestPath": "capabilities/flow-canvas/.add-on/info.json",
-        "distributablePath": "capabilities/flow-canvas/add-on.json",
-        "cleanInstallFixture": "capabilities/flow-canvas/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
-      "id": "pwa-offline",
-      "displayName": "PWA / Offline",
-      "kind": "client-platform",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "notifications",
-        "realtime"
-      ],
-      "baselineRequirements": [],
-      "externalRequirements": [],
-      "summary": "Explicit registration, integrity-checked public-only offline notice, natural updates and same-URL two-phase retirement.",
-      "documentationPath": "capabilities/pwa-offline/CAPABILITY.md",
-      "scripts": [
-        "pwa:unit",
-        "pwa:browser"
-      ],
-      "environmentVariables": [],
-      "migrations": [],
-      "runtimeServices": [],
-      "tanstackAddOn": {
-        "addOnId": "pwa-offline",
-        "sourceDirectory": "capabilities/pwa-offline/.add-on",
-        "manifestPath": "capabilities/pwa-offline/.add-on/info.json",
-        "distributablePath": "capabilities/pwa-offline/add-on.json",
-        "cleanInstallFixture": "capabilities/pwa-offline/test/clean-install.json",
-        "dependsOn": [],
-        "conflictsWith": []
-      }
-    },
-    {
-      "id": "internationalization",
-      "displayName": "Internationalization",
-      "kind": "client-platform",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [],
-      "integratesWith": [
-        "command-system",
-        "data-table",
-        "markdown-code",
-        "charts-visualization",
-        "rich-text",
-        "flow-canvas",
-        "pwa-offline"
-      ],
-      "baselineRequirements": [],
-      "externalRequirements": [],
-      "summary": "Explicit request-local locale, bounded plain-text messages, CLDR plurals and Intl formatting; application-owned routing.",
-      "documentationPath": "capabilities/internationalization/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "internationalization",
-        "sourceDirectory": "capabilities/internationalization/.add-on",
-        "manifestPath": "capabilities/internationalization/.add-on/info.json",
-        "distributablePath": "capabilities/internationalization/add-on.json",
-        "cleanInstallFixture": "capabilities/internationalization/test/clean-install.json",
         "dependsOn": [],
         "conflictsWith": []
       }
