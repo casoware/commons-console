@@ -231,7 +231,7 @@ Until a record refers to the file, only its author can open it, while they can s
 Migration `0070` gives each library document a folder from its category and its old folder text. It changes no version, no release and no file.
 
 - The place and the name come from the version that most people can open, so a draft reveals nothing.
-- A folder gets the widest audience among the documents it is made for. Members and visitors can open nothing that they could not open before.
+- A folder gets the widest audience among the documents it is made for. The migration opens nothing to members or visitors. The new rule opens one thing: public releases reach members while the visitor site is closed.
 - Documents that one office or one uploader kept are open to the whole board.
 - Without documents, the migration adds six folders for the board.
 

@@ -86,7 +86,7 @@ Add the file where you work on the record: a property record, journal entry, ban
 
 ## After the upgrade
 
-Your documents are in folders made from the kind and the folder name that each one had. Nothing opened for members or visitors. A folder has the widest audience among its documents, and the others in it keep theirs.
+Your documents are in folders made from the kind and the folder name that each one had. Nothing new opened for visitors. Members can now also open Public documents while visitor access is off. A folder has the widest audience among its documents, and the others in it keep theirs.
 
 - The board opens every document now, including those that one office or one person kept.
 - Releases to all officers, one committee or one person keep working. Select the document to withdraw one. You cannot make new ones.
