@@ -33,7 +33,7 @@ Search by name, folder or category. **Published records checklist** shows which 
 - 16 MiB per file.
 - The screens offer no way to hand a document to another account. Only the uploader can revise or publish it, also after they leave office.
 - Public releases show on **Public records** only while [visitor access](../first-setup.md#6-open-the-public-site) is on.
-- Member releases need a [per-property grant](../first-setup.md#7-add-homes-and-invite-residents) as well as an approved home.
+- Member releases need an [approved home](../first-setup.md#7-add-homes-and-invite-residents).
 - Publishing a file does not open the mail, property or journal record it came from.
 
 More detail: [Document access](../ARCHITECTURE.md#document-access).

@@ -4,7 +4,7 @@
 
 In Offices and access, give organizers `meetings.manage` and reviewers `meetings.approve`. Set a location or HTTPS meeting URL, time, audience and agenda. Entry times use the browser's timezone. Published calendars show the association timezone. A schedule change returns the record to draft and invalidates notices linked to the previous schedule. Reapprove the new schedule and issue a new notice if required.
 
-Public events require active visitor access. Restricted calendars require `meetings.view` for the corresponding role. For members, grant it on a specific approved home to an owner or resident. Each download checks that audience again. An optional portal reminder is sent once per revision to eligible calendar grantees. Use Announcements for separately approved email notices.
+Public events require active visitor access. Restricted calendars require `meetings.view` for the corresponding role. Approved owners and representatives receive it with their home. To include a tenant or occupant, grant it on their approved home. Each download checks that audience again. An optional portal reminder is sent once per revision to eligible calendar grantees. Use Announcements for separately approved email notices.
 
 Check in attendees and record disclosures, recusals and resolutions. Check-in has no voting effect. Approval releases the minutes and resolutions to the calendar audience. Keep private details out of those fields. Only organizers and reviewers can see the attendance and disclosure registers. Download the event as ICS or print the packet as PDF. Supporting files retain their separate document permissions.
 

@@ -1,7 +1,18 @@
-import { and, eq, isNull, type SQLWrapper, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	ne,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { accessGrants as grants } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
+import { sameRight, standardRights } from "#/features/access/standard";
 import { invitations, propertyRelationships as links } from "./schema";
 
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
@@ -47,23 +58,95 @@ export function hasHome(actor: Actor) {
 export function endTime(day: string | SQLWrapper) {
 	return sql<Date>`${day}::date::timestamp at time zone ${zone}`;
 }
+// Ends every resident right that came with one approval. A right that another
+// current approval for the same person and home carries lasts as long as that one.
+export async function endRights(
+	tx: Database,
+	invitationId: string,
+	stop: SQL<Date>,
+) {
+	const [ended] = await tx
+		.select({
+			userId: invitations.userId,
+			grantId: invitations.grantId,
+			propertyId: links.propertyId,
+		})
+		.from(invitations)
+		.innerJoin(links, eq(links.id, invitations.relationshipId))
+		.where(eq(invitations.id, invitationId));
+	if (!ended?.grantId) return;
+	const others = await tx
+		.select({
+			grantId: invitations.grantId,
+			role: links.role,
+			residence: links.residence,
+			endsOn: links.endsOn,
+		})
+		.from(invitations)
+		.innerJoin(links, eq(links.id, invitations.relationshipId))
+		.innerJoin(grants, eq(grants.id, invitations.grantId))
+		.where(
+			and(
+				eq(invitations.userId, ended.userId),
+				eq(links.propertyId, ended.propertyId),
+				ne(invitations.id, invitationId),
+				isNull(invitations.revokedAt),
+				isNull(grants.revokedAt),
+			),
+		);
+	const held = await tx
+		.select({ id: grants.id, role: grants.role, action: grants.action })
+		.from(grants)
+		.where(
+			and(
+				eq(grants.userId, ended.userId),
+				eq(grants.propertyId, ended.propertyId),
+				inArray(grants.role, ["owner", "resident"]),
+				isNull(grants.revokedAt),
+			),
+		)
+		.for("update");
+	for (const grant of held) {
+		if (others.some((other) => other.grantId === grant.id)) continue;
+		const covering =
+			grant.id === ended.grantId
+				? []
+				: others.filter((other) =>
+						standardRights(other).some((right) => sameRight(right, grant)),
+					);
+		if (covering.some((other) => !other.endsOn)) continue;
+		const last = covering.map((other) => other.endsOn ?? "").sort();
+		const until = last.length
+			? sql<Date>`greatest(${stop},${endTime(last[last.length - 1])})`
+			: stop;
+		await tx
+			.update(grants)
+			.set({
+				revokedAt: sql`case when ${until}<=greatest(statement_timestamp(),${grants.startsAt}) then statement_timestamp() end`,
+				endsAt: sql`case when ${until}>${grants.startsAt} then ${until} else ${grants.endsAt} end`,
+			})
+			.where(
+				and(
+					eq(grants.id, grant.id),
+					sql`(${grants.endsAt} is null or ${grants.endsAt}>${until})`,
+				),
+			);
+	}
+}
 export async function endAccess(
 	tx: Database,
 	relationshipId: string,
 	day: string,
 ) {
-	const stop = endTime(day);
-	await tx
-		.update(grants)
-		.set({
-			revokedAt: sql`case when ${stop}<=statement_timestamp() then statement_timestamp() end`,
-			endsAt: sql`case when ${stop}>${grants.startsAt} then ${stop} else ${grants.endsAt} end`,
-		})
+	const approvals = await tx
+		.select({ id: invitations.id })
+		.from(invitations)
 		.where(
 			and(
-				isNull(grants.revokedAt),
-				eq(grants.action, "home.view"),
-				sql`(${grants.endsAt} is null or ${grants.endsAt}>${stop}) and exists(select 1 from ${invitations} where ${invitations.grantId}=${grants.id} and ${invitations.relationshipId}=${relationshipId})`,
+				eq(invitations.relationshipId, relationshipId),
+				isNotNull(invitations.grantId),
+				isNull(invitations.revokedAt),
 			),
 		);
+	for (const { id } of approvals) await endRights(tx, id, endTime(day));
 }

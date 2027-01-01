@@ -94,6 +94,13 @@ it("checks active grants for live sessions and queued work across succession", a
 		).toBe(false);
 		const propertyId = randomUUID(),
 			mailboxId = randomUUID();
+		await db.insert(schema.properties).values({
+			id: propertyId,
+			lotId: "1",
+			streetAddress: "1 Sample Street",
+			status: "active",
+			createdBy: manager.userId,
+		});
 		await db.insert(schema.mailboxes).values({
 			id: mailboxId,
 			title: "Fixture",

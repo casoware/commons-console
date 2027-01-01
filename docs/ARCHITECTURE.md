@@ -20,6 +20,22 @@ Queue handlers import the SQL helpers from `src/features/access/access-sql.serve
 
 Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights.
 
+### Standard resident rights
+
+Approving a claim grants the standard set for that relationship and home in the same transaction, ending with the relationship. `src/features/access/standard.ts` is the only definition:
+
+| Relationship | Rights for the approved home |
+|---|---|
+| Owner | `home.view`, `documents.view`, `meetings.view`, `forms.submit`, `voting.cast` and `voting.proxy` as owner. Also `forms.submit` as resident, unless recorded as absentee. |
+| Representative | The same actions as resident, plus `forms.submit` as owner |
+| Tenant or occupant | `home.view`, `documents.view` and `forms.submit` as resident |
+
+These grants carry no eligibility of their own. Each feature still checks the current approval, and a vote still needs a place in the contest's frozen register. Revoking an approval, ending the relationship or confirming a transfer calls `endRights`, which ends every owner and resident grant the person holds for that home. A right that another current approval for the same home also carries stays until that one ends. Grants for other homes are not touched.
+
+**Apply standard resident rights** in Offices and access brings earlier approvals up to the set. It shows counts first, locks the approved lots, refuses to run if the counts changed and writes one audit event per approval. It skips ended and unapproved relationships, and does not restore a right somebody revoked after the approval. Running it again adds nothing.
+
+A manual grant must name a property in the register. One that adds no time to an existing grant is refused.
+
 ## Shared records
 
 | Domain | Boundary |

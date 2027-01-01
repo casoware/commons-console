@@ -43,6 +43,6 @@ Readers can add the meeting to their calendar or print a packet. **Annual checkl
 - A binding vote needs the adopted rule and approval. The application cannot judge whether the rule is sufficient.
 - Advisory polls cannot be certified.
 - Meeting attendance gives nobody a vote.
-- Online voting and members-only meetings need [per-property grants](../first-setup.md#7-add-homes-and-invite-residents).
+- Online voting and members-only meetings need an [approved owner or representative](../first-setup.md#7-add-homes-and-invite-residents).
 
 More detail: [Meetings and communications](../MEETINGS.md) and [Recorded voting](../VOTING.md).

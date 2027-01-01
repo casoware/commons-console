@@ -23,6 +23,25 @@ export const readAccess = createServerFn({ method: "POST" }).handler(
 export const updateAccess = createServerFn({ method: "POST" })
 	.validator(change)
 	.handler(async ({ data }) => {
+		const { request, explain } = await import("./request.server");
+		return request((service, actor) =>
+			explain(async () => ({ ok: await service.apply(actor, data) })),
+		);
+	});
+export const previewStandardRights = createServerFn({ method: "POST" }).handler(
+	async () => {
 		const { request } = await import("./request.server");
-		return request((service, actor) => service.apply(actor, data));
+		return request((service, actor) => service.previewStandard(actor));
+	},
+);
+export const applyStandardRights = createServerFn({ method: "POST" })
+	.validator(z.strictObject({ expected: z.int().min(1) }))
+	.handler(async ({ data }) => {
+		const { request, explain } = await import("./request.server");
+		return request((service, actor) =>
+			explain(async () => {
+				await service.applyStandard(actor, data.expected);
+				return { ok: true };
+			}),
+		);
 	});

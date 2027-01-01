@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import { type Actor, can, verified } from "#/features/access/access.server";
+import { grantRights, missingRights } from "#/features/access/standard.server";
 import { provision } from "#/features/association/provision.server";
 import {
 	appendAuditEvent,
@@ -10,6 +11,7 @@ import {
 import {
 	currentLink,
 	type Database,
+	endRights,
 	endTime,
 	ensure,
 	ownsProfile,
@@ -143,7 +145,6 @@ export async function updateHousehold(
 						const [pending] = await tx
 							.select({
 								id: invites.id,
-								grantId: invites.grantId,
 								personId: people.id,
 								userId: user.id,
 								role: links.role,
@@ -168,16 +169,7 @@ export async function updateHousehold(
 							.for("update");
 						ensure(pending);
 						if (input.decision === "revoke") {
-							if (pending.grantId)
-								await tx
-									.update(grants)
-									.set({ revokedAt: now })
-									.where(
-										and(
-											eq(grants.id, pending.grantId),
-											isNull(grants.revokedAt),
-										),
-									);
+							await endRights(tx, pending.id, now);
 							await tx
 								.update(invites)
 								.set({ revokedAt: now, revokedBy: createdBy })
@@ -214,6 +206,12 @@ export async function updateHousehold(
 									grantId: grant.id,
 								})
 								.where(eq(invites.id, pending.id));
+							const { missing } = await missingRights(
+								tx,
+								can(actor, required, { propertyId: links.propertyId }),
+								pending.id,
+							);
+							await grantRights(tx, missing);
 						}
 						await audit("invitation", pending.id);
 						return;
