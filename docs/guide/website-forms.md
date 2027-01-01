@@ -1,6 +1,6 @@
 # Website and forms
 
-The public pages of the association, and the forms people use to ask for things.
+The public website of the association, and the forms people use to ask for things.
 
 ## Who can do what
 
@@ -13,22 +13,65 @@ The public pages of the association, and the forms people use to ask for things.
 
 Visitors see nothing until the role **visitor** has [**site · view**](../first-setup.md#6-open-the-public-site).
 
-## Publish a page
+## The public pages
 
-![The public home page: a pinned meeting notice, the meeting calendar, a welcome section, shortcuts and the sign-in form](../images/public-home.png)
+![The public home page: the menu with Sign in, a drawing of the neighborhood, and a welcome with the buttons Sign in and New here](../images/public-home.png)
 
-1. Open **Website** and press **New entry**. Sections are Home, News, FAQ, Board contacts, Closing information and Urgent alert.
+| Page | Address | Shows at first |
+|---|---|---|
+| Home | `/` | A welcome, the next two meetings, the latest news and where to go next |
+| About the community | `/about` | How the association works, and your FAQ |
+| News | `/news` | Public announcements and news posts |
+| Events and meetings | `/events` | Public meetings, with agenda, calendar file and approved minutes |
+| Documents | `/documents` | Documents released to the public, by kind |
+| Buying and selling | `/resale` | The closing request, new owner registration, closing information and budgets |
+| Contact | `/contact` | The contact forms, the mailing address and your board contacts |
+
+Every page works before anybody edits it. The standard text states nothing about your association, so replace it with your own.
+
+The lists fill themselves. Publish an [announcement](meetings-voting.md), a meeting, a [document](documents.md) or a form for the public, and it appears. Nothing else can appear: a list holds only what a visitor may already open.
+
+## Edit a page
+
+![The website editor: the pages in a row, the state of the page with Preview, Save draft and Publish, and the title, introduction and picture of the home page](../images/website-editor.png)
+
+1. Open **Website** and choose the page.
+2. Change the title, the introduction, the picture and the buttons. Open a section to change it, move it or remove it. **Add a section** lists the kinds there are.
+3. Press **Preview** to see the page as a computer and as a phone shows it.
+4. Press **Publish**. Or press **Save draft** and go on later. Visitors keep the published page until then.
+
+A button goes to a page, a form, sign-in, the document search or another website. When the form closes or the page is turned off, the button goes away by itself.
+
+For a photo, choose **Photo** and upload a JPEG or PNG. The application makes it smaller and removes what the camera wrote into the file, such as the place. Write what the photo shows, for people who cannot see it. Visitors can open a photo only while a published page shows it.
+
+### Go back to an earlier version
+
+Open **Versions** below the page and press **Put this version back**. The earlier text is published again, and the one you replaced stays in the list.
+
+## Menu and footer
+
+**Menu and footer** turns pages on and off, names them and puts them in order. A page that is off has no address either. Home always comes first. The mailing address and email in the footer come from **Settings**. The email stays hidden until you turn it on.
+
+## Posts and alerts
+
+News, FAQ, board contacts, closing information and urgent alerts are posts. The pages list them.
+
+1. Under **Posts and alerts** press **New post** and choose the section.
 2. Press **Save draft**.
 3. Under **Preview and review**, press **Mark reviewed**.
 4. Press **Publish version**.
 
-Set **Opens** and **Closes** to schedule it. To change a page, use **Edit as new draft**. Earlier versions stay in the history.
+Set **Opens** and **Closes** to schedule a post. An urgent alert needs **Closes**, and shows at the top of every public page until then. To change a post, use **Edit as new draft**. Earlier versions stay in the history.
+
+## Coming from an earlier version
+
+The one public page of earlier versions becomes the home page when you update. Its text is kept and published. A home entry that was waiting becomes the draft of the home page. All other entries are under **Posts and alerts**. Old sign-in links and bookmarks still work.
 
 ## Publish a form
 
 1. Open **Forms**. Under **Form editor** press **New form**, or **Start from a template**: contact the board, new owner registration, contact correction, electronic notice preference, closing information, property modification, complaint, service issue, reimbursement, board nomination, volunteer interest or advisory survey.
 2. Choose the audience, the fields, who it is routed to and an optional [fee](../CLOSINGS.md).
-3. Save, review and publish, as for a page.
+3. Save, review and publish, as for a post.
 
 ## Work the submissions
 

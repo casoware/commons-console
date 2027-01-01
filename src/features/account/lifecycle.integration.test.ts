@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "#/db";
 import {
 	accessGrants,
@@ -14,9 +14,13 @@ import {
 	verification,
 } from "#/db/schema";
 import { createJobsBoss } from "#/integrations/jobs/boss.server";
-import { stopJobsClient } from "#/integrations/jobs/client.server";
+import {
+	getJobsClient,
+	stopJobsClient,
+} from "#/integrations/jobs/client.server";
 import { getLogger } from "#/integrations/observability/runtime.server";
 import { auth, handleAuth, signInState, verifiedSession } from "#/lib/auth";
+import { closeApplicationEmail } from "#/lib/email.server";
 import { requireActor } from "../access/access.server";
 import { checkout } from "../payments/checkout.server";
 import {
@@ -29,7 +33,7 @@ import {
 	startReplacement,
 } from "./account.server";
 import { acceptConfirmationCode, sendConfirmationCode } from "./confirm.server";
-import { type AccountMail, openMail } from "./mail.server";
+import { type AccountMail, openMail, withMail } from "./mail.server";
 import { confirmFirst } from "./step-up";
 
 const base = new URL(auth.options.baseURL).origin;
@@ -158,12 +162,19 @@ describe("account lifecycle", () => {
 			output += chunk.toString();
 			return write(chunk, ...rest);
 		}) as typeof process.stdout.write;
+		// Nothing here is delivered, but a message needs a configured sender.
+		vi.stubEnv("SMTP_HOST", "127.0.0.1");
+		vi.stubEnv("SMTP_PORT", "1");
+		vi.stubEnv("SMTP_SECURITY", "opportunistic");
+		vi.stubEnv("EMAIL_FROM_ADDRESS", "office@example.test");
 		const boss = createJobsBoss("migration");
 		await boss.start();
 		await boss.stop({ graceful: true });
 	});
 	afterAll(async () => {
 		process.stdout.write = write;
+		vi.unstubAllEnvs();
+		closeApplicationEmail();
 		await db.delete(accountAttempts);
 		await db.delete(verification).where(inArray(verification.value, made));
 		await db.delete(accessGrants).where(inArray(accessGrants.userId, made));
@@ -627,6 +638,62 @@ describe("account lifecycle", () => {
 		await endSessions(actor, null);
 		expect(await second.verified()).toBe(false);
 		expect(await client.verified()).toBe(true);
+	}, 60000);
+
+	it("fails a request whose message cannot be handed over", async () => {
+		const { email } = await person();
+		const client = await byCode(email);
+		const taken = await person();
+		const requests = async () => {
+			await db.delete(accountAttempts);
+			const answers = [];
+			for (const address of [email, `${randomUUID()}@example.test`])
+				for (const [path, extra] of [
+					["sign-in/magic-link", { callbackURL: "/app" }],
+					["email-otp/send-verification-otp", { type: "sign-in" }],
+					["request-password-reset", {}],
+				] as const)
+					answers.push(
+						await browser().post(path, { email: address, ...extra }),
+					);
+			for (const newEmail of [taken.email, `${randomUUID()}@example.test`])
+				answers.push(
+					await client.post("email-otp/request-email-change", { newEmail }),
+				);
+			return new Set(
+				await Promise.all(
+					answers.map(async (r) => `${r.status} ${await r.text()}`),
+				),
+			);
+		};
+		const unavailable = {
+			message: "Email is not available now. Try again later.",
+		};
+		const fails = async () => {
+			// One answer for every address, known or not.
+			expect([...(await requests())]).toEqual([
+				`503 ${JSON.stringify(unavailable)}`,
+			]);
+			expect(await sendConfirmationCode(client.headers())).toEqual({
+				ok: false,
+				...unavailable,
+			});
+		};
+		const send = vi
+			.spyOn(await getJobsClient(), "send")
+			.mockRejectedValue(new Error("Queue stopped"));
+		await fails();
+		send.mockRestore();
+		vi.stubEnv("SMTP_HOST", "");
+		await fails();
+		vi.stubEnv("SMTP_HOST", "127.0.0.1");
+		for (const answer of await requests()) expect(answer).toMatch(/^200 /);
+
+		// The operator's command waits for the mail server, which refuses here.
+		closeApplicationEmail();
+		await expect(
+			withMail(() => auth.api.requestPasswordReset({ body: { email } })),
+		).rejects.toThrow(unavailable.message);
 	}, 60000);
 
 	it("leaves no secret in the log or the audit record", async () => {

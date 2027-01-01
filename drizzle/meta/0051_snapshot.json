@@ -1,5 +1,5 @@
 {
-  "id": "148b7344-7d1f-4ef5-8a73-06706cbf6df8",
+  "id": "b56a5286-bd23-4bb5-a22e-6bd008564946",
   "prevId": "a12525c1-ba83-4670-95de-9b715b7780e5",
   "version": "7",
   "dialect": "postgresql",
@@ -16497,43 +16497,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "group_key": {
-          "name": "group_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed": {
-          "name": "billed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "open_cents": {
-          "name": "open_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payer_name": {
-          "name": "payer_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ledger_id": {
-          "name": "ledger_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ledger_basis": {
-          "name": "ledger_basis",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "resolved_at": {
           "name": "resolved_at",
           "type": "timestamp with time zone",
@@ -16638,51 +16601,6 @@
             },
             {
               "expression": "category",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "archive_ledger": {
-          "name": "archive_ledger",
-          "columns": [
-            {
-              "expression": "ledger_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "archive_invoice": {
-          "name": "archive_invoice",
-          "columns": [
-            {
-              "expression": "invoice_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "archive_receipt": {
-          "name": "archive_receipt",
-          "columns": [
-            {
-              "expression": "receipt_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -16799,19 +16717,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "archive_record_ledger_id_archive_record_id_fk": {
-          "name": "archive_record_ledger_id_archive_record_id_fk",
-          "tableFrom": "archive_record",
-          "tableTo": "archive_record",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "archive_record_resolved_by_user_id_fk": {
           "name": "archive_record_resolved_by_user_id_fk",
           "tableFrom": "archive_record",
@@ -16829,12 +16734,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "archive_ledger_basis": {
-          "name": "archive_ledger_basis",
-          "value": "(\"archive_record\".\"ledger_id\" is null)=(\"archive_record\".\"ledger_basis\" is null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.migration_opening": {
@@ -20003,12 +19903,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "basis": {
-          "name": "basis",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "statement": {
           "name": "statement",
           "type": "jsonb",
@@ -20465,6 +20359,234 @@
         "publication_audience": {
           "name": "publication_audience",
           "value": "\"publication\".\"section\"='form' or \"publication\".\"audience\"='public'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.site_image": {
+      "name": "site_image",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "byte_count": {
+          "name": "byte_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "site_image_created_by_user_id_fk": {
+          "name": "site_image_created_by_user_id_fk",
+          "tableFrom": "site_image",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "site_image_storage_key_unique": {
+          "name": "site_image_storage_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "storage_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.site_revision": {
+      "name": "site_revision",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "page": {
+          "name": "page",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_by": {
+          "name": "published_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "site_revision_idx": {
+          "name": "site_revision_idx",
+          "columns": [
+            {
+              "expression": "page",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "revision",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "site_revision_draft_idx": {
+          "name": "site_revision_draft_idx",
+          "columns": [
+            {
+              "expression": "page",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"site_revision\".\"published_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "site_revision_created_by_user_id_fk": {
+          "name": "site_revision_created_by_user_id_fk",
+          "tableFrom": "site_revision",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "site_revision_published_by_user_id_fk": {
+          "name": "site_revision_published_by_user_id_fk",
+          "tableFrom": "site_revision",
+          "tableTo": "user",
+          "columnsFrom": [
+            "published_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "site_revision_page": {
+          "name": "site_revision_page",
+          "value": "\"site_revision\".\"page\" in ('home','about','news','events','documents','resale','contact','layout')"
+        },
+        "site_revision_published": {
+          "name": "site_revision_published",
+          "value": "(\"site_revision\".\"published_at\" is null)=(\"site_revision\".\"published_by\" is null)"
         }
       },
       "isRLSEnabled": false

@@ -2,6 +2,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { session } from "#/db/schema";
 import { auth } from "#/lib/auth";
+import { MailUnavailable, withMail } from "./mail.server";
 import { attempt, forgive } from "./throttle.server";
 
 const slow = "Too many attempts. Wait 15 minutes and try again.";
@@ -11,9 +12,16 @@ export async function sendConfirmationCode(headers: Headers) {
 	if (!current) return { ok: false, message: "Sign in again." };
 	if (!(await attempt("confirm", current.user.id)))
 		return { ok: false, message: slow };
-	await auth.api.sendVerificationOTP({
-		body: { email: current.user.email, type: "email-verification" },
-	});
+	try {
+		await withMail(() =>
+			auth.api.sendVerificationOTP({
+				body: { email: current.user.email, type: "email-verification" },
+			}),
+		);
+	} catch (error) {
+		if (!(error instanceof MailUnavailable)) throw error;
+		return { ok: false, message: error.message };
+	}
 	return { ok: true };
 }
 export async function acceptConfirmationCode(headers: Headers, code: string) {

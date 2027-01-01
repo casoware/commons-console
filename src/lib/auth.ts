@@ -25,9 +25,12 @@ import { signedIn } from "#/features/access/access-sql.server";
 import {
 	codeMail,
 	deliverMail,
+	MailUnavailable,
+	nothingMailed,
 	passwordMail,
+	requireMail,
 	signInLink,
-	tryMail,
+	withMail,
 } from "#/features/account/mail.server";
 import { recordChange } from "#/features/account/record.server";
 import { confirmFirst } from "#/features/account/step-up";
@@ -165,9 +168,7 @@ async function pendingUser(ctx: HookContext) {
 	return found ? found.value : null;
 }
 
-// Requests that already queued a message, and requests that finish setting up
-// an authenticator.
-const mailed = new WeakSet<Request>();
+// Requests that finish setting up an authenticator.
 const enrolling = new WeakSet<Request>();
 
 export const auth = betterAuth({
@@ -233,16 +234,8 @@ export const auth = betterAuth({
 		resetPasswordTokenExpiresIn: 1800,
 		async sendResetPassword({ user: recipient, token }, request) {
 			const mail = passwordMail(recipient.email, token);
-			if (request) {
-				mailed.add(request);
-				return tryMail(mail);
-			}
-			// Operators see whether their mail server took the message.
-			await deliverMail(mail).catch(() => {
-				throw new APIError("SERVICE_UNAVAILABLE", {
-					message: "Account email unavailable.",
-				});
-			});
+			// Operators wait for the answer of their mail server.
+			await requireMail(mail, request ? undefined : deliverMail);
 		},
 		async onPasswordReset({ user: recipient }) {
 			// The first emailed password setup proves control of the provisioned address.
@@ -300,7 +293,7 @@ export const auth = betterAuth({
 			storeToken: "hashed",
 			async sendMagicLink({ email, token, url }) {
 				const destination = new URL(url).searchParams.get("callbackURL");
-				await tryMail(signInLink(email, token, destination ?? "/app"));
+				await requireMail(signInLink(email, token, destination ?? "/app"));
 			},
 		}),
 		emailOTP({
@@ -309,9 +302,8 @@ export const auth = betterAuth({
 			otpLength: 6,
 			storeOTP: "hashed",
 			changeEmail: { enabled: true },
-			async sendVerificationOTP({ email, otp, type }, ctx) {
-				if (ctx?.request) mailed.add(ctx.request);
-				await tryMail(
+			async sendVerificationOTP({ email, otp, type }) {
+				await requireMail(
 					codeMail(
 						email,
 						otp,
@@ -331,7 +323,7 @@ export const auth = betterAuth({
 				period: 10,
 				storeOTP: "hashed",
 				async sendOTP({ user: recipient, otp }) {
-					await tryMail(codeMail(recipient.email, otp, "factor"));
+					await requireMail(codeMail(recipient.email, otp, "factor"));
 				},
 			},
 		}),
@@ -417,21 +409,27 @@ export const auth = betterAuth({
 		}),
 		after: createAuthMiddleware(async (ctx) => {
 			const result = ctx.context.returned;
-			if (ctx.request && !mailed.has(ctx.request)) {
-				// Queue a message that delivery drops, so an unknown address takes
-				// the same work as a known one.
+			if (
+				ctx.path === "/email-otp/send-verification-otp" ||
+				ctx.path === "/email-otp/request-email-change" ||
+				ctx.path === "/request-password-reset"
+			) {
+				// Queue a message that delivery drops, so an address that gets none
+				// takes the same work and fails the same way.
+				const email = z
+					.email()
+					.safeParse(ctx.body?.email ?? ctx.body?.newEmail);
 				if (
-					ctx.path === "/email-otp/send-verification-otp" ||
-					ctx.path === "/request-password-reset"
-				) {
-					const email = z.email().safeParse(ctx.body?.email);
-					if (!(result instanceof Error) && email.success)
-						await tryMail({
-							...codeMail(email.data, "000000", "sign-in"),
-							expiresAt: 1,
-						});
-					return;
-				}
+					ctx.request &&
+					nothingMailed() &&
+					email.success &&
+					!(result instanceof Error)
+				)
+					await requireMail({
+						...codeMail(email.data, "000000", "sign-in"),
+						expiresAt: 1,
+					});
+				return;
 			}
 			if (ctx.path === "/sign-in/email" && !(result instanceof Error)) {
 				await forgive("password", String(ctx.body?.email ?? ""));
@@ -574,6 +572,17 @@ async function verifyLink(request: Request, handler: typeof auth.handler) {
 // Only a single app process handles HTTP in this installation.
 const verifying = new Set<string>();
 export async function handleAuth(request: Request, handler = auth.handler) {
+	try {
+		return await withMail(() => route(request, handler));
+	} catch (error) {
+		if (!(error instanceof MailUnavailable)) throw error;
+		return Response.json(
+			{ message: error.message },
+			{ status: 503, headers: { "Cache-Control": "no-store" } },
+		);
+	}
+}
+async function route(request: Request, handler: typeof auth.handler) {
 	const { pathname } = new URL(request.url);
 	if (pathname.endsWith("/magic-link/verify"))
 		return verifyLink(request, handler);

@@ -18,7 +18,7 @@ console_compose up --build -d --wait
 console_compose ps
 ```
 
-Check `/api/health` through the proxy. To invite a named user, prepare a private JSON file outside the checkout containing `name` and `email` strings. For the first administrator only, confirm the address and add `"administrator":true` to this object. A single nomination is allowed. Omit that field on retries and for ordinary accounts. Pass the file via standard input. The recipient follows the emailed link to set a password. The administrator also enrolls an authenticator. Store recovery codes privately. If every administrator is locked out later, [restore one](ACCOUNT-RECOVERY.md#restore-an-administrator). The named administrator signs in, selects **Accept administration**, confirms their identity and opens **Settings**.
+Check `/api/health` through the proxy. To invite a named user, prepare a private JSON file outside the checkout containing `name` and `email` strings. For the first administrator only, confirm the address and add `"administrator":true` to this object. A single nomination is allowed. Omit that field on retries and for ordinary accounts. Pass the file via standard input. The command fails if the mail server does not accept the message. The recipient follows the emailed link to set a password. The administrator also enrolls an authenticator. Store recovery codes privately. If every administrator is locked out later, [restore one](ACCOUNT-RECOVERY.md#restore-an-administrator). The named administrator signs in, selects **Accept administration**, confirms their identity and opens **Settings**.
 
 ```sh
 console_compose exec -T app node .output/provision-account.mjs < "${ACCOUNT_FILE:?Set ACCOUNT_FILE to the private JSON file}"

@@ -362,8 +362,15 @@
     {
       "idx": 51,
       "version": "7",
-      "when": 1798775774025,
-      "tag": "0051_import_money",
+      "when": 1798775766758,
+      "tag": "0051_community_site",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798777380669,
+      "tag": "0052_import_money",
       "breakpoints": true
     }
   ]

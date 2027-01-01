@@ -28,6 +28,9 @@ function Operations() {
 		return <p role="alert">Operations unavailable. Check your access.</p>;
 	if (!data) return <p role="status">Loading operations…</p>;
 	const { bank, mail, payment } = data;
+	const accountMail = data.jobs.find(
+		({ name }) => name === "account.email",
+	)?.health;
 	async function submit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (busy) return;
@@ -200,7 +203,11 @@ function Operations() {
 						? `${payment.mode} · Last processed event ${date(payment.last)} · ${payment.pending} pending`
 						: "Disabled or unconfigured"}
 				</p>
-				<p>Account mail · {data.smtp}</p>
+				<p>
+					Account mail · {data.smtp}
+					{accountMail?.failedAt &&
+						` · ${accountMail.failures} failed · Last failure ${date(accountMail.failedAt)}`}
+				</p>
 				<p>
 					Google · {data.google ? "Configured" : "Disabled"} · Facebook ·{" "}
 					{data.facebook ? "Configured" : "Disabled"}

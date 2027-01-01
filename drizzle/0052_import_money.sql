@@ -13,5 +13,8 @@ ALTER TABLE "archive_record" ADD CONSTRAINT "archive_ledger_basis" CHECK (("arch
 -- Hand-written. Earlier imports kept the name of a payer without a matching
 -- person only in the details. Residents may see a payment that names nobody, so
 -- these rows must say that they name somebody.
-UPDATE "archive_record" SET "payer_name" = substr("details", 9) WHERE "category" = 'payment' AND "person_id" IS NULL AND "details" LIKE 'Paid by _%';
+UPDATE "archive_record" SET "payer_name" = substr("details", 9) WHERE "category" = 'payment' AND "person_id" IS NULL AND "details" LIKE 'Paid by _%';--> statement-breakpoint
+-- A file with its own details column kept those and dropped the unknown payer. If
+-- the batch read a payer column, the row may have named somebody, so it says so.
+UPDATE "archive_record" SET "payer_name" = 'A payer in the source file' FROM "migration_run" WHERE "migration_run"."id" = "archive_record"."run_id" AND "archive_record"."category" = 'payment' AND "archive_record"."person_id" IS NULL AND "archive_record"."payer_name" IS NULL AND "archive_record"."details" <> '' AND "migration_run"."options"->'plan'->'mapping' ? 'payer';
 -- End of hand-written block.

@@ -29,7 +29,7 @@ let link = "",
 let cleanup: (() => Promise<void>) | undefined;
 try {
 	assert.ok(process.env.MAILPIT_API_URL);
-	const { auth } = await import("../src/lib/auth");
+	const { auth, handleAuth } = await import("../src/lib/auth");
 	assert.equal(
 		(auth.options as import("better-auth").BetterAuthOptions).verification
 			?.storeIdentifier,
@@ -67,7 +67,7 @@ try {
 	const base = process.env.APP_BASE_URL || "http://localhost:3000";
 
 	await db.insert(user).values({ id, email: address, name: "SMTP fixture" });
-	const request = await auth.handler(
+	const request = await handleAuth(
 		new Request(`${base}/api/auth/request-password-reset`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", Origin: base },
@@ -93,7 +93,7 @@ try {
 	assert.ok(stored.some((row) => row.value === id));
 	assert.ok(stored.every((row) => !row.identifier.includes(token)));
 	const reset = () =>
-		auth.handler(
+		handleAuth(
 			new Request(`${base}/api/auth/reset-password`, {
 				method: "POST",
 				headers: { Origin: base, "Content-Type": "application/json" },
@@ -112,7 +112,7 @@ try {
 		body: JSON.stringify({ Sender: { ErrorCode: 550, Probability: 100 } }),
 	});
 	try {
-		const failure = await auth.handler(
+		const failure = await handleAuth(
 			new Request(`${base}/api/auth/request-password-reset`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", Origin: base },

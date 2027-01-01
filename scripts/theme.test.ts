@@ -118,6 +118,8 @@ describe("safe semantic theme import", () => {
 			/untrusted|pwn|throw|rm -rf|tracking-tighter|shadow-opacity/,
 		);
 		expect(theme.tokens.light["font-sans"]).toBe("Inter, sans-serif");
+		// Text in the primary colour never falls back to another theme's primary.
+		expect(theme.tokens.dark["primary-ink"]).toBe(input.cssVars.dark.primary);
 		expect(css).toContain("--chart-5:");
 		expect(css).toContain("--sidebar-ring:");
 	});
@@ -251,12 +253,15 @@ describe("safe semantic theme import", () => {
 			}),
 		).toThrow("policy");
 		expect(
-			renderPolicy({
-				supported: ["light"],
-				default: "light",
-				userSelectable: false,
-			}),
-		).toContain("userSelectable: false");
+			renderPolicy(
+				{
+					supported: ["light"],
+					default: "light",
+					userSelectable: false,
+				},
+				"sample",
+			),
+		).toMatch(/activeTheme = "sample"[^]*userSelectable: false/);
 	});
 	test("remote fetch uses bounded public JSON, screens addresses, and ignores redirects to private URLs", async () => {
 		const resolver = (async () => [
@@ -342,4 +347,48 @@ test("dangling output symlink is rejected", () => {
 		resolve(root, "src/theme.css"),
 	);
 	expect(() => applyTheme(root)).toThrow("symlink");
+});
+
+// WCAG contrast of two oklch tokens.
+function luminance(value: string) {
+	const [L, C, H] = value
+		.slice(6, -1)
+		.split(" ")
+		.map(Number);
+	const a = C * Math.cos((H * Math.PI) / 180);
+	const b = C * Math.sin((H * Math.PI) / 180);
+	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	const clamp = (x: number) => Math.min(1, Math.max(0, x));
+	return (
+		0.2126 * clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) +
+		0.7152 * clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) +
+		0.0722 * clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)
+	);
+}
+function contrast(one: string, two: string) {
+	const [high, low] = [luminance(one), luminance(two)].sort((x, y) => y - x);
+	return (high + 0.05) / (low + 0.05);
+}
+test("the applied theme has readable text in both modes", () => {
+	const { tokens } = validateTheme(
+		JSON.parse(readFileSync(resolve(repository, ".project/theme.json"), "utf8")),
+	);
+	for (const mode of ["light", "dark"] as const) {
+		const map = tokens[mode];
+		const pairs: [keyof typeof map, keyof typeof map, number][] = [];
+		for (const surface of ["background", "card", "popover", "muted", "sidebar"] as const)
+			for (const text of ["foreground", "muted-foreground", "primary-ink", "destructive", "success", "warning"] as const)
+				pairs.push([text, surface, 4.5]);
+		for (const fill of ["primary", "secondary", "accent", "destructive", "success", "warning", "sidebar-primary", "sidebar-accent"] as const)
+			pairs.push([`${fill}-foreground`, fill, 4.5]);
+		for (const surface of ["background", "card"] as const)
+			pairs.push(["ring", surface, 3], ["input", surface, 3]);
+		for (const [text, surface, least] of pairs)
+			expect(
+				contrast(map[text], map[surface]),
+				`${mode}: ${text} on ${surface}`,
+			).toBeGreaterThanOrEqual(least);
+	}
 });

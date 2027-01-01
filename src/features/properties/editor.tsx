@@ -16,8 +16,7 @@ export const primary =
 	"inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50";
 export const field =
 	"block w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm text-foreground";
-export const link =
-	"text-sm font-medium text-blue-800 hover:underline dark:text-blue-300";
+export const link = "text-sm font-medium text-primary hover:underline";
 const headings: Record<Action, string> = {
 	addProperty: "New property",
 	editProperty: "Edit property",

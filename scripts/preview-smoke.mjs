@@ -175,7 +175,7 @@ async function verifyAccount() {
 		item.To.some((to) => to.Address === email),
 	);
 	const link = mail.Text.match(/https?:\/\/[^\s<>"']+/)?.[0];
-	if (!link || !link.startsWith(`${env.PREVIEW_BASE_URL}/#reset=`))
+	if (!link || !link.startsWith(`${env.PREVIEW_BASE_URL}/sign-in#reset=`))
 		throw new Error("Expected a local account setup link");
 	const token = new URLSearchParams(new URL(link).hash.slice(1)).get("reset");
 	const password = randomBytes(24).toString("hex");
