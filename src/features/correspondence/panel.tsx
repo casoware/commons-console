@@ -25,11 +25,30 @@ const paths = {
 export const recordUrl = (kind: Anchor["kind"], id: string) =>
 	`/app/${paths[kind]}=${id}`;
 const stacked = "grid min-w-0 gap-2";
-export function Correspondence(raw: Anchor) {
+export function Correspondence({
+	bare,
+	...raw
+}: Anchor & {
+	// Under a heading of the page, without one of its own.
+	bare?: boolean;
+}) {
 	const anchor: Anchor = { kind: raw.kind, id: raw.id };
 	const { user, access } = useRouteContext({ from: "/app" });
 	const [open, toggle] = useState(false);
-	if (!access.actions.includes("correspondence.view")) return null;
+	if (!access.actions.includes("correspondence.view"))
+		return bare ? (
+			<p className="text-xs text-muted-foreground">
+				You cannot see linked records.
+			</p>
+		) : null;
+	const panel = (
+		<Panel
+			key={user.id + access.officeId + anchor.id}
+			anchor={anchor}
+			scope={user.id + access.officeId}
+		/>
+	);
+	if (bare) return panel;
 	return (
 		<details
 			className="min-w-0 border-t py-2 text-sm [overflow-wrap:anywhere]"
@@ -38,13 +57,7 @@ export function Correspondence(raw: Anchor) {
 			<summary className="cursor-pointer font-medium">
 				{anchor.kind === "thread" ? "Linked records" : "Correspondence"}
 			</summary>
-			{open && (
-				<Panel
-					key={user.id + access.officeId + anchor.id}
-					anchor={anchor}
-					scope={user.id + access.officeId}
-				/>
-			)}
+			{open && panel}
 		</details>
 	);
 }

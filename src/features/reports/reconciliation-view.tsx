@@ -439,7 +439,10 @@ export function Reconcile({
 				/>
 			)}
 			{message && (
-				<p role="status" className="sticky top-1 z-10 bg-background p-2">
+				<p
+					role="status"
+					className="sticky top-(--below-bar) z-10 bg-background p-2"
+				>
 					{message}
 				</p>
 			)}

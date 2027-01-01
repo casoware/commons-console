@@ -55,12 +55,9 @@
 	letter-spacing: -0.025em;
 }
 
-/* One rule runs around each panel and a square peg pins every corner. */
-[data-theme="salt-city-orange"]
-	:is(
-		.theme-panel,
-		.border.bg-card:is(.rounded-xl, .rounded-2xl):not(.divide-y)
-	) {
+/* The frame: a rule around it and a square peg in every corner. Only the
+   element that asks for it has one. */
+[data-theme="salt-city-orange"] .theme-panel {
 	background-image:
 		var(--sco-peg), var(--sco-peg), var(--sco-peg), var(--sco-peg),
 		var(--sco-rule), var(--sco-rule), var(--sco-rule), var(--sco-rule);

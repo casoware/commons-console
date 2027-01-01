@@ -8,6 +8,7 @@
 @layer base { *, ::before, ::after, ::backdrop, ::file-selector-button { border-color: var(--border); } }
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
+:root { --hairline: color-mix(in oklab, var(--border) 45%, transparent); }
 body { margin: 0; min-height: 100vh; background: var(--background); color: var(--foreground); font-family: var(--font-sans); letter-spacing: var(--tracking-normal); }
 button, a { transition: opacity 150ms, background-color 150ms; }
 button { cursor: pointer; }
@@ -27,11 +28,27 @@ body { --rich-primary: var(--primary-ink); --rich-warning-ink: var(--warning); }
 .alert-bar { background: var(--warning); color: var(--warning-foreground); --rich-foreground: var(--warning-foreground); --rich-primary: var(--warning-foreground); --rich-muted-foreground: var(--warning-foreground); }
 .dark .brand-panel { --panel: var(--accent); --on-panel: var(--accent-foreground); border: 1px solid var(--border); }
 .brand-panel :is(h1, h2, h3) { color: inherit; }
-.workspace-link { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: .5rem .75rem; border-radius: var(--radius); font-size: .875rem; font-weight: 500; }
-.workspace-link:hover, .workspace-link[aria-current="page"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
-.workspace-link[aria-current="page"] { font-weight: 650; }
+.workspace-link, .section-link { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.25rem; padding: .375rem .625rem; border-radius: var(--radius); font-size: .875rem; text-align: left; }
+.workspace-link { font-weight: 500; }
+:is(.workspace-link, .section-link):hover, :is(.workspace-link, .section-link)[aria-current] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
+:is(.workspace-link, .section-link)[aria-current] { font-weight: 650; }
+.section-link { min-height: 2rem; padding-block: .25rem; }
+/* The signed-in application: thin dividers, full strength around controls. */
+.app { --bar: 3.5rem; --below-bar: 3.75rem; --border: var(--hairline); }
+html:has(.app) { scroll-padding-top: 4.5rem; }
+@layer base { .app :is(input, select, textarea, button, a, summary, label).border { border-color: var(--input); } }
+/* A part of a page. Signed in, a divider and space set it apart. On a public
+   page, where parts stand alone, it is a plain card. */
+@layer components {
+  .surface { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); padding: 1rem; }
+  .app .surface { border-width: 1px 0 0; border-radius: 0; background: none; padding: 1.25rem 0 .5rem; }
+  .app .surface:first-child { border-top-width: 0; padding-top: 0; }
+  /* A control in a toolbar. */
+  .field { border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--background); padding: .25rem .5rem; font-size: .875rem; }
+  .icon-button { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-lg); }
+  .icon-button:hover, .icon-button[aria-pressed="true"], .icon-button[aria-expanded="true"] { background: var(--muted); }
+}
 @media (prefers-reduced-motion: reduce) { button, a { transition: none; } }
-@media print { header:has(.workspace-link), aside:has(.workspace-link), details:has(.workspace-link) { display: none; } }
 .listing table { width: 100%; }
 /* Names wrap. Dates, states and amounts stay in one piece. */
 .listing :is(th, td) { padding: .375rem .75rem; text-align: left; white-space: nowrap; }

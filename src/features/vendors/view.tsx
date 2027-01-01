@@ -9,8 +9,7 @@ export type Data = Awaited<ReturnType<typeof readDirectory>>;
 export type Vendor = Data["list"][number];
 export type Bill = Data["bills"][number];
 export type Save = (command: Command) => Promise<boolean>;
-export const card =
-	"grid min-w-0 gap-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]";
+export const card = "surface grid min-w-0 gap-3 [overflow-wrap:anywhere]";
 export const split = "grid min-w-0 gap-3 sm:grid-cols-2";
 export const row = "flex min-w-0 flex-wrap items-center gap-3";
 export const hint = "text-xs text-muted-foreground";

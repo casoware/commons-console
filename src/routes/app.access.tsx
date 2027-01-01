@@ -32,7 +32,7 @@ export const Route = createFileRoute("/app/access")({
 	preload: false,
 	component: AccessPage,
 });
-const panel = "grid min-w-0 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2";
+const panel = "surface grid min-w-0 gap-3 sm:grid-cols-2";
 const title = "font-semibold sm:col-span-2";
 const label = "min-w-0 text-sm font-medium";
 const failed =
@@ -293,7 +293,7 @@ function AccessPage() {
 				</p>
 			</header>
 			<output
-				className="sticky top-2 z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
+				className="sticky top-(--below-bar) z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
 				aria-live="polite"
 			>
 				{error}
@@ -337,7 +337,7 @@ function AccessPage() {
 							<Replaces data={data} officeId={seat} key={seat} />
 							{save("Add term")}
 						</form>
-						<section className="rounded-xl border bg-card p-4">
+						<section className="surface">
 							<h2 className={title}>Officer and committee register</h2>
 							{positions.map((o) => {
 								const terms = appointments.filter((t) => t.officeId === o.id);
@@ -451,7 +451,7 @@ function AccessPage() {
 					{save("Send invitation")}
 				</form>
 				{unused.length > 0 && (
-					<section className="rounded-xl border bg-card p-4">
+					<section className="surface">
 						<h2 className={title}>Not signed in yet</h2>
 						<ul>
 							{unused.map((a) => (
@@ -483,7 +483,7 @@ function AccessPage() {
 						</ul>
 					</section>
 				)}
-				<details className="rounded-xl border bg-card p-4">
+				<details className="surface">
 					<summary className="cursor-pointer font-semibold">
 						Shared addresses ({data.boxes.filter((b) => !b.retired).length})
 					</summary>
@@ -572,7 +572,7 @@ function AccessPage() {
 						await router.invalidate();
 					}}
 				/>
-				<section className="rounded-xl border bg-card p-4">
+				<section className="surface">
 					<h2 className={title}>All grants</h2>
 					<label className={`${label} my-3 block`}>
 						Find a person, office, address or right
@@ -674,7 +674,7 @@ function AccessPage() {
 					</form>
 				)}
 				{!!deputies.length && (
-					<section className="rounded-xl border bg-card p-4">
+					<section className="surface">
 						<h2 className={title}>Temporary delegates</h2>
 						<ul>
 							{deputies.map((d) => {

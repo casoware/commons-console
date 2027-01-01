@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { button, primary } from "#/features/accounting/style";
@@ -26,7 +26,8 @@ export const Route = createFileRoute("/app/vendors")({
 });
 function VendorsPage() {
 	const { user, access } = Route.useRouteContext();
-	const { message, payable, tab } = Route.useSearch();
+	const record = useLocation({ select: (at) => at.state.record });
+	const { message, payable = record, tab } = Route.useSearch();
 	return (
 		<Workspace
 			key={[user.id, access.officeId, message, payable].join("/")}
@@ -143,7 +144,10 @@ function Workspace({
 				</button>
 			</div>
 			{notice && (
-				<p role="status" className="sticky top-1 rounded-lg border bg-card p-3">
+				<p
+					role="status"
+					className="sticky top-(--below-bar) rounded-lg border bg-card p-3"
+				>
 					{notice}
 				</p>
 			)}

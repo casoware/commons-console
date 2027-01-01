@@ -137,7 +137,7 @@ export function Instruments({ data }: { data: Ownership }) {
 					</select>
 				</label>
 			</div>
-			<ul className="divide-y rounded-xl border bg-card px-4 [overflow-wrap:anywhere]">
+			<ul className="divide-y border-y [overflow-wrap:anywhere]">
 				{shown.map((i) => (
 					<li key={`${i.id}-${i.revision}`} className="grid gap-1 py-3">
 						<InstrumentRow item={i} />

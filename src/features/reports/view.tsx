@@ -79,7 +79,10 @@ export function Reports(props: Props) {
 			disabled={busy}
 			className="min-w-0 space-y-3 [overflow-wrap:anywhere]"
 		>
-			<p role="status" className="sticky top-1 bg-background print:hidden">
+			<p
+				role="status"
+				className="sticky top-(--below-bar) bg-background print:hidden"
+			>
 				{busy ? "Saving…" : message}
 			</p>
 			{props.tab === "reconcile" ? (

@@ -180,7 +180,7 @@ function Security() {
 			<h1 className="text-2xl font-semibold">Account security</h1>
 			<output
 				aria-live="polite"
-				className="sticky top-2 z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
+				className="sticky top-(--below-bar) z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
 			>
 				{message}
 			</output>

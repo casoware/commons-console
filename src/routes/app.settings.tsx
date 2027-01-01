@@ -18,8 +18,7 @@ export const Route = createFileRoute("/app/settings")({
 	gcTime: 0,
 	preload: false,
 });
-const group =
-	"grid min-w-0 gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5";
+const group = "surface grid min-w-0 gap-4 sm:grid-cols-2";
 const field = "block min-w-0 text-sm font-medium";
 const title = "text-base font-semibold sm:col-span-2";
 const hint = "text-sm text-muted-foreground sm:col-span-2";
@@ -109,7 +108,7 @@ function SettingsPage() {
 	}
 	if (!data)
 		return administration === "pending" ? (
-			<section className="max-w-xl space-y-4 rounded-xl border bg-card p-6">
+			<section className="surface max-w-xl space-y-4">
 				<IconBuildingCommunity size={32} aria-hidden />
 				<h1 className="text-2xl font-semibold">Accept administration</h1>
 				<p className="break-words">

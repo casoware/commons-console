@@ -195,7 +195,7 @@ function Migration() {
 			{notice && (
 				<p
 					role="status"
-					className="sticky top-1 z-10 rounded-lg border bg-card p-2"
+					className="sticky top-(--below-bar) z-10 rounded-lg border bg-card p-2"
 				>
 					{notice}
 				</p>

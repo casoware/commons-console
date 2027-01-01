@@ -278,7 +278,7 @@ function Publication({ row, options }: { row: Row; options?: Options }) {
 }
 
 const refusals: Record<number, string> = {
-	403: "The office you act in cannot add documents. Choose another one under Acting as, or ask the administrator.",
+	403: "You cannot add documents as you act now. Choose Board member under Acting as, or ask the administrator.",
 	404: "You can no longer add a version to this document. Check the office you act in.",
 	413: "That file is larger than 16 MiB.",
 	429: "You added many files in a short time. Wait a few minutes, then add the rest.",

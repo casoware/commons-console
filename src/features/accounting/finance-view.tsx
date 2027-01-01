@@ -95,7 +95,7 @@ export function FinanceView({
 	return (
 		<fieldset disabled={busy} className="min-w-0 space-y-4">
 			{error && (
-				<p className="sticky top-1 bg-background p-2" role="alert">
+				<p className="sticky top-(--below-bar) bg-background p-2" role="alert">
 					{error}
 				</p>
 			)}
@@ -160,7 +160,7 @@ function AddRegister({ setup, data, save }: FinanceProps) {
 	);
 	if (!available.length) return null;
 	return (
-		<details className="rounded-xl border bg-card p-3 print:hidden">
+		<details className="surface print:hidden">
 			<summary className="cursor-pointer">Add bank register</summary>
 			<form
 				className="mt-2 flex flex-wrap items-end gap-3"
@@ -404,7 +404,7 @@ function Register({
 					return (
 						<article
 							key={line.id}
-							className="space-y-2 rounded-xl border bg-card p-4 text-sm [overflow-wrap:anywhere]"
+							className="surface space-y-2 text-sm [overflow-wrap:anywhere]"
 						>
 							<h4 className="font-semibold">
 								{entry.accountingDate} · {entry.reference}

@@ -4,6 +4,7 @@ import { type Column, Listing } from "#/components/listing";
 import { Correspondence, recordUrl } from "#/features/correspondence/panel";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
+import { threadLink } from "../mail/address";
 import { Intake } from "./intake";
 import {
 	Amount,
@@ -374,8 +375,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					<Link
 						key={m.id}
 						className="text-primary underline"
-						to="/app/inbox"
-						search={{ threadId: m.threadId }}
+						{...threadLink(m.threadId)}
 					>
 						Email · {m.subject}
 					</Link>
