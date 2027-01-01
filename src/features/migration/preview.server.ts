@@ -31,6 +31,7 @@ import {
 	readField,
 	sourceText,
 	streetKey,
+	translated,
 } from "./cells";
 import {
 	access,
@@ -509,7 +510,7 @@ export async function tryMapping(
 					blank = 0;
 				for (const { cells, row } of rows) {
 					const text = normalize(readField(cells, from));
-					if (field in choices) {
+					if (field in choices || translated.includes(field)) {
 						const word = normalize(sourceText(cells, from)).slice(0, 200);
 						const seen = words.get(key(word));
 						if (seen) seen.count++;
@@ -517,7 +518,11 @@ export async function tryMapping(
 							words.set(key(word), {
 								text: word,
 								count: 1,
-								value: text ? choose(field, text) : null,
+								value: !text
+									? null
+									: field in choices
+										? choose(field, text)
+										: text,
 							});
 					}
 					const { value, problem } = interpret(field, text, input.dates);
@@ -538,7 +543,7 @@ export async function tryMapping(
 						failures,
 						failed,
 						blank,
-						words: [...words.values()].slice(0, 60),
+						words: [...words.values()].slice(0, 200),
 					},
 				];
 			}),

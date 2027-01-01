@@ -5,6 +5,7 @@ export const categories = {
 	invoice: "Open charge",
 	credit: "Credit held for an owner",
 	opening: "Opening balance",
+	bank: "Bank or ledger row",
 	journal: "Past journal posting",
 	payment: "Payment received",
 	vendor: "Vendor",
@@ -34,11 +35,20 @@ export const columns = {
 	charge: "Charge type",
 	late: "Late fees in the amount",
 	legal: "Legal cost in the amount",
+	open: "Still open (USD)",
+	invoice: "Invoice number or period",
 	street: "Street address",
 	lot: "Lot ID",
 	payer: "Payer name",
 	person: "Person ID",
 	fund: "Fund code",
+	bank: "Bank account",
+	contra: "Category or other account",
+	inflow: "Money in (USD)",
+	outflow: "Money out (USD)",
+	lateAccount: "Income account for late fees",
+	legalAccount: "Income account for legal cost",
+	deposit: "Ledger row ID",
 	offset: "Offset account code",
 	debit: "Debit account code",
 	credit: "Credit account code",
@@ -102,6 +112,12 @@ export const options = z
 				// Who owes an open charge when a home has several owners and no
 				// billing recipient.
 				several: z.literal("first").optional(),
+				// The amount of a charge is what was billed, not what is still
+				// open. Imported payments reduce it.
+				billed: z.literal(true).optional(),
+				// Under full history: whether the imported ledger already holds the
+				// money of these payments, or each payment posts on its own.
+				payments: z.enum(["ledger", "post"]).optional(),
 			}),
 			z.strictObject({
 				type: z.literal("accounts"),
@@ -123,6 +139,13 @@ export const options = z
 			!o.strategy === !o.cutover,
 	);
 export type Options = z.infer<typeof options>;
+// The balances a declaration asks for. Opening equity is the offset of every
+// other balance. Under full history income and expense follow from the bank,
+// receivable and liability balances, and no statement shows their total.
+export const stated = (strategy: "opening" | "full", kind: string) =>
+	strategy === "full"
+		? kind === "asset" || kind === "liability"
+		: kind !== "equity";
 const whole = z.string().regex(/^\d{1,25}$/);
 export const confirmation = z.strictObject({
 	snapshot: z.string().length(64),
@@ -130,6 +153,8 @@ export const confirmation = z.strictObject({
 	debits: whole,
 	archived: whole,
 	attachments: z.int().min(0),
+	// The operator read the warnings of the rehearsal and accepts them.
+	accepted: z.literal(true).optional(),
 });
 export type Confirmation = z.infer<typeof confirmation>;
 export const openingLine = z.strictObject({
@@ -137,6 +162,8 @@ export const openingLine = z.strictObject({
 	account: z.string().max(20),
 	// Debit balances are positive.
 	cents: z.string().regex(/^-?\d{1,25}$/),
+	// For a bank account, the date of the statement the balance comes from.
+	asOf: date.optional(),
 });
 export type OpeningLine = z.infer<typeof openingLine>;
 export const historyAction = z.discriminatedUnion("kind", [
@@ -149,11 +176,16 @@ export const historyAction = z.discriminatedUnion("kind", [
 		cutover: date,
 		agreement: note,
 		lines: z.array(openingLine).max(1000),
+		// Accepts a bank balance from a statement older than the cutover.
+		accepted: z.literal(true).optional(),
 	}),
 	z.strictObject({ kind: z.literal("resolve"), id: z.uuid(), reason: note }),
 ]);
 export type HistoryAction = z.infer<typeof historyAction>;
-export type Totals = Omit<Confirmation, "snapshot" | "archived"> & {
+export type Totals = Omit<
+	Confirmation,
+	"snapshot" | "archived" | "accepted"
+> & {
 	counts: Record<string, number>;
 	skipped: number;
 	lots: number;
@@ -163,6 +195,15 @@ export type Totals = Omit<Confirmation, "snapshot" | "archived"> & {
 	// Absent from batches applied by earlier versions.
 	archived?: string;
 	unowned?: number;
+	// Bank and ledger rows by direction.
+	inflow?: string;
+	outflow?: string;
+	// Payments under full history: applied to imported charges, and not found in
+	// the imported ledger.
+	applied?: string;
+	untied?: string;
+	// What the operator read and accepted before applying.
+	accepted?: string[];
 };
 export type Created = {
 	homes: string[];
@@ -175,6 +216,8 @@ export type Created = {
 	// Counted for the rehearsal. The archive rows link to the postings.
 	invoices: number;
 	credits: number;
+	// Absent from batches applied by earlier versions.
+	payments?: number;
 	entries: number;
 };
 export type Outcome = {
@@ -196,6 +239,7 @@ export type Result = {
 	snapshot: string;
 	totals: Totals;
 	blockers: string[];
+	warnings: string[];
 	rows: Outcome[];
 	created: Created | null;
 	postings: Posting[];

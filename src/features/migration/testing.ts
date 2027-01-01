@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -124,14 +125,23 @@ async function prepare(pool: pg.Pool, root: string) {
 		if (!result) throw new Error("No result");
 		return result;
 	}
-	async function apply(options: Options) {
-		const { blockers, snapshot, totals } = await rehearse(options);
-		if (blockers.length) throw new Error(blockers.join("\n"));
+	// Warnings stop it, unless the test accepts them as an operator would.
+	async function apply(options: Options, accepted = false) {
+		const { blockers, warnings, snapshot, totals } = await rehearse(options);
+		const open = [...blockers, ...(accepted ? [] : warnings)];
+		if (open.length) throw new Error(open.join("\n"));
 		const { rows, debits, archived = "0", attachments } = totals;
 		const result = await act({
 			kind: "apply",
 			options,
-			confirmation: { snapshot, rows, debits, archived, attachments },
+			confirmation: {
+				snapshot,
+				rows,
+				debits,
+				archived,
+				attachments,
+				...(accepted ? { accepted } : {}),
+			},
 		});
 		if (!result?.id) throw new Error("Not applied");
 		return result.id;
@@ -161,6 +171,8 @@ async function prepare(pool: pg.Pool, root: string) {
 				{ code: "2100", kind: "liability", name: "Unapplied payments" },
 				{ code: "3000", kind: "equity", name: "Opening balances" },
 				{ code: "4000", kind: "income", name: "Assessments" },
+				{ code: "4100", kind: "income", name: "Late fees" },
+				{ code: "4200", kind: "income", name: "Legal cost recovered" },
 			])
 			.returning();
 		const id = (code: string) =>
@@ -191,6 +203,35 @@ async function prepare(pool: pg.Pool, root: string) {
 			},
 		});
 		return { fund, period, id };
+	}
+	// An account holder who was approved for the home they own.
+	async function resident(personId: string) {
+		const actor = await operator([]);
+		const [link] = await db
+			.select()
+			.from(schema.propertyRelationships)
+			.where(eq(schema.propertyRelationships.personId, personId));
+		const [grant] = await db
+			.insert(schema.accessGrants)
+			.values({
+				userId: actor.userId,
+				role: "resident",
+				action: "home.view",
+				propertyId: link.propertyId,
+			})
+			.returning();
+		await db.insert(schema.invitations).values({
+			relationshipId: link.id,
+			userId: actor.userId,
+			email: `${actor.userId}@example.test`,
+			expiresOn: "2099-01-01",
+			claimedAt: new Date(),
+			approvedAt: new Date(),
+			approvedBy: a.userId,
+			grantId: grant.id,
+			createdBy: a.userId,
+		});
+		return actor;
 	}
 	// Every table and every sequence, to prove that an operation left no trace.
 	async function census() {
@@ -224,6 +265,7 @@ async function prepare(pool: pg.Pool, root: string) {
 		files,
 		books,
 		operator,
+		resident,
 		stage,
 		change,
 		review,

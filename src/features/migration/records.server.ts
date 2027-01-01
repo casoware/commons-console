@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
+	allocations,
 	archiveRecords as archive,
 	association,
+	bankAccounts,
 	deliveryContacts,
 	fiscalPeriods,
 	funds,
@@ -59,21 +61,44 @@ import {
 	columns,
 	type Outcome,
 } from "./history-model";
+import { type Paid, type Settlement, settlePayments } from "./payments.server";
 
 type Row = typeof archive.$inferInsert;
 type Line = Record<Column, string>;
-type Part = { charge: Charge; cents: number; account?: string };
+type Part = {
+	charge: Charge;
+	cents: number;
+	account?: string;
+	// What the line of a grouped invoice says.
+	text?: string;
+};
 type Posting = {
 	debit: string;
 	credit: string;
 	fundId: string;
 	day: string;
+	// The date on the invoice. Opening balances post at the cutover instead.
+	issued: string;
 	due: string;
 	cents: number;
 	parts: Part[];
 	property?: string;
+	// How the entry reads in the registers, when the record ID says little.
+	reference?: string;
+	installments?: { dueOn: string; cents: number }[];
 };
-const money = ["invoice", "credit", "opening", "journal", "payment"];
+type Item = {
+	row: Row;
+	line: Line;
+	outcome: Outcome;
+	posting?: Posting;
+	paid?: Paid;
+	// The first row of the same invoice, which posts for all of them.
+	lead?: Item;
+};
+const money = ["invoice", "credit", "opening", "bank", "journal", "payment"];
+// An entry holds 500 lines, and one of them is the receivable.
+const most = 400;
 // Number the invoices of a rehearsal far from the real sequence. A sequence
 // does not roll back, so a rehearsal must not draw from it.
 const rehearsed = 2_000_000_000;
@@ -93,7 +118,7 @@ async function post(c: Context, row: Row, line: Line, p: Posting) {
 		currency: "USD",
 		accountingDate: day,
 		importDate: today,
-		reference: row.external,
+		reference: p.reference ?? row.external,
 		lines: [
 			{
 				side: "debit",
@@ -152,20 +177,25 @@ async function post(c: Context, row: Row, line: Line, p: Posting) {
 		.values({
 			...common,
 			...(c.rehearsal ? { number: rehearsed + created.invoices } : {}),
-			issueDate: row.day,
+			issueDate: p.issued,
 			items: p.parts.map((part) => ({
 				kind: "other" as const,
-				description: `${part.charge === "assessment" ? "Imported balance" : charges[part.charge]} · ${row.external} · ${row.label}`,
+				description:
+					part.text ??
+					`${part.charge === "assessment" ? "Imported balance" : charges[part.charge]} · ${row.external} · ${row.label}`,
 				quantity: 1000,
 				unitCents: part.cents,
 				accountId: part.account ?? p.credit,
 			})),
-			installments: [{ dueOn: p.due, cents }],
+			installments: p.installments ?? [{ dueOn: p.due, cents }],
 			totalCents: cents,
 			snapshot: {
 				association: settings.name,
 				remittance: settings.remit,
-				policy: { ...current.settings, title: "Imported balance" },
+				policy: {
+					...current.settings,
+					title: row.billed ? "Imported invoice" : "Imported balance",
+				},
 				property: p.property,
 				recipient: person,
 				delivery: "Private copy",
@@ -189,6 +219,89 @@ async function post(c: Context, row: Row, line: Line, p: Posting) {
 	row.invoiceId = id;
 }
 
+// A payment whose money the imported ledger already holds. It settles the
+// charges of its home and moves no cash.
+async function settle(c: Context, row: Row, line: Line, s: Settlement) {
+	const { tx, a, allowed, created, today } = c;
+	const id = randomUUID();
+	const payer = await recipient(
+		tx,
+		allowed,
+		row.personId ?? s.bills[0].payerId,
+	);
+	const dimensions = {
+		fundId: s.fundId,
+		propertyId: row.propertyId ?? undefined,
+	};
+	const entry = await postEntry(tx, a, {
+		sourceType: "receipt",
+		sourceId: id,
+		kind: "source",
+		currency: "USD",
+		accountingDate: s.day,
+		paymentDate: row.day,
+		importDate: today,
+		reference: row.external,
+		lines: [
+			{ ...dimensions, side: "debit", cents: s.cents, accountId: s.debit },
+			...s.bills.map((bill) => ({
+				...dimensions,
+				side: "credit" as const,
+				purpose: "receivables" as const,
+				payerId: bill.payerId,
+				cents: bill.parts.reduce((sum, part) => sum + part.cents, 0),
+			})),
+		],
+	});
+	created.entries++;
+	await tx.insert(receipts).values({
+		...author(a),
+		...dimensions,
+		id,
+		payerId: payer.id,
+		payer,
+		imported: true,
+		kind: "external",
+		reference: row.external,
+		receivedOn: row.day,
+		amount: s.cents,
+		creditDelta: 0,
+		fingerprint: fingerprint(line),
+		entryId: entry.id,
+		reason: "Imported payment, already in the ledger",
+	});
+	await tx.insert(allocations).values(
+		s.bills.flatMap((bill) =>
+			bill.parts.map((part) => ({
+				receiptId: id,
+				invoiceId: bill.id,
+				...part,
+			})),
+		),
+	);
+	created.payments = (created.payments ?? 0) + 1;
+	row.entryId = entry.id;
+	row.receiptId = id;
+}
+
+const earliest = (a: string, b: string) => (a < b ? a : b);
+// One more row of the same invoice: its lines and its part of what falls due.
+function merge(lead: Posting, more: Posting) {
+	lead.day = earliest(lead.day, more.day);
+	lead.issued = earliest(lead.issued, more.issued);
+	lead.cents += more.cents;
+	lead.parts.push(...more.parts);
+	const due = new Map(lead.installments?.map((i) => [i.dueOn, i.cents]));
+	due.set(more.due, (due.get(more.due) ?? 0) + more.cents);
+	lead.installments = [...due]
+		.map(([dueOn, cents]) => ({ dueOn, cents }))
+		.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
+const listing = (items: string[]) =>
+	items.length > 10
+		? `${items.slice(0, 10).join(", ")} and ${items.length - 10} more`
+		: items.join(", ");
+
 // The file named in a cell. Exports often give a path or a link.
 const basename = (text: string) => key(text.split(/[\\/]/).pop() ?? text);
 
@@ -200,11 +313,10 @@ export async function records(c: Context): Promise<Batch> {
 	check(
 		sheet?.[plan.header] &&
 			plan.mapping.category !== undefined &&
-			plan.mapping.id !== undefined &&
 			Object.values(plan.mapping).every((from) =>
 				columnsOf(from).every((i) => i < widest(sheet)),
 			),
-		"Check the header and selected columns. Record type and ID are required.",
+		"Check the header and selected columns. Record type is required.",
 	);
 	const order = plan.dates;
 	const exceptions = new Map((plan.rows ?? []).map((r) => [r.row, r]));
@@ -216,6 +328,9 @@ export async function records(c: Context): Promise<Batch> {
 				readField(cells, plan.mapping[k]),
 			]),
 		) as Line;
+		// A record without an ID is known by its row in this file.
+		if (plan.type === "records" && plan.mapping.id === undefined)
+			line.id = `${options.sourceId.slice(0, 8)}${plan.sheet ? `-${plan.sheet + 1}` : ""}/${i + plan.header + 2}`;
 		return [
 			{
 				number: i + plan.header + 2,
@@ -230,10 +345,14 @@ export async function records(c: Context): Promise<Batch> {
 	});
 	check(lines.length, "No data rows.");
 	const opening = strategy === "opening";
+	const held = !opening && plan.payments === "ledger";
 	const posts = (kind: string) =>
-		["invoice", "credit", "opening", "journal"].includes(kind) ||
-		(!opening && kind === "payment");
-	const financial = lines.some((r) => r.category && posts(r.category));
+		["invoice", "credit", "opening", "bank", "journal"].includes(kind) ||
+		(!opening && kind === "payment" && !held);
+	const financial = lines.some(
+		(r) =>
+			r.category && (posts(r.category) || (held && r.category === "payment")),
+	);
 	const vendor = lines.some((r) => r.category === "vendor");
 	const gate = permission(a, [
 		...(financial ? ["accounting.view", "accounting.post"] : []),
@@ -280,6 +399,7 @@ export async function records(c: Context): Promise<Batch> {
 			property: links.propertyId,
 			person: people.id,
 			name: people.name,
+			since: links.startsOn,
 			primary: sql<boolean>`exists(select 1 from ${deliveryContacts} where ${deliveryContacts.relationshipId}=${links.id} and ${deliveryContacts.primary})`,
 		})
 		.from(links)
@@ -319,9 +439,52 @@ export async function records(c: Context): Promise<Batch> {
 		).map((r, rank) => [`${r.property}/${r.person}`, rank]),
 	);
 	const general = new Set<string>();
+	// The money of an owner's payment is never posted against these.
+	const closedTo = new Set(
+		[
+			...(await tx
+				.select({ id: bankAccounts.accountId })
+				.from(bankAccounts)
+				.where(permitted)),
+			...maps
+				.filter((m) => ["receivables", "unapplied"].includes(m.purpose))
+				.map((m) => ({ id: m.accountId })),
+		].map((r) => r.id),
+	);
+	const bundles = new Map<string, Item>();
+	const repeated = new Map<string, { sibling: string; count: number }>();
 	const checked = new Set<string>(),
 		names = new Set(partners.map((r) => key(r.legalName)));
-	const rows: { row: Row; line: Line; posting?: Posting }[] = [];
+	const rows: Item[] = [];
+	const warnings: string[] = [];
+	const stale: string[] = [],
+		earlier: string[] = [],
+		shifted: string[] = [],
+		crossed: string[] = [],
+		twins: string[] = [];
+	// Bank rows often have no ID, so the same row in a second file is known only
+	// by what it says.
+	const twin = (r: Row) =>
+		JSON.stringify([r.day, r.cents, key(r.label), key(r.details ?? "")]);
+	const seen = new Set(
+		prior.flatMap((r) => (r.category === "bank" ? [twin(r)] : [])),
+	);
+	if (plan.billed && opening)
+		general.add(
+			"Amounts as billed need full history. Opening balances take what is still open.",
+		);
+	if (!opening && !plan.payments && lines.some((r) => r.category === "payment"))
+		general.add(
+			"Say whether the imported ledger already holds the money of these payments.",
+		);
+	if (
+		held &&
+		lines.some((r) => r.category === "payment") &&
+		lines.some((r) => ["invoice", "bank"].includes(r.category ?? ""))
+	)
+		general.add(
+			"Apply the ledger and the charges first, then the payments as their own batch.",
+		);
 	const outcomes: Outcome[] = [];
 	const totals = empty(),
 		blockers: string[] = [];
@@ -358,7 +521,8 @@ export async function records(c: Context): Promise<Batch> {
 		);
 	let size = 0;
 	for (const { line, number, category, word } of lines) {
-		const { id, label, details, lot, person, fund, attachment } = line;
+		const { label, details, lot, person, fund, attachment } = line;
+		let { id } = line;
 		const outcome: Outcome = {
 			row: number,
 			label: [id, line.street || lot, label].filter(Boolean).join(" · "),
@@ -392,11 +556,21 @@ export async function records(c: Context): Promise<Batch> {
 			);
 			continue;
 		}
-		const amount = line.cents
-			? /^\d{1,16}$/.test(line.cents)
-				? BigInt(line.cents)
-				: null
-			: readCents(line.amount).value;
+		const moved = category === "bank";
+		const into = given(line.inflow) ? readCents(line.inflow).value : 0n,
+			out = given(line.outflow) ? readCents(line.outflow).value : 0n;
+		const sided = moved && (line.inflow !== "" || line.outflow !== "");
+		// Bank rows carry a sign: money in is positive.
+		const signed = sided
+			? into === null || out === null || into < 0n || (into && out)
+				? null
+				: into || (out > 0n ? -out : out)
+			: line.cents
+				? /^-?\d{1,16}$/.test(line.cents)
+					? BigInt(line.cents)
+					: null
+				: readCents(line.amount).value;
+		const amount = moved && signed !== null && signed < 0n ? -signed : signed;
 		if (money.includes(category) && amount === 0n) {
 			leave("The amount is zero");
 			continue;
@@ -405,13 +579,23 @@ export async function records(c: Context): Promise<Batch> {
 			due = readDate(line.due, order);
 		// Some exports give only one of the two dates of a charge.
 		const day = dated.value ?? (line.date ? null : due.value);
-		const text = label || categories[category];
+		const text = label || (moved && line.payer) || categories[category];
 		if (!day)
 			issue(line.date ? `Check the date "${line.date}".` : "Add a date.");
 		else if (day > cutover) issue("The date is after the cutover.");
 		if (!id || id.length > 120 || text.length > 200)
 			issue("Check the record ID and description.");
-		const ref = JSON.stringify([category, id]);
+		let ref = JSON.stringify([category, id]);
+		// The lines of one invoice often carry no number but the invoice's own.
+		const sibling =
+			category === "invoice" && line.invoice
+				? key(`${line.invoice}/${line.street || lot}`)
+				: "";
+		const first = repeated.get(ref);
+		if (sibling && first?.sibling === sibling) {
+			id = `${id}/${++first.count}`;
+			ref = JSON.stringify([category, id]);
+		} else if (!first) repeated.set(ref, { sibling, count: 1 });
 		if (known.has(ref))
 			issue("This record ID is already imported or repeated.");
 		known.add(ref);
@@ -421,22 +605,31 @@ export async function records(c: Context): Promise<Batch> {
 			(money.includes(category) || line.cents || given(line.amount)) &&
 			!sound
 		)
-			issue("Use a positive amount in dollars and cents.");
+			issue(
+				sided
+					? "Give either money in or money out, in dollars and cents."
+					: moved
+						? "Use an amount in dollars and cents, with a minus sign for money out."
+						: "Use a positive amount in dollars and cents.",
+			);
 		if (category === "vendor") {
 			if (names.has(key(label))) issue("Duplicate vendor legal name.");
 			names.add(key(label));
 		}
 		if (
-			(category === "opening" && (!opening || day !== cutover)) ||
-			(category === "journal" && opening)
+			(category === "opening" && !opening) ||
+			((category === "journal" || moved) && opening)
 		)
 			issue("Opening balances and posted history cannot overlap.");
+		else if (category === "opening" && day && day < cutover)
+			stale.push(`${text} is from ${day}`);
 		const fixed = (field: Column) =>
 			typeof plan.mapping[field] === "object" &&
 			!columnsOf(plan.mapping[field]).length;
 		if (
 			!posts(category) &&
-			(["fund", "debit", "credit", "offset"] as const).some(
+			!(held && category === "payment") &&
+			(["fund", "debit", "credit", "offset", "bank", "contra"] as const).some(
 				(field) => line[field] && !fixed(field),
 			)
 		)
@@ -494,7 +687,29 @@ export async function records(c: Context): Promise<Batch> {
 				}
 			}
 		}
-		const name = titles.find((r) => r.person === owes)?.name;
+		const holder = titles.find((r) => r.person === owes);
+		const name = holder?.name;
+		if (category === "invoice" && day && holder?.since && holder.since > day) {
+			earlier.push(`row ${number}`);
+			outcome.notes.push(
+				`This charge is older than the ownership of ${holder.name}, recorded from ${holder.since}`,
+			);
+		}
+		// A date stands for its year, so that one column can hold either.
+		const group = ["invoice", "payment"].includes(category)
+			? (readDate(line.invoice, order).value?.slice(0, 4) ?? line.invoice)
+			: "";
+		const owed =
+			category === "invoice" && plan.billed && given(line.open)
+				? readCents(line.open).value
+				: null;
+		if (
+			category === "invoice" &&
+			plan.billed &&
+			given(line.open) &&
+			(owed === null || owed < 0n || owed > BigInt(cents))
+		)
+			issue("The open amount must be between zero and the amount billed.");
 		const record: Row = {
 			runId: "",
 			row: number,
@@ -505,7 +720,11 @@ export async function records(c: Context): Promise<Batch> {
 			details:
 				details ||
 				(category === "payment" && line.payer ? `Paid by ${line.payer}` : ""),
-			cents: sound ? cents : null,
+			cents: sound ? (signed !== null && signed < 0n ? -cents : cents) : null,
+			groupKey: group || null,
+			billed: category === "invoice" && !!plan.billed,
+			openCents: owed === null ? null : Number(owed),
+			payerName: category === "payment" && !owes ? line.payer || null : null,
 			person: person || null,
 			lot: home?.lotId ?? (lot || null),
 			propertyId: home?.id,
@@ -580,9 +799,37 @@ export async function records(c: Context): Promise<Batch> {
 				unapplied = control("unapplied");
 			const named = (code: string) =>
 				code ? accounts.find((r) => key(r.code) === key(code)) : undefined;
-			const left = named(line.debit) ?? (invoice ? ar : named(line.offset)),
-				right =
-					named(line.credit) ?? (balance ? unapplied : named(line.offset));
+			// Late fees and legal cost are income of their own on every basis.
+			const fee = (part: Part) =>
+				part.charge === "late"
+					? (named(line.lateAccount) ?? control("lateFees"))
+					: part.charge === "legal"
+						? named(line.legalAccount)
+						: undefined;
+			const separate = (part: Part) =>
+				invoice && (part.charge === "late" || part.charge === "legal");
+			for (const part of parts)
+				if (separate(part) && fee(part)?.kind !== "income")
+					general.add(
+						`Choose the income account for ${charges[part.charge].toLowerCase()}.`,
+					);
+			const plain = parts.some((part) => !separate(part));
+			const register = named(line.bank),
+				other = named(line.contra);
+			const incoming = signed !== null && signed > 0n;
+			const left = moved
+					? incoming
+						? register
+						: other
+					: (named(line.debit) ?? (invoice ? ar : named(line.offset))),
+				right = moved
+					? incoming
+						? other
+						: register
+					: !plain
+						? fee(parts[0])
+						: (named(line.credit) ??
+							(balance ? unapplied : named(line.offset)));
 			const until = due.value ?? (line.due ? null : day);
 			if (!periods.some((p) => p.startsOn <= when && p.endsOn >= when))
 				general.add(`Open an accounting period that covers ${when}.`);
@@ -601,12 +848,24 @@ export async function records(c: Context): Promise<Batch> {
 				general.add(
 					`Map an unapplied payments account for fund ${chosen.code}.`,
 				);
+			else if (moved && register?.kind !== "asset")
+				issue(
+					line.bank
+						? `Choose the bank account for "${line.bank}".`
+						: "Choose the bank account of this row.",
+				);
+			else if (moved && !other)
+				issue(
+					line.contra
+						? `Choose an account for "${line.contra}".`
+						: "This row has no category. Choose an account for blank cells.",
+				);
 			else if (!left || !right || left === right)
 				issue("Choose active, distinct debit and credit accounts.");
 			else {
 				if (invoice && ar !== left)
 					issue("An open charge debits the receivables account of its fund.");
-				if (invoice && right.kind !== (opening ? "equity" : "income"))
+				if (invoice && plain && right.kind !== (opening ? "equity" : "income"))
 					issue(
 						`Use ${opening ? "an equity" : "an income"} account as the offset.`,
 					);
@@ -614,9 +873,13 @@ export async function records(c: Context): Promise<Batch> {
 					issue("The due date must be on or after the charge date.");
 				if (balance && unapplied !== right)
 					issue("A held credit belongs in the unapplied payments account.");
-				if (balance && left.kind !== (opening ? "equity" : "asset"))
+				// The ledger may have taken the money as income when it arrived.
+				if (
+					balance &&
+					!(opening ? ["equity"] : ["asset", "income"]).includes(left.kind)
+				)
 					issue(
-						`Use ${opening ? "an equity" : "an asset"} account as the offset.`,
+						`Use ${opening ? "an equity" : "an asset or income"} account as the offset.`,
 					);
 				if (
 					(!invoice && left === ar) ||
@@ -632,32 +895,48 @@ export async function records(c: Context): Promise<Batch> {
 					![left.kind, right.kind].includes("equity")
 				)
 					issue("Opening balances need an equity offset.");
-				// Under full history late fees are their own income.
-				const fees = opening ? undefined : control("lateFees")?.id;
 				posting = {
 					day: when,
+					issued: record.day,
 					due: until ?? when,
 					fundId: chosen.id,
 					debit: left.id,
 					credit: right.id,
 					cents,
-					parts: parts.map((part) =>
-						invoice && part.charge === "late" && fees
-							? { ...part, account: fees }
-							: part,
-					),
+					parts: parts.map((part) => ({
+						...part,
+						...(separate(part) ? { account: fee(part)?.id } : {}),
+						...(group
+							? {
+									text: [
+										charges[part.charge],
+										key(text) !== key(charges[part.charge]) && text,
+									]
+										.filter(Boolean)
+										.join(" · "),
+								}
+							: {}),
+					})),
+					installments: [{ dueOn: until ?? when, cents }],
 					property: home ? `${home.lotId} · ${home.streetAddress}` : undefined,
+					reference: moved ? text.slice(0, 120) : undefined,
 				};
 				outcome.outcome = invoice
 					? `Bills ${formatAmount(cents)} to ${name ?? "the owner"} at ${home?.streetAddress ?? "the home"}, due ${until}${split ? ` · ${parts.map((p) => `${charges[p.charge]} ${formatAmount(p.cents)}`).join(" · ")}` : ""}`
 					: balance
 						? `Holds ${formatAmount(cents)} credit for ${name ?? "the owner"}`
-						: `Posts ${formatAmount(cents)} · Debit ${left.code} ${left.name} · Credit ${right.code} ${right.name}`;
+						: moved
+							? `Money ${incoming ? "in" : "out"} ${formatAmount(cents)} · ${register?.code} ${register?.name} · ${other?.code} ${other?.name}`
+							: `Posts ${formatAmount(cents)} · Debit ${left.code} ${left.name} · Credit ${right.code} ${right.name}`;
 			}
 			if (sound) {
 				totals.debits = add(totals.debits, cents);
 				if (invoice) totals.invoices = add(totals.invoices, cents);
 				if (balance) totals.credits = add(totals.credits, cents);
+				if (moved) {
+					const side = incoming ? "inflow" : "outflow";
+					totals[side] = add(totals[side] ?? "0", cents);
+				}
 			}
 		} else {
 			if (category === "payment" && sound)
@@ -668,8 +947,105 @@ export async function records(c: Context): Promise<Batch> {
 					: `Keeps in the archive${sound ? ` · ${formatAmount(cents)}` : ""}`;
 		}
 		totals.counts[category] = (totals.counts[category] ?? 0) + 1;
-		rows.push({ line, row: record, posting });
+		const item: Item = { line, row: record, outcome, posting };
+		if (moved && seen.has(twin(record))) twins.push(`row ${number}`);
+		if (
+			moved &&
+			posting &&
+			closedTo.has(posting.debit) &&
+			closedTo.has(posting.credit)
+		)
+			crossed.push(`row ${number}`);
+		rows.push(item);
+		if (category === "invoice" && group && home && posting) {
+			const name = `${home.id}/${key(group)}`;
+			const lead = bundles.get(name);
+			if (!lead?.posting) bundles.set(name, item);
+			else if (
+				lead.row.personId !== owes ||
+				lead.posting.fundId !== posting.fundId
+			)
+				issue(
+					`Rows of invoice "${group}" bill different people or funds. Correct them, or do not group.`,
+				);
+			else if (lead.posting.parts.length + parts.length > most)
+				issue(`Invoice "${group}" has too many lines. Split it.`);
+			else {
+				item.lead = lead;
+				item.posting = undefined;
+				merge(lead.posting, posting);
+				outcome.outcome = `Adds ${formatAmount(cents)} to invoice "${group}" of ${home.streetAddress}`;
+			}
+		}
+		if (held && category === "payment") {
+			const account = accounts.find((r) => key(r.code) === key(line.contra));
+			if (line.contra && !account)
+				issue(`Choose an account for "${line.contra}".`);
+			if (account && closedTo.has(account.id))
+				issue(
+					"The ledger already moved this cash. Choose the account it was posted against, not a bank or receivables account.",
+				);
+			item.paid = {
+				row: record,
+				outcome,
+				issue,
+				day: record.day,
+				cents,
+				deposit: line.deposit,
+				charge: group,
+				account: account?.id,
+			};
+		}
 	}
+	const yearOf = (day: string) =>
+		periods.find((p) => p.startsOn <= day && p.endsOn >= day)?.yearEnd;
+	for (const { lead, row, outcome } of rows)
+		if (lead?.posting && !opening && lead.posting.day !== row.day) {
+			outcome.notes.push(`Posts on ${lead.posting.day} with its invoice`);
+			if (yearOf(lead.posting.day) !== yearOf(row.day))
+				shifted.push(`row ${row.row}`);
+		}
+	for (const lead of bundles.values()) {
+		const { posting, row, outcome } = lead;
+		if (!posting || posting.parts.length < 2) continue;
+		outcome.outcome = `Bills ${formatAmount(posting.cents)} as one invoice of ${posting.parts.length} lines for "${row.groupKey}" · ${posting.property}`;
+	}
+	const paid = rows.flatMap((item) => item.paid ?? []);
+	if (paid.length && !blockers.length && !general.size) {
+		const result = await settlePayments(tx, gate, paid);
+		blockers.push(...result.blockers);
+		warnings.push(...result.warnings);
+		totals.applied = String(result.applied);
+		totals.untied = String(result.untied);
+		for (const { settlement } of paid)
+			if (
+				settlement &&
+				!periods.some(
+					(p) => p.startsOn <= settlement.day && p.endsOn >= settlement.day,
+				)
+			)
+				general.add(`Open an accounting period that covers ${settlement.day}.`);
+	}
+	if (stale.length)
+		warnings.push(
+			`Balances older than the cutover of ${cutover}: ${listing(stale)}. They post at the cutover.`,
+		);
+	if (shifted.length)
+		warnings.push(
+			`Grouped into an invoice of another fiscal year: ${listing(shifted)}. The income counts in the year of the invoice.`,
+		);
+	if (crossed.length)
+		warnings.push(
+			`Posted straight from one bank account to another: ${listing(crossed)}. If the ledger also lists the other side, choose one transfer account for both rows, or the money moves twice.`,
+		);
+	if (twins.length)
+		warnings.push(
+			`Same date, amount and description as a ledger row that is already imported: ${listing(twins)}. Check that this is not the same row again.`,
+		);
+	if (earlier.length)
+		warnings.push(
+			`${earlier.length} ${earlier.length === 1 ? "charge is" : "charges are"} older than the ownership of the person billed: ${listing(earlier)}. Decide who owes each one. Applying bills the present owner, who can then see the invoice. Leave a row out if someone else owes it.`,
+		);
 	blockers.unshift(...general);
 	totals.rows = rows.length;
 	totals.attachments = checked.size;
@@ -681,8 +1057,12 @@ export async function records(c: Context): Promise<Batch> {
 	).size;
 	if (!rows.length && !blockers.length) blockers.push("Every row is left out.");
 	async function write(runId: string) {
-		for (const { line, row, posting } of rows) {
+		for (const { line, row, posting, lead, paid } of rows) {
 			row.runId = runId;
+			if (lead) {
+				row.entryId = lead.row.entryId;
+				row.invoiceId = lead.row.invoiceId;
+			}
 			if (row.category === "vendor") {
 				const [v] = await tx
 					.insert(vendors)
@@ -701,6 +1081,8 @@ export async function records(c: Context): Promise<Batch> {
 				row.vendorId = v.id;
 			}
 			if (posting) await post({ ...c, allowed: gate }, row, line, posting);
+			if (paid?.settlement)
+				await settle({ ...c, allowed: gate }, row, line, paid.settlement);
 			await tx.insert(archive).values(row);
 		}
 	}
@@ -708,10 +1090,16 @@ export async function records(c: Context): Promise<Batch> {
 		totals,
 		rows: outcomes,
 		blockers,
+		warnings,
 		write,
 		financial,
 		signature: fingerprint({
-			rows: rows.map(({ row, line, posting }) => ({ row, line, posting })),
+			rows: rows.map(({ row, line, posting, paid }) => ({
+				row,
+				line,
+				posting,
+				settlement: paid?.settlement,
+			})),
 			settings: [settings.displayName, settings.remittanceAddress],
 			accounts,
 			maps,

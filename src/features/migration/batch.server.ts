@@ -24,6 +24,8 @@ export type Batch = {
 	totals: Totals;
 	rows: Outcome[];
 	blockers: string[];
+	// Facts the operator must accept before the batch applies.
+	warnings?: string[];
 	financial: boolean;
 	signature: string;
 	write: (runId: string) => Promise<void>;
@@ -51,6 +53,7 @@ export const nothing = (): Created => ({
 	accounts: [],
 	invoices: 0,
 	credits: 0,
+	payments: 0,
 	entries: 0,
 });
 export const permission = (a: Actor, actions: string[]) =>
