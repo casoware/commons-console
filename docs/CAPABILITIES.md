@@ -78,7 +78,7 @@ Removal has two distinct scopes.
 
 Remove the runtime/integration files, application-specific package dependencies and scripts, process/container wiring, tests, and shared-file registrations listed in the capability contract. Remove the capability ID from `referenceApplication.enabledCapabilities` because the root-like application no longer integrates it.
 
-Retain database tables, schemas, and committed migration history by default. Removing code is not authorization to destroy data. For an already-deployed application, any later database deletion must be a new, explicitly reviewed migration.
+In an application with records to keep, retain database tables, schemas, and committed migration history by default. Removing code is not authorization to destroy data. For an already-deployed application, any later database deletion must be a new, explicitly reviewed migration.
 
 Each capability contract lists what to remove.
 
@@ -184,6 +184,8 @@ Rich Text (`rich-text`): completed, reference-enabled, `defaultInstalled: false`
 
 `fixtures/projects` holds a small Projects domain with owner checks, audit records, search, notifications and CSV transfers. The integration examples and the audit, authorization and search tests use it. It is not part of the application: `bun run test:fixtures` copies it into a temporary project, and container builds leave it out.
 
-## Retired tables
+## Tables of removed integrations
 
-The application started from a template with more integrations. Their code is gone. Their tables, such as the ones for API keys, organizations and feature flags, remain in the migration history and in every database, because removing code never drops data. `src/db/retired-schema.ts` declares them so that `bun run db:generate` does not propose to drop them. No feature reads or writes them.
+The application started from a template with more integrations. Their code is gone, and `0062_drop_template_tables` drops their tables. The migration refuses to run while one of them holds rows. The files that created them stay in the migration history.
+
+Until the first production release, a feature that is removed here takes its tables along in the same way. After that release, migrations only add.

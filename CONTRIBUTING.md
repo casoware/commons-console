@@ -47,7 +47,7 @@ A capability is a reusable integration with its own contract. Domain services an
 - `capabilities/<id>/.add-on/` is the installable source, and `capabilities/<id>/add-on.json` is compiled from it with `bun run add-ons:compile <id>`.
 - The same files also run in the application under `src/`, `scripts/` and elsewhere. When you change one copy, change the other, copy `CAPABILITY.md` to `.add-on/assets/capabilities/<id>/`, compile, and run `bun run capabilities:check`.
 - `bun run add-ons:test <id>` installs the add-on into a disposable application, checks it, removes it and builds again.
-- Removing a capability from the application never drops its tables or deletes applied migrations.
+- Until the first production release, removing a feature also drops its tables and code, with a migration that refuses to run while they hold rows. After that release, migrations only add. Applied migrations are never edited or deleted.
 
 ## Commits and pull requests
 

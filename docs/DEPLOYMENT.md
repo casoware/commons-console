@@ -61,6 +61,7 @@ All pending schema migrations run in one transaction. If one refuses, none of th
 | Migration | What changes |
 |---|---|
 | `0061_standing_access` | End dates still to come on office terms, grants and relationships to homes become expected ends, and nobody loses access on them. Ends that have passed, revocations and delegations stay. Rights that had an end date are listed in **Offices and access** for [review](guide/offices.md#after-an-upgrade-from-an-earlier-version). |
+| `0062_drop_template_tables` | Drops 17 tables of integrations that were removed earlier and that nothing used: `apikey`, `organization`, `member`, `invitation`, `organization_note`, `feature_flag`, `feature_flag_override`, `file_ui_files`, five `invoice_ninja_*` and four `medusa_*` tables, and the column `session.active_organization_id`. If one of the tables holds rows, the upgrade stops, names it and changes nothing. |
 
 ## Back up
 

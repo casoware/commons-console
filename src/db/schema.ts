@@ -89,8 +89,6 @@ export const session = pgTable(
 		signedInBy: text("signed_in_by", { enum: ["email", "password", "social"] }),
 		// The last emailed code, link or second factor accepted in this session.
 		verifiedAt: timestamp("verified_at", { mode: "date", withTimezone: true }),
-		// Unused. Existing databases have the column.
-		activeOrganizationId: text("active_organization_id"),
 		ipAddress: text("ip_address"),
 		userAgent: text("user_agent"),
 		userId: text("user_id")
@@ -215,7 +213,6 @@ export {
 	stripeOperations,
 	stripeProjections,
 } from "../integrations/stripe/schema";
-export * from "./retired-schema";
 
 export const documents = pgTable(
 	"document",

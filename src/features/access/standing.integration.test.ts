@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { association, associations } from "../migration/testing";
@@ -571,4 +572,27 @@ it("keeps everyone in place through the upgrade and re-opens nothing", () =>
 			rightsToReview: 1,
 			relationships: 1,
 		});
+	}, "_standing_access"));
+
+it("drops the tables of removed features only when they are empty", () =>
+	association(async ({ db, pool, upgrade, census }) => {
+		await pool.query(
+			"insert into organization(id,name,slug,created_at) values ('1','Sample','sample',now())",
+		);
+		const before = await census();
+		await expect(upgrade()).rejects.toMatchObject({
+			cause: { message: expect.stringContaining("organization") },
+		});
+		// The whole upgrade is one transaction, so nothing of it remains.
+		expect(await census()).toEqual(before);
+		const columns = `select count(*)::int as n from information_schema.columns
+ where table_schema='public' and (table_name,column_name) in (('session','active_organization_id'),('office_term','expected_end'))`;
+		expect((await pool.query(columns)).rows).toEqual([{ n: 1 }]);
+		await pool.query("delete from organization");
+		await migrate(db, { migrationsFolder: "drizzle" });
+		expect((await pool.query(columns)).rows).toEqual([{ n: 1 }]);
+		const { rows } = await pool.query(
+			"select count(*)::int as n from information_schema.tables where table_schema='public' and table_name ~ '^(apikey|organization|member|invitation|feature_flag|invoice_ninja|medusa|file_ui)'",
+		);
+		expect(rows).toEqual([{ n: 0 }]);
 	}, "_standing_access"));
