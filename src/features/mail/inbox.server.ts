@@ -45,6 +45,7 @@ import {
 	type Database,
 	logMail,
 	right,
+	workRight,
 } from "./rights.server";
 import { mailWords } from "./schema";
 import {
@@ -600,7 +601,7 @@ export async function act(
 				.where(
 					and(
 						inArray(threads.id, ids),
-						right(a, "view", threads.mailboxId),
+						workRight(a, threads.mailboxId),
 						sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
 					),
 				)
@@ -639,7 +640,9 @@ export async function act(
 		const access = and(
 			eq(threads.id, input.threadId),
 			eq(threads.version, input.version),
-			right(a, "view", threads.mailboxId),
+			input.kind === "mark"
+				? right(a, "view", threads.mailboxId)
+				: workRight(a, threads.mailboxId),
 		);
 		const [thread] = await tx
 			.select()

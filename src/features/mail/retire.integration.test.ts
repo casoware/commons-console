@@ -76,6 +76,15 @@ it("retires a mailbox that nothing uses any more, and deletes one that was never
 			.insert(s.mailThreads)
 			.values({ mailboxId: office, subject: "Gate" })
 			.returning();
+		await db.insert(s.mailMessages).values({
+			threadId: thread.id,
+			mailboxId: office,
+			status: "received",
+			sender: "outside@example.test",
+			subject: "Gate",
+			body: "Text",
+			headerId: "<gate@example.test>",
+		});
 		await expect(act("retire", office)).rejects.toThrow(
 			"Office is still in use by the form “Contact” and 1 open conversation.",
 		);

@@ -14,4 +14,5 @@ export const mayUse = (person: SQLWrapper, mailboxId: Id) =>
 	sql<boolean>`(${enrolled(person)} and (${has(person, "mailbox.view", mailboxId)} or ${has(person, "mailbox.send", mailboxId)}))`;
 /** May read and answer, so a conversation can be assigned to them. */
 export const mayWork = (person: SQLWrapper, mailboxId: Id) =>
-	sql<boolean>`(${mayRead(person, mailboxId)} and ${has(person, "mailbox.reply", mailboxId)})`;
+	sql<boolean>`(${mayRead(person, mailboxId)} and ${has(person, "mailbox.reply", mailboxId)}
+ and not exists(select 1 from mailbox retired where retired.id=${mailboxId} and retired.retired_at is not null))`;

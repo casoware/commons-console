@@ -1,6 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-	association,
 	mailboxes as boxes,
 	mailEvents as events,
 	mailPeople,
@@ -12,6 +11,7 @@ import {
 import { PublicError } from "#/lib/public-error";
 import type { Actor, JobActor } from "../access/access-sql.server";
 import { under } from "../access/access-sql.server";
+import { readName } from "../site/name.server";
 import { type Notify, tellAssigned } from "./notices.server";
 import { mayWork } from "./people.server";
 import { attribution, type Database, logMail, type Tx } from "./rights.server";
@@ -123,9 +123,6 @@ export async function signatureOf(
 			name: user.name,
 			office: offices.title,
 			mailbox: boxes.title,
-			association: sql<
-				string | null
-			>`coalesce(${association.displayName},${association.legalName})`,
 		})
 		.from(user)
 		.innerJoin(boxes, eq(boxes.id, mailboxId))
@@ -134,13 +131,12 @@ export async function signatureOf(
 			offices,
 			a.officeId ? eq(offices.id, a.officeId) : sql<boolean>`false`,
 		)
-		.leftJoin(association, sql<boolean>`${association.acceptedAt} is not null`)
 		.where(eq(user.id, a.userId));
 	const words = {
 		name: row.name,
 		office: row.office ?? "",
 		mailbox: row.mailbox,
-		association: row.association ?? "",
+		association: await readName(database),
 	};
 	return {
 		words,

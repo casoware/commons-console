@@ -67,11 +67,12 @@ export function Conversation(props: Props) {
 					<div className={panel}>
 						<div className="flex flex-wrap items-end gap-3">
 							<Assignee
+								disabled={box.retired}
 								value={thread.assignedTo}
 								people={people}
 								pick={(assignedTo) => change({ assignedTo })}
 							/>
-							{thread.assignedTo !== me && able && (
+							{thread.assignedTo !== me && able && !box.retired && (
 								<button
 									type="button"
 									className={secondary}
@@ -85,6 +86,7 @@ export function Conversation(props: Props) {
 								<select
 									className={input}
 									value={thread.state}
+									disabled={box.retired}
 									onChange={(e) =>
 										change({ state: e.target.value as typeof thread.state })
 									}
@@ -138,7 +140,9 @@ export function Conversation(props: Props) {
 								<span className={minor}>Follow up {stamp(deadline)}</span>
 							)}
 						</div>
-						<Details thread={thread} revision={revision} update={update} />
+						{!box.retired && (
+							<Details thread={thread} revision={revision} update={update} />
+						)}
 					</div>
 					<Correspondence kind="thread" id={thread.id} />
 					<Presence threadId={thread.id} writing={writing} hint={hint} />
@@ -159,7 +163,7 @@ export function Conversation(props: Props) {
 					<MessageCard key={entry.message.id} m={entry.message} {...props} />
 				),
 			)}
-			{box.view && (
+			{box.view && !box.retired && (
 				<form
 					className="grid min-w-0 gap-2 rounded-xl border border-dashed border-warning bg-warning/10 p-4"
 					onSubmit={async (e) => {

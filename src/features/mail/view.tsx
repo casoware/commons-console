@@ -68,12 +68,14 @@ export function Assignee({
 	label,
 	value,
 	blank = "Unassigned",
+	disabled,
 	pick,
 }: {
 	people: Inbox["people"];
 	label?: string;
 	value?: string | null;
 	blank?: string;
+	disabled?: boolean;
 	// Acts on the choice at once. Without it the select is part of a form.
 	pick?: (id: string | null) => void;
 }) {
@@ -83,6 +85,7 @@ export function Assignee({
 			<select
 				className={input}
 				name="assignedTo"
+				disabled={disabled}
 				{...(pick
 					? {
 							value: value ?? "",

@@ -416,6 +416,21 @@ it("assigns only to people who may answer, and all chosen or none", () =>
 		expect((await o.open(ann, two))?.thread.assignedTo).toBeNull();
 	}));
 
+it("changes nothing in a retired mailbox", () =>
+	associated(async (kit) => {
+		const o = await office(kit);
+		const ann = await o.member("Ann Lee", "view", "reply");
+		const { threadId } = await o.receive("Broken gate");
+		await o.db.update(s.mailboxes).set({ retiredAt: new Date() });
+		for (const input of [
+			{ kind: "triage", threadIds: [threadId], state: "resolved" },
+			{ kind: "triage", threadIds: [threadId], assignedTo: ann.userId },
+			{ kind: "note", threadId, version: 1, body: "x" },
+		])
+			await expect(o.run(ann, input)).rejects.toThrow();
+		expect(await o.list(ann)).toEqual(["Broken gate"]);
+	}));
+
 it("signs as the person who presses send, in the office they act for", () =>
 	associated(async (kit) => {
 		const o = await office(kit);

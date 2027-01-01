@@ -2,7 +2,7 @@
 
 In **Offices and access**, open **Shared addresses**. Create one mailbox per audience. All aliases have the same readers and the same senders. Configure these identities with the provider first. Each primary address and alias can belong to only one mailbox.
 
-**Retire** takes a mailbox out of use. It is refused, with the reason, while a current form or announcement, an open submission or an unresolved conversation still uses it. A retired mailbox disappears from every choice, its connection and saved password are deleted, and its messages stay readable for those who may view it. **Restore** brings it back without the connection. A mailbox that was never used is deleted.
+**Retire** takes a mailbox out of use. It is refused, with the reason, while a current form or announcement, an open submission or a conversation that is not closed still uses it. A retired mailbox disappears from every choice, its connection and saved password are deleted, and its messages stay readable for those who may view it. Nobody can answer, assign, add a note or change a status there. **Restore** brings it back without the connection. A mailbox that was never used is deleted.
 
 Grant each person or office only the actions they need. Select the same mailbox on each grant.
 
