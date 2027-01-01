@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { auth } from "#/lib/auth";
 import { verified } from "../access/access-sql.server";
 import {
@@ -16,14 +15,10 @@ import {
 } from "./recovery.server";
 
 it("binds one recovery to the original factor, approved evidence, current named custodian and verified address", async () => {
-	const name = `recover_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const db = drizzle(pool, { schema: s });
+	const scratch = scratchDatabase("recover");
+	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		async function create() {
 			const a = { userId: randomUUID(), sessionId: randomUUID() };
@@ -223,8 +218,6 @@ it("binds one recovery to the original factor, approved evidence, current named 
 		]);
 		expect(audit.includes(token) || audit.includes(password)).toBe(false);
 	} finally {
-		await pool.end();
-		await admin.query(`drop database if exists "${name}"`);
-		await admin.end();
+		await scratch.drop();
 	}
 }, 20000);

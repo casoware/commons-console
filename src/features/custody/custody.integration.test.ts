@@ -6,10 +6,9 @@ import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { unzipSync } from "fflate";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { command } from "../matters/input";
 import { changeMatter } from "../matters/matters.server";
@@ -23,15 +22,11 @@ import type { Change } from "./model";
 const association = associations();
 
 it("checks version and mailbox access on every delivery and holds packages until an adopted term expires", async () => {
-	const name = `preview_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const db = drizzle(pool, { schema });
+	const scratch = scratchDatabase("preview");
+	const db = drizzle(scratch.pool, { schema });
 	const root = await mkdtemp(join(tmpdir(), "preview-"));
 	try {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		const a = { userId: randomUUID(), sessionId: randomUUID() };
 		await db.insert(schema.user).values({
@@ -254,11 +249,9 @@ it("checks version and mailbox access on every delivery and holds packages until
 
 		expect(await db.select().from(schema.documentVersions)).toHaveLength(2);
 	} finally {
-		await pool.end();
 		try {
-			await admin.query(`drop database if exists "${name}"`);
+			await scratch.drop();
 		} finally {
-			await admin.end();
 			await rm(root, { recursive: true, force: true });
 		}
 	}

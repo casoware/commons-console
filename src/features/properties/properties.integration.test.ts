@@ -2,20 +2,16 @@ import { randomUUID } from "node:crypto";
 import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { recipient } from "../billing/context.server";
 import { resident } from "./households.server";
 import { createRegister } from "./register.server";
 import { updateHousehold } from "./residents.server";
 
-const name = `roster_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.toString() });
+const scratch = scratchDatabase("roster");
+const { pool } = scratch;
 const db = drizzle(pool, { schema });
 const actor = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const manager = actor(),
@@ -75,7 +71,7 @@ const link = (
 
 describe("home access", () => {
 	beforeAll(async () => {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		for (const a of [manager, reader, owner, other]) {
 			await db.insert(schema.user).values({
@@ -102,12 +98,7 @@ describe("home access", () => {
 		);
 	});
 	afterAll(async () => {
-		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		} finally {
-			await admin.end();
-		}
+		await scratch.drop();
 	});
 	it("keeps dated rights and opens evidence with the property record", async () => {
 		const a = await lot("A"),

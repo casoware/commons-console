@@ -5,10 +5,9 @@ import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { postEntry } from "../accounting/journal.server";
 import { createAssociation } from "../association/association.server";
@@ -51,14 +50,10 @@ function png() {
 
 it("requires reviewed partial fee splits, preserves old receipt totals and retains the authorized invoice logo", async () => {
 	const root = await mkdtemp(join(tmpdir(), "billing-"));
-	const name = `adjustment_${uid().replaceAll("-", "")}`,
-		admin = new pg.Pool({ connectionString: env.DATABASE_URL }),
-		url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.href }),
-		db = drizzle(pool, { schema: s });
+	const scratch = scratchDatabase("adjustment");
+	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		async function account() {
 			const id = uid(),
@@ -483,11 +478,9 @@ it("requires reviewed partial fee splits, preserves old receipt totals and retai
 			(await db.transaction((tx) => balances(tx, allowed)))[0].remaining,
 		).toBe(500);
 	} finally {
-		await pool.end();
 		try {
-			await admin.query(`drop database if exists "${name}"`);
+			await scratch.drop();
 		} finally {
-			await admin.end();
 			await rm(root, { recursive: true, force: true });
 		}
 	}

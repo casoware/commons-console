@@ -2,24 +2,19 @@ import { randomUUID as uid } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { homeBilling } from "../billing/read.server";
 import { resident } from "./households.server";
 import { updateHousehold } from "./residents.server";
 import { confirmSale, previewSale } from "./transfer.server";
 
 it("expires only the affected title, mandate, notice and financial access when a second home is retained", async () => {
-	const name = `sale_${uid().replaceAll("-", "")}`,
-		admin = new pg.Pool({ connectionString: env.DATABASE_URL }),
-		url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.href }),
-		db = drizzle(pool, { schema: s });
+	const scratch = scratchDatabase("sale");
+	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		async function account() {
 			const id = uid(),
@@ -311,8 +306,6 @@ it("expires only the affected title, mandate, notice and financial access when a
 		]);
 		expect((await resident(db, buyer)).homes).toEqual([]);
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		await admin.end();
+		await scratch.drop();
 	}
 }, 30000);

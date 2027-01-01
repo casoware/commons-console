@@ -2,22 +2,17 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { type Actor, can, canQueued } from "./access.server";
 import { createRegister } from "./register.server";
 
 it("checks active grants for live sessions and queued work across succession", async () => {
-	const name = `access_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const db = drizzle(pool, { schema });
+	const scratch = scratchDatabase("access");
+	const db = drizzle(scratch.pool, { schema });
 	try {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		const create = (): Actor => ({
 			userId: randomUUID(),
@@ -224,11 +219,6 @@ it("checks active grants for live sessions and queued work across succession", a
 			),
 		).toBe(false);
 	} finally {
-		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		} finally {
-			await admin.end();
-		}
+		await scratch.drop();
 	}
 });

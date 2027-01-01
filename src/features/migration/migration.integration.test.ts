@@ -6,25 +6,21 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { strToU8, zipSync } from "fflate";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
+import { scratchDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { grids, sourceStore } from "./files.server";
 import { type Edit, edit } from "./input";
 import { loadMigration, updateMigration } from "./preview.server";
 
 it("scopes immutable sources, rejects unresolved totals and never changes the roster during preview or replay", async () => {
-	const name = `preview_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const db = drizzle(pool, { schema });
+	const scratch = scratchDatabase("preview");
+	const db = drizzle(scratch.pool, { schema });
 	const root = await mkdtemp(join(tmpdir(), "preview-"));
 	const files = sourceStore(root);
 	try {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		const a = { userId: randomUUID(), sessionId: randomUUID() };
 		await db.insert(schema.user).values({
@@ -197,9 +193,7 @@ it("scopes immutable sources, rejects unresolved totals and never changes the ro
 			),
 		).rejects.toThrow();
 	} finally {
-		await pool.end();
-		await admin.query(`drop database if exists "${name}"`);
-		await admin.end();
+		await scratch.drop();
 		await rm(root, { recursive: true, force: true });
 	}
 }, 20000);

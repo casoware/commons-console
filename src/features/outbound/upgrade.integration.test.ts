@@ -1,22 +1,14 @@
-import { randomUUID as uid } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const template = `outbound_upgrade_${uid().replaceAll("-", "")}`;
+const template = scratchDatabase("outbound_upgrade");
 let folder: string;
 let installed: string;
-const connect = (name: string) => {
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	return new pg.Pool({ connectionString: url.href });
-};
 
 beforeAll(async () => {
 	folder = await mkdtemp(join(tmpdir(), "outbound-upgrade-"));
@@ -39,11 +31,10 @@ beforeAll(async () => {
 	);
 	journal.entries = journal.entries.slice(0, target);
 	await writeFile(path, JSON.stringify(journal));
-	await admin.query(`CREATE DATABASE "${template}"`);
-	const pool = connect(template);
-	await migrate(drizzle(pool), { migrationsFolder: folder });
+	await template.create();
+	await migrate(drizzle(template.pool), { migrationsFolder: folder });
 	// An installation with one administrator and one owner who never had mail.
-	await pool.query(`
+	await template.pool.query(`
  INSERT INTO "user" (id,name,email,email_verified) VALUES
  ('admin','Administrator','Admin@example.test',true),('owner','Owner','owner@example.test',false);
  INSERT INTO association (administrator_id) VALUES ('admin');
@@ -53,12 +44,11 @@ beforeAll(async () => {
  INSERT INTO mailbox (id,kind,title,address,actor_id) VALUES ('00000000-0000-4000-8000-000000000003','shared','Office','office@example.test','admin');
  INSERT INTO mail_thread (id,mailbox_id,subject,updated_at) VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000003','Subject',now());
  `);
-	await pool.end();
+	await template.close();
 }, 60000);
 afterAll(async () => {
 	await rm(folder, { recursive: true, force: true });
-	await admin.query(`DROP DATABASE IF EXISTS "${template}"`);
-	await admin.end();
+	await template.drop();
 });
 
 const person = (last: number) => `'00000000-0000-4000-8000-00000000000${last}'`;
@@ -95,9 +85,9 @@ const autopay = (who: number) =>
  INSERT INTO mandate_notice (mandate_id,due_on,amount,state) VALUES (${person(7)},now(),1,'accepted')`);
 
 async function upgraded(from: string | null, history: string) {
-	const name = `outbound_upgrade_${uid().replaceAll("-", "")}`;
-	await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
-	const pool = connect(name);
+	const scratch = scratchDatabase("outbound_upgrade");
+	const { pool } = scratch;
+	await scratch.create(template.name);
 	try {
 		if (from) await migrate(drizzle(pool), { migrationsFolder: from });
 		if (history) await pool.query(history);
@@ -106,8 +96,7 @@ async function upgraded(from: string | null, history: string) {
 		expect(rows).toHaveLength(1);
 		return rows[0];
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		await scratch.drop();
 	}
 }
 
@@ -183,15 +172,14 @@ it.each([
 );
 
 it("starts limited on a new installation", async () => {
-	const name = `outbound_new_${uid().replaceAll("-", "")}`;
-	await admin.query(`CREATE DATABASE "${name}"`);
-	const pool = connect(name);
+	const scratch = scratchDatabase("outbound_new");
+	const { pool } = scratch;
+	await scratch.create();
 	try {
 		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
 		const { rows } = await pool.query("SELECT limited FROM mail_restriction");
 		expect(rows).toEqual([{ limited: true }]);
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		await scratch.drop();
 	}
 }, 30000);

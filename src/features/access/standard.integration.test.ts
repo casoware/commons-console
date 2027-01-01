@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { visibleVersion } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { resident } from "../properties/households.server";
@@ -17,12 +16,8 @@ import { proxyRight } from "../voting/rights.server";
 import { type Actor, can } from "./access.server";
 import { createRegister } from "./register.server";
 
-const name = `rights_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.toString() });
-const db = drizzle(pool, { schema: s });
+const scratch = scratchDatabase("rights");
+const db = drizzle(scratch.pool, { schema: s });
 const register = createRegister(db);
 const roster = createRoster(db);
 const residentForm = ["resident forms.submit"];
@@ -85,7 +80,7 @@ async function held(who: Actor, propertyId: string) {
 describe("standard resident rights", () => {
 	let manager: Actor;
 	beforeAll(async () => {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		manager = await account();
 		await db.insert(s.association).values({ administratorId: manager.userId });
@@ -161,12 +156,7 @@ describe("standard resident rights", () => {
 			});
 	});
 	afterAll(async () => {
-		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		} finally {
-			await admin.end();
-		}
+		await scratch.drop();
 	});
 	async function save(input: unknown) {
 		const result = await roster.save(manager, input);
