@@ -693,6 +693,8 @@ it("carries the invented pilot from the voter list to the meeting record", () =>
 				undecided: [],
 			},
 		]);
+		const [listed] = await calendar(db, e.registrar);
+		expect(listed.results).toEqual(published);
 		// Nobody came to the meeting. Ten returned ballots count for its quorum.
 		expect(rows[0].representedHomes).toBe(10);
 		const pdf = await results(db, e.certifier, e.id);

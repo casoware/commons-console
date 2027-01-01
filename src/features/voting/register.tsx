@@ -162,12 +162,12 @@ export function Register({
 					)}
 				</details>
 			)}
-			<div className="max-h-[32rem] overflow-auto rounded-lg border">
-				<table className="w-full text-left text-sm">
+			<div className="max-h-[min(32rem,60vh)] overflow-auto rounded-lg border">
+				<table className="w-full text-left text-sm wrap-normal">
 					<thead className="sticky top-0 z-10 bg-muted">
 						<tr>
 							{acts && (
-								<th className="w-8 p-2">
+								<th className="w-8 px-1 py-2 sm:px-2">
 									<input
 										type="checkbox"
 										aria-label="Select the homes shown"
@@ -182,10 +182,10 @@ export function Register({
 									/>
 								</th>
 							)}
-							<th className="p-2">Home</th>
+							<th className="px-1 py-2 sm:px-2">Home</th>
 							<th className="hidden p-2 text-right sm:table-cell">Votes</th>
-							<th className="p-2">Ballot</th>
-							<th className="p-2">Status</th>
+							<th className="px-1 py-2 sm:px-2">Ballot</th>
+							<th className="px-1 py-2 sm:px-2">Status</th>
 						</tr>
 					</thead>
 					<tbody ref={list}>
@@ -205,7 +205,7 @@ export function Register({
 				{!seats.length && <p className="p-3">No homes match.</p>}
 			</div>
 			{acts && (
-				<div className="sticky bottom-2 space-y-3 rounded-lg border bg-card p-3 shadow-sm">
+				<div className="space-y-3 rounded-lg border p-3">
 					<p role="status" className="flex flex-wrap items-center gap-2">
 						<strong>{picked.length} selected</strong>
 						{picked.length > 0 && (
@@ -370,7 +370,7 @@ function Row({
 		<>
 			<tr className={`border-t align-top ${chosen ? "bg-accent/40" : ""}`}>
 				{acts && (
-					<td className="p-2">
+					<td className="px-1 py-2 sm:px-2">
 						<input
 							type="checkbox"
 							data-home
@@ -386,7 +386,7 @@ function Row({
 						/>
 					</td>
 				)}
-				<td className="p-2">
+				<td className="px-1 py-2 sm:px-2">
 					<button
 						type="button"
 						className="text-left font-medium underline decoration-dotted underline-offset-4"
@@ -419,14 +419,14 @@ function Row({
 				<td className="hidden p-2 text-right tabular-nums sm:table-cell">
 					{seat.votes}
 				</td>
-				<td className="p-2">
+				<td className="px-1 py-2 sm:px-2">
 					{seat.ballot ? (
 						<>
 							{papers[seat.ballot]}
 							{seat.credential && (
 								<button
 									type="button"
-									className="block font-mono text-xs underline decoration-dotted"
+									className="block whitespace-nowrap text-left font-mono text-xs underline decoration-dotted"
 									title="Copy the identifier"
 									onClick={() =>
 										void navigator.clipboard.writeText(seat.credential ?? "")
@@ -445,7 +445,7 @@ function Row({
 						</span>
 					)}
 				</td>
-				<td className="p-2">
+				<td className="px-1 py-2 sm:px-2">
 					{seat.state !== "eligible"
 						? seat.state
 						: seat.returnedOn

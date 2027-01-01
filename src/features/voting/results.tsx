@@ -22,7 +22,7 @@ export function Totals({
 				{totals.map((total) => (
 					<tr key={total.name} className="border-t">
 						<th scope="row" className="py-1 pr-3 text-left font-normal">
-							{total.name}
+							{total.name}{" "}
 							{selected.includes(total.name) && (
 								<strong className="ml-2">Selected</strong>
 							)}
