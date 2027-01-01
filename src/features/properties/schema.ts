@@ -86,9 +86,11 @@ export const propertyRelationships = pgTable(
 		index("relationship_property_idx").on(t.propertyId, t.startsOn, t.endsOn),
 		index("relationship_person_idx").on(t.personId, t.startsOn, t.endsOn),
 		index("relationship_represented_idx").on(t.representsId),
+		// The last day is the day the next owner begins, so somebody who bought and
+		// sold on one day has the same day twice.
 		check(
 			"relationship_dates",
-			sql`${t.endsOn} is null or ${t.endsOn} > ${t.startsOn}`,
+			sql`${t.endsOn} is null or ${t.endsOn} > ${t.startsOn} or (${t.role}='owner' and ${t.endsOn} = ${t.startsOn})`,
 		),
 		check(
 			"relationship_start",

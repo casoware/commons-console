@@ -20,6 +20,7 @@ export {
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
+	processorFees,
 	statementImports,
 	statementRows,
 } from "../features/accounting/finance-schema";
@@ -546,6 +547,7 @@ export const documentReleases = pgTable(
 		),
 	],
 );
+export * from "../features/access/preset-schema";
 export * from "../features/account/recovery-schema";
 export * from "../features/account/throttle-schema";
 export * from "../features/billing/schema";

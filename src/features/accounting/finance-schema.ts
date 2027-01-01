@@ -15,7 +15,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 import { offices, user } from "../../db/schema";
-import { funds, journalLines, ledgerAccounts } from "./schema";
+import { funds, journalEntries, journalLines, ledgerAccounts } from "./schema";
 import type { RecordKind, StatementMapping } from "./statements";
 
 function author() {
@@ -186,6 +186,31 @@ export const bankMatches = pgTable(
 		check(
 			"bank_match_recorded",
 			sql`${t.recorded} in ('fee','interest','transfer','other')`,
+		),
+	],
+);
+
+// What a payment processor kept from a deposit: the register line of the deposit
+// and the entry that holds the expense. Both can be one entry. The expense is in
+// the journal. This only says which deposit it belongs to, and never changes.
+export const processorFees = pgTable(
+	"processor_fee",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		lineId: uuid("line_id")
+			.notNull()
+			.references(() => journalLines.id),
+		entryId: uuid("entry_id")
+			.notNull()
+			.references(() => journalEntries.id),
+		cents: bigint("cents", { mode: "number" }).notNull(),
+	},
+	(t) => [
+		uniqueIndex("processor_fee_line").on(t.lineId, t.entryId),
+		index("processor_fee_entry").on(t.entryId),
+		check(
+			"processor_fee_cents",
+			sql`${t.cents} between 1 and 9007199254740991`,
 		),
 	],
 );

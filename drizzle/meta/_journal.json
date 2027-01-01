@@ -407,6 +407,13 @@
       "when": 1798788269498,
       "tag": "0057_ownership_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798793826484,
+      "tag": "0058_payout_fees_and_presets",
+      "breakpoints": true
     }
   ]
 }
