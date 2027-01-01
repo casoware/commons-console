@@ -1,28 +1,16 @@
-import { isSensitiveKey } from "@formless63/json-redact";
+import { isSensitiveKey, normalizeKey } from "@formless63/json-redact";
 
-const sensitiveNames = new Set([
-	"authorization",
-	"cookie",
-	"setcookie",
-	"xapikey",
-	"password",
-	"secret",
-	"token",
-	"accesstoken",
-	"refreshtoken",
-	"clientsecret",
-	"apikey",
+// Names beyond those the redaction package already knows.
+const sensitiveNames = [
+	"setCookie",
 	"key",
-	"databaseurl",
-	"connectionstring",
-	"credentials",
-	"secretaccesskey",
-	"storagesecretaccesskey",
-	"storageaccesskeyid",
-	"awssecretaccesskey",
-	"awsaccesskeyid",
-	"otelexporterotlpheaders",
-]);
+	"connectionString",
+	"storageSecretAccessKey",
+	"storageAccessKeyId",
+	"awsSecretAccessKey",
+	"awsAccessKeyId",
+	"otelExporterOtlpHeaders",
+];
 const omittedNames = new Set([
 	"body",
 	"requestbody",
@@ -37,7 +25,6 @@ const omittedNames = new Set([
 	"querystring",
 	"url",
 ]);
-const normalize = (key: string) => key.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // Defense in depth for recognizable credentials. Static messages are still the rule:
 // arbitrary secrets embedded in free text cannot be reliably detected.
@@ -75,22 +62,20 @@ export function sanitize(
 			.slice(0, 30)
 			.map((item) => sanitize(item, additionalSecrets, depth + 1));
 	if (typeof value !== "object" || !value) return undefined;
-	const extras = new Set(additionalSecrets.map(normalize));
+	const secrets = {
+		extraKeys: [...sensitiveNames, ...additionalSecrets],
+		isSensitive: (key: string) => normalizeKey(key).endsWith("databaseurl"),
+	};
 	const result: Record<string, unknown> = {};
 	for (const [key, entry] of Object.entries(value).slice(0, 40)) {
 		if (
 			["__proto__", "constructor", "prototype", "hasOwnProperty"].includes(key)
 		)
 			continue;
-		const name = normalize(key);
-		if (omittedNames.has(name)) continue;
-		result[key] =
-			sensitiveNames.has(name) ||
-			isSensitiveKey(key) ||
-			extras.has(name) ||
-			/(?:password|secret|token|databaseurl)$/.test(name)
-				? "[Redacted]"
-				: sanitize(entry, additionalSecrets, depth + 1);
+		if (omittedNames.has(normalizeKey(key))) continue;
+		result[key] = isSensitiveKey(key, secrets)
+			? "[Redacted]"
+			: sanitize(entry, additionalSecrets, depth + 1);
 	}
 	return result;
 }
