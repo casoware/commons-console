@@ -26,12 +26,16 @@ You can use the exports of an earlier system as they are. You do not have to edi
 2. Choose a file and say what it holds: homes and people, charges and payments, or a chart of accounts.
 3. Choose the column for each field. You can combine columns, use one value for every row, and say what a word in the file means. The values appear below each field as the import will read them.
 4. For homes and people, review the rows, decide each conflict and compare the counts with your source.
-5. Press **Rehearse batch**. You see every record and posting the batch would add. Nothing is saved.
+5. Press **Rehearse batch**. You see every record and posting the batch would add, and points to check. Nothing is saved.
 6. Enter the totals of your source and press **Apply batch**.
 
-Start with homes and people, then accounts, then open charges and balances. You can undo the latest batch in **Import history** while nothing depends on it.
+Start with homes and people, then accounts, then open charges and balances. To bring the full history instead, import the bank ledger first, then the charges as billed, then the payments. Say that the ledger already holds the payments, so that the money is counted once.
 
-When all balances are in, open **Declare the opening complete** and enter each balance from your statements. They must equal the ledger. After that no batch can post.
+If a charge is older than the ownership of the person it would bill, the rehearsal asks you to decide. A payment without a payer shows on its home. You can record the payer later, in **Billing** or on the property.
+
+You can undo the latest batch in **Import history** while nothing depends on it.
+
+When all balances are in, open **Declare the opening complete** and enter each balance from your statements. They must equal the ledger. Give the date of each bank statement. An older one needs your acceptance. After that no batch can post.
 
 **Homes with no current owner** lists the homes that still need one.
 

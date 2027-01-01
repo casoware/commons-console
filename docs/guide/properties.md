@@ -23,6 +23,8 @@ The register of lots and of the people and organizations connected to them, with
 
 **As of** shows the register on another date.
 
+With `accounting · view`, a property also shows **Balance and payments**: what the home owes, its invoices and its payments.
+
 ## Delivery and access
 
 On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. The **Delivery** tab lists homes without a primary recipient or an approved login. **Delivery issues** on a person records bounced email and returned mail.

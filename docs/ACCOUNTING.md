@@ -69,6 +69,18 @@ The connection is encrypted using a key derived from the installation’s authen
    - the register balance, adjusted for outstanding items, to equal the closing balance exactly
 5. To correct a statement, reopen the latest reconciliation with approval and a reason. Reopen any overlapping financial lock first. Earlier versions remain available. Reopening restores prior manual clearance dates and keeps the matches, recorded entries and set-aside reasons. Reconcile the corrected period again.
 
+### Settle imported history
+
+Imported ledger rows have no bank lines to match. Under **Reconcile**, **Settle imported history** marks them as cleared together:
+
+1. Enter the date and the balance of a bank statement, and add the statement if you have it.
+2. Mark the rows that the bank had not seen by that date. They stay outstanding for the next statement.
+3. If the register equals the balance exactly, write what this rests on and settle.
+
+Only imported rows are settled, never entries recorded here. It is refused if bank lines for those dates still need a decision. The settled range appears under **Completed statements** with its reason, and the audit trail keeps it. The next statement starts the day after. To correct it, reopen it like any statement.
+
+An opening balance that was undone in Migration is not counted, and neither is its reversal. While a completed statement starts from an opening balance, that balance cannot be reversed. Reopen the statement first.
+
 ## Reports and treasurer review
 
 **Treasurer review** groups current bank exceptions, outstanding and undeposited amounts, overdue balances, returns, missing evidence, approvals and upcoming bills. Open a count and follow the record or the permitted action. Bank status is association-wide. Vendor details require vendor and payable view permissions.

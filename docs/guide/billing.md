@@ -24,7 +24,7 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 Missed a home? Press **Bill missed properties** on the issued run. Homes already billed for that year are left out.
 
-For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept.
+For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. **Show voided invoices** brings voided ones back into the list.
 
 ## Take money
 
