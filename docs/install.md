@@ -27,6 +27,7 @@ Set these in `.env.local`:
 | `BETTER_AUTH_SECRET` | A different random value of at least 32 characters. Keep it safe and do not change it. It protects authenticator data and stored provider credentials. |
 | `APP_BASE_URL` | The exact public HTTPS address, for example `https://console.example.test` |
 | `APP_ADDITIONAL_ORIGINS` | Optional. [Other addresses](DEPLOYMENT.md#more-than-one-address) people open the same installation at |
+| `TRUSTED_PROXY_HOPS` | `1` behind one reverse proxy. [Other setups](guide/open-to-internet.md#tell-it-about-your-proxy) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` | Your outgoing mail server. `SMTP_SECURITY` is `tls`, `starttls` or `opportunistic`. |
 | `EMAIL_FROM_ADDRESS` | The sender of account mail |
 
@@ -43,7 +44,7 @@ The application migrates the database before it accepts requests. It listens on 
 
 If it does not start, read `docker compose --env-file .env.local logs app`. It refuses to start with the sample database password, a sample secret or a `localhost` address.
 
-Then continue with [First setup](first-setup.md).
+Then continue with [First setup](first-setup.md). Read [Before you open it to the internet](guide/open-to-internet.md) before you publish the address.
 
 ## Update
 

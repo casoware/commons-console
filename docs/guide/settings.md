@@ -1,6 +1,6 @@
 # Settings
 
-Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail. Who can sign in is under [Accounts](#accounts).
+Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail and about limits for visitors. Who can sign in is under [Accounts](#accounts).
 
 ## Mail while you prepare
 
@@ -55,6 +55,26 @@ Released and discarded messages and every change of these settings are in the au
 3. The page shows how many messages are still held. Type the phrase it asks for and press **Save mail limits**.
 
 From then on new mail goes to everyone. Held messages are not sent by themselves. They stay in **Operations** until you release or discard them.
+
+## Request limits
+
+These slow down robots and password guessing. Each one counts for 15 minutes, except the submissions of a form, which count for 24 hours.
+
+| Limit | Counts | At first |
+|---|---|---|
+| Sign-in steps from one network | Passwords, codes, opened links, recovery and address confirmation | 300 |
+| Sign-in messages asked for from one network | Links, codes and password resets, to any address | 60 |
+| Wrong passwords or codes for one account | The same for an address without an account | 10 |
+| Messages to one email address | Sign-in messages, and receipts for forms sent without signing in | 6 |
+| Forms sent from one network, or by one account | | 20 |
+| Submissions of one form without signing in | For 24 hours | 200 |
+| Searches and opened forms from one network | | 300 |
+| Files opened from one network without signing in | | 900 |
+| Files added by one account | Documents and pictures | 300 |
+
+A network is one internet address. Everybody in a building, or at a meeting with shared Wi-Fi, can have the same one. Raise a limit before such a meeting if many people will sign in at once.
+
+Above the limits the page shows the address your own request came from. If it is not your internet address, the operator has to correct [`TRUSTED_PROXY_HOPS`](open-to-internet.md#tell-it-about-your-proxy). A limit that was reached in the last 24 hours says from how many networks.
 
 ## Accounts
 

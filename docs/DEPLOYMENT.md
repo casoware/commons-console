@@ -1,6 +1,6 @@
 # Deploy and recover Commons Console
 
-Use Docker Compose v2 from a source checkout. The only services are `app` and `postgres`. The reverse proxy terminates HTTPS and forwards the original host and protocol to the loopback app port. Keep the PostgreSQL port local. Never serve the private directory through the proxy.
+Use Docker Compose v2 from a source checkout. The only services are `app` and `postgres`. The reverse proxy terminates HTTPS and forwards the original host and protocol to the loopback app port. Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the application, usually `1`. [Before you open it to the internet](guide/open-to-internet.md) explains this and what else the proxy has to do. Keep the PostgreSQL port local. Never serve the private directory through the proxy.
 
 For disposable local development only, run `POSTGRES_PASSWORD=starter docker compose -p commons-console-dev up -d --wait postgres` to match the host development URL. Keep this project separate from production. The production app rejects that password.
 
@@ -18,7 +18,7 @@ console_compose up --build -d --wait
 console_compose ps
 ```
 
-Check `/api/health` through the proxy. To invite a named user, prepare a private JSON file outside the checkout containing `name` and `email` strings. For the first administrator only, confirm the address and add `"administrator":true` to this object. A single nomination is allowed. Omit that field on retries and for ordinary accounts. Pass the file via standard input. The command fails if the mail server does not accept the message. The recipient follows the emailed link to set a password. The administrator also enrolls an authenticator. Store recovery codes privately. If every administrator is locked out later, [restore one](ACCOUNT-RECOVERY.md#restore-an-administrator). The named administrator signs in, selects **Accept administration**, confirms their identity and opens **Settings**.
+Check `/api/health` through the proxy. Behind a trusted proxy it answers without version details. Ask the loopback port for those. To invite a named user, prepare a private JSON file outside the checkout containing `name` and `email` strings. For the first administrator only, confirm the address and add `"administrator":true` to this object. A single nomination is allowed. Omit that field on retries and for ordinary accounts. Pass the file via standard input. The command fails if the mail server does not accept the message. The recipient follows the emailed link to set a password. The administrator also enrolls an authenticator. Store recovery codes privately. If every administrator is locked out later, [restore one](ACCOUNT-RECOVERY.md#restore-an-administrator). The named administrator signs in, selects **Accept administration**, confirms their identity and opens **Settings**.
 
 ```sh
 console_compose exec -T app node .output/provision-account.mjs < "${ACCOUNT_FILE:?Set ACCOUNT_FILE to the private JSON file}"
