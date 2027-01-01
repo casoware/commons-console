@@ -46,20 +46,18 @@ export async function sendInvitation({
 	documents,
 }: Invitation) {
 	const { env } = await import("#/env");
-	const { getApplicationEmail } = await import("#/lib/email.server");
-	if (setup) {
-		const { auth } = await import("#/lib/auth");
-		await auth.api.requestPasswordReset({ body: { email } });
-	}
-	const link = new URL("/app/resident", env.APP_BASE_URL);
-	const result = await getApplicationEmail().sendEmail({
-		to: [{ address: email }],
+	const { invitationLink, queueMail } = await import(
+		"#/features/account/mail.server"
+	);
+	await queueMail({
+		to: email,
 		subject: "Your Commons Console invitation",
 		text: [
+			`Open ${invitationLink("/app/resident", email)}`,
 			setup
-				? "Follow your separate account setup email to create a password."
+				? `Sign in with this email address, ${email}. You need no password. Choose a sign-in link or a code, and it arrives by email.`
 				: "Sign in with your existing account.",
-			`Open ${link.href} and claim your invitation before ${expiresOn}. Access requires approval.`,
+			`Press Claim invitation before ${expiresOn}. Access requires approval.`,
 			...(welcome ? [welcome] : []),
 			...(documents ?? []).map(
 				(id) => new URL(`/api/documents?version=${id}`, env.APP_BASE_URL).href,
@@ -67,7 +65,6 @@ export async function sendInvitation({
 			"If you did not expect this invitation, ignore this message.",
 		].join("\n\n"),
 	});
-	if (result.outcome !== "accepted") throw new Error("Delivery unavailable");
 }
 
 export async function updateHousehold(

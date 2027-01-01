@@ -12,9 +12,10 @@ What Commons Console does not do, and the sizes it accepts.
 ## Accounts
 
 - A document is managed by one office or by every office that manages documents. There is no sharing with a chosen few.
-- There is no public sign-up. Accounts come from a command on the server or from a resident invitation.
-- Every sign-in needs a second factor. There is no "trust this device".
-- Google and Facebook sign-in are optional, have to be linked first and still need the second factor.
+- There is no public sign-up. Accounts come from a command on the server or from an invitation.
+- Everybody with an office or a right beyond their own home needs a second factor at every sign-in. There is no "trust this device".
+- Google and Facebook sign-in are optional and have to be linked first.
+- Passkeys are not supported.
 
 ## Money
 

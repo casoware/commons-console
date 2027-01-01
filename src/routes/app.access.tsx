@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { readAccess, updateAccess } from "#/features/access/access.functions";
 import {
 	type Action,
+	accountantActions,
 	actions,
 	allowed,
 	type Change,
@@ -28,6 +29,13 @@ const title = "font-semibold sm:col-span-2";
 const label = "min-w-0 text-sm font-medium";
 const failed =
 	"Could not save. Check for overlapping terms, expired rights or duplicates.";
+const accountantLabels: Partial<Record<Action, string>> = {
+	"accounting.view": "See the accounts",
+	"accounting.export": "Export the accounts",
+	"vendors.view": "See vendors",
+	"payables.view": "See bills to pay",
+	"custody.export": "Export records",
+};
 type Period = {
 	active: boolean;
 	startsAt: Date;
@@ -53,6 +61,7 @@ function AccessPage() {
 	const [termId, setTermId] = useState("");
 	const [confirm, setConfirm] = useState("");
 	const [search, setSearch] = useState("");
+	const [invited, setInvited] = useState("");
 	if (!data) return <p>Access management unavailable.</p>;
 	const {
 		accounts,
@@ -156,7 +165,12 @@ function AccessPage() {
 			setRevision((n) => n + 1);
 			setTermId("");
 			setConfirm("");
-			setError("Access register updated.");
+			setInvited("");
+			setError(
+				value.kind === "invite" || value.kind === "remind"
+					? "Invitation sent."
+					: "Access register updated.",
+			);
 		} catch {
 			setError(failed);
 		} finally {
@@ -178,7 +192,9 @@ function AccessPage() {
 		const parsed = change.safeParse(
 			values.kind === "mailbox"
 				? { ...values, aliases: addresses(values.aliases ?? "") }
-				: values,
+				: values.kind === "invite"
+					? { ...values, actions: new FormData(form).getAll("actions") }
+					: values,
 		);
 		if (!parsed.success) {
 			setError("Check all required fields.");
@@ -293,6 +309,90 @@ function AccessPage() {
 							})}
 						</section>
 					</>
+				)}
+				<form
+					className={panel}
+					method="post"
+					data-kind="invite"
+					onSubmit={submit}
+				>
+					<h2 className={title}>Invite a person without a home</h2>
+					<label className={label}>
+						Name
+						<input className={input} required name="name" maxLength={120} />
+					</label>
+					<label className={label}>
+						Email address
+						<input className={input} required name="email" type="email" />
+					</label>
+					<label className={label}>
+						Invite as
+						<select
+							className={input}
+							name="officeId"
+							value={invited}
+							onChange={(e) => setInvited(e.target.value)}
+						>
+							<option value="">Accountant</option>
+							{positions.map((o) => (
+								<option key={o.id} value={o.id}>
+									{o.title}
+								</option>
+							))}
+						</select>
+					</label>
+					{!invited && (
+						<fieldset className={label}>
+							<legend>May use</legend>
+							{accountantActions.map((a) => (
+								<label
+									key={a}
+									className="flex min-h-9 items-center gap-2 font-normal"
+								>
+									<input
+										type="checkbox"
+										name="actions"
+										value={a}
+										defaultChecked={a.endsWith(".view")}
+									/>
+									{accountantLabels[a] ?? actionTitle(a)}
+								</label>
+							))}
+						</fieldset>
+					)}
+					{time(true)}
+					<p className="text-sm sm:col-span-2">
+						For a manager or an attorney, create a position first and grant it
+						the actions they need.
+					</p>
+					{save("Send invitation")}
+				</form>
+				{accounts.some((a) => !a.verified) && (
+					<section className="rounded-xl border bg-card p-4">
+						<h2 className={title}>Not signed in yet</h2>
+						<ul>
+							{accounts
+								.filter((a) => !a.verified)
+								.map((a) => (
+									<li
+										key={a.id}
+										className="flex flex-wrap items-center justify-between gap-2 border-t py-3 text-sm"
+									>
+										<span className="min-w-0 break-words">
+											{a.name} · {a.email}
+										</span>
+										<button
+											type="button"
+											className="rounded-md border px-3 py-2 hover:bg-muted"
+											disabled={busy}
+											onClick={() => perform({ kind: "remind", userId: a.id })}
+										>
+											Send invitation again
+										</button>
+									</li>
+								))}
+						</ul>
+					</section>
 				)}
 				<details className="rounded-xl border bg-card p-4">
 					<summary className="cursor-pointer font-semibold">

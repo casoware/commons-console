@@ -5,10 +5,13 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
-# Provisioning only sends mail. Better Auth's dynamic HTTP cookie integration
-# needs the Start virtual modules, which only the web build provides.
-RUN bun build scripts/provision-account.ts --target=node --external @tanstack/react-start/server \
-    --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=.output/provision-account.mjs
+# The operator commands only change accounts and send mail. Better Auth's dynamic
+# HTTP cookie integration needs the Start virtual modules, which only the web
+# build provides.
+RUN for script in provision-account restore-administrator; do \
+      bun build "scripts/$script.ts" --target=node --external @tanstack/react-start/server \
+        --define process.env.NODE_ENV=process.env.NODE_ENV --outfile=".output/$script.mjs" || exit 1; \
+    done
 RUN for script in configure-mailbox jobs-doctor jobs-smoke jobs-worker runtime-smoke \
     webhooks-smoke notifications-smoke email-check email-smoke \
     import-export-crash-worker import-export-unit import-export-operator import-export-fixture \

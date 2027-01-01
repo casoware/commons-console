@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { documentVersions as files } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
+import { confirmFirst } from "../account/step-up";
+import { hasConfirmed } from "../account/step-up.server";
 import { attachable } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { meetingAttendance as attendance, meetings } from "../meetings/schema";
@@ -630,8 +632,10 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				r.channels.includes(x.channel) &&
 				validSelection(event.question, x.choices),
 		);
-		if (online) ensure(time.active);
-		else {
+		if (online) {
+			ensure(time.active);
+			ensure(await hasConfirmed(tx, a), confirmFirst);
+		} else {
 			const [authorized] = await tx
 				.select({ ok: right(a, "register") })
 				.from(sql`(values(1)) as permission`);

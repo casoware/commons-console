@@ -4,7 +4,7 @@ Bug reports and pull requests are welcome. Open an issue before a larger change 
 
 ## Stack
 
-TanStack Start and React, strict TypeScript, Bun for tooling, Node for the production server, PostgreSQL with Drizzle, Better Auth with password and second-factor verification, Tailwind CSS 4, shadcn-style components on Base UI, Tabler Icons, Docker Compose. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the parts fit together.
+TanStack Start and React, strict TypeScript, Bun for tooling, Node for the production server, PostgreSQL with Drizzle, Better Auth with emailed links and codes, passwords and second-factor verification, Tailwind CSS 4, shadcn-style components on Base UI, Tabler Icons, Docker Compose. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the parts fit together.
 
 ## Setup
 

@@ -5,7 +5,7 @@ import { betterAuth } from "better-auth";
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { db } from "#/db";
-import { user, verification } from "#/db/schema";
+import { accessGrants, user, verification } from "#/db/schema";
 import { auth, verifiedSession } from "./auth";
 
 it("requires verified email and a per-session factor, including after a password reset", async () => {
@@ -61,6 +61,11 @@ it("requires verified email and a per-session factor, including after a password
 				.ok,
 		).toBe(false);
 		await db.insert(user).values({ id, email, name: "Fixture" });
+		await db.insert(accessGrants).values({
+			userId: id,
+			role: "accountant",
+			action: "accounting.view",
+		});
 		await first.post("request-password-reset", { email });
 		expect(!!reset).toBe(true);
 		const stored = await db
@@ -173,6 +178,7 @@ it("requires verified email and a per-session factor, including after a password
 		).toBe(true);
 	} finally {
 		await db.delete(verification).where(eq(verification.value, id));
+		await db.delete(accessGrants).where(eq(accessGrants.userId, id));
 		await db.delete(user).where(eq(user.id, id));
 	}
 }, 30000);

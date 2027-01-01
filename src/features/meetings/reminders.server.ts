@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
-import { publicSiteEnabled } from "#/features/access/access-sql.server";
+import {
+	enrolled,
+	publicSiteEnabled,
+} from "#/features/access/access-sql.server";
 import { type Database, today } from "#/features/properties/access.server";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 
@@ -21,7 +24,7 @@ export async function reminders(db: Database) {
  )
  insert into meeting_reminder(meeting_id,revision,recipient_id)
  select distinct m.id,m.revision,g.viewer from meeting m cross join viewers g
- join "user" u on u.id=g.viewer and u.email_verified and u.two_factor_enabled
+ join "user" u on u.id=g.viewer and ${enrolled(sql`u.id`)}
  where m.approved_at is not null and m.cancelled_at is null and m.remind_at<=now() and m.starts_at>now()
  and ((m.audience='public' and ${publicSiteEnabled()}) or
  (m.audience in ('officer','board','committee') and g.role=m.audience and g.property_id is null) or

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { db } from "#/db";
 import {
@@ -286,7 +286,15 @@ export async function completeRecovery(
 				),
 			)
 			.returning({ id: account.id });
-		check(credential);
+		// Accounts that signed in with links or a social account had none.
+		if (!credential)
+			await tx.insert(account).values({
+				id: randomUUID(),
+				userId: target.id,
+				accountId: target.id,
+				providerId: "credential",
+				password: encoded,
+			});
 		await tx.delete(session).where(eq(session.userId, target.id));
 		await tx.delete(verification).where(eq(verification.value, target.id));
 		const [removed] = await tx
@@ -302,7 +310,11 @@ export async function completeRecovery(
 		check(removed);
 		await tx
 			.update(user)
-			.set({ twoFactorEnabled: false, updatedAt: new Date() })
+			.set({
+				twoFactorEnabled: false,
+				passwordByMail: true,
+				updatedAt: new Date(),
+			})
 			.where(eq(user.id, target.id));
 		await record(tx, target.id, approval.id, "complete");
 	});

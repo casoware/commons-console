@@ -38,6 +38,9 @@ export const user = pgTable("user", {
 	email: text("email").notNull().unique(),
 	twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 	emailVerified: boolean("email_verified").default(false).notNull(),
+	// The password came from an emailed link and no other factor has backed it
+	// since. Until then it proves no more than access to the mailbox.
+	passwordByMail: boolean("password_by_mail").default(false).notNull(),
 	image: text("image"),
 	createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
 		.defaultNow()
@@ -63,6 +66,10 @@ export const session = pgTable(
 			.defaultNow()
 			.notNull(),
 		factorVerified: boolean("factor_verified").default(false).notNull(),
+		// What the first step of this sign-in proved. Empty for earlier sessions.
+		signedInBy: text("signed_in_by", { enum: ["email", "password", "social"] }),
+		// The last emailed code, link or second factor accepted in this session.
+		verifiedAt: timestamp("verified_at", { mode: "date", withTimezone: true }),
 		activeOrganizationId: text("active_organization_id"),
 		ipAddress: text("ip_address"),
 		userAgent: text("user_agent"),
@@ -590,6 +597,7 @@ export const documentReleases = pgTable(
 	],
 );
 export * from "../features/account/recovery-schema";
+export * from "../features/account/throttle-schema";
 export * from "../features/billing/schema";
 export * from "../features/communications/schema";
 export * from "../features/correspondence/schema";

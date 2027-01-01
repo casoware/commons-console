@@ -1,5 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeaders } from "@tanstack/react-start/server";
+import {
+	getRequestHeaders,
+	setResponseHeader,
+} from "@tanstack/react-start/server";
+import { z } from "zod";
 
 export const getSignInState = createServerFn({ method: "GET" }).handler(
 	async () => {
@@ -10,42 +14,113 @@ export const getSignInState = createServerFn({ method: "GET" }).handler(
 
 export const getAccountSettings = createServerFn({ method: "GET" }).handler(
 	async () => {
-		const { verifiedSession, availableProviders } = await import("#/lib/auth");
-		const current = await verifiedSession(getRequestHeaders());
-		if (!current) throw new Error("UNAUTHORIZED");
-		const { db } = await import("#/db");
-		const { account, session } = await import("#/db/schema");
-		const { and, eq, gt, ne, count } = await import("drizzle-orm");
-		const linked = await db
-			.select({ provider: account.providerId })
-			.from(account)
-			.where(eq(account.userId, current.user.id));
-		const [sessions] = await db
-			.select({ count: count() })
-			.from(session)
-			.where(
-				and(
-					eq(session.userId, current.user.id),
-					ne(session.id, current.session.id),
-					gt(session.expiresAt, new Date()),
-				),
-			);
-		return {
-			otherSessions: sessions.count,
-			providers: availableProviders.map((provider) => ({
-				provider,
-				linked: linked.some((row) => row.provider === provider),
-			})),
-		};
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { requireActor } = await import("../access/access.server");
+		const { accountOverview } = await import("./account.server");
+		const { availableProviders } = await import("#/lib/auth");
+		const overview = await accountOverview(
+			await requireActor(getRequestHeaders()),
+		);
+		return { ...overview, providers: availableProviders };
 	},
 );
+
+const code = z.string().trim().min(6).max(16);
+const password = z.string().min(1).max(128);
+const change = z.discriminatedUnion("action", [
+	z.strictObject({ action: z.literal("sign out"), id: z.string().nullable() }),
+	z.strictObject({ action: z.literal("password"), password }),
+	z.strictObject({
+		action: z.literal("remove method"),
+		method: z.enum(["credential", "google", "facebook"]),
+	}),
+	z.strictObject({ action: z.literal("remove authenticator") }),
+	z.strictObject({
+		action: z.literal("replace authenticator"),
+		proof: z.discriminatedUnion("kind", [
+			z.strictObject({ kind: z.literal("authenticator"), code }),
+			z.strictObject({ kind: z.literal("recovery"), code }),
+			z.strictObject({
+				kind: z.literal("email"),
+				password: password.optional(),
+			}),
+		]),
+	}),
+	z.strictObject({ action: z.literal("finish replacement"), code }),
+]);
+type Result = {
+	ok: boolean;
+	message?: string;
+	uri?: string;
+	codes?: string[];
+};
+export const changeAccount = createServerFn({ method: "POST" })
+	.validator(change)
+	.handler(async ({ data }): Promise<Result> => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { requireActor } = await import("../access/access.server");
+		const server = await import("./account.server");
+		try {
+			const headers = getRequestHeaders();
+			const actor = await requireActor(headers);
+			switch (data.action) {
+				case "sign out":
+					await server.endSessions(actor, data.id);
+					break;
+				case "password":
+					await server.savePassword(actor, data.password);
+					break;
+				case "remove method":
+					await server.removeMethod(actor, data.method);
+					break;
+				case "remove authenticator":
+					await server.removeAuthenticator(actor);
+					break;
+				case "replace authenticator":
+					return {
+						ok: true,
+						uri: await server.startReplacement(actor, data.proof, headers),
+					};
+				case "finish replacement":
+					return {
+						ok: true,
+						codes: await server.finishReplacement(actor, data.code),
+					};
+			}
+			return { ok: true };
+		} catch (error) {
+			return {
+				ok: false,
+				message:
+					error instanceof server.AccountError
+						? error.message
+						: "Could not save. Refresh and try again.",
+			};
+		}
+	});
+
+// A code for an action that needs more than an open session. It works for any
+// signed-in browser, also one that still has to set up an authenticator, and
+// gives that session nothing except the recent confirmation.
+export const sendConfirmation = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { sendConfirmationCode } = await import("./confirm.server");
+		return sendConfirmationCode(getRequestHeaders());
+	},
+);
+export const confirmCode = createServerFn({ method: "POST" })
+	.validator(z.strictObject({ code }))
+	.handler(async ({ data }) => {
+		const { acceptConfirmationCode } = await import("./confirm.server");
+		return acceptConfirmationCode(getRequestHeaders(), data.code);
+	});
 
 export const getCurrentUser = createServerFn({ method: "GET" }).handler(
 	async () => {
 		const { verifiedSession } = await import("#/lib/auth");
 		const current = await verifiedSession(getRequestHeaders());
 		if (!current) return null;
-		const { id, name, email } = current.user;
-		return { id, name, email };
+		const { id, name, email, twoFactorEnabled } = current.user;
+		return { id, name, email, authenticator: !!twoFactorEnabled };
 	},
 );

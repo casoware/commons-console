@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { confirmed } from "../account/confirm";
 import { formatAmount, parseAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { grid, localMoney, value } from "../billing/controls";
@@ -121,7 +122,9 @@ export function OnlinePayment({
 							}
 							setBusy(true);
 							try {
-								const response = await startCheckout({ data: parsed.data });
+								const response = await confirmed(() =>
+									startCheckout({ data: parsed.data }),
+								);
 								if (response.result) {
 									window.location.assign(response.result);
 									return;

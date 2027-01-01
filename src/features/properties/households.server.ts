@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import { type Actor, can, verified } from "#/features/access/access.server";
+import { enrolled } from "#/features/access/access-sql.server";
 import {
 	canViewHome,
 	currentLink,
@@ -23,7 +24,7 @@ import {
 export const globalManager = (actor: Actor) =>
 	and(can(actor, "properties.view"), can(actor, "properties.correct"));
 export const pendingCheck = sql<boolean>`${invites.revokedAt} is null and ${invites.approvedAt} is null and ${invites.expiresOn}>${today}
- and ${user.emailVerified} and ${user.twoFactorEnabled} and lower(${user.email})=${invites.email} and lower(${people.email})=${invites.email}
+ and ${enrolled(user.id)} and lower(${user.email})=${invites.email} and lower(${people.email})=${invites.email}
  and ${currentLink} and ${properties.status}='active'`;
 
 async function profiles(db: Database, actor: Actor, staff: boolean) {

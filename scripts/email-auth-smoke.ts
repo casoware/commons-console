@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { api, captured } from "./email-mailpit";
 
 // Exercise the real Better Auth request handler against a disposable SMTP sink.
@@ -20,6 +20,7 @@ const capture: typeof process.stdout.write = ((
 }) as typeof process.stdout.write;
 process.stdout.write = capture;
 process.stderr.write = capture;
+const started = new Date();
 const id = randomUUID();
 const address = `email-auth-${randomUUID()}@example.test`;
 let link = "",
@@ -40,7 +41,23 @@ try {
 		"../src/integrations/observability/runtime.server"
 	);
 	const { closeApplicationEmail } = await import("../src/lib/email.server");
+	// Account mail waits in the job queue. Deliver it from here.
+	const { createJobsBoss } = await import(
+		"../src/integrations/jobs/boss.server"
+	);
+	const { stopJobsClient } = await import(
+		"../src/integrations/jobs/client.server"
+	);
+	const { startJobsWorker } = await import(
+		"../src/integrations/jobs/worker.server"
+	);
+	const migration = createJobsBoss("migration");
+	await migration.start();
+	await migration.stop({ graceful: true });
+	const worker = await startJobsWorker({ queues: ["account.email"] });
 	cleanup = async () => {
+		await worker.stop({ graceful: true });
+		await stopJobsClient();
 		await db.delete(verification).where(eq(verification.value, id));
 		await db.delete(user).where(eq(user.email, address));
 		closeApplicationEmail();
@@ -106,6 +123,15 @@ try {
 		const body = await failure.text();
 		assert.ok(!body.includes("Email delivery unavailable"));
 		assert.doesNotMatch(body, /550|SMTP|Chaos|example\.test/);
+		const failures = async () =>
+			(
+				await db.execute(
+					sql`select 1 from pgboss.job where name='account.email' and state='failed' and created_on>=${started}`,
+				)
+			).rows.length;
+		for (let i = 0; i < 60 && !(await failures()); i++)
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.ok(await failures(), "A refused message must not be retried");
 	} finally {
 		await api(process.env.MAILPIT_API_URL!, "chaos", {
 			method: "PUT",
