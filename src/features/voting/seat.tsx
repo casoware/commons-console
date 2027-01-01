@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EvidenceField } from "../documents/evidence-field";
 import { time } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
 import {
@@ -373,17 +374,14 @@ export function SeatView({ row, seat, data, register }: Props) {
 							</label>
 						)}
 						<Received label="Paper received" />
-						<label>
-							Scanned proxy
-							<select name="evidence" className={field}>
-								<option value="">None</option>
-								{data.documents.map((f) => (
-									<option key={f.id} value={f.id}>
-										{f.name} · v{f.version}
-									</option>
-								))}
-							</select>
-						</label>
+						<EvidenceField
+							kind="proxy"
+							label="Scanned proxy"
+							name="evidence"
+							empty="None"
+							options={data.documents}
+							className={field}
+						/>
 						<Note label="Evidence reference, such as where the paper is filed" />
 					</Save>
 				</details>

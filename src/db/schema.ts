@@ -272,16 +272,42 @@ export const documents = pgTable(
 			.defaultNow()
 			.notNull(),
 		currentVersion: integer("current_version").notNull(),
+		// The office that keeps a library document. Without one, every office that
+		// manages documents keeps it.
+		officeId: uuid("office_id").references(() => offices.id),
+		// Evidence for one kind of record. It is not library material: the right
+		// to see the record opens it, and no library right does.
+		evidence: text("evidence", {
+			enum: [
+				"recovery",
+				"property",
+				"journal",
+				"invoice",
+				"proxy",
+				"contact",
+				"task",
+			],
+		}),
+		// From before documents belonged to offices. Only the accounts in
+		// document_access can open it until an administrator hands it over. An
+		// office recorded here is where it was uploaded, not yet its keeper.
+		held: boolean("held").default(false).notNull(),
 	},
 	(t) => [
+		index("document_held_idx").on(t.evidence).where(sql`${t.held}`),
+		check(
+			"document_evidence",
+			sql`${t.evidence} is null or (${t.evidence} in ('recovery','property','journal','invoice','proxy','contact','task') and ${t.officeId} is null)`,
+		),
+		index("document_office_idx").on(t.officeId),
 		index("document_updated_idx").on(t.updatedAt, t.id),
 		index("document_creator_idx").on(t.createdBy),
 		check("document_current_version_positive", sql`${t.currentVersion} > 0`),
 	],
 );
 
-// Each row grants read access to this document. Writing another version
-// requires the separate append permission. A creator gets both on upload.
+// Earlier releases recorded the uploader's personal access here. Nothing adds
+// to it now. It matters only for documents still marked as held.
 export const documentAccess = pgTable(
 	"document_access",
 	{
@@ -313,6 +339,9 @@ export const documentVersions = pgTable(
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => user.id),
+		// The office its author acted in. Empty for a personal board or
+		// administrator grant, and for versions saved before it was recorded.
+		officeId: uuid("office_id").references(() => offices.id),
 		createdAt: timestamp("created_at", { withTimezone: true, precision: 3 })
 			.defaultNow()
 			.notNull(),
@@ -518,18 +547,33 @@ export const documentReleases = pgTable(
 			enum: ["public", "member", "board", "committee", "officer", "individual"],
 		}).notNull(),
 		recipientId: text("recipient_id").references(() => user.id),
+		// Limits a committee or officer release to one office. Empty means all.
+		audienceOfficeId: uuid("audience_office_id").references(() => offices.id),
 		approvedAt: timestamp("approved_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
 		approvedBy: text("approved_by")
 			.notNull()
 			.references(() => user.id),
+		approvedOfficeId: uuid("approved_office_id").references(() => offices.id),
 		publishedAt: timestamp("published_at", { withTimezone: true }),
 		publishedBy: text("published_by").references(() => user.id),
+		publishedOfficeId: uuid("published_office_id").references(() => offices.id),
 		withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
 		withdrawnBy: text("withdrawn_by").references(() => user.id),
+		withdrawnOfficeId: uuid("withdrawn_office_id").references(() => offices.id),
+		// Given when an office withdraws a release of a document it does not keep.
+		withdrawnReason: text("withdrawn_reason"),
 	},
 	(t) => [
+		check(
+			"release_withdrawn_reason",
+			sql`${t.withdrawnReason} is null or (${t.withdrawnAt} is not null and btrim(${t.withdrawnReason})<>'')`,
+		),
+		check(
+			"release_office",
+			sql`${t.audienceOfficeId} is null or ${t.audience} in ('committee','officer')`,
+		),
 		index("release_version_idx").on(t.versionId, t.audience),
 		index("release_recipient_idx").on(t.recipientId),
 		check(

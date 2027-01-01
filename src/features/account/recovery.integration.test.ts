@@ -66,10 +66,8 @@ it("binds one recovery to the original factor, approved evidence, current named 
 			id: documentId,
 			createdBy: custodian.userId,
 			currentVersion: 1,
+			evidence: "recovery",
 		});
-		await db
-			.insert(s.documentAccess)
-			.values({ userId: custodian.userId, documentId });
 		await db.insert(s.documentVersions).values({
 			id: evidenceId,
 			documentId,
@@ -144,6 +142,22 @@ it("binds one recovery to the original factor, approved evidence, current named 
 			.set({ endsAt: null })
 			.where(eq(s.accessGrants.id, grant.id));
 		await approve();
+		// A library document is no evidence, whatever rights the custodian holds.
+		await db.insert(s.accessGrants).values({
+			userId: custodian.userId,
+			role: "administrator",
+			action: "documents.correct",
+		});
+		const classify = (evidence: "recovery" | null) =>
+			db
+				.update(s.documents)
+				.set({ evidence })
+				.where(eq(s.documents.id, documentId));
+		await classify(null);
+		expect((await recoveryOptions(custodian, db))?.evidence).toEqual([]);
+		await expect(approve()).rejects.toThrow();
+		await expect(completeRecovery(token, password, db)).rejects.toThrow();
+		await classify("recovery");
 		const previous = token;
 		await approve();
 		await expect(completeRecovery(previous, password, db)).rejects.toThrow();

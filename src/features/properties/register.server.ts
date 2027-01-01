@@ -10,8 +10,12 @@ import {
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
-import { documentAccess, documentVersions } from "#/db/schema";
+import { documentVersions } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access.server";
+import {
+	attachable,
+	visibleVersion,
+} from "#/features/documents/publications.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -125,18 +129,6 @@ export function createRegister(db: Database) {
 					),
 			),
 		);
-	const fileVisible = (actor: Actor) =>
-		exists(
-			db
-				.select({ id: documentAccess.documentId })
-				.from(documentAccess)
-				.where(
-					and(
-						eq(documentAccess.userId, actor.userId),
-						eq(documentAccess.documentId, documentVersions.documentId),
-					),
-				),
-		);
 	async function read(actor: Actor, propertyId?: string) {
 		const [grants] = await db
 			.select({
@@ -215,7 +207,10 @@ export function createRegister(db: Database) {
 						and(
 							eq(records.propertyId, propertyId),
 							view(actor, records.propertyId),
-							or(isNull(records.documentVersionId), fileVisible(actor)),
+							or(
+								isNull(records.documentVersionId),
+								visibleVersion(actor, "property"),
+							),
 						),
 					)
 					.orderBy(desc(records.occurredOn), desc(records.createdAt))
@@ -230,7 +225,7 @@ export function createRegister(db: Database) {
 					.from(documentVersions)
 					.where(
 						and(
-							fileVisible(actor),
+							attachable(actor, "property"),
 							can(actor, "properties.view", { propertyId }),
 							can(actor, "properties.correct", { propertyId }),
 						),
@@ -391,14 +386,10 @@ export function createRegister(db: Database) {
 					const [version] = await tx
 						.select({ id: documentVersions.id })
 						.from(documentVersions)
-						.innerJoin(
-							documentAccess,
-							eq(documentAccess.documentId, documentVersions.documentId),
-						)
 						.where(
 							and(
 								eq(documentVersions.id, input.documentVersionId),
-								eq(documentAccess.userId, actor.userId),
+								attachable(actor, "property"),
 							),
 						)
 						.for("share");

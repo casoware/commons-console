@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import {
 	correspondence,
-	documentAccess,
 	documentVersions,
 	ledgerAccounts,
 	properties,
@@ -12,6 +11,7 @@ import {
 	type Poster as Actor,
 	permittedFor as can,
 } from "../accounting/poster.server";
+import { attachable } from "../documents/publications.server";
 import { captureLogo, savedLogo } from "./branding.server";
 import {
 	authorize,
@@ -108,15 +108,12 @@ async function validateLines(
 		const [attachment] = await tx
 			.select({ id: documentVersions.id })
 			.from(documentVersions)
-			.innerJoin(
-				documentAccess,
-				eq(documentAccess.documentId, documentVersions.documentId),
-			)
 			.where(
 				and(
 					allowed,
 					eq(documentVersions.id, draft.attachmentId),
-					eq(documentAccess.userId, actor.userId),
+					// A scheduled charge repeats an attachment checked on the first one.
+					"sessionId" in actor ? attachable(actor, "invoice") : undefined,
 				),
 			);
 		requireBilling(attachment, "Check access to the attachment.");

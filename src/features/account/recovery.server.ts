@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { db } from "#/db";
 import {
 	account,
-	documentAccess,
+	documents,
 	accessGrants as grants,
 	recoveries as requests,
 	session,
@@ -22,6 +22,7 @@ import {
 import { auth } from "#/lib/auth";
 import { getApplicationEmail } from "#/lib/email.server";
 import { type Actor, active, can } from "../access/access-sql.server";
+import { attachable } from "../documents/publications.server";
 
 type Database = typeof db;
 const hash = (value: string) =>
@@ -43,7 +44,7 @@ const eligible = (a: Actor) =>
 		eq(twoFactor.verified, true),
 	);
 const proof = (a: Actor) =>
-	and(can(a, "account.recover"), eq(documentAccess.userId, a.userId));
+	and(can(a, "account.recover"), attachable(a, "recovery"));
 function check(value: unknown): asserts value {
 	if (!value) throw new Error("Recovery unavailable");
 }
@@ -71,10 +72,6 @@ export async function recoveryOptions(a: Actor, database: Database = db) {
 	const evidence = await database
 		.select({ id: versions.id, name: versions.name, version: versions.version })
 		.from(versions)
-		.innerJoin(
-			documentAccess,
-			eq(documentAccess.documentId, versions.documentId),
-		)
 		.where(proof(a))
 		.orderBy(desc(versions.createdAt));
 	const activeRequests = await database
@@ -152,10 +149,6 @@ export async function authorizeRecovery(
 		const [evidence] = await tx
 			.select({ id: versions.id })
 			.from(versions)
-			.innerJoin(
-				documentAccess,
-				eq(documentAccess.documentId, versions.documentId),
-			)
 			.where(and(proof(a), eq(versions.id, input.evidenceId)))
 			.for("share");
 		check(evidence);
@@ -260,17 +253,14 @@ export async function completeRecovery(
 			.innerJoin(user, eq(user.id, requests.custodianId))
 			.innerJoin(grants, eq(grants.id, requests.grantId))
 			.innerJoin(versions, eq(versions.id, requests.evidenceId))
-			.innerJoin(
-				documentAccess,
-				eq(versions.documentId, documentAccess.documentId),
-			)
+			.innerJoin(documents, eq(documents.id, versions.documentId))
 			.where(
 				and(
 					valid,
 					eq(requests.targetId, target.id),
 					eq(requests.factorId, target.factorId),
 					eq(user.id, grants.userId),
-					eq(documentAccess.userId, user.id),
+					eq(documents.evidence, "recovery"),
 					eq(user.emailVerified, true),
 					eq(user.twoFactorEnabled, true),
 					ne(requests.targetId, user.id),
@@ -278,7 +268,7 @@ export async function completeRecovery(
 					eq(grants.action, "account.recover"),
 				),
 			)
-			.for("update", { of: [requests, grants, documentAccess] });
+			.for("update", { of: [requests, grants] });
 		check(approval && approval.addressDigest === hash(target.email));
 		const [used] = await tx
 			.update(requests)

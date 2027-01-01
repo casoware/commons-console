@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { documentVersions as files, user } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
-import { visibleVersion } from "../documents/publications.server";
+import { attachable, visibleVersion } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { meetings } from "../meetings/schema";
 import type { Database } from "../properties/access.server";
@@ -138,7 +138,11 @@ export async function dashboard(db: Database, a: Actor) {
 		.leftJoin(user, eq(delegates.userId, user.id))
 		.leftJoin(
 			files,
-			and(eq(files.id, p.evidenceId), right(a, "register"), visibleVersion(a)),
+			and(
+				eq(files.id, p.evidenceId),
+				right(a, "register"),
+				visibleVersion(a, "proxy"),
+			),
 		)
 		.innerJoin(s, eq(s.id, p.seatId))
 		.innerJoin(v, eq(v.id, s.contestId))
@@ -164,7 +168,7 @@ export async function dashboard(db: Database, a: Actor) {
 	const documents = await db
 		.select({ id: files.id, name: files.name, version: files.version })
 		.from(files)
-		.where(and(right(a, "register"), visibleVersion(a)))
+		.where(and(right(a, "register"), attachable(a, "proxy")))
 		.orderBy(desc(files.createdAt));
 	const archive = await db
 		.select({

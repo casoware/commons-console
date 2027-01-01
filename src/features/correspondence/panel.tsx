@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { button, input, primary } from "../accounting/style";
+import { EvidenceField } from "../documents/evidence-field";
 import {
 	editCorrespondence,
 	readCorrespondence,
@@ -291,17 +292,14 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 										maxLength={2000}
 									/>
 								</label>
-								<label>
-									Evidence
-									<select name="evidence" className={input}>
-										<option value="">None</option>
-										{data.documents.map((d) => (
-											<option key={d.id} value={d.id}>
-												{d.name} · v{d.version}
-											</option>
-										))}
-									</select>
-								</label>
+								<EvidenceField
+									kind="contact"
+									label="Evidence"
+									name="evidence"
+									empty="None"
+									options={data.documents}
+									className={input}
+								/>
 								<button type="submit" className={primary}>
 									Save interaction
 								</button>

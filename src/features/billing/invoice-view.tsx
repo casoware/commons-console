@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
+import { EvidenceField } from "#/features/documents/evidence-field";
 import {
 	Account,
 	amount,
@@ -402,27 +403,23 @@ function DraftForm({
 						}
 					/>
 				</label>
-				<label>
-					Attachment
-					<select
-						className={input}
-						name="attachmentId"
-						defaultValue={current?.attachmentId ?? ""}
-					>
-						<option value="">No attachment</option>
-						{current?.attachmentId &&
-							!books.evidence.some((r) => r.id === current.attachmentId) && (
-								<option value={current.attachmentId}>
-									Current attachment · you cannot open it
-								</option>
-							)}
-						{books.evidence.map((row) => (
-							<option key={row.id} value={row.id}>
-								{row.name} · v{row.version}
-							</option>
-						))}
-					</select>
-				</label>
+				<EvidenceField
+					kind="invoice"
+					label="Attachment"
+					name="attachmentId"
+					empty="No attachment"
+					options={books.evidence}
+					earlier={
+						current?.attachmentId
+							? {
+									id: current.attachmentId,
+									label: "Current attachment · you cannot open it",
+								}
+							: undefined
+					}
+					value={current?.attachmentId ?? ""}
+					className={input}
+				/>
 			</div>
 			{keys.map((key, index) => {
 				const item = current?.items[key];

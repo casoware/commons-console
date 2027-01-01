@@ -1,7 +1,7 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
-import { documentAccess, documentVersions as versions } from "#/db/schema";
+import { documentVersions as versions } from "#/db/schema";
 import { today } from "#/features/properties/access.server";
 import { defineJob } from "#/integrations/jobs/types";
 
@@ -13,11 +13,7 @@ export async function recordDue(
 		.update(versions)
 		.set({ remindedAt: sql`statement_timestamp()` })
 		.where(
-			and(
-				isNull(versions.remindedAt),
-				sql`${versions.remindOn}<=${today}`,
-				sql`exists(select 1 from ${documentAccess} where ${eq(documentAccess.documentId, versions.documentId)} and ${documentAccess.canAppend})`,
-			),
+			and(isNull(versions.remindedAt), sql`${versions.remindOn}<=${today}`),
 		)
 		.returning({ id: versions.id });
 	return { recorded: rows.length };

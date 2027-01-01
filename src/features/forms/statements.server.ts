@@ -6,7 +6,7 @@ import {
 } from "#/db/schema";
 import { formatAmount } from "../accounting/journal";
 import type { Tx } from "../billing/context.server";
-import { visibleVersion } from "../documents/publications.server";
+import { libraryVersion } from "../documents/publications.server";
 import type { Database } from "../site/site.server";
 import { check } from "./fees.server";
 import type { Statement } from "./schema";
@@ -18,7 +18,7 @@ export function publicFiles(tx: Database, scope: SQL, ids?: string[]) {
 		.where(
 			and(
 				scope,
-				visibleVersion(null),
+				libraryVersion(null),
 				ids ? inArray(files.id, ids) : undefined,
 			),
 		)

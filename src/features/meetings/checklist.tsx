@@ -1,3 +1,4 @@
+import { EvidenceField } from "../documents/evidence-field";
 import { field, heading, panel } from "../site/published";
 import { Save } from "./controls";
 import type { readEvents } from "./events.functions";
@@ -132,7 +133,14 @@ export function Checklist({
 								))}
 							</select>
 						</label>
-						<Files data={data} />
+						<EvidenceField
+							kind="task"
+							label="Supporting file"
+							name="evidenceId"
+							empty="None"
+							options={data.taskFiles}
+							className={field}
+						/>
 						<label>
 							Update
 							<textarea name="note" required className={field} />

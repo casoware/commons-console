@@ -63,6 +63,7 @@ The menu shows only the areas you have a grant for. These are the usual first gr
 | Accounting and Billing | `accounting · view`, then `post`, `correct` and others as needed |
 | Vendors | `vendors · view`, and `payables` actions for bills |
 | Shared mail | `mailbox · view` and others, for one mailbox each |
+| Documents | `documents · correct` to upload, `documents · publish` to release, `documents · view` to read releases |
 | Website and forms | `site · publish`, `forms · manage`, `forms · review` |
 
 An accountant can be given a read-only view with the accountant role.

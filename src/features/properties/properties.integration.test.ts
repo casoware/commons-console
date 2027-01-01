@@ -108,7 +108,7 @@ describe("home access", () => {
 			await admin.end();
 		}
 	});
-	it("keeps dated rights and additionally restricts evidence by document", async () => {
+	it("keeps dated rights and opens evidence with the property record", async () => {
 		const a = await lot("A"),
 			b = await lot("B"),
 			trust = await person("Trust", "", "trust"),
@@ -117,9 +117,12 @@ describe("home access", () => {
 		const documentId = randomUUID(),
 			id = randomUUID(),
 			createdBy = manager.userId;
-		await db
-			.insert(schema.documents)
-			.values({ id: documentId, createdBy, currentVersion: 1 });
+		await db.insert(schema.documents).values({
+			id: documentId,
+			createdBy,
+			currentVersion: 1,
+			evidence: "property",
+		});
 		await db.insert(schema.documentVersions).values({
 			id,
 			documentId,
@@ -131,9 +134,6 @@ describe("home access", () => {
 			byteCount: 1,
 			sha256: "0".repeat(64),
 		});
-		await db
-			.insert(schema.documentAccess)
-			.values({ documentId, userId: createdBy });
 		const ownership = await link(a, trust, "owner", "", id);
 		const appointment = await link(a, agent, "representative", trust);
 		await link(a, co);
@@ -156,7 +156,8 @@ describe("home access", () => {
 		});
 		const scoped = await register.read(reader, a);
 		expect(scoped.lots.map((l) => l.id)).toEqual([a]);
-		expect(scoped.history).toEqual([]);
+		expect(scoped.history[0].documentVersionId).toBe(id);
+		expect((await register.read(reader, b)).history).toEqual([]);
 		expect(
 			scoped.relationships.filter((r) => !r.endsOn || r.endsOn > "2010-01-01"),
 		).toHaveLength(1);

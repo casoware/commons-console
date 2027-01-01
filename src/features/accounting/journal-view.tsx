@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Correspondence } from "#/features/correspondence/panel";
+import { EvidenceField } from "#/features/documents/evidence-field";
 import {
 	balanceError,
 	entryKinds,
@@ -296,17 +297,14 @@ function EntryForm({
 						Memo
 						<input className={input} name="memo" maxLength={500} />
 					</label>
-					<label>
-						Evidence
-						<select name="evidence" className={input}>
-							<option value="">No document</option>
-							{data.evidence.map((row) => (
-								<option key={row.id} value={row.id}>
-									{row.name} · v{row.version}
-								</option>
-							))}
-						</select>
-					</label>
+					<EvidenceField
+						kind="journal"
+						label="Evidence"
+						name="evidence"
+						empty="No document"
+						options={data.evidence}
+						className={input}
+					/>
 				</div>
 				{rows.map((row, index) => (
 					<fieldset className="min-w-0 rounded-lg border p-2" key={row.key}>

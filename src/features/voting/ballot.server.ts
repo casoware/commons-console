@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { documentVersions as files } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
-import { visibleVersion } from "../documents/publications.server";
+import { attachable } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { meetingAttendance as attendance, meetings } from "../meetings/schema";
 import {
@@ -448,7 +448,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				const [file] = await tx
 					.select({ id: files.id })
 					.from(files)
-					.where(and(eq(files.id, x.evidenceId), visibleVersion(a)));
+					.where(and(eq(files.id, x.evidenceId), attachable(a, "proxy")));
 				ensure(file);
 			}
 			if (x.delegateId) {

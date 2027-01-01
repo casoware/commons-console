@@ -47,12 +47,66 @@ export const releaseInput = z.discriminatedUnion("action", [
 		versionId: z.uuid(),
 		audience: z.enum(audiences),
 		email: z.union([z.email().max(254), z.literal("")]),
+		// One committee or officer. Without it the release goes to all of them.
+		officeId: z.uuid().optional(),
 	}),
 	z.strictObject({
-		action: z.enum(["publish", "withdraw"]),
+		action: z.literal("publish"),
 		versionId: z.uuid(),
 		releaseId: z.uuid(),
 	}),
+	z.strictObject({
+		action: z.literal("withdraw"),
+		versionId: z.uuid(),
+		releaseId: z.uuid(),
+		// Required to withdraw a release of a document another office keeps.
+		reason: z
+			.string()
+			.trim()
+			.min(1)
+			.max(500)
+			.regex(/^[^\p{Cc}\p{Cf}]*$/u)
+			.optional(),
+	}),
+]);
+export const openReleasesInput = z.strictObject({
+	page: z.int().min(0).max(1000000),
+	query: z.string().trim().max(256).optional(),
+});
+export type OpenReleasesInput = z.infer<typeof openReleasesInput>;
+// Records that carry their own evidence. Each has its own right to open it.
+export const evidenceKinds = [
+	"recovery",
+	"property",
+	"journal",
+	"invoice",
+	"proxy",
+	"contact",
+	"task",
+] as const;
+export type EvidenceKind = (typeof evidenceKinds)[number];
+export const openEvidenceInput = z.strictObject({
+	kind: z.enum(evidenceKinds),
+});
+const officeId = z.uuid().nullable();
+export const keeperInput = z.strictObject({
+	page: z.int().min(0).max(1000000),
+	query: z.string().trim().max(256).optional(),
+	office: z
+		.union([z.uuid(), z.enum(["shared", "held", "unattended"])])
+		.optional(),
+});
+export type KeeperInput = z.infer<typeof keeperInput>;
+export const reassignInput = z.strictObject({
+	documentIds: z.array(z.uuid()).min(1).max(100),
+	officeId,
+});
+// The owning office travels in a header. "shared" means every office that
+// manages documents.
+export const shared = "shared";
+export const ownerInput = z.union([
+	z.uuid(),
+	z.literal(shared).transform(() => null),
 ]);
 export const listInput = z.strictObject({
 	page: z.int().min(0).max(1000000),

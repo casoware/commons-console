@@ -2,10 +2,27 @@ import { db } from "#/db";
 import { env } from "#/env";
 import { requireActor } from "#/features/access/access.server";
 import { createDocuments } from "./documents.server";
+import { DocumentRefusal } from "./publications.server";
 
 export const library = createDocuments(db);
 export async function documentActor(headers: Headers) {
 	return requireActor(headers).catch(() => null);
+}
+
+// Pass on a refusal written for the reader. Everything else stays generic.
+export async function explain(change: () => Promise<unknown>) {
+	try {
+		await change();
+		return { ok: true as const };
+	} catch (error) {
+		return {
+			ok: false as const,
+			message:
+				error instanceof DocumentRefusal
+					? error.message
+					: "The change was not saved. Refresh and try again.",
+		};
+	}
 }
 
 export async function documentRequest({ request }: { request: Request }) {

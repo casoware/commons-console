@@ -65,9 +65,59 @@ Receipts and status changes enqueue transactional email in the submission transa
 
 ## Document access
 
-The Documents page calls a server function for paginated listings and version history. SQL restricts filenames, counts, checklist entries, previews and downloads to direct readers or the audience of a current release. Only an effective public release can be read anonymously.
+The Documents page calls a server function for paginated listings and version history. One SQL rule decides who can open a version. It covers filenames, counts, search, checklist entries, previews, downloads and exports. [Evidence for a record](#evidence-for-a-record) follows its record instead. A session can open a library version when either of these holds at that moment:
 
-`POST /api/documents` requires the configured origin and an authenticated session. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata and may specify a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author and timestamp. New documents grant the uploader read and append access. The transaction checks append permission again before assigning the next version number. Prior versions remain available.
+- It acts with `documents.correct` or `documents.publish` and can reach the document. An office reaches the documents it keeps and the shared ones. A personal board or administrator grant reaches only the shared ones.
+- The version is within its effective dates and has a published, unwithdrawn release whose audience includes the session. Only an effective public release can be read anonymously.
+
+Uploading a file gives the uploader's account nothing. Access ends with the term, delegation or grant, and a successor has it from the first day.
+
+### The office that keeps a document
+
+Each document names the office that keeps it, or none when it is shared by every office that manages documents. The uploader chooses, and the acting office is the default. Only that office can open its drafts, add versions, publish or withdraw, apart from the emergency withdrawal below. Use a shared document when several offices work on it.
+
+| Right | Allows, for documents within reach |
+|---|---|
+| `documents.correct` | Open every version, upload documents and add versions |
+| `documents.publish` | Open every version, approve, publish and withdraw |
+| `documents.view` | Open releases to the board, a committee, an officer or members |
+| `documents.export` | Export the index of the versions the session can open |
+
+On another office's document, an office with `documents.publish` can do one thing: withdraw a published public or member release in an emergency. It must give a reason. The release keeps the person, office and reason, the keeping office sees them on the document, and the `document.withdraw` audit event names both offices. The office cannot open drafts, add versions, approve or publish there. The list for this under **Withdraw another office's release** names the released files and does not change who can open them.
+
+An account with `access.manage` can move a document to another office that holds `documents.correct` or `documents.publish`, or make it shared. The list shows it filenames and keepers only and opens no file. Each move writes a `document.reassign` audit event with both offices. Documents whose office has no current holder or no document right are listed first.
+
+Each version records its author and acting office. Each release records the same for its approval, publication and withdrawal. Versions and releases from before this was recorded show the person only.
+
+### Evidence for a record
+
+A file added as evidence belongs to one kind of record, not to the library. `documents.correct` and `documents.publish` do not open it. It appears in no library list, search, count, checklist, reassignment list or documents export, and it cannot be released or revised.
+
+| Evidence for | Who can open it | Who can add it |
+|---|---|---|
+| An account recovery | `account.recover`, held personally | The same |
+| A property record | `properties.view` for that property | `properties.correct` |
+| A journal entry | `accounting.view` | `accounting.post` or `accounting.correct` |
+| An invoice | `accounting.view`. Residents see the invoice, not its attachment. | `accounting.post` |
+| A proxy | `voting.register` | The same |
+| A logged call or letter | `correspondence.view` and the right to see the linked record | `correspondence.manage` |
+| A checklist update | `checklists.manage`, or `checklists.work` in the office that has the task | `checklists.manage` or `checklists.work` |
+
+Until a record refers to the file, only its author can open it, while they can still add such evidence. Recovery evidence is open to every current custodian from the start. Records other than a recovery can also refer to a library document that is already released to the person. That document stays under library rules. A meeting always refers to a library document.
+
+### Documents from before the upgrade
+
+Earlier releases let only the uploader open an unreleased file. The upgrade opens no file for an account that could not open it before.
+
+- A document goes to the one office its uploader held at the time, by term or delegation, if that office still holds a document right and everyone who acts in it now could already open the file. A vacant office qualifies.
+- Every other document is held. Only its uploader can open it. If they uploaded it while in office, they must currently act in an office.
+- A file that a record refers to becomes evidence for that record. Its uploader can open it if they also have the right to see the record. A library file with a release that is not withdrawn stays in the library. Recovery evidence never does, and its releases stop working.
+
+An account with `access.manage` sees held documents by name under **Which office keeps each document** and moves them to an office. There it can also let earlier evidence follow its records, one kind at a time, which writes a `document.open-evidence` audit event for each file. Earlier committee and officer releases still reach all committees or all officers.
+
+### Transfer and delivery
+
+`POST /api/documents` requires the configured origin and a session that currently holds `documents.correct`, or the right to add that kind of evidence. An account without it is refused before the file is read. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata, the office that keeps a new document, the kind of record it is evidence for, or a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author, acting office and timestamp. The transaction locks the grant and checks the right again before assigning the next version number. Prior versions remain available.
 
 `GET /api/documents?version=<id>` checks access to the exact version, verifies the stored length and SHA-256 digest, and rechecks access before delivering the attachment. The response disables caching and content sniffing. The browser never receives a filesystem path.
 
@@ -75,14 +125,14 @@ The Documents page calls a server function for paginated listings and version hi
 
 Each upload freezes the category, folder, dates and original file. Search uses a PostgreSQL full-text index over filename, category and folder. The latest visible version is selected before filtering. **Versions** shows all accessible revisions. PDF previews render locally in a canvas. Text previews show up to 128 KiB. Exporting the visible page index as JSON also requires `documents.export`.
 
-Approval and publication are separate actions. Both require append permission and `documents.publish`. Each approval records the exact version, approver, audience and dates. Withdrawal retains the history for editors. Publishing a new version leaves older releases available until their own expiry or withdrawal. The start date is inclusive and the expiration date exclusive in the association timezone. An hourly queue job records due reminders once. Only current editors see reminders.
+Approval and publication are separate actions. Both require `documents.publish` and reach of the document. Each approval records the exact version, approver, audience and dates. Withdrawal retains the history for the offices that manage the document. Publishing a new version leaves older releases available until their own expiry or withdrawal. The start date is inclusive and the expiration date exclusive in the association timezone. An hourly queue job records due reminders once. Only those who can currently manage the document see reminders.
 
 | Audience | Additional condition for released versions |
 |---|---|
 | Public | Active visitor `site.view` grant. The public listing is at `/records`. |
 | Member | An owner or resident `documents.view` grant for a specific property and a current approved home relationship and grant for the same property |
 | Board | Active association-wide board `documents.view` grant |
-| Committee or officer | Matching effective office with an active association-wide `documents.view` grant and current term or delegation |
+| Committee or officer | The named office, or any committee or officer when the release names none, with an active association-wide `documents.view` grant and current term or delegation |
 | Individual | The verified personal account selected at approval |
 
 Access to a published version does not grant access to the associated correspondence, property, journal entry or other source records.

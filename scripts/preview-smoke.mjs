@@ -42,6 +42,10 @@ function compose(command, input, capture = false) {
 }
 
 async function verifyDocuments(page) {
+	// Adding documents needs a dated right, which the provisioned account lacks.
+	sql(`INSERT INTO access_grant (role, action, user_id, ends_at)
+ SELECT 'board', 'documents.correct', id, now() + interval '1 day'
+ FROM "user" WHERE email = 'preview-smoke@example.test';`);
 	await page.goto(`${env.PREVIEW_BASE_URL}/app/documents`);
 	const name = "test-minutes.txt";
 	const versions = ["original minutes", "corrected minutes"];
@@ -89,18 +93,8 @@ async function verifyDocuments(page) {
 		throw new Error("Anonymous document access must be denied");
 }
 
-// Exercise the producer loaded by Start, separate from the runtime worker.
-// Only the disposable preview database receives this signed-in form.
-async function submitForm(page) {
-	const id = randomUUID();
-	const field = {
-		id: randomUUID(),
-		type: "text",
-		label: "Request",
-		required: true,
-		choices: [],
-		when: null,
-	};
+// Only the disposable preview database receives these records.
+function sql(statement) {
 	compose(
 		[
 			"exec",
@@ -115,6 +109,22 @@ async function submitForm(page) {
 			"-d",
 			"preview",
 		],
+		statement,
+	);
+}
+
+// Exercise the producer loaded by Start, separate from the runtime worker.
+async function submitForm(page) {
+	const id = randomUUID();
+	const field = {
+		id: randomUUID(),
+		type: "text",
+		label: "Request",
+		required: true,
+		choices: [],
+		when: null,
+	};
+	sql(
 		`INSERT INTO publication
  (id,family_id,revision,section,title,body,email,audience,fields,created_by,reviewed_by,reviewed_at,published_by,published_at)
  SELECT '${id}', '${id}', 1, 'form', 'Preview request', '', '', 'signed', '${JSON.stringify([field])}', id, id, now(), id, now()
