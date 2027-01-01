@@ -54,7 +54,7 @@ export function Library({
 	const { query, data } = desk;
 	if (!data)
 		return (
-			<Section>
+			<Section wide>
 				{query.isError ? (
 					<p role="alert">
 						{limitText(query.error) ?? "Documents unavailable."}{" "}
@@ -94,7 +94,7 @@ function Page() {
 				: (folder?.name ?? "All documents");
 	const drop = useDrop(folderId, plainFolder && !!data.at);
 	return (
-		<Section here={title} flush nav={<LibraryNav current={folderId} />}>
+		<Section here={title} flush wide nav={<LibraryNav current={folderId} />}>
 			<div className="@container min-w-0">
 				<div
 					className={
@@ -130,7 +130,9 @@ function Page() {
 				</div>
 			</div>
 			<Windows />
-			<UploadPanel uploads={uploads} name={name} />
+			<div className="sticky bottom-3 z-20 h-0">
+				<UploadPanel uploads={uploads} name={name} />
+			</div>
 		</Section>
 	);
 }
@@ -375,9 +377,10 @@ function Body({ folder }: { folder?: Place }) {
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted px-4 py-2 text-sm">
 					<p className="mr-auto">
 						{closed.length === 1
-							? "1 document here is"
-							: `${closed.length} documents here are`}{" "}
-						not {audienceWords[folder.audience].name} like the folder.
+							? "1 document here opens"
+							: `${closed.length} documents here open`}{" "}
+						to fewer people than the folder, which is{" "}
+						{audienceWords[folder.audience].name}.
 					</p>
 					<button
 						type="button"

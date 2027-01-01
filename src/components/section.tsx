@@ -144,6 +144,7 @@ export function Section({
 	nav,
 	here,
 	flush,
+	wide,
 	children,
 }: {
 	nav?: ReactNode;
@@ -151,6 +152,8 @@ export function Section({
 	here?: string;
 	// The page brings its own columns and runs to the edges.
 	flush?: boolean;
+	// More room for the sidebar, for names at several levels.
+	wide?: boolean;
 	children: ReactNode;
 }) {
 	const { title, places, notice } = use(PlacesContext);
@@ -184,7 +187,9 @@ export function Section({
 	return (
 		<div className="flex min-w-0 flex-1 flex-col lg:flex-row">
 			{beside && (
-				<aside className="border-b bg-sidebar/50 print:hidden lg:sticky lg:top-(--bar) lg:h-[calc(100dvh-var(--bar))] lg:w-52 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0">
+				<aside
+					className={`border-b bg-sidebar/50 print:hidden lg:sticky lg:top-(--bar) lg:h-[calc(100dvh-var(--bar))] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0 ${wide ? "lg:w-64" : "lg:w-52"}`}
+				>
 					<button
 						type="button"
 						aria-expanded={open}

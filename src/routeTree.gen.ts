@@ -70,6 +70,7 @@ import { Route as FormsIdRouteImport } from './routes/forms.$id'
 import { Route as RecordsIndexRouteImport } from './routes/records.index'
 import { Route as RecordsSplatRouteImport } from './routes/records.$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as AppDocumentsIndexRouteImport } from './routes/app.documents.index'
 import { Route as AppDocumentsSplatRouteImport } from './routes/app.documents.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -377,6 +378,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppDocumentsIndexRoute = AppDocumentsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppDocumentsRoute,
+} as any)
 const AppDocumentsSplatRoute = AppDocumentsSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -446,6 +452,7 @@ export interface FileRoutesByFullPath {
   '/records/': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/app/documents/$': typeof AppDocumentsSplatRoute
+  '/app/documents/': typeof AppDocumentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -486,7 +493,6 @@ export interface FileRoutesByTo {
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
-  '/app/documents': typeof AppDocumentsRouteWithChildren
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/matters': typeof AppMattersRoute
@@ -508,6 +514,7 @@ export interface FileRoutesByTo {
   '/records': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/app/documents/$': typeof AppDocumentsSplatRoute
+  '/app/documents': typeof AppDocumentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -573,6 +580,7 @@ export interface FileRoutesById {
   '/records/': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/app/documents/$': typeof AppDocumentsSplatRoute
+  '/app/documents/': typeof AppDocumentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -639,6 +647,7 @@ export interface FileRouteTypes {
     | '/records/'
     | '/api/auth/$'
     | '/app/documents/$'
+    | '/app/documents/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -679,7 +688,6 @@ export interface FileRouteTypes {
     | '/app/announcements'
     | '/app/billing'
     | '/app/custody'
-    | '/app/documents'
     | '/app/forms'
     | '/app/inbox'
     | '/app/matters'
@@ -701,6 +709,7 @@ export interface FileRouteTypes {
     | '/records'
     | '/api/auth/$'
     | '/app/documents/$'
+    | '/app/documents'
   id:
     | '__root__'
     | '/'
@@ -765,6 +774,7 @@ export interface FileRouteTypes {
     | '/records/'
     | '/api/auth/$'
     | '/app/documents/$'
+    | '/app/documents/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1235,6 +1245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/documents/': {
+      id: '/app/documents/'
+      path: '/'
+      fullPath: '/app/documents/'
+      preLoaderRoute: typeof AppDocumentsIndexRouteImport
+      parentRoute: typeof AppDocumentsRoute
+    }
     '/app/documents/$': {
       id: '/app/documents/$'
       path: '/$'
@@ -1247,10 +1264,12 @@ declare module '@tanstack/react-router' {
 
 interface AppDocumentsRouteChildren {
   AppDocumentsSplatRoute: typeof AppDocumentsSplatRoute
+  AppDocumentsIndexRoute: typeof AppDocumentsIndexRoute
 }
 
 const AppDocumentsRouteChildren: AppDocumentsRouteChildren = {
   AppDocumentsSplatRoute: AppDocumentsSplatRoute,
+  AppDocumentsIndexRoute: AppDocumentsIndexRoute,
 }
 
 const AppDocumentsRouteWithChildren = AppDocumentsRoute._addFileChildren(

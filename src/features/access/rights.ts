@@ -45,7 +45,7 @@ const rights: Record<Action, readonly [Area, string]> = {
 	"mailbox.export": [areas[3], "Export the mailbox"],
 	"correspondence.view": [areas[3], "See mail and calls linked to a record"],
 	"correspondence.manage": [areas[3], "Link mail and log calls"],
-	"documents.view": [areas[4], "Read released documents"],
+	"documents.view": [areas[4], "Read documents (on the board, all of them)"],
 	"documents.correct": [areas[4], "Add documents and versions"],
 	"documents.publish": [areas[4], "Approve and release documents"],
 	"documents.export": [areas[4], "Export the document index"],

@@ -213,7 +213,7 @@ function Entry({
 				</span>
 			)}
 			<Mark size={16} className="shrink-0" aria-hidden />
-			<span className="min-w-0 flex-1 truncate">
+			<span className="min-w-0 flex-1 leading-5 break-words">
 				{node?.name ?? "All documents"}
 			</span>
 			{node && <Inside place={node} />}

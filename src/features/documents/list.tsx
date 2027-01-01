@@ -37,6 +37,11 @@ export function FileMark({ name, size = 16 }: { name: string; size?: number }) {
 	return <Mark size={size} className="shrink-0" aria-hidden />;
 }
 
+/** Who a shared document was shared with, for that person. */
+export const you = (row: LibraryItem) =>
+	row.history.some((release) => release.audience === "household")
+		? "your home"
+		: "you";
 const columns = {
 	name: { label: "Name", hide: "" },
 	kind: { label: "Kind", hide: "@max-xl:hidden" },
@@ -82,7 +87,7 @@ export function Contents({
 	openId?: string;
 }) {
 	const desk = useDesk();
-	const { data, open, drag, name } = desk;
+	const { data, open, drag, name, trail } = desk;
 	const { rights } = data;
 	const [sort, setSort] = useState<{ by: Column; down: boolean }>();
 	const ordered = sort
@@ -304,8 +309,8 @@ export function Contents({
 										{places && (
 											<span className="block pl-6 text-xs text-muted-foreground">
 												{row.shared
-													? "Shared with your home"
-													: name(row.folderId)}
+													? `Shared with ${you(row)}`
+													: trail(row.folderId) || name(null)}
 											</span>
 										)}
 										{note?.(row)}
@@ -321,7 +326,9 @@ export function Contents({
 									<td>
 										<span className="flex items-center gap-1.5">
 											{row.shared ? (
-												<HomeMark word>Your home</HomeMark>
+												<HomeMark word>
+													{you(row) === "you" ? "You" : "Your home"}
+												</HomeMark>
 											) : (
 												<AudienceMark
 													audience={row.audience}

@@ -1,7 +1,7 @@
 // The windows of the library. Each asks for one change.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { at } from "./address";
 import { type Audience, audienceWords } from "./audience";
@@ -47,6 +47,16 @@ function Naming({ title, verb }: { title: string; verb: string }) {
 	const { window, change, close } = useDesk();
 	const [busy, setBusy] = useState(false);
 	const before = window?.kind === "rename" ? window.name : "";
+	const field = useRef<HTMLInputElement>(null);
+	// The ending says what kind of file it is, so typing leaves it alone.
+	const end =
+		window?.kind === "rename" && !window.folder && before.lastIndexOf(".") > 0
+			? before.lastIndexOf(".")
+			: before.length;
+	useEffect(() => {
+		field.current?.focus();
+		field.current?.setSelectionRange(0, end);
+	}, [end]);
 	async function save(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const name = String(new FormData(event.currentTarget).get("name")).trim();
@@ -69,7 +79,7 @@ function Naming({ title, verb }: { title: string; verb: string }) {
 				<label className="block">
 					Name
 					<input
-						autoFocus
+						ref={field}
 						name="name"
 						className="field block w-full"
 						defaultValue={before}
@@ -77,16 +87,6 @@ function Naming({ title, verb }: { title: string; verb: string }) {
 						maxLength={200}
 						pattern="[^\\\/]*\S[^\\\/]*"
 						title="Any name without a slash"
-						// The ending says what kind of file it is, so it stays.
-						onFocus={(event) => {
-							const dot = before.lastIndexOf(".");
-							event.target.setSelectionRange(
-								0,
-								window?.kind === "rename" && !window.folder && dot > 0
-									? dot
-									: before.length,
-							);
-						}}
 					/>
 				</label>
 				<div className="flex justify-end gap-2">

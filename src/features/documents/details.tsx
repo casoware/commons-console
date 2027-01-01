@@ -17,7 +17,7 @@ import type { OpenDocument } from "./browse.server";
 import { useDesk } from "./desk";
 import { findDocumentHomes } from "./documents.functions";
 import { categories, categoryNames } from "./input";
-import { datesOf, FileMark } from "./list";
+import { datesOf, FileMark, you } from "./list";
 import { fileAddress, kindOf, sizeOf } from "./names";
 import { Preview } from "./preview";
 import { button, count, day, plain, primary } from "./styles";
@@ -250,7 +250,7 @@ function Reach({
 				{doc.shared ? (
 					<p className="flex items-center gap-2">
 						<IconHome size={16} className="text-chart-5" aria-hidden />
-						Shared with your home
+						Shared with {you(doc)}
 						{doc.history[0]?.home && `, ${doc.history[0].home}`}
 					</p>
 				) : (
@@ -319,7 +319,10 @@ function Reach({
 					);
 				})}
 			</fieldset>
-			<p>{audienceWords[doc.audience].who}.</p>
+			<p>
+				{audienceWords[doc.audience].who}
+				{doc.homes > 0 && ", and the homes below"}.
+			</p>
 			{differs && (
 				<p className="text-muted-foreground">
 					Not the same as its folder, which is {audienceWords[folder].name}.
@@ -335,10 +338,9 @@ function Reach({
 			{before.length > 0 && (
 				<div className="rounded-lg bg-muted px-3 py-2">
 					<p>
-						Version {doc.version} is only for the board.{" "}
-						{[...new Set(before.map(readers))].join(", ")} still{" "}
-						{before.length === 1 ? "opens" : "open"} version{" "}
-						{Math.max(...before.map((release) => release.version))}.
+						Version {doc.version} is only for the board. Version{" "}
+						{Math.max(...before.map((release) => release.version))} stays open
+						to {[...new Set(before.map(readers))].join(", ")}.
 					</p>
 					{doc.canPublish && (
 						<button

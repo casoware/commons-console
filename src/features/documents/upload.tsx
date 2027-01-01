@@ -170,7 +170,7 @@ export function useUploads(refresh: () => Promise<void>) {
 }
 type Uploads = ReturnType<typeof useUploads>;
 
-/** How the files are doing, over the corner of the page. */
+/** How the files are doing, in the corner where no message covers it. */
 export function UploadPanel({
 	uploads: { entries, again, skip, clear },
 	name,
@@ -194,7 +194,7 @@ export function UploadPanel({
 	return (
 		<section
 			aria-label="Uploads"
-			className="fixed right-3 bottom-3 z-20 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border bg-card text-sm shadow-lg"
+			className="absolute bottom-0 left-3 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border bg-card text-sm shadow-lg"
 		>
 			<header className="flex items-center gap-2 border-b py-1 pr-1 pl-3">
 				<p className="mr-auto font-medium" role="status">

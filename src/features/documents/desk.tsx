@@ -98,6 +98,13 @@ export function useLibrary(
 		settle(shareDocument({ data: input }), done);
 	const name = (id: string | null) =>
 		data?.tree.find((place) => place.id === id)?.name ?? "All documents";
+	/** The folder with those above it. */
+	const trail = (id: string | null): string => {
+		const place = data?.tree.find((one) => one.id === id);
+		if (!place) return "";
+		const above = trail(place.parentId);
+		return above ? `${above} / ${place.name}` : place.name;
+	};
 	async function move(load: Load, to: string | null) {
 		const folders = load.folders.filter((row) => row.parentId !== to);
 		const documents = load.documents.filter((row) => row.folderId !== to);
@@ -155,6 +162,7 @@ export function useLibrary(
 		share,
 		move,
 		name,
+		trail,
 	};
 }
 export type Desk = Omit<ReturnType<typeof useLibrary>, "data"> & {

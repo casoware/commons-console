@@ -615,7 +615,7 @@ function Fields({
 						set={(categories) => set({ ...row, categories })}
 					/>
 					<CountField
-						label="How many of each"
+						label="How many in each folder"
 						value={row.count}
 						set={(count) => set({ ...row, count })}
 					/>
