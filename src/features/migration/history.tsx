@@ -183,7 +183,7 @@ export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 						})}
 					</div>
 					{older.length > 0 && (
-						<div className="border-l-4 border-primary pl-3">
+						<div className="border-l-4 border-l-warning pl-3">
 							<p>
 								Older than the cutover of {basis.cutover}:{" "}
 								{older.map((b) => `${b.account} ${b.name}`).join(", ")}. Money

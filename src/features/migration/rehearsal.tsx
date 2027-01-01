@@ -128,7 +128,7 @@ export function Rehearsal({
 				</ul>
 			)}
 			{warnings.length > 0 && (
-				<div className="border-l-4 border-primary pl-3">
+				<div className="border-l-4 border-l-warning pl-3">
 					<h4 className="font-medium">Points to check</h4>
 					<ul className="list-disc pl-5">
 						{warnings.map((point) => (
