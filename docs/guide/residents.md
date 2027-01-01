@@ -8,8 +8,8 @@ Anybody with an account. Balances and invoices appear after your invitation to a
 
 ## Claim your home
 
-1. Follow the email to set a password and an authenticator.
-2. Open **My homes** and press **Claim invitation**.
+1. Open the link in the invitation. Your email address is filled in. Press **Continue**, then **Email me a sign-in link** or **Email me a 6-digit code**. You need no password.
+2. In **My homes**, press **Claim invitation**.
 3. Wait for an officer to approve the claim.
 
 ## See what you owe and pay
@@ -30,7 +30,13 @@ Anybody with an account. Balances and invoices appear after your invitation to a
 
 ## Ask for something
 
-Use **Forms and submission status** to send a request and follow it. **Published records**, **Meetings** and **Messages and notifications** are linked from the same page. **Account security** signs out other devices and replaces recovery codes.
+Use **Forms and submission status** to send a request and follow it. **Published records**, **Meetings** and **Messages and notifications** are linked from the same page.
+
+## Your account
+
+Sign in any time with your email address and a new link or code. Under **Account security** you can add a password or an authenticator app, link Google or Facebook if the association offers them, change your email address and sign out other devices.
+
+Before you vote online, set up automatic payments or change how you sign in, you may be asked for a code sent to your email. If you take on an office, the next page asks you to set up an authenticator app. [More about sign-in and lost phones](../ACCOUNT-RECOVERY.md).
 
 ## Limits
 

@@ -14,7 +14,7 @@ printf '%s' '{"name":"Test account","email":"preview@example.test"}' |
   preview_compose exec -T app node .output/provision-account.mjs
 ```
 
-The optional email overlay captures setup mail in a local Mailpit inbox. Keep it private. Anyone who reads it can use the setup links. Open [the inbox](http://127.0.0.1:8025) and follow the setup link. Set a password, sign in at [the preview](http://127.0.0.1:3000) and enroll an authenticator. Keep both ports on loopback or use a private tunnel.
+The optional email overlay captures setup mail in a local Mailpit inbox. Keep it private. Anyone who reads it can use the setup links. Open [the inbox](http://127.0.0.1:8025) and follow the setup link. Set a password, sign in at [the preview](http://127.0.0.1:3000) and, as the administrator, enroll an authenticator. Keep both ports on loopback or use a private tunnel.
 
 The app and PostgreSQL keep data in separate named volumes. The app migrates both schemas and processes jobs in the same Node process. The preview has no seeded login. To run without email capture, omit `-f compose.email.yaml` and skip the provisioning command.
 

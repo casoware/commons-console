@@ -23,11 +23,11 @@ Only one person can ever be nominated, even if the mail fails. To send the setup
 
 1. Open the link in the email within 30 minutes.
 2. Set a password of at least 12 characters.
-3. Sign in. Add the setup key to an authenticator app on your phone or computer.
+3. Sign in with the address and the password. Scan the QR code with an authenticator app on your phone, or enter the setup key.
 4. Save the recovery codes somewhere else. Each works once.
 5. Enter the six-digit code.
 
-Every account signs in this way. If somebody forgets a password, **Forgot password?** sends a new link and keeps the authenticator. If somebody loses the authenticator and the codes, a [named custodian](ACCOUNT-RECOVERY.md) has to approve the recovery, so appoint one early.
+Everybody with an office or a right beyond their own home needs the authenticator. Residents sign in with a link or a code sent by email and need neither a password nor an authenticator. See [sign-in and account recovery](ACCOUNT-RECOVERY.md) for lost passwords and phones. One kind of recovery needs a named custodian, so appoint one early.
 
 ## 3. Accept administration
 
@@ -66,9 +66,16 @@ The menu shows only the areas you have a grant for. These are the usual first gr
 | Documents | `documents · correct` to upload, `documents · publish` to release, `documents · view` to read releases |
 | Website and forms | `site · publish`, `forms · manage`, `forms · review` |
 
-An accountant can be given a read-only view with the accountant role.
+### People without a home
 
-To give other people an account who have no home to claim, such as a bookkeeper, repeat step 1 without `"administrator"`.
+Use **Invite a person without a home** for an accountant, a manager or an attorney.
+
+1. Enter the name and email address.
+2. Choose **Accountant** and what the person may see, or a position. Create the position and grant it actions first, for example *Manager*.
+3. Set the end. The access stops then.
+4. Press **Send invitation**. The person signs in with a link or code sent to that address and sets up an authenticator before anything opens.
+
+Until the first sign-in, the person is listed under **Not signed in yet**, where you can send the invitation again.
 
 ## 6. Open the public site
 
@@ -79,7 +86,7 @@ The website, public forms, public meetings and **Public records** stay closed to
 1. [Add properties and people](guide/properties.md), or [bring them in from old records](guide/handover.md#bring-in-old-records).
 2. Record who owns and who lives in each home.
 3. On a property, press **Invite resident** for a person with an email address, and set when the invitation expires.
-4. The resident sets up the account from the email, signs in and presses **Claim invitation** in **My homes**.
+4. The resident opens the email, signs in with a link or code sent to the same address and presses **Claim invitation** in **My homes**.
 5. Somebody with approval rights, other than the claimant, presses **Approve access**.
 
 Approval gives the person the standard rights for that home:
