@@ -1,3 +1,4 @@
+import { fileDelivery } from "@formless63/file-delivery";
 import { and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
@@ -110,9 +111,12 @@ export async function downloadReport({ request }: { request: Request }) {
 		return new Response(new Uint8Array(bytes), {
 			headers: {
 				...headers,
-				"Content-Type":
-					format === "csv" ? "text/csv;charset=utf-8" : "application/pdf",
-				"Content-Disposition": `attachment; filename="${category}-${data.filters.to}.${format}"`,
+				...fileDelivery({
+					contentType:
+						format === "csv" ? "text/csv;charset=utf-8" : "application/pdf",
+					filename: `${category}-${data.filters.to}.${format}`,
+					download: true,
+				}).headers,
 			},
 		});
 	} catch {

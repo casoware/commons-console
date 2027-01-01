@@ -1,3 +1,4 @@
+import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
@@ -223,8 +224,10 @@ export async function downloadBilling({ request }: { request: Request }) {
 		return new Response(Buffer.from(bytes), {
 			headers: {
 				...headers,
-				"Content-Type": "application/pdf",
-				"Content-Disposition": `inline; filename="${input.type}-${input.id}.pdf"`,
+				...fileDelivery({
+					contentType: "application/pdf",
+					filename: `${input.type}-${input.id}.pdf`,
+				}).headers,
 			},
 		});
 	} catch {

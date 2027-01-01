@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
@@ -89,8 +90,11 @@ export async function handleStatement({ request }: { request: Request }) {
 				return new Response(bytes, {
 					headers: {
 						...headers,
-						"Content-Type": "application/octet-stream",
-						"Content-Disposition": `attachment; filename="statement-${id}.${record.format}"`,
+						...fileDelivery({
+							contentType: "application/octet-stream",
+							filename: `statement-${id}.${record.format}`,
+							download: true,
+						}).headers,
 					},
 				});
 			} finally {

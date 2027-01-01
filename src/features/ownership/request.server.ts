@@ -1,3 +1,4 @@
+import { fileDelivery } from "@formless63/file-delivery";
 import {
 	getRequestHeaders,
 	setResponseHeader,
@@ -102,8 +103,11 @@ export async function downloadOwnership({ request }: { request: Request }) {
 		return new Response(file, {
 			headers: {
 				...headers,
-				"Content-Type": "text/csv; charset=utf-8",
-				"Content-Disposition": 'attachment; filename="ownership.csv"',
+				...fileDelivery({
+					contentType: "text/csv; charset=utf-8",
+					filename: "ownership.csv",
+					download: true,
+				}).headers,
 			},
 		});
 	} catch {
