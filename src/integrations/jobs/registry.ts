@@ -1,5 +1,6 @@
 import type { PgBoss } from "pg-boss";
 import type { z } from "zod";
+import { accountEmail } from "../../features/account/mail.server";
 import { feedSync } from "../../features/accounting/feed-job.server";
 import { billingSend } from "../../features/billing/jobs.server";
 import { communicationJobs } from "../../features/communications/jobs.server";
@@ -20,6 +21,7 @@ import { handleStarterEcho, starterEchoPayload } from "./tasks/starter-echo";
 import { defineJob } from "./types";
 
 export const jobRegistry = {
+	"account.email": accountEmail,
 	"payments.event": paymentEvent,
 	"billing.schedule": billingSchedule,
 	"billing.send": billingSend,
@@ -62,6 +64,7 @@ export function parseJobPayload<TName extends JobName>(
 
 // Other registered jobs are consumed only by the standalone integration fixtures.
 export const applicationQueues = [
+	"account.email",
 	"payments.event",
 	"billing.schedule",
 	"billing.send",

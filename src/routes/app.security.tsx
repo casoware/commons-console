@@ -1,16 +1,25 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { getAccountSettings } from "#/features/account/account.functions";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { type FormEvent, type ReactNode, useState } from "react";
+import {
+	changeAccount,
+	getAccountSettings,
+} from "#/features/account/account.functions";
+import { confirmed } from "#/features/account/confirm";
 import { RecoveryPanel } from "#/features/account/recovery";
 import { readRecovery } from "#/features/account/recovery.functions";
 import {
+	AuthenticatorKey,
 	button,
 	input,
 	ProviderButton,
 	RecoveryCodes,
+	secondary,
 } from "#/features/account/security";
 import { authClient } from "#/lib/auth-client";
+
 export const Route = createFileRoute("/app/security")({
+	validateSearch: (search: Record<string, unknown>): { error?: string } =>
+		search.error ? { error: "link" } : {},
 	loader: async () => ({
 		...(await getAccountSettings()),
 		recovery: await readRecovery(),
@@ -19,114 +28,551 @@ export const Route = createFileRoute("/app/security")({
 	preload: false,
 	component: Security,
 });
+const names = { google: "Google", facebook: "Facebook" };
+const label = "block text-sm font-medium";
+const failed = "Could not save. Refresh and try again.";
+const times = new Intl.DateTimeFormat("en-US", {
+	dateStyle: "medium",
+	timeStyle: "short",
+});
+// Enough to tell a phone from a laptop.
+function device(agent: string | null) {
+	const find = (list: [RegExp, string][]) =>
+		list.find(([pattern]) => pattern.test(agent ?? ""))?.[1];
+	const browser = find([
+		[/Edg/, "Edge"],
+		[/OPR/, "Opera"],
+		[/Firefox|FxiOS/, "Firefox"],
+		[/Chrome|CriOS/, "Chrome"],
+		[/Safari/, "Safari"],
+	]);
+	const system = find([
+		[/iPhone/, "iPhone"],
+		[/iPad/, "iPad"],
+		[/Android/, "Android"],
+		[/Windows/, "Windows"],
+		[/Mac OS/, "Mac"],
+		[/CrOS/, "Chromebook"],
+		[/Linux/, "Linux"],
+	]);
+	return [browser, system].filter(Boolean).join(" on ") || "Unknown device";
+}
+type Change = Parameters<typeof changeAccount>[0]["data"];
+type Panel =
+	| "email"
+	| "address code"
+	| "password"
+	| "set up"
+	| "replace"
+	| "scan"
+	| "codes";
+
 function Security() {
-	const { providers, otherSessions, recovery } = Route.useLoaderData();
-	const [codes, setCodes] = useState<string[]>([]);
-	const [other, setOther] = useState(otherSessions);
-	const [message, setMessage] = useState("");
+	const data = Route.useLoaderData();
+	const { error } = Route.useSearch();
+	const router = useRouter();
+	const [open, setOpen] = useState<Panel | null>(null);
+	const [message, setMessage] = useState(
+		error ? "Could not link this account. Use one with the same email." : "",
+	);
 	const [busy, setBusy] = useState(false);
+	const [sure, setSure] = useState("");
+	const [address, setAddress] = useState("");
+	const [proof, setProof] = useState<"authenticator" | "recovery" | "email">(
+		"authenticator",
+	);
+	const [uri, setUri] = useState("");
+	const [codes, setCodes] = useState<string[]>([]);
+
+	/** Work returns a refusal to show, or nothing once it is done. */
+	async function run(work: () => Promise<string | undefined>, done = "") {
+		if (busy) return;
+		setBusy(true);
+		setMessage("");
+		try {
+			const refusal = await work();
+			setMessage(refusal ?? done);
+			if (!refusal) {
+				setSure("");
+				await router.invalidate();
+			}
+		} catch {
+			setMessage(failed);
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function save(change: Change) {
+		const result = await confirmed(() => changeAccount({ data: change }));
+		return result.ok ? undefined : (result.message ?? failed);
+	}
+	const form =
+		(work: (values: (name: string) => string) => void) =>
+		(event: FormEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			const values = new FormData(event.currentTarget);
+			work((name) => String(values.get(name) ?? ""));
+		};
+	function show(panel: Panel) {
+		setMessage("");
+		setCodes([]);
+		setOpen(open === panel ? null : panel);
+	}
+	const toggle = (panel: Panel, text: string) => (
+		<button
+			type="button"
+			className={secondary}
+			aria-expanded={open === panel}
+			onClick={() => show(panel)}
+		>
+			{open === panel ? "Cancel" : text}
+		</button>
+	);
+	// A second press confirms, as elsewhere in the application.
+	const remove = (id: string, text: string, change: Change, done: string) => (
+		<button
+			type="button"
+			className={secondary}
+			disabled={busy}
+			onClick={() =>
+				sure === id ? run(() => save(change), done) : setSure(id)
+			}
+		>
+			{sure === id ? `Confirm: ${text.toLowerCase()}` : text}
+		</button>
+	);
+	const passwordField = (
+		<label className={label}>
+			Current password
+			<input
+				className={input}
+				type="password"
+				name="password"
+				required
+				maxLength={128}
+				autoComplete="current-password"
+			/>
+		</label>
+	);
+	const codeField = (text: string, digits = true) => (
+		<label className={label}>
+			{text}
+			<input
+				className={input}
+				name="code"
+				required
+				autoComplete="one-time-code"
+				inputMode={digits ? "numeric" : "text"}
+				pattern={digits ? "\\s*[0-9]{6}\\s*" : undefined}
+			/>
+		</label>
+	);
+	const submit = (text: string) => (
+		<button type="submit" className={button} disabled={busy}>
+			{text}
+		</button>
+	);
+
 	return (
 		<section className="max-w-lg space-y-6">
 			<h1 className="text-2xl font-semibold">Account security</h1>
-			<section className="space-y-3">
-				<h2 className="font-medium">Signed-in devices</h2>
-				<p className="text-sm">
-					{other === 0
-						? "This is your only session."
-						: `You have ${other} other ${other === 1 ? "session" : "sessions"}.`}
+			<output
+				aria-live="polite"
+				className="sticky top-2 z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
+			>
+				{message}
+			</output>
+
+			<Block title="Email address">
+				<p className="break-words text-sm">
+					{data.email} · links and codes go here
 				</p>
-				{other > 0 && (
-					<button
-						type="button"
-						className={button}
-						onClick={async () => {
-							const result = await authClient.revokeOtherSessions();
-							if (result.error)
-								setMessage("Could not sign out other sessions.");
-							else {
-								setOther(0);
-								setMessage("Signed out everywhere else.");
-							}
-						}}
+				{toggle("email", "Change email address")}
+				{open === "email" && (
+					<form
+						className="space-y-3"
+						onSubmit={form((value) =>
+							run(async () => {
+								const newEmail = value("email").trim();
+								const { error } = await confirmed(() =>
+									authClient.emailOtp.requestEmailChange({ newEmail }),
+								);
+								if (error) return error.message ?? failed;
+								setAddress(newEmail);
+								setOpen("address code");
+							}),
+						)}
 					>
-						Sign out other sessions
-					</button>
+						<label className={label}>
+							New email address
+							<input
+								className={input}
+								type="email"
+								name="email"
+								required
+								autoComplete="email"
+							/>
+						</label>
+						{submit("Send a code to it")}
+					</form>
 				)}
-			</section>
-			{providers.length > 0 && (
-				<section className="space-y-3 border-t pt-5">
-					<h2 className="font-medium">Linked sign-in methods</h2>
-					<p className="text-sm">
-						Use an account with the same email address. Your second factor
-						remains required.
-					</p>
-					{providers.map(({ provider, linked }) =>
-						linked ? (
-							<p key={provider}>
-								{provider === "google" ? "Google" : "Facebook"} linked
-							</p>
-						) : (
+				{open === "address code" && (
+					<form
+						className="space-y-3"
+						onSubmit={form((value) =>
+							run(async () => {
+								const { error } = await confirmed(() =>
+									authClient.emailOtp.changeEmail({
+										newEmail: address,
+										otp: value("code").trim(),
+									}),
+								);
+								if (error) return "Check the code and try again.";
+								setOpen(null);
+							}, "Your email address is changed. Other devices are signed out."),
+						)}
+					>
+						<p className="break-words text-sm">
+							If {address} can be used, a code is on its way to it.
+						</p>
+						{codeField("Six-digit code")}
+						{submit("Change email address")}
+					</form>
+				)}
+			</Block>
+
+			<Block title="Password">
+				<p className="text-sm">
+					{data.password
+						? "You have a password."
+						: "You sign in without a password."}
+				</p>
+				<div className="flex flex-wrap gap-4">
+					{toggle(
+						"password",
+						data.password ? "Change password" : "Add a password",
+					)}
+					{data.password &&
+						remove(
+							"password",
+							"Remove password",
+							{ action: "remove method", method: "credential" },
+							"Your password is removed.",
+						)}
+				</div>
+				{open === "password" && (
+					<form
+						className="space-y-3"
+						onSubmit={form((value) =>
+							run(async () => {
+								if (value("new") !== value("repeat"))
+									return "Passwords must match.";
+								const refusal = await save({
+									action: "password",
+									password: value("new"),
+								});
+								if (!refusal) setOpen(null);
+								return refusal;
+							}, "Your password is saved. Other devices are signed out."),
+						)}
+					>
+						<input
+							type="email"
+							autoComplete="username"
+							value={data.email}
+							readOnly
+							hidden
+						/>
+						{(["new", "repeat"] as const).map((name) => (
+							<label key={name} className={label}>
+								{name === "new"
+									? "New password · at least 12 characters"
+									: "Repeat the new password"}
+								<input
+									className={input}
+									type="password"
+									name={name}
+									required
+									minLength={12}
+									maxLength={128}
+									autoComplete="new-password"
+								/>
+							</label>
+						))}
+						{submit("Save password")}
+					</form>
+				)}
+			</Block>
+
+			{(data.providers.length > 0 || data.linked.length > 0) && (
+				<Block title="Google and Facebook">
+					{data.linked.map((provider) => (
+						<div
+							key={provider}
+							className="flex flex-wrap justify-between gap-3 text-sm"
+						>
+							<span>{names[provider]} linked</span>
+							{remove(
+								provider,
+								`Remove ${names[provider]}`,
+								{ action: "remove method", method: provider },
+								`${names[provider]} is removed.`,
+							)}
+						</div>
+					))}
+					{data.providers
+						.filter((provider) => !data.linked.includes(provider))
+						.map((provider) => (
 							<ProviderButton
 								link
 								key={provider}
 								provider={provider}
-								onClick={async () => {
-									const result = await authClient.linkSocial({
-										provider,
-										callbackURL: "/app/security",
-										errorCallbackURL: "/?error=link",
-									});
-									if (result.error) setMessage("Could not link this account.");
-								}}
+								onClick={() =>
+									run(async () => {
+										const { error } = await confirmed(() =>
+											authClient.linkSocial({
+												provider,
+												callbackURL: "/app/security",
+												errorCallbackURL: "/app/security?error=link",
+											}),
+										);
+										return error ? "Could not link this account." : undefined;
+									})
+								}
 							/>
-						),
-					)}
-				</section>
+						))}
+					<p className="text-sm text-muted-foreground">
+						Use an account with the same email address.
+					</p>
+				</Block>
 			)}
-			<form
-				className="space-y-3 border-t pt-5"
-				onSubmit={async (event) => {
-					event.preventDefault();
-					const form = event.currentTarget;
-					const password = String(new FormData(form).get("password") ?? "");
-					form.reset();
-					setBusy(true);
-					try {
-						const result = await authClient.twoFactor.generateBackupCodes({
-							password,
-						});
-						if (result.error) {
-							setMessage("Check your password and try again.");
-							return;
-						}
-						setMessage("");
-						setCodes(result.data.backupCodes);
-					} finally {
-						setBusy(false);
-					}
-				}}
-			>
-				<h2 className="font-medium">Recovery codes</h2>
+
+			<Block title="Authenticator app">
 				<p className="text-sm">
-					Replacing your codes immediately invalidates all previous codes.
+					{data.authenticator
+						? "Your authenticator is set up."
+						: "Not set up. With one, signing in with your password also asks for a code from your phone."}
+					{data.required && " Your role in the association requires it."}
 				</p>
-				<label className="block text-sm font-medium">
-					Current password
-					<input
-						className={input}
-						type="password"
-						name="password"
-						required
-						autoComplete="current-password"
-					/>
-				</label>
-				<button disabled={busy} type="submit" className={button}>
-					Replace recovery codes
-				</button>
-				{codes.length > 0 && <RecoveryCodes codes={codes} />}
-			</form>
-			<p role="status">{message}</p>
-			<RecoveryPanel options={recovery} />
+				{data.authenticator ? (
+					<div className="flex flex-wrap gap-4">
+						{toggle("replace", "Replace authenticator")}
+						{toggle("codes", "Replace recovery codes")}
+						{!data.required &&
+							remove(
+								"authenticator",
+								"Remove authenticator",
+								{ action: "remove authenticator" },
+								"Your authenticator is removed.",
+							)}
+					</div>
+				) : (
+					toggle("set up", "Set up an authenticator")
+				)}
+				{open === "set up" && (
+					<form
+						className="space-y-3"
+						onSubmit={form((value) =>
+							run(async () => {
+								const password = value("password") || undefined;
+								const { data: started, error } = await confirmed(() =>
+									authClient.twoFactor.enable({ password }),
+								);
+								if (error || started?.method !== "totp")
+									return data.password
+										? "Check your password and try again."
+										: failed;
+								setUri(started.totpURI);
+								setCodes(started.backupCodes);
+								setOpen("scan");
+							}),
+						)}
+					>
+						{data.password && passwordField}
+						{submit("Show the QR code")}
+					</form>
+				)}
+				{open === "replace" && (
+					<form
+						className="space-y-3"
+						onSubmit={form((value) =>
+							run(async () => {
+								const result = await confirmed(() =>
+									changeAccount({
+										data: {
+											action: "replace authenticator",
+											proof:
+												proof === "email"
+													? {
+															kind: proof,
+															password: value("password") || undefined,
+														}
+													: { kind: proof, code: value("code") },
+										},
+									}),
+								);
+								if (!result.ok || !result.uri) return result.message ?? failed;
+								setUri(result.uri);
+								setOpen("scan");
+							}),
+						)}
+					>
+						<label className={label}>
+							Confirm with
+							<select
+								className={input}
+								value={proof}
+								onChange={(e) => setProof(e.target.value as typeof proof)}
+							>
+								<option value="authenticator">My current authenticator</option>
+								<option value="recovery">A recovery code</option>
+								<option value="email">
+									{data.password
+										? "An emailed code and my password"
+										: "An emailed code"}
+								</option>
+							</select>
+						</label>
+						{proof === "email"
+							? data.password && passwordField
+							: codeField(
+									proof === "recovery"
+										? "Recovery code"
+										: "Six-digit authenticator code",
+									proof !== "recovery",
+								)}
+						{submit("Show the new QR code")}
+					</form>
+				)}
+				{open === "scan" && (
+					<form
+						className="space-y-4 text-sm"
+						onSubmit={form((value) =>
+							run(async () => {
+								const code = value("code").trim();
+								if (codes.length) {
+									const { error } = await authClient.twoFactor.verifyTotp({
+										code,
+									});
+									if (error) return "Check the code and try again.";
+								} else {
+									const result = await confirmed(() =>
+										changeAccount({
+											data: { action: "finish replacement", code },
+										}),
+									);
+									if (!result.ok) return result.message ?? failed;
+									setCodes(result.codes ?? []);
+								}
+								setUri("");
+								setOpen(null);
+							}, "Your authenticator is set up. Save your recovery codes."),
+						)}
+					>
+						<AuthenticatorKey uri={uri} />
+						{codeField("Six-digit code from the new entry")}
+						<div className="flex flex-wrap items-center gap-4">
+							{submit("Verify code")}
+							<button
+								type="button"
+								className={secondary}
+								onClick={() => {
+									setUri("");
+									setCodes([]);
+									setOpen(null);
+								}}
+							>
+								Cancel
+							</button>
+						</div>
+					</form>
+				)}
+				{open === "codes" && (
+					<form
+						className="space-y-3"
+						onSubmit={form((value) =>
+							run(async () => {
+								const password = value("password") || undefined;
+								const { data: fresh, error } = await confirmed(() =>
+									authClient.twoFactor.generateBackupCodes({ password }),
+								);
+								if (error || !fresh)
+									return data.password
+										? "Check your password and try again."
+										: failed;
+								setCodes(fresh.backupCodes);
+								setOpen(null);
+							}, "Your previous recovery codes no longer work."),
+						)}
+					>
+						{data.password && passwordField}
+						{submit("Replace recovery codes")}
+					</form>
+				)}
+				{codes.length > 0 && open === null && <RecoveryCodes codes={codes} />}
+			</Block>
+
+			<Block title="Signed-in devices">
+				<ul className="divide-y text-sm">
+					{data.sessions.map((session) => (
+						<li
+							key={session.id}
+							className="flex flex-wrap items-center justify-between gap-3 py-2"
+						>
+							<span>
+								{device(session.device)}
+								<span
+									className="block text-xs text-muted-foreground"
+									suppressHydrationWarning
+								>
+									{session.current
+										? "This device"
+										: `Signed in ${times.format(session.startedAt)}`}
+								</span>
+							</span>
+							{!session.current && (
+								<button
+									type="button"
+									className={secondary}
+									disabled={busy}
+									onClick={() =>
+										run(
+											() => save({ action: "sign out", id: session.id }),
+											"Signed out that device.",
+										)
+									}
+								>
+									Sign out
+								</button>
+							)}
+						</li>
+					))}
+				</ul>
+				{data.sessions.length > 1 && (
+					<button
+						type="button"
+						className={button}
+						disabled={busy}
+						onClick={() =>
+							run(
+								() => save({ action: "sign out", id: null }),
+								"Signed out everywhere else.",
+							)
+						}
+					>
+						Sign out all other devices
+					</button>
+				)}
+			</Block>
+			<RecoveryPanel options={data.recovery} />
+		</section>
+	);
+}
+function Block({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<section className="space-y-3 border-t pt-5">
+			<h2 className="font-medium">{title}</h2>
+			{children}
 		</section>
 	);
 }

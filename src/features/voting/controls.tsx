@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { confirmed } from "../account/confirm";
 import { local } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
 import { type Input, input } from "./model";
@@ -65,7 +66,7 @@ export function Save({
 						);
 						return;
 					}
-					const saved = await updateVote({ data });
+					const saved = await confirmed(() => updateVote({ data }));
 					if (!saved.ok) {
 						setError(
 							saved.message ??

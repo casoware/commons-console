@@ -6,10 +6,34 @@ export type Actor = JobActor & { sessionId: string };
 export type Scope =
 	{ propertyId: string | SQLWrapper } | { mailboxId: string | SQLWrapper };
 
+// Accounts that hold an office or any authority beyond a home need a second
+// factor. Everything `assigned` accepts from a role other than owner or
+// resident has to be covered here.
+export function elevated(userId: string | SQLWrapper) {
+	const current = (alias: string) =>
+		sql.raw(
+			`${alias}.revoked_at is null and ${alias}.starts_at<=statement_timestamp() and (${alias}.ends_at is null or ${alias}.ends_at>statement_timestamp())`,
+		);
+	return sql<boolean>`(exists(select 1 from access_grant held where held.user_id=${userId} and held.role not in ('owner','resident') and ${current("held")})
+ or exists(select 1 from office_term seat where seat.user_id=${userId} and ${current("seat")})
+ or exists(select 1 from delegation deputy join office_term source on source.id=deputy.term_id
+ where deputy.user_id=${userId} and ${current("deputy")} and ${current("source")})
+ or exists(select 1 from association nominee where nominee.administrator_id=${userId} and nominee.accepted_at is null))`;
+}
+// The account can use what it holds: a verified address and, with authority
+// beyond a home, an authenticator.
+export function enrolled(userId: string | SQLWrapper) {
+	return sql<boolean>`exists(select 1 from "user" holder where holder.id=${userId} and holder.email_verified
+ and (holder.two_factor_enabled or not ${elevated(userId)}))`;
+}
+
+// Residents need a session. Everybody with more authority needs one that
+// passed a second factor. Evaluated with each statement, so a new office or
+// grant closes sessions that never showed one.
 export function signedIn(actor: Actor) {
 	return sql<boolean>`exists(select 1 from "session" s join "user" u on u.id=s.user_id
  where s.id=${actor.sessionId} and s.user_id=${actor.userId} and s.expires_at>statement_timestamp()
- and s.factor_verified and u.email_verified and u.two_factor_enabled)`;
+ and u.email_verified and ((s.factor_verified and u.two_factor_enabled) or not ${elevated(actor.userId)}))`;
 }
 export function verified(actor: Actor) {
 	return sql<boolean>`(${signedIn(actor)} and
@@ -59,7 +83,7 @@ export function can(actor: Actor, action: string, scope?: Scope) {
 // Queue handlers re-evaluate the stored actor and office at execution time.
 // Do not use this in HTTP handlers. They also need the exact verified session.
 export function canQueued(actor: JobActor, action: string, scope?: Scope) {
-	return sql<boolean>`(exists(select 1 from "user" u where u.id=${actor.userId} and u.email_verified and u.two_factor_enabled) and ${permitted(actor, action, scope)})`;
+	return sql<boolean>`(${enrolled(actor.userId)} and ${permitted(actor, action, scope)})`;
 }
 
 export function publicSiteEnabled() {

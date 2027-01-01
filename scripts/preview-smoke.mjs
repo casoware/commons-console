@@ -205,6 +205,15 @@ async function verifyAccount() {
 		await auth("sign-in/email", { email, password });
 		if ((await auth("get-session"))?.user?.twoFactorEnabled !== false)
 			throw new Error("Expected pending enrollment");
+		// Changing how an account signs in needs more than its password.
+		await auth("email-otp/send-verification-otp", { email, type: "sign-in" });
+		const message = await captured(inbox, (item) =>
+			item.Subject.startsWith("Your sign-in code"),
+		);
+		await auth("sign-in/email-otp", {
+			email,
+			otp: message.Text.match(/\b\d{6}\b/)?.[0],
+		});
 		const { totpURI, backupCodes } = await auth("two-factor/enable", {
 			password,
 		});

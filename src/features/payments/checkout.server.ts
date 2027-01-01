@@ -5,6 +5,8 @@ import { propertyRelationships as holders, invoices } from "#/db/schema";
 import { env } from "#/env";
 import { StripeProviderRejection } from "#/integrations/stripe/transport.server";
 import { type Actor, verified } from "../access/access-sql.server";
+import { confirmFirst } from "../account/step-up";
+import { hasConfirmed } from "../account/step-up.server";
 import {
 	balances,
 	lockBilling,
@@ -113,6 +115,9 @@ export async function checkout(
 	dispatch = checkoutDispatch,
 ) {
 	const attempt = await db.transaction(async (tx) => {
+		// Automatic payments keep a payment method for later.
+		if (input.terms)
+			requireBilling(await hasConfirmed(tx, actor), confirmFirst);
 		const { today } = await lockBilling(tx, verified(actor));
 		const { bill, remaining, pending, holder, settings } = await quoteInvoice(
 			tx,

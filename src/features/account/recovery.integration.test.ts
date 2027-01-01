@@ -202,7 +202,12 @@ it("binds one recovery to the original factor, approved evidence, current named 
 				.from(s.session)
 				.where(eq(s.session.id, target.sessionId)),
 		).toHaveLength(0);
-		// Both password and social sign-ins start with an unverified session.
+		// With authority, every sign-in starts with an unverified session.
+		await db.insert(s.accessGrants).values({
+			userId: target.userId,
+			role: "accountant",
+			action: "accounting.view",
+		});
 		await db.insert(s.session).values({
 			id: target.sessionId,
 			userId: target.userId,

@@ -10,6 +10,7 @@ import { ThemeSelector } from "#/components/theme-selector";
 import { accessContext } from "#/features/access/access.functions";
 import { OfficeSelector } from "#/features/access/selector";
 import { getCurrentUser } from "#/features/account/account.functions";
+import { ConfirmDialog } from "#/features/account/confirm";
 import { associationStatus } from "#/features/association/association.functions";
 import { navigationFor } from "#/features/navigation";
 import { authClient } from "#/lib/auth-client";
@@ -138,6 +139,7 @@ function AppShell() {
 					<Outlet />
 				</main>
 			</div>
+			<ConfirmDialog email={user.email} authenticator={user.authenticator} />
 		</div>
 	);
 }

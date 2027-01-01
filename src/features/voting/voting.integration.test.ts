@@ -6,6 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { env } from "#/env";
+import { confirmFirst } from "../account/step-up";
 import { feed, update as send } from "../communications/notices.server";
 import {
 	update as meetingChange,
@@ -46,6 +47,7 @@ describe("single exercise across recorded channels", () => {
 				token: randomUUID(),
 				expiresAt: new Date(future(15)),
 				factorVerified: true,
+				verifiedAt: new Date(),
 			});
 		}
 		await db.insert(s.association).values({
@@ -289,6 +291,17 @@ describe("single exercise across recorded channels", () => {
 			note: "",
 		};
 		await expect(change(db, second, cast)).rejects.toThrow();
+		// An open session alone is not enough to vote.
+		const confirmedAt = (at: Date | null) =>
+			db
+				.update(s.session)
+				.set({ verifiedAt: at })
+				.where(eq(s.session.id, first.sessionId));
+		for (const at of [null, new Date(Date.now() - 11 * 60000)]) {
+			await confirmedAt(at);
+			await expect(change(db, first, cast)).rejects.toThrow(confirmFirst);
+		}
+		await confirmedAt(new Date());
 		await expect(
 			change(db, first, { ...cast, confirmed: false }),
 		).rejects.toThrow();
@@ -628,6 +641,7 @@ describe("single exercise across recorded channels", () => {
 				token: randomUUID(),
 				expiresAt: new Date(future(15)),
 				factorVerified: true,
+				verifiedAt: new Date(),
 			});
 			const grantId = randomUUID();
 			for (const action of ["home.view", "voting.cast", "voting.proxy"])

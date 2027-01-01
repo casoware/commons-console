@@ -344,6 +344,13 @@
       "when": 1798768826995,
       "tag": "0048_bank_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798772749727,
+      "tag": "0049_account_lifecycle",
+      "breakpoints": true
     }
   ]
 }
