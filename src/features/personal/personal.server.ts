@@ -214,6 +214,7 @@ const concerns: Record<NoticeKey, SQL> = {
 	"matters.added": elevated(person),
 	"access.review": holdsAny("access.manage"),
 	"properties.review": holdsAny("properties.correct"),
+	"accounting.bank-feed": holdsAny("accounting.correct"),
 	"meeting.reminder": holdsAny("meetings.view"),
 	"vendor.reminder": holdsAny("vendors.view"),
 	"account.managed": sql`true`,

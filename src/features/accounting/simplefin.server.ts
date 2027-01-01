@@ -18,6 +18,8 @@ import {
 	type JobActor,
 	under,
 } from "#/features/access/access-sql.server";
+import type { Channel } from "#/features/notifications/catalog";
+import { wants } from "#/features/notifications/choices.server";
 import { plusDays } from "#/features/payments/model";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { report } from "#/lib/fault.server";
@@ -362,8 +364,10 @@ async function saveState(
 			userId: before.actorId,
 			officeId: before.officeId ?? undefined,
 		};
+		const chose = (channel: Channel) =>
+			wants(sql`${before.actorId}::text`, "accounting.bank-feed", channel);
 		const [manages] = await tx
-			.select({ id: association.singleton })
+			.select({ app: chose("app"), email: chose("email") })
 			.from(association)
 			.where(
 				and(
@@ -371,7 +375,8 @@ async function saveState(
 					canQueued(owner, "accounting.correct"),
 				),
 			);
-		if (!manages) return true;
+		// The Statements screen shows the state to everybody who may see it.
+		if (!manages?.app) return true;
 		// It goes to a private address too and outlives access, so it names no
 		// bank and quotes nothing the provider said.
 		const shown = feedState(state.failure, state.notices);
@@ -383,7 +388,7 @@ async function saveState(
 		};
 		// A message that cannot be sent must not undo the reading.
 		await tx
-			.transaction((part) => send(part, input, byEmail))
+			.transaction((part) => send(part, input, byEmail && manages.email))
 			.catch((error) => report(error, "bank feed notification"));
 	}
 	return true;

@@ -11,6 +11,7 @@ import {
 import { getLogger } from "#/integrations/observability/runtime.server";
 import { signed } from "#/lib/notification-email.server";
 import { associations } from "../migration/testing";
+import { saveSettings } from "../personal/personal.server";
 import { previewStatement } from "../reports/reconciliation.server";
 import { explain } from "./bank-balance";
 import { modify, readFinance } from "./finance.server";
@@ -502,6 +503,43 @@ it("shows what the provider says, keeps the data and reads the missing days late
 		await expect(f.scheduled()).rejects.toThrow(/did not answer/);
 		expect(f.simplefin.asked).toHaveLength(2);
 		expect((await f.status()).failure).toBe("unavailable");
+	}));
+
+it("follows the notice choice of whoever manages it, and always shows the state", () =>
+	feed(async (f) => {
+		const { db, a } = f.kit;
+		await f.connect(day(20), true);
+		const sent: boolean[] = [];
+		const send = (
+			tx: Parameters<typeof createNotification>[0],
+			input: NotificationInput,
+			byEmail: boolean,
+		) => {
+			sent.push(!!byEmail);
+			return createNotification(tx, input);
+		};
+		let round = 0;
+		const trouble = async (app: boolean, email: boolean) => {
+			await saveSettings(
+				db,
+				a,
+				{},
+				{
+					notices: [{ notice: "accounting.bank-feed", app, email }],
+				},
+			);
+			sent.length = 0;
+			f.simplefin.next = answer(
+				{},
+				{ errlist: [{ code: "con.auth", msg: `Trouble ${++round}` }] },
+			);
+			await scheduledSync(AbortSignal.timeout(5000), { ...f.io, send });
+			expect((await f.status()).failure).toBe("attention");
+			return sent;
+		};
+		expect(await trouble(true, true)).toEqual([true]);
+		expect(await trouble(true, false)).toEqual([false]);
+		expect(await trouble(false, false)).toEqual([]);
 	}));
 
 it("imports only the days it asked for, each account from where it was read", () =>
