@@ -1,6 +1,6 @@
 # Email capability
 
-SMTP delivery and verification use a published SMTP package. The add-on owns environment configuration and Better Auth message formatting.
+SMTP delivery and verification use a published SMTP package, which also owns the configuration check, the message bounds, the transport options and the safe error. The add-on owns reading the environment, the lazy sender and Better Auth message formatting.
 
 Status: done. Optional foundational server capability (`defaultInstalled: false`); reference-app integration is tested separately.
 
@@ -10,7 +10,7 @@ Status: done. Optional foundational server capability (`defaultInstalled: false`
 
 **Integrates with:** Jobs and Observability optionally; authentication through application-owned Better Auth wiring. **External:** SMTP only when used; optional local Mailpit. No migrations or persistent application data. No conflict is declared; review colliding owned asset paths before installation.
 
-Nodemailer **11.1.0** is the pinned provider-neutral SMTP transport; it ships its own TypeScript declarations, so no `@types/nodemailer` is installed. No provider SDK, sendmail, HTTP mail API, queue, inbound mail, marketing, tracking, bounce processing or attachments.
+The package pins Nodemailer as its provider-neutral SMTP transport; the add-on does not depend on Nodemailer itself. No provider SDK, sendmail, HTTP mail API, queue, inbound mail, marketing, tracking, bounce processing or attachments.
 
 ## Configuration
 
@@ -46,7 +46,7 @@ Only To/Cc/Bcc/replyTo/subject/text/html are accepted. File/URL access is disabl
 
 `verifyEmailTransport()` connects/negotiates/authenticates and sends no message. `sendEmail()` makes exactly one attempt. Result contains numeric `accepted`/`rejected` counts and `messageId` and `outcome: 'accepted' | 'partial' | 'rejected'`. Partial results must not trigger blind retries of accepted recipients; the application decides next actions. SMTP acceptance does not guarantee final inbox delivery.
 
-Safe error codes: configuration, connection, timeout, tls, authentication, temporary-rejection, permanent-rejection, message, unknown. SMTP 4xx is transient/retryable; 5xx is permanent (auth has a dedicated code). Connection reset/timeout can be ambiguous and are not declared retryable. `toJSON()` contains only safe code/retryability/static message; original cause is server-only. Never automatically log the raw error.
+Safe error codes: configuration, connection, timeout, tls, authentication, temporary-rejection, permanent-rejection, message, unknown. SMTP 4xx is transient/retryable; 5xx is permanent (auth has a dedicated code). Connection reset/timeout can be ambiguous and are not declared retryable. `toJSON()` contains only safe code/retryability/static message, and the error does not keep what the server answered.
 
 ## Installation and local operation
 

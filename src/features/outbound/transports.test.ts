@@ -57,9 +57,18 @@ it("reaches mail libraries only from the two gated senders", async () => {
 	expect(await using(/^nodemailer(\/(?!lib\/mail-composer)|$)/)).toEqual([
 		"src/features/mail/smtp.server.ts",
 	]);
+	// Two more files take the configuration check and the error from the package.
+	// Only the sender may name the function that opens a connection.
+	const email = "src/integrations/email";
 	expect(await using(/^@[^/]+\/smtp-email/)).toEqual([
-		"src/integrations/email/email.server.ts",
+		`${email}/config.server.ts`,
+		`${email}/email.server.ts`,
+		`${email}/errors.server.ts`,
 	]);
+	for (const name of ["config", "errors"])
+		expect(await readFile(`${email}/${name}.server.ts`, "utf8")).not.toMatch(
+			/createEmail|\*\s*(as|from)|(import|require)\s*\(/,
+		);
 	// The library behind the account mail server. The scripts are operator and
 	// development tools that send one test message to an address in their own
 	// settings. They are no part of the running application.

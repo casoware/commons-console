@@ -1,4 +1,3 @@
-import { header } from "./config.server";
 import { EmailError } from "./errors.server";
 
 const escapeHtml = (value: string) =>
@@ -23,7 +22,7 @@ export function renderPasswordEmail(input: {
 			link.origin !== canonical.origin ||
 			link.username ||
 			link.password ||
-			!header(input.appName, 128) ||
+			!/^[^\p{Cc}\u2028\u2029]{1,128}$/u.test(input.appName) ||
 			canonical.username ||
 			canonical.password
 		)

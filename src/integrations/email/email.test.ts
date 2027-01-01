@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
+import { type AddressInfo, createServer } from "node:net";
 import { describe, it } from "node:test";
+import { validateMessage } from "@formless63/smtp-email";
 import {
 	type EmailConfig,
 	resolveEmailConfig,
 	validateEmailConfig,
 } from "./config.server";
-import {
-	createEmail,
-	type EmailMessage,
-	smtpOptions,
-	validateMessage,
-} from "./email.server";
+import { createEmail, type EmailMessage } from "./email.server";
 import { EmailError, emailError } from "./errors.server";
 import { renderPasswordEmail } from "./password.server";
 
@@ -77,32 +74,45 @@ describe("Email configuration and safety", () => {
 			);
 		assert.throws(() => resolveEmailConfig({}), EmailError);
 	});
-	it("maps TLS modes explicitly independent of port with secure bounded transport", () => {
-		for (const [security, secure, requireTLS] of [
-			["tls", true, false],
-			["starttls", false, true],
-			["opportunistic", false, false],
-		] as const) {
-			const options = smtpOptions({ ...config, security, port: 465 });
-			assert.partialDeepStrictEqual(options, {
-				secure,
-				requireTLS,
-				disableFileAccess: true,
-				disableUrlAccess: true,
-				maxRecipients: 50,
-				connectionTimeout: 5000,
-				greetingTimeout: 5000,
-				socketTimeout: 10000,
-				dnsTimeout: 5000,
+	it("never signs in or sends over a connection that must be encrypted but is not", async () => {
+		const said: string[] = [];
+		// A server without STARTTLS that would take everything else.
+		const server = createServer((socket) => {
+			socket.on("error", () => {});
+			socket.write("220 mail.example.test\r\n");
+			socket.on("data", (data) => {
+				const line = data.toString("latin1");
+				said.push(line);
+				socket.write(
+					/^EHLO/i.test(line)
+						? "250-mail.example.test\r\n250 AUTH PLAIN\r\n"
+						: /^STARTTLS/i.test(line)
+							? "502 not available\r\n"
+							: "250 ok\r\n",
+				);
 			});
-			assert.strictEqual(options.tls, undefined);
-			assert.strictEqual(options.pool, undefined);
-			assert.strictEqual(options.forceAuth, false);
+		});
+		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+		const { port } = server.address() as AddressInfo;
+		try {
+			for (const security of ["starttls", "tls"] as const) {
+				const email = createEmail({
+					...config,
+					host: "127.0.0.1",
+					port,
+					security,
+					user: "user",
+					password: "password",
+				});
+				await assert.rejects(email.verifyEmailTransport(), EmailError);
+				await assert.rejects(email.sendEmail(message), EmailError);
+				email.close();
+			}
+		} finally {
+			server.close();
 		}
-		assert.strictEqual(
-			smtpOptions({ ...config, user: "user", password: "password" }).forceAuth,
-			true,
-		);
+		assert.ok(said.some((line) => /^STARTTLS/i.test(line)));
+		assert.ok(!said.some((line) => /^(AUTH|MAIL|RCPT|DATA)/i.test(line)));
 		assert.throws(
 			() =>
 				validateEmailConfig({
@@ -221,7 +231,7 @@ describe("Email errors and password email rendering", () => {
 			const safe = emailError(cause);
 			assert.strictEqual(safe.code, code);
 			assert.strictEqual(safe.retryable, retryable);
-			assert.strictEqual(safe.cause, cause);
+			assert.strictEqual(safe.cause, undefined);
 			assert.doesNotMatch(
 				JSON.stringify(safe),
 				/password|token|recipient@|private body/,
