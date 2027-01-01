@@ -120,6 +120,12 @@ export function Decision({
 	);
 }
 
+const plural = (count: number) => `${count} ${count === 1 ? "day" : "days"}`;
+const apart = (days: number) =>
+	!days
+		? "same day"
+		: `${plural(Math.abs(days))} ${days < 0 ? "earlier" : "later"}`;
+
 /** Match, record or set aside one bank line that nothing explains yet. */
 export function LineActions({
 	line,
@@ -128,33 +134,41 @@ export function LineActions({
 }: LineProps & { line: BankLine; options: BookLine[] }) {
 	const { finance, bankId, save } = props;
 	const suggestions = suggest(line, options);
+	const tied = suggestions.filter(
+		(item) => Math.abs(item.days) === Math.abs(suggestions[0].days),
+	);
 	return (
 		<div className="space-y-2">
 			{suggestions.length > 0 && (
 				<div className="space-y-2">
 					<p className="font-medium">
-						{suggestions.length > 1
-							? "Several recorded entries have this amount"
-							: "Recorded entry with this amount"}
+						{suggestions.length === 1
+							? "Recorded entry with this amount"
+							: tied.length > 1
+								? `${tied.length} entries have this amount and are equally near (${apart(tied[0].days)}${tied.some((item) => item.days !== tied[0].days) ? ` or ${apart(-tied[0].days)}` : ""}). Compare the references before you choose.`
+								: "Several recorded entries have this amount, the nearest date first"}
 					</p>
-					{suggestions.slice(0, 5).map(({ lines, reasons }) => (
-						<button
-							type="button"
-							className={`${button} block max-w-full text-left [overflow-wrap:anywhere]`}
-							key={lines.map((row) => row.id).join("/")}
-							onClick={() =>
-								save({
-									action: "match",
-									transactionId: line.id,
-									lineIds: lines.map((row) => row.id),
-								})
-							}
-						>
-							Match {lines[0].day} · {lines[0].reference}
-							{lines[0].party && ` · ${lines[0].party}`}
-							{reasons.length > 0 && ` (${reasons.join(", ").toLowerCase()})`}
-						</button>
-					))}
+					{suggestions.slice(0, 5).map(({ lines, reasons, days }, index) => {
+						const words = reasons.filter((reason) => reason !== "Date");
+						return (
+							<button
+								type="button"
+								className={`${button} ${!index && tied.length === 1 && suggestions.length > 1 ? "border-foreground" : ""} block max-w-full text-left [overflow-wrap:anywhere]`}
+								key={lines.map((row) => row.id).join("/")}
+								onClick={() =>
+									save({
+										action: "match",
+										transactionId: line.id,
+										lineIds: lines.map((row) => row.id),
+									})
+								}
+							>
+								Match {lines[0].day} ({apart(days)}) · {lines[0].reference}
+								{lines[0].party && ` · ${lines[0].party}`}
+								{words.length > 0 && ` (${words.join(", ").toLowerCase()})`}
+							</button>
+						);
+					})}
 				</div>
 			)}
 			{finance.access.post && (

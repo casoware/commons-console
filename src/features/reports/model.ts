@@ -127,6 +127,11 @@ const words = (s: string) =>
 		.toLowerCase()
 		.split(/[^a-z0-9]+/)
 		.filter((w) => w.length > 2);
+/**
+ * The register entries that equal a bank line, the nearest date first. Shared
+ * words only order entries that are equally near. `days` counts from the bank's
+ * date, and is negative for an entry recorded before it.
+ */
 export function suggest(row: BankLine, book: BookLine[]) {
 	const candidates = book.filter(
 		(b) =>
@@ -154,13 +159,13 @@ export function suggest(row: BankLine, book: BookLine[]) {
 			if (Math.abs(dayDistance(item.day, row.day)) <= nearDays)
 				reasons.push("Date");
 			if (lines.length > 1) reasons.push("Split");
-			return {
-				lines,
-				reasons,
-				score: reasons.length + (row.payoutEntry ? 10 : 0),
-			};
+			return { lines, reasons, days: dayDistance(row.day, item.day) };
 		})
-		.sort((a, b) => b.score - a.score);
+		.sort(
+			(a, b) =>
+				Math.abs(a.days) - Math.abs(b.days) ||
+				b.reasons.length - a.reasons.length,
+		);
 }
 // An entry and its reversal cancel out when the bank never showed either.
 function offsetting(open: BookLine[]) {

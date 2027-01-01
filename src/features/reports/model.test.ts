@@ -33,6 +33,31 @@ const statement: Reconciliation = {
 	closing: 350,
 	matches: [{ transactionId: "deposit", lineIds: ["a", "b"] }],
 };
+test("entries of the same amount are offered by the distance of their dates", () => {
+	const bankLine = {
+		id: "bank",
+		day: "2024-02-10",
+		description: "Receipt 100",
+		amount: 300,
+	};
+	const entry = (id: string, day: string, reference: string) => ({
+		...line(id, 300),
+		entryId: id,
+		day,
+		reference,
+	});
+	const offers = suggest(bankLine, [
+		entry("wording", "2024-02-06", "Receipt 100"),
+		entry("after", "2024-02-11", "Transfer"),
+		entry("before", "2024-02-09", "Receipt 99"),
+	]);
+	// Shared words decide the order only between equally near entries.
+	expect(offers.map((offer) => [offer.lines[0].id, offer.days])).toEqual([
+		["before", -1],
+		["after", 1],
+		["wording", -4],
+	]);
+});
 test("combined deposits preserve outstanding checks and require exact opening and closing balances", () => {
 	const suggested = suggest(bank[0], book);
 	expect(suggested[0].reasons).toContain("Split");
