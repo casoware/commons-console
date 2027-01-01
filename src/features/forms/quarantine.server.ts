@@ -1,5 +1,5 @@
 import { and, desc, eq, lt, sql } from "drizzle-orm";
-import { type Actor, can } from "#/features/access/access.server";
+import { type Actor, can } from "#/features/access/access-sql.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
