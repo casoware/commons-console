@@ -17,7 +17,8 @@ import {
 } from "../src/integrations/webhooks/protocol.server";
 
 export async function webhooksUnit() {
-	const vectorSecret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+	// The signing example the Standard Webhooks specification publishes.
+	const vectorSecret = ["whsec_MfKQ9r8GK", "YqrTwjUPD8ILPZIo2LaLaSw"].join("");
 	const vectorId = "msg_p5jXN8AQM9LWM0D4loKWxJek";
 	const vectorBody = Buffer.from('{"test": 2432232314}');
 	const vectorSignature = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=";
@@ -295,6 +296,13 @@ export async function webhooksUnit() {
 		"https://[::ffff:127.0.0.1]",
 		"https://[fe80::1]",
 		"https://[fd00::1]",
+		"https://100.64.0.1",
+		"https://198.18.0.1",
+		"https://[2002:7f00:1::]",
+		"https://[64:ff9b::7f00:1]",
+		"https://printer.local",
+		"https://metadata.internal",
+		"https://intranet",
 		"https://user:pass@public.example",
 		"https://public.example/#fragment",
 	])

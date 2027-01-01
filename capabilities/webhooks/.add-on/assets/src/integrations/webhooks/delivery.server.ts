@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { isPrivateHost } from "@formless63/provider-http";
 import { parseWebhookEvent, type WebhookRegistry } from "./events";
 import { bounded, DEFAULT_BODY_BYTES, signWebhook } from "./protocol.server";
 
@@ -55,25 +55,6 @@ export interface DeliveryOptions {
 		durationMs: number;
 	}) => void | Promise<void>;
 }
-function unsafeLiteral(host: string) {
-	if (isIP(host) === 4) {
-		const [a = 0, b = 0] = host.split(".").map(Number);
-		return (
-			a === 0 ||
-			a === 10 ||
-			a === 127 ||
-			a >= 224 ||
-			(a === 169 && b === 254) ||
-			(a === 172 && b >= 16 && b <= 31) ||
-			(a === 192 && b === 168) ||
-			(a === 100 && b >= 64 && b <= 127)
-		);
-	}
-	// Reject mapped and special IPv6 ranges; public unicast must be in 2000::/3.
-	if (isIP(host) === 6)
-		return !/^[23][0-9a-f]{3}:/.test(host) || /^2001:db8:/i.test(host);
-	return false;
-}
 export async function validateWebhookTarget(
 	target: WebhookTarget,
 	signal?: AbortSignal,
@@ -84,10 +65,6 @@ export async function validateWebhookTarget(
 	} catch {
 		throw new WebhookDeliveryError("policy", false);
 	}
-	const host = url.hostname
-		.replace(/^\[|\]$/g, "")
-		.toLowerCase()
-		.replace(/\.$/, "");
 	if (
 		!["https:", ...(target.policy?.development ? ["http:"] : [])].includes(
 			url.protocol,
@@ -96,17 +73,7 @@ export async function validateWebhookTarget(
 		url.password ||
 		url.href.includes("#") ||
 		(!target.policy?.development &&
-			([
-				"localhost",
-				"localhost.localdomain",
-				"localhost6",
-				"localhost6.localdomain6",
-				"ip6-localhost",
-				"ip6-loopback",
-			].includes(host) ||
-				host.endsWith(".localhost") ||
-				host.endsWith(".local") ||
-				unsafeLiteral(host)))
+			(isPrivateHost(url.hostname) || /\.localdomain\.?$/.test(url.hostname)))
 	)
 		throw new WebhookDeliveryError("policy", false);
 	try {
