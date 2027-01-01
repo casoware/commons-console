@@ -6,15 +6,9 @@ import { card, type Data, dollars, grid, small, text } from "./fields";
 import { categories, stated, strategies } from "./history-model";
 import { uses } from "./input";
 import type { loadArchive } from "./migration.functions";
-import { type Act, Agreement, Summary } from "./rehearsal";
+import { type Act, Agreement, day, Summary, Undo } from "./rehearsal";
 
 type Archive = Awaited<ReturnType<typeof loadArchive>>;
-type Run = Archive["runs"][number];
-const day = (value: Date | string) =>
-	new Date(value).toLocaleString("en-US", {
-		dateStyle: "medium",
-		timeStyle: "short",
-	});
 
 export function Unowned({ homes }: { homes: Data["unowned"] }) {
 	if (!homes.length) return null;
@@ -252,49 +246,17 @@ export function Batches({
 							</p>
 						)}
 						{run.id === latest && !(run.financial && opening) && (
-							<Undo run={run} act={act} />
+							<Undo
+								id={run.id}
+								type={run.options.plan.type}
+								financial={run.financial}
+								act={act}
+							/>
 						)}
 					</li>
 				))}
 			</ul>
 		</section>
-	);
-}
-
-function Undo({ run, act }: { run: Run; act: Act }) {
-	return (
-		<details>
-			<summary className="cursor-pointer">Undo this batch</summary>
-			<form
-				className="mt-2 grid gap-2"
-				onSubmit={(event) => {
-					event.preventDefault();
-					void act({
-						kind: "undo",
-						id: run.id,
-						reason: text(new FormData(event.currentTarget), "reason"),
-					});
-				}}
-			>
-				<p>
-					{run.options.plan.type === "fees"
-						? "The entry of each deposit gets its own reversal on the original date. The payments lose their fee and stay as they were."
-						: run.financial
-							? "Each posting gets its own reversal on the original date. The invoices are voided and stay on record."
-							: run.options.plan.type === "titles"
-								? "The former owners come back. Sign-in access and automatic payments that ended do not: invite those people again."
-								: "The records this batch added are removed."}{" "}
-					Undo is refused if anything already depends on them.
-				</p>
-				<label>
-					Reason
-					<input className={input} name="reason" required maxLength={200} />
-				</label>
-				<button type="submit" className={`${button} justify-self-start`}>
-					Undo batch
-				</button>
-			</form>
-		</details>
 	);
 }
 

@@ -304,4 +304,11 @@ export type Result = {
 	rows: Outcome[];
 	created: Created | null;
 	postings: Posting[];
+	// The sheet rehearsed is in the books already, so there is nothing to apply.
+	applied?: {
+		at: Date;
+		financial: boolean;
+		// Why its batch cannot be undone now.
+		kept: string | null;
+	};
 };

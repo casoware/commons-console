@@ -217,12 +217,21 @@ it("takes the fee a file states, with the payout named or found", async () => {
 	await association(async (kit) => {
 		const { net, payouts } = await books(kit);
 		await kit.apply(moves(await kit.stage(ledger)));
-		await kit.apply(bills(await kit.stage(charges)));
+		const billed = await kit.stage(charges);
+		await kit.apply(bills(billed));
 		const source = await kit.stage(payments);
 		for (const mapping of [{ deposit: 5, fee: 4 }, { fee: 4 }]) {
 			const id = await kit.apply(receipts(source, mapping));
 			expect(await net()).toEqual(complete);
 			expect(await payouts()).toEqual(paidOuts);
+			// The same sheet again is no proposal: it says that it is applied.
+			expect(await kit.rehearse(receipts(source, mapping))).toMatchObject({
+				id,
+				applied: { financial: true, kept: null },
+			});
+			expect((await kit.rehearse(bills(billed))).applied?.kept).toContain(
+				"undo the later batches first",
+			);
 			await kit.act({ kind: "undo", id, reason: "Another way" });
 			expect(await payouts()).toEqual([]);
 			expect(await kit.imbalance()).toEqual([]);

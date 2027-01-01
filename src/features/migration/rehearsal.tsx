@@ -17,6 +17,11 @@ import { publicCounts } from "./public-model";
 
 export type Act = (action: HistoryAction) => Promise<Result | null>;
 const size = 20;
+export const day = (value: Date | string) =>
+	new Date(value).toLocaleString("en-US", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	});
 const made: [keyof Created, string][] = [
 	["homes", "Homes"],
 	["people", "People"],
@@ -73,8 +78,105 @@ export function Summary({ totals: t }: { totals: Totals }) {
 	);
 }
 
+export function Undo({
+	id,
+	type,
+	financial,
+	act,
+	done,
+}: {
+	id: string;
+	type: Options["plan"]["type"];
+	financial: boolean;
+	act: Act;
+	done?: () => void;
+}) {
+	return (
+		<details>
+			<summary className="cursor-pointer">Undo this batch</summary>
+			<form
+				className="mt-2 grid gap-2"
+				onSubmit={async (event) => {
+					event.preventDefault();
+					const reason = text(new FormData(event.currentTarget), "reason");
+					// Undoing answers nothing, and so does a refusal, which is shown.
+					await act({ kind: "undo", id, reason });
+					done?.();
+				}}
+			>
+				<p>
+					{type === "fees"
+						? "The entry of each deposit gets its own reversal on the original date. The payments lose their fee and stay as they were."
+						: financial
+							? "Each posting gets its own reversal on the original date. The invoices are voided and stay on record."
+							: type === "titles"
+								? "The former owners come back. Sign-in access and automatic payments that ended do not: invite those people again."
+								: "The records this batch added are removed."}{" "}
+					Undo is refused if anything already depends on them.
+				</p>
+				<label>
+					Reason
+					<input className={input} name="reason" required maxLength={200} />
+				</label>
+				<button type="submit" className={`${button} justify-self-start`}>
+					Undo batch
+				</button>
+			</form>
+		</details>
+	);
+}
+
+// The sheet was rehearsed again after its batch was applied.
+function Applied({
+	options,
+	result,
+	applied,
+	act,
+	done,
+}: {
+	options: Options;
+	result: Result;
+	applied: NonNullable<Result["applied"]>;
+	act: Act;
+	done: () => void;
+}) {
+	return (
+		<section className={card} aria-label="Already applied">
+			<h3 className="font-semibold">Already applied</h3>
+			<p>
+				This sheet was applied on {day(applied.at)}, and there is nothing left
+				to apply. To import other rows, choose another sheet.
+				{!applied.kept && " To import this one again, undo its batch first."}
+			</p>
+			<Summary totals={result.totals} />
+			{applied.kept ? (
+				<p>{applied.kept}</p>
+			) : (
+				result.id && (
+					<Undo
+						id={result.id}
+						type={options.plan.type}
+						financial={applied.financial}
+						act={act}
+						done={done}
+					/>
+				)
+			)}
+		</section>
+	);
+}
+
 // What the batch would do, and the form that applies exactly that.
-export function Rehearsal({
+export function Rehearsal(props: Parameters<typeof Proposed>[0]) {
+	const { applied } = props.result;
+	return applied ? (
+		<Applied {...props} applied={applied} />
+	) : (
+		<Proposed {...props} />
+	);
+}
+
+function Proposed({
 	options,
 	result,
 	act,

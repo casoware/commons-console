@@ -217,7 +217,20 @@ export async function migrateHistory(
 						fingerprint(prior.options) === fingerprint(options),
 						"This sheet is already applied. Undo its batch before importing it again.",
 					);
-					return receipt(prior);
+					if (input.kind === "apply") return receipt(prior);
+					return {
+						...receipt(prior),
+						applied: {
+							at: prior.createdAt,
+							financial: prior.financial,
+							kept:
+								prior.financial && (await declared(tx, allowed))
+									? "The opening is declared complete, so its postings stay. Correct single records in Billing or Accounting."
+									: history.some((r) => r.createdAt > prior.createdAt)
+										? "To undo it, undo the later batches first, in Import history."
+										: null,
+						},
+					};
 				}
 				const opening = await declared(tx, allowed);
 				if (plan.type === "records") {
