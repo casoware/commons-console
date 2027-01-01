@@ -42,6 +42,8 @@ export const mailboxes = pgTable(
 		autoSync: boolean("auto_sync").notNull().default(false),
 		syncProblem: text("sync_problem"),
 		failingSince: time("failing_since"),
+		// Out of use, and kept for the messages it holds.
+		retiredAt: time("retired_at"),
 		...author(),
 	},
 	(t) => [

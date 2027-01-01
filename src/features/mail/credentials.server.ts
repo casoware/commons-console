@@ -1,5 +1,5 @@
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { db } from "#/db";
 import {
@@ -64,6 +64,7 @@ export async function configureMail(
 			.where(
 				and(
 					eq(mailboxes.id, mailboxId),
+					isNull(mailboxes.retiredAt),
 					by ? right(by, "manage", mailboxId) : undefined,
 				),
 			)

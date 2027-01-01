@@ -14,10 +14,15 @@ export type Database = typeof db;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Permission = "view" | "reply" | "send" | "manage";
 type Box = string | SQLWrapper;
+// A retired mailbox can be read, and nothing else.
+const inUse = (p: Permission, mailboxId: Box) =>
+	p === "view"
+		? sql``
+		: sql` and not exists(select 1 from mailbox retired where retired.id=${mailboxId} and retired.retired_at is not null)`;
 export const right = (a: Actor, p: Permission, mailboxId: Box) =>
-	can(a, `mailbox.${p}`, { mailboxId });
+	sql<boolean>`(${can(a, `mailbox.${p}`, { mailboxId })}${inUse(p, mailboxId)})`;
 export const queued = (a: JobActor, p: Permission, mailboxId: Box) =>
-	canQueued(a, `mailbox.${p}`, { mailboxId });
+	sql<boolean>`(${canQueued(a, `mailbox.${p}`, { mailboxId })}${inUse(p, mailboxId)})`;
 export const sendRight = (a: Actor, p: Box, reply: boolean) =>
 	reply
 		? sql<boolean>`(${right(a, "view", p)} and ${right(a, "reply", p)})`

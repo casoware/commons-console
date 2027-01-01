@@ -134,7 +134,7 @@ export function GrantForm({
 					</select>
 				</label>
 			)}
-			{mayMail && data.boxes.length > 0 && (
+			{mayMail && data.boxes.some((b) => !b.retired) && (
 				<label className={label}>
 					Applies to
 					<select
@@ -146,11 +146,13 @@ export function GrantForm({
 						}}
 					>
 						<option value="">The association</option>
-						{data.boxes.map((b) => (
-							<option key={b.id} value={b.id}>
-								Mailbox {b.title} · {b.address}
-							</option>
-						))}
+						{data.boxes
+							.filter((b) => !b.retired)
+							.map((b) => (
+								<option key={b.id} value={b.id}>
+									Mailbox {b.title} · {b.address}
+								</option>
+							))}
 					</select>
 				</label>
 			)}

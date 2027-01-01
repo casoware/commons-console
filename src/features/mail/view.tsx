@@ -28,6 +28,8 @@ export function syncStatus(box: Box): { warning: boolean; text: string } {
 	const last = box.lastSync
 		? `Last successful sync ${stamp(box.lastSync)}.`
 		: "It has not synced yet.";
+	if (box.retired)
+		return { warning: false, text: "Retired. Its messages can be read." };
 	if (box.syncState === "unconfigured")
 		return { warning: false, text: "Not connected to a mail server yet." };
 	if (box.failingSince)

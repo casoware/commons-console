@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { db } from "#/db";
 import {
 	accessGrants as grants,
@@ -119,7 +119,13 @@ async function plan(tx: Tx, actor: Actor, input: PresetUse) {
 		? await tx
 				.select({ id: mailboxes.id })
 				.from(mailboxes)
-				.where(and(rights, inArray(mailboxes.id, input.mailboxIds)))
+				.where(
+					and(
+						rights,
+						inArray(mailboxes.id, input.mailboxIds),
+						isNull(mailboxes.retiredAt),
+					),
+				)
 				.orderBy(asc(mailboxes.id))
 		: [];
 	ensure(

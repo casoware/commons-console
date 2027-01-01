@@ -36,6 +36,7 @@ import {
 	type NamedMail,
 	queueMail,
 } from "../account/mail.server";
+import { restoreMailbox, retireMailbox } from "../mail/retire.server";
 import { readsAny } from "../matters/access.server";
 import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
@@ -262,6 +263,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					title: mailboxes.title,
 					address: mailboxes.address,
 					aliases: mailboxes.aliases,
+					retired: sql<boolean>`${mailboxes.retiredAt} is not null`,
 				})
 				.from(mailboxes)
 				.where(rights)
@@ -469,19 +471,36 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					if (new Set(used).size !== used.length) return false;
 					// The register lock above serializes primary and alias reservations.
 					const owners = await tx
-						.select({ address: mailboxes.address, aliases: mailboxes.aliases })
+						.select({
+							title: mailboxes.title,
+							address: mailboxes.address,
+							aliases: mailboxes.aliases,
+							retiredAt: mailboxes.retiredAt,
+						})
 						.from(mailboxes)
 						.where(rights);
-					if (
-						owners.some((box) =>
-							[box.address, ...box.aliases].some((a) => used.includes(a)),
-						)
-					)
-						return false;
+					const owner = owners.find((box) =>
+						[box.address, ...box.aliases].some((a) => used.includes(a)),
+					);
+					ensure(
+						!owner,
+						`${owner?.title} already has one of these addresses.${owner?.retiredAt ? " It is retired. Restore it instead." : ""}`,
+					);
 					[record] = await tx
 						.insert(mailboxes)
 						.values({ title, address, kind: category, aliases })
 						.returning({ id: mailboxes.id });
+					break;
+				}
+				case "retire":
+				case "restore": {
+					const done = await (input.kind === "retire"
+						? retireMailbox
+						: restoreMailbox)(tx, rights, input.mailboxId);
+					if (!done) return false;
+					subject = "mailbox";
+					details = done;
+					record = { id: input.mailboxId };
 					break;
 				}
 				case "office": {
@@ -657,7 +676,13 @@ export function createRegister(database: typeof db, mail = queueMail) {
 						const [known] = await tx
 							.select({ id: mailboxes.id })
 							.from(mailboxes)
-							.where(and(rights, eq(mailboxes.id, input.mailboxId)));
+							.where(
+								and(
+									rights,
+									eq(mailboxes.id, input.mailboxId),
+									isNull(mailboxes.retiredAt),
+								),
+							);
 						if (!known) return false;
 					}
 

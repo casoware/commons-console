@@ -449,6 +449,13 @@
       "when": 1798816486473,
       "tag": "0063_small_board",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798820516756,
+      "tag": "0064_mailbox_retirement",
+      "breakpoints": true
     }
   ]
 }

@@ -60,9 +60,9 @@ it("separates copies, attachments, delegated actions and uncertain delivery acro
 			aliases: [alias],
 		};
 		expect(await register.apply(manager, primary)).toBe(true);
-		expect(await register.apply(manager, { ...primary, address: b })).toBe(
-			false,
-		);
+		await expect(
+			register.apply(manager, { ...primary, address: b }),
+		).rejects.toThrow("A already has one of these addresses.");
 		expect(
 			await register.apply(manager, {
 				...primary,

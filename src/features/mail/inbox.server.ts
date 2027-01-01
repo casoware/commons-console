@@ -51,6 +51,7 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 			address: boxes.address,
 			aliases: boxes.aliases,
 			kind: boxes.kind,
+			retired: sql<boolean>`${boxes.retiredAt} is not null`,
 			signature: boxes.signature,
 			templates: boxes.templates,
 			autoSync: boxes.autoSync,

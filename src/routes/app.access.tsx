@@ -485,7 +485,7 @@ function AccessPage() {
 				)}
 				<details className="rounded-xl border bg-card p-4">
 					<summary className="cursor-pointer font-semibold">
-						Shared addresses ({data.boxes.length})
+						Shared addresses ({data.boxes.filter((b) => !b.retired).length})
 					</summary>
 					{data.boxes.map((b) => (
 						<p key={b.id} className="my-3 break-all text-sm">
@@ -497,6 +497,26 @@ function AccessPage() {
 								onClick={() => navigator.clipboard.writeText(b.id)}
 							>
 								Copy mailbox ID
+							</button>{" "}
+							{b.retired && "· Retired "}
+							<button
+								type="button"
+								className="underline"
+								disabled={busy}
+								onClick={() => {
+									if (
+										b.retired ||
+										window.confirm(
+											`Retire ${b.title}? Nobody can choose it, send from it or sync it any more. Its messages stay readable. A mailbox that was never used is deleted.`,
+										)
+									)
+										void perform({
+											kind: b.retired ? "restore" : "retire",
+											mailboxId: b.id,
+										});
+								}}
+							>
+								{b.retired ? "Restore" : "Retire"}
 							</button>
 						</p>
 					))}

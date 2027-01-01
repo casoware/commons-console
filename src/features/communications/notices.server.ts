@@ -122,7 +122,13 @@ export async function desk(db: Database, a: Actor) {
 	const mailboxes = await db
 		.select({ id: boxes.id, title: boxes.title })
 		.from(boxes)
-		.where(and(staff(a), can(a, "mailbox.view", { mailboxId: boxes.id })));
+		.where(
+			and(
+				staff(a),
+				isNull(boxes.retiredAt),
+				can(a, "mailbox.view", { mailboxId: boxes.id }),
+			),
+		);
 	const events = await db
 		.select({
 			id: meetings.id,

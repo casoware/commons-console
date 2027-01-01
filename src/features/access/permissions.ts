@@ -134,6 +134,9 @@ export const accountantActions = actions.filter((a) =>
 export const confirmedShared = z.literal("on").optional();
 export const change = z.discriminatedUnion("kind", [
 	createMailbox,
+	// Deletes one that was never used.
+	z.strictObject({ kind: z.literal("retire"), mailboxId: z.uuid() }),
+	z.strictObject({ kind: z.literal("restore"), mailboxId: z.uuid() }),
 	z.strictObject({
 		kind: z.literal("office"),
 		title: z.string().trim().min(1).max(80),

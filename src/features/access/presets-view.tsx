@@ -187,18 +187,20 @@ export function ApplyPreset({
 				{mail && (
 					<fieldset className={`${label} sm:col-span-2`}>
 						<legend>Mailboxes the office may use</legend>
-						{data.boxes.map((box) => (
-							<label
-								key={box.id}
-								className="flex min-h-9 items-center gap-2 font-normal"
-							>
-								<input type="checkbox" name="mailboxIds" value={box.id} />
-								<span className="min-w-0 break-words">
-									{box.title} · {box.address}
-								</span>
-							</label>
-						))}
-						{!data.boxes.length && (
+						{data.boxes
+							.filter((b) => !b.retired)
+							.map((box) => (
+								<label
+									key={box.id}
+									className="flex min-h-9 items-center gap-2 font-normal"
+								>
+									<input type="checkbox" name="mailboxIds" value={box.id} />
+									<span className="min-w-0 break-words">
+										{box.title} · {box.address}
+									</span>
+								</label>
+							))}
+						{!data.boxes.some((b) => !b.retired) && (
 							<p className="font-normal">
 								No mailbox yet. Create one under Shared addresses.
 							</p>

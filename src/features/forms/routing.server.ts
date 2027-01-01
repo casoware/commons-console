@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { accessGrants as grants, mailboxes, offices, user } from "#/db/schema";
 import {
 	type Actor,
@@ -57,6 +57,7 @@ export async function destinations(
 		.where(
 			and(
 				allowed,
+				isNull(mailboxes.retiredAt),
 				can(actor, "mailbox.manage", { mailboxId: mailboxes.id }),
 				can(actor, "mailbox.view", { mailboxId: mailboxes.id }),
 			),
