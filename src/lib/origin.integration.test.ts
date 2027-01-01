@@ -13,6 +13,7 @@ import {
 import { env } from "#/env";
 import { openMail } from "#/features/account/mail.server";
 import { migrationRequest } from "#/features/migration/request.server";
+import { stillClock } from "#/features/protection/testing";
 import { createJobsBoss } from "#/integrations/jobs/boss.server";
 import { stopJobsClient } from "#/integrations/jobs/client.server";
 import { auth, handleAuth, verifiedSession } from "./auth";
@@ -25,6 +26,7 @@ const second = "https://console.example.test";
 const foreign = "https://console.example.test.elsewhere.test";
 const id = randomUUID(),
 	email = `${id}@example.test`;
+const { pace } = stillClock();
 let checks: boolean | string[];
 
 beforeAll(async () => {
@@ -73,6 +75,8 @@ function browser(origin: string) {
 					headers: headers(),
 					body: JSON.stringify(body),
 				}),
+				undefined,
+				pace,
 			);
 			for (const cookie of response.headers.getSetCookie()) {
 				// Bound to the host that set it, never to a shared domain.
@@ -149,6 +153,8 @@ it("refuses every other address", async () => {
 					headers,
 					body: JSON.stringify(body),
 				}),
+				undefined,
+				pace,
 			);
 		expect((await post("magic-link/verify", { token })).status).toBe(403);
 		headers.set("cookie", "better-auth.session_token=anything");

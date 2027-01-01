@@ -11,6 +11,7 @@ import { savePassword } from "../account/account.server";
 import { confirmAddress } from "../account/address.server";
 import { type AccountMail, openMail } from "../account/mail.server";
 import { confirmFirst } from "../account/step-up";
+import { stillClock } from "../protection/testing";
 import { type Actor, requireActor } from "./access.server";
 import {
 	type AccountChange,
@@ -22,6 +23,7 @@ import { SharedAddress } from "./shared.server";
 
 const base = new URL(auth.options.baseURL).origin;
 const made: string[] = [];
+const { pace, waits } = stillClock();
 const reason = "The address belongs to a shared mailbox.";
 
 function browser() {
@@ -41,6 +43,8 @@ function browser() {
 					headers: headers(),
 					body: JSON.stringify(body),
 				}),
+				undefined,
+				pace,
 			);
 			for (const cookie of response.headers.getSetCookie()) {
 				const [name, value] = cookie.split(";")[0].split("=");
@@ -52,9 +56,11 @@ function browser() {
 		verified: async () => !!(await verifiedSession(headers())),
 	};
 }
+let started: string;
+/** What was queued for an address since this file began. */
 async function mailFor(address: string) {
 	const { rows } = await db.execute<{ sealed: string }>(
-		sql`select data->>'sealed' sealed from pgboss.job where name='account.email' order by created_on`,
+		sql`select data->>'sealed' sealed from pgboss.job where name='account.email' and created_on>=${started}::timestamptz order by created_on`,
 	);
 	const found: AccountMail[] = [];
 	for (const { sealed } of rows)
@@ -140,6 +146,11 @@ describe("account administration", () => {
 		const boss = createJobsBoss("migration");
 		await boss.start();
 		await boss.stop({ graceful: true });
+		// Opening every message that other files left behind takes time.
+		const { rows } = await db.execute<{ now: string }>(
+			sql`select clock_timestamp()::text now`,
+		);
+		started = rows[0].now;
 		admin = await administrator();
 	});
 	afterAll(async () => {
@@ -199,7 +210,7 @@ describe("account administration", () => {
 		const sent = (await mailFor(email)).length;
 		const answers = async (address: string) => {
 			await db.delete(s.accountAttempts);
-			const list: unknown[] = [];
+			const list = [];
 			for (const [path, body] of [
 				["sign-in/email", { email: address, password }],
 				["sign-in/email-otp", { email: address, otp: code }],
@@ -212,20 +223,28 @@ describe("account administration", () => {
 				["reset-password", { token: reset, newPassword: password }],
 				["magic-link/verify", { token: link }],
 			] as const) {
+				waits.length = 0;
 				const response = await browser().post(path, body);
-				list.push([
+				list.push({
 					path,
-					response.status,
-					await response.text(),
-					response.headers.getSetCookie().length,
-				]);
+					status: response.status,
+					body: await response.text(),
+					cookies: response.headers.getSetCookie().length,
+					// How long the answer waited, which hides the work behind it.
+					held: [...waits],
+				});
 			}
 			return list;
 		};
 		const closed = await answers(email);
 		expect(closed).toEqual(await answers(fresh()));
 		for (const refused of [0, 1, 5, 6])
-			expect((closed[refused] as [string, number])[1]).toBeGreaterThan(399);
+			expect(closed[refused].status).toBeGreaterThan(399);
+		// Opening a link asks for no address, so it has nothing to hide.
+		expect(closed.map(({ held }) => held)).toEqual([
+			...Array.from({ length: 6 }, () => [250]),
+			[],
+		]);
 		expect(await mailFor(email)).toHaveLength(sent);
 		expect(
 			await db.select().from(s.session).where(eq(s.session.userId, id)),

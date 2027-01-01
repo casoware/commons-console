@@ -26,6 +26,7 @@ import { auth, handleAuth, signInState, verifiedSession } from "#/lib/auth";
 import { closeApplicationEmail } from "#/lib/email.server";
 import { requireActor } from "../access/access.server";
 import { checkout } from "../payments/checkout.server";
+import { stillClock } from "../protection/testing";
 import {
 	accountOverview,
 	endSessions,
@@ -42,6 +43,7 @@ import { confirmFirst } from "./step-up";
 const base = new URL(auth.options.baseURL).origin;
 const made: string[] = [];
 const secrets: string[] = [];
+const { pace } = stillClock();
 let output = "";
 const write = process.stdout.write.bind(process.stdout);
 
@@ -62,6 +64,8 @@ function browser() {
 					headers: headers(origin),
 					body: JSON.stringify(body),
 				}),
+				undefined,
+				pace,
 			);
 			for (const cookie of response.headers.getSetCookie()) {
 				const [name, value] = cookie.split(";")[0].split("=");
@@ -296,6 +300,7 @@ describe("account lifecycle", () => {
 	it("answers at the same beat, and counts a network whatever a request claims", async () => {
 		const { email } = await person();
 		const unknown = `${randomUUID()}@example.test`;
+		// On the real clock, the way the route calls it.
 		const ask = (
 			path: string,
 			body: object,

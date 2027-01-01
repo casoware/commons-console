@@ -654,7 +654,12 @@ const answer = (status: number, message: string) =>
 // so a stale enrollment cannot overwrite the newly confirmed authenticator.
 // Only a single app process handles HTTP in this installation.
 const verifying = new Set<string>();
-export async function handleAuth(request: Request, handler = auth.handler) {
+export async function handleAuth(
+	request: Request,
+	handler = auth.handler,
+	// Only a test passes another one, whose clock does not run.
+	pace = steady,
+) {
 	const path = authPath(request);
 	if (!free.has(path)) {
 		const rule: Rule = sends.has(path) ? "mail" : "signIn";
@@ -679,7 +684,7 @@ export async function handleAuth(request: Request, handler = auth.handler) {
 			return answer(503, error.message);
 		}
 	};
-	return even.has(path) ? steady(work) : work();
+	return even.has(path) ? pace(work) : work();
 }
 // The provider's answer says in the address why it was refused, which would tell
 // an account that was closed from one that never existed.
