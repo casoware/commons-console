@@ -85,14 +85,14 @@ export async function dueDecisions(db: Database, a: Actor) {
 export type DueDecisions = Awaited<ReturnType<typeof dueDecisions>>;
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-type Notify = (
+export type Notify = (
 	tx: Tx,
 	input: NotificationInput,
 	channels: "email"[],
 ) => Promise<unknown>;
 // People in office may not sign in for weeks, so it also goes out by email,
 // unless they turned that off.
-const notify: Notify = async (tx, input, channels) => {
+export const notify: Notify = async (tx, input, channels) => {
 	const { createNotificationInTransaction } = await import(
 		"#/integrations/notifications/transaction.server"
 	);

@@ -252,20 +252,29 @@ it("expires only the affected title, mandate, notice and financial access when a
 		const invite = (await resident(db, buyer)).invitations[0];
 		expect(
 			(
-				await updateHousehold(db, buyer, {
-					action: "claim",
-					invitationId: invite.id,
-				})
+				await updateHousehold(
+					db,
+					buyer,
+					{ action: "claim", invitationId: invite.id },
+					undefined,
+					async () => {},
+				)
 			).ok,
 		).toBe(true);
 		expect(
 			(
-				await updateHousehold(db, a, {
-					action: "decide",
-					invitationId: invite.id,
-					propertyId,
-					decision: "approve",
-				})
+				await updateHousehold(
+					db,
+					a,
+					{
+						action: "decide",
+						invitationId: invite.id,
+						propertyId,
+						decision: "approve",
+					},
+					undefined,
+					async () => {},
+				)
 			).ok,
 		).toBe(true);
 		expect((await resident(db, buyer)).homes.map((h) => h.id)).toEqual([

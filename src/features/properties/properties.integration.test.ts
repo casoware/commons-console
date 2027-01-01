@@ -21,10 +21,18 @@ const manager = actor(),
 const register = createRegister(db);
 const email = (a: ReturnType<typeof actor>) => `${a.userId}@example.test`;
 const sent: string[] = [];
+const household = (who: typeof manager, input: unknown) =>
+	updateHousehold(
+		db,
+		who,
+		input,
+		async (message) => {
+			sent.push(message.email);
+		},
+		async () => {},
+	);
 const run = async (who: typeof manager, input: unknown, ok = true) => {
-	const result = await updateHousehold(db, who, input, async (message) => {
-		sent.push(message.email);
-	});
+	const result = await household(who, input);
 	expect(result.ok, result.message).toBe(ok);
 };
 async function save(input: unknown) {
@@ -214,8 +222,8 @@ describe("home access", () => {
 			const claim = { action: "claim", invitationId };
 			await run(other, claim, false);
 			const attempts = await Promise.all([
-				updateHousehold(db, owner, claim),
-				updateHousehold(db, owner, claim),
+				household(owner, claim),
+				household(owner, claim),
 			]);
 			expect(attempts.filter((r) => r.ok)).toHaveLength(1);
 			expect((await resident(db, owner)).homes.map((h) => h.id)).not.toContain(

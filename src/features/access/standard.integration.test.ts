@@ -213,10 +213,13 @@ describe("standard resident rights", () => {
 		);
 		expect(invited.ok, invited.message).toBe(true);
 		const invitationId = (await resident(db, who)).invitations[0].id;
-		const claimed = await updateHousehold(db, who, {
-			action: "claim",
-			invitationId,
-		});
+		const claimed = await updateHousehold(
+			db,
+			who,
+			{ action: "claim", invitationId },
+			undefined,
+			async () => {},
+		);
 		expect(claimed.ok, claimed.message).toBe(true);
 		return invitationId;
 	}
@@ -226,12 +229,13 @@ describe("standard resident rights", () => {
 		invitationId: string,
 		decision = "approve",
 	) =>
-		updateHousehold(db, who, {
-			action: "decide",
-			decision,
-			invitationId,
-			propertyId,
-		});
+		updateHousehold(
+			db,
+			who,
+			{ action: "decide", decision, invitationId, propertyId },
+			undefined,
+			async () => {},
+		);
 	async function approve(
 		who: Actor,
 		propertyId: string,

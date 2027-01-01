@@ -12,6 +12,7 @@ import {
 	billingSchedule,
 	paymentEvent,
 } from "../../features/payments/jobs.server";
+import { homeRequests } from "../../features/properties/requests.server";
 import { protectionPrune } from "../../features/protection/jobs.server";
 import { vendorReminder } from "../../features/vendors/reminders.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
@@ -34,6 +35,7 @@ export const jobRegistry = {
 	"documents.expiry": documentExpiry,
 	"vendors.remind": vendorReminder,
 	"access.review": accessReview,
+	"homes.requests": homeRequests,
 	"protection.prune": protectionPrune,
 	...referenceStripeJobs,
 
@@ -82,6 +84,7 @@ export const applicationQueues = [
 	"documents.expiry",
 	"vendors.remind",
 	"access.review",
+	"homes.requests",
 	"protection.prune",
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
@@ -105,6 +108,7 @@ export const applicationSchedules: readonly ScheduledJob[] = [
 	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
 	{ name: "vendors.remind", cron: "0 * * * *", payload: {} },
 	{ name: "access.review", cron: "5 * * * *", payload: {} },
+	{ name: "homes.requests", cron: "*/10 * * * *", payload: {} },
 	{ name: "protection.prune", cron: "40 * * * *", payload: {} },
 ];
 export async function scheduleApplicationJobs(worker: PgBoss) {

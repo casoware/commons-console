@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { db } from "#/db";
 import { user } from "#/db/schema";
 import {
@@ -6,8 +6,13 @@ import {
 	type NamedMail,
 	type queueMail,
 } from "../account/mail.server";
-import { ensure, today } from "../properties/access.server";
+import { ensure, invitedHomes, today } from "../properties/access.server";
+import { sortHomes } from "../properties/address";
 import { sendInvitation } from "../properties/residents.server";
+import {
+	invitations,
+	propertyRelationships as links,
+} from "../properties/schema";
 import { sentBy } from "../site/name.server";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -44,19 +49,47 @@ export async function inviteAgain(
 			staff: sql<boolean>`(exists(select 1 from access_grant g where g.user_id=${to.id} and g.role not in ('owner','resident') and g.revoked_at is null and (g.ends_at is null or g.ends_at>statement_timestamp()))
  or exists(select 1 from office_term t where t.user_id=${to.id} and t.revoked_at is null and (t.ends_at is null or t.ends_at>statement_timestamp())))`,
 			homes: sql<boolean>`exists(select 1 from home_invitation i where i.user_id=${to.id})`,
-			// Until when they can claim a home.
-			claimUntil: sql<
-				string | null
-			>`(select max(i.expires_on)::text from home_invitation i where i.user_id=${to.id} and i.email=${to.email.toLowerCase()} and i.revoked_at is null and i.claimed_at is null and i.expires_on>${today})`,
 		})
 		.from(user)
 		.where(eq(user.id, to.id));
-	const { staff, homes, claimUntil } = row;
-	if (claimUntil && !staff)
+	const { staff, homes } = row;
+	// The homes they can still claim, and until when.
+	const open = staff
+		? []
+		: await tx
+				.select({
+					id: links.propertyId,
+					expiresOn: sql<string>`max(${invitations.expiresOn})::text`,
+				})
+				.from(invitations)
+				.innerJoin(links, eq(links.id, invitations.relationshipId))
+				.where(
+					and(
+						eq(invitations.userId, to.id),
+						eq(invitations.email, to.email.toLowerCase()),
+						isNull(invitations.revokedAt),
+						isNull(invitations.claimedAt),
+						gt(invitations.expiresOn, today),
+					),
+				)
+				.groupBy(links.propertyId);
+	if (open.length) {
+		const names = await invitedHomes(tx, to.id);
 		return sendInvitation(
-			{ email: to.email, setup: true, expiresOn: claimUntil },
+			{
+				email: to.email,
+				setup: true,
+				homes: sortHomes(
+					open.map(({ id, expiresOn }) => ({
+						name: names.get(id) ?? "",
+						expiresOn,
+					})),
+					(home) => home.name,
+				),
+			},
 			(written) => mail(written, tx),
 		);
+	}
 	ensure(
 		staff || !homes,
 		"The invitation to the home has expired or was withdrawn. Somebody who manages homes has to invite this person again under Properties.",

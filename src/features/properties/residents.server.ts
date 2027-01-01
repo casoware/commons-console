@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import {
 	type Actor,
@@ -6,9 +6,11 @@ import {
 	under,
 	verified,
 } from "#/features/access/access.server";
+import { type Notify, notify } from "#/features/access/review.server";
 import { askShared, SharedAddress } from "#/features/access/shared.server";
 import { grantRights, missingRights } from "#/features/access/standard.server";
 import { provision } from "#/features/association/provision.server";
+import { displayDay } from "#/features/ownership/model";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -21,13 +23,22 @@ import {
 	endRights,
 	endTime,
 	ensure,
+	globalManager,
+	invitedHomes,
 	ownsProfile,
+	pendingCheck,
 	postalAddress,
 	today,
 } from "./access.server";
-import { globalManager, pendingCheck } from "./households.server";
 import { householdInput } from "./input";
 import { keepPreferences } from "./preferences.server";
+import { ownRequest } from "./requests";
+import {
+	askApprovers,
+	claimWaits,
+	lockRequests,
+	tellAsker,
+} from "./requests.server";
 import {
 	contactChoices as choices,
 	deliveryContacts as contacts,
@@ -39,15 +50,16 @@ import {
 	properties,
 } from "./schema";
 
-type Invitation = {
+export type Invitation = {
 	welcome?: string;
 	documents?: string[];
 	email: string;
 	setup: boolean;
-	expiresOn: string;
+	// Each home by its address, and the day on which its invitation ends.
+	homes: { name: string; expiresOn: string }[];
 };
 export async function sendInvitation(
-	{ email, setup, expiresOn, welcome, documents }: Invitation,
+	{ email, setup, homes, welcome, documents }: Invitation,
 	hand?: typeof import("#/features/account/mail.server").deliverMail,
 ) {
 	const { env } = await import("#/env");
@@ -55,21 +67,33 @@ export async function sendInvitation(
 		"#/features/account/mail.server"
 	);
 	const { sentBy } = await import("#/features/site/name.server");
+	const [first] = homes;
 	await (hand ?? queueMail)((name) => ({
 		to: email,
 		subject: `Your invitation to ${name}`,
+		// The address of the home stays out of the subject.
 		text: [
+			homes.length === 1
+				? `This invitation from ${name} is for your home, ${first.name}.`
+				: `This invitation from ${name} is for these homes:\n${homes.map((home) => `- ${home.name}, before ${displayDay(home.expiresOn)}`).join("\n")}`,
 			`Open ${invitationLink("/app/resident", email)}`,
 			setup
 				? `Sign in with this email address, ${email}. You need no password. Choose a sign-in link or a code, and it arrives by email.`
 				: "Sign in with your existing account.",
-			`Press Claim invitation before ${expiresOn}. Access requires approval.`,
+			homes.length === 1
+				? `Press Claim invitation before ${displayDay(first.expiresOn)}. A board member then approves your access to ${first.name}.`
+				: "Press Claim invitation at each home before its date. A board member then approves your access to it.",
 			...(welcome ? [welcome] : []),
 			...(documents ?? []).map(
 				(id) => new URL(`/api/documents?version=${id}`, env.APP_BASE_URL).href,
 			),
 			"If you did not expect this invitation, ignore this message.",
-			sentBy(name, "the association invited this address for a home"),
+			sentBy(
+				name,
+				homes.length === 1
+					? "the association invited this address for a home"
+					: "the association invited this address for these homes",
+			),
 		].join("\n\n"),
 	}));
 }
@@ -85,13 +109,14 @@ export async function updateHousehold(
 	actor: Actor,
 	raw: unknown,
 	send = sendInvitation,
+	tell: Notify = notify,
 ) {
 	const parsed = householdInput.safeParse(raw);
 	if (!parsed.success)
 		return { ok: false, message: "Check required fields and dates." };
 	const input = parsed.data;
 	try {
-		let ended = "";
+		let note = "";
 		const invitation = await db.transaction(
 			async (tx): Promise<Invitation | undefined> => {
 				const createdBy = actor.userId;
@@ -109,9 +134,14 @@ export async function updateHousehold(
 						metadata: {
 							officeId: acting.officeId ?? null,
 							propertyId,
+							...("reason" in input && input.reason
+								? { reason: input.reason }
+								: {}),
 						},
 					});
 				}
+				if (input.action === "claim" || input.action === "request")
+					await lockRequests(tx);
 				if (input.action === "claim") {
 					ensure(!actor.officeId);
 					const [saved] = await tx
@@ -129,9 +159,17 @@ export async function updateHousehold(
        where ${user.id}=${invites.userId} and ${links.id}=${invites.relationshipId} and ${pendingCheck})`,
 							),
 						)
-						.returning({ id: invites.id });
+						.returning({
+							id: invites.id,
+							propertyId: sql<string>`(select home.property_id from property_relationship home where home.id=${invites.relationshipId})`,
+						});
 					ensure(saved);
 					await audit("invitation", saved.id);
+					await askApprovers(tx, tell);
+					const home = (await invitedHomes(tx, createdBy)).get(
+						saved.propertyId,
+					);
+					note = `Request sent for ${home}. A board member approves it, and you get a notice then.`;
 					return;
 				}
 				if ("propertyId" in input) {
@@ -160,6 +198,8 @@ export async function updateHousehold(
 								userId: user.id,
 								role: links.role,
 								endsOn: links.endsOn,
+								waits: claimWaits,
+								own: sql<boolean>`${invites.userId}=${actor.userId}`,
 							})
 							.from(invites)
 							.innerJoin(user, eq(invites.userId, user.id))
@@ -172,19 +212,38 @@ export async function updateHousehold(
 									eq(links.propertyId, propertyId),
 									isNull(invites.revokedAt),
 									can(actor, required, { propertyId: links.propertyId }),
-									input.decision === "approve"
-										? sql`${pendingCheck} and ${invites.claimedAt} is not null and ${invites.userId}<>${actor.userId}`
-										: undefined,
+									input.decision === "revoke" ? undefined : claimWaits,
 								),
 							)
 							.for("update");
 						ensure(pending);
+						// Checked again in the statement that decides.
+						const other = ne(invites.userId, createdBy);
+						if (input.decision !== "revoke") ensure(!pending.own, ownRequest);
 						if (input.decision === "revoke") {
+							ensure(
+								!pending.waits || pending.own,
+								"This person waits for an answer. Refuse the request and give the reason.",
+							);
 							await endRights(tx, pending.id, now);
 							await tx
 								.update(invites)
 								.set({ revokedAt: now, revokedBy: createdBy })
 								.where(eq(invites.id, pending.id));
+						} else if (input.decision === "refuse") {
+							ensure(input.reason, "Give a reason. The person reads it.");
+							const [refused] = await tx
+								.update(invites)
+								.set({ revokedAt: now, revokedBy: createdBy })
+								.where(
+									and(
+										eq(invites.id, pending.id),
+										isNull(invites.approvedAt),
+										other,
+									),
+								)
+								.returning({ id: invites.id });
+							ensure(refused);
 						} else {
 							// The locked person and account serialize approvals across multiple homes.
 							const [conflict] = await tx
@@ -209,14 +268,16 @@ export async function updateHousehold(
 									endsAt: pending.endsOn ? endTime(pending.endsOn) : null,
 								})
 								.returning({ id: grants.id });
-							await tx
+							const [approved] = await tx
 								.update(invites)
 								.set({
 									approvedAt: now,
 									approvedBy: createdBy,
 									grantId: grant.id,
 								})
-								.where(eq(invites.id, pending.id));
+								.where(and(eq(invites.id, pending.id), other))
+								.returning({ id: invites.id });
+							ensure(approved, ownRequest);
 							const { missing } = await missingRights(
 								tx,
 								can(actor, required, { propertyId: links.propertyId }),
@@ -225,6 +286,22 @@ export async function updateHousehold(
 							await grantRights(tx, missing);
 						}
 						await audit("invitation", pending.id);
+						if (input.decision !== "revoke") {
+							const names = await invitedHomes(tx, pending.userId);
+							await tellAsker(
+								tx,
+								{
+									userId: pending.userId,
+									approved: input.decision === "approve",
+									reason: input.reason,
+									home: {
+										name: names.get(propertyId) ?? "",
+										role: pending.role,
+									},
+								},
+								tell,
+							);
+						}
 						return;
 					}
 					const relationshipId = input.relationshipId;
@@ -326,9 +403,15 @@ export async function updateHousehold(
 						})
 						.returning({ id: invites.id });
 					await audit("invitation", created.id);
+					const names = await invitedHomes(tx, candidate.id);
 					return {
 						email,
-						expiresOn: input.expiresOn,
+						homes: [
+							{
+								name: names.get(propertyId) ?? "",
+								expiresOn: input.expiresOn,
+							},
+						],
 						setup: !candidate.verified,
 					};
 				}
@@ -394,7 +477,8 @@ export async function updateHousehold(
 						const { action, ...values } = input;
 						const [saved] = await tx
 							.insert(corrections)
-							.values({ ...values, createdBy })
+							// Not the start of the transaction, which waited for its turn.
+							.values({ ...values, createdBy, createdAt: now })
 							.onConflictDoNothing()
 							.returning({ id: corrections.id });
 						ensure(saved, "A correction is already pending.");
@@ -418,6 +502,15 @@ export async function updateHousehold(
 							)
 							.returning();
 						ensure(request);
+						await tellAsker(
+							tx,
+							{
+								userId: request.createdBy,
+								approved: input.decision === "accept",
+								reason: input.reason,
+							},
+							tell,
+						);
 						if (input.decision === "accept") {
 							ensure(request.revision === person.revision, stale);
 							const { phone, email, mailingAddress } = request;
@@ -430,7 +523,7 @@ export async function updateHousehold(
 									revision: person.revision + 1,
 								})
 								.where(eq(people.id, personId));
-							ended = await keepPreferences(tx, personId, createdBy);
+							note = await keepPreferences(tx, personId, createdBy);
 						}
 						break;
 					}
@@ -467,6 +560,7 @@ export async function updateHousehold(
 					}
 				}
 				await audit("person", personId);
+				if (input.action === "request") await askApprovers(tx, tell);
 			},
 		);
 		if (invitation) {
@@ -484,7 +578,9 @@ export async function updateHousehold(
 			ok: true,
 			message: invitation
 				? "Invitation queued for delivery."
-				: ["Saved.", ended].filter(Boolean).join(" "),
+				: input.action === "claim"
+					? note
+					: ["Saved.", note].filter(Boolean).join(" "),
 		};
 	} catch (error) {
 		return {

@@ -618,7 +618,12 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 		"account.invitation",
 		(to) =>
 			sendInvitation(
-				{ email: to, setup: true, expiresOn: "2099-01-01", documents: [uid()] },
+				{
+					email: to,
+					setup: true,
+					homes: [{ name: "12 Alder Lane", expiresOn: "2099-01-01" }],
+					documents: [uid()],
+				},
 				deliverMail,
 			),
 	],

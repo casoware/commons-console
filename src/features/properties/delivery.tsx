@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { homeNames } from "./address";
 import { contactLabels } from "./contact";
@@ -11,6 +12,7 @@ import {
 	relationshipLabel,
 } from "./editor";
 import { ActionForm, heading, panel } from "./preferences";
+import { ownRequest } from "./requests";
 
 const active = (data: Register, propertyId: string) =>
 	data.relationships.filter(
@@ -76,47 +78,48 @@ export function Household({ data, lot }: { data: Register; lot: Lot }) {
 							</div>
 							{invitation ? (
 								<div className="flex flex-wrap items-center gap-3">
-									<strong className="capitalize">{invitation.status}</strong>
+									<strong className="capitalize">
+										{invitation.status === "claimed"
+											? "Waiting for approval"
+											: invitation.status}
+									</strong>
 									{invitation.status !== "approved" && (
 										<span>Expires {invitation.expiresOn}</span>
 									)}
 									{invitation.email && invitation.email !== party?.email && (
 										<span>Account · {invitation.email}</span>
 									)}
-									{lot.canApprove && (
-										<>
-											{invitation.status === "claimed" && (
-												<ActionForm
-													values={{
-														action: "decide",
-														decision: "approve",
-														propertyId: lot.id,
-														invitationId: invitation.id,
-													}}
-												>
-													<button type="submit" className={button}>
-														Approve access
-													</button>
-												</ActionForm>
-											)}
-											<details>
-												<summary className="cursor-pointer text-destructive">
-													Revoke
-												</summary>
-												<ActionForm
-													values={{
-														action: "decide",
-														decision: "revoke",
-														propertyId: lot.id,
-														invitationId: invitation.id,
-													}}
-												>
-													<button type="submit" className={button}>
-														Confirm revocation
-													</button>
-												</ActionForm>
-											</details>
-										</>
+									{lot.canApprove &&
+									invitation.status === "claimed" &&
+									!invitation.own ? (
+										<Link to="/app/approvals" className={button}>
+											Approve or refuse
+										</Link>
+									) : (
+										lot.canApprove && (
+											<>
+												{invitation.status === "claimed" && (
+													<p className="basis-full">{ownRequest}</p>
+												)}
+												<details>
+													<summary className="cursor-pointer text-destructive">
+														Revoke
+													</summary>
+													<ActionForm
+														values={{
+															action: "decide",
+															decision: "revoke",
+															propertyId: lot.id,
+															invitationId: invitation.id,
+														}}
+													>
+														<button type="submit" className={button}>
+															Confirm revocation
+														</button>
+													</ActionForm>
+												</details>
+											</>
+										)
 									)}
 								</div>
 							) : (

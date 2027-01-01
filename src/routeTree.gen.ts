@@ -48,6 +48,7 @@ import { Route as AppAccessRouteImport } from './routes/app.access'
 import { Route as AppAccountingRouteImport } from './routes/app.accounting'
 import { Route as AppAccountsRouteImport } from './routes/app.accounts'
 import { Route as AppAnnouncementsRouteImport } from './routes/app.announcements'
+import { Route as AppApprovalsRouteImport } from './routes/app.approvals'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
 import { Route as AppCustodyRouteImport } from './routes/app.custody'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
@@ -268,6 +269,11 @@ const AppAnnouncementsRoute = AppAnnouncementsRouteImport.update({
   path: '/announcements',
   getParentRoute: () => AppRoute,
 } as any)
+const AppApprovalsRoute = AppApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -428,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/app/accounting': typeof AppAccountingRoute
   '/app/accounts': typeof AppAccountsRoute
   '/app/announcements': typeof AppAnnouncementsRoute
+  '/app/approvals': typeof AppApprovalsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
   '/app/documents': typeof AppDocumentsRouteWithChildren
@@ -491,6 +498,7 @@ export interface FileRoutesByTo {
   '/app/accounting': typeof AppAccountingRoute
   '/app/accounts': typeof AppAccountsRoute
   '/app/announcements': typeof AppAnnouncementsRoute
+  '/app/approvals': typeof AppApprovalsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
   '/app/forms': typeof AppFormsRoute
@@ -556,6 +564,7 @@ export interface FileRoutesById {
   '/app/accounting': typeof AppAccountingRoute
   '/app/accounts': typeof AppAccountsRoute
   '/app/announcements': typeof AppAnnouncementsRoute
+  '/app/approvals': typeof AppApprovalsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
   '/app/documents': typeof AppDocumentsRouteWithChildren
@@ -623,6 +632,7 @@ export interface FileRouteTypes {
     | '/app/accounting'
     | '/app/accounts'
     | '/app/announcements'
+    | '/app/approvals'
     | '/app/billing'
     | '/app/custody'
     | '/app/documents'
@@ -686,6 +696,7 @@ export interface FileRouteTypes {
     | '/app/accounting'
     | '/app/accounts'
     | '/app/announcements'
+    | '/app/approvals'
     | '/app/billing'
     | '/app/custody'
     | '/app/forms'
@@ -750,6 +761,7 @@ export interface FileRouteTypes {
     | '/app/accounting'
     | '/app/accounts'
     | '/app/announcements'
+    | '/app/approvals'
     | '/app/billing'
     | '/app/custody'
     | '/app/documents'
@@ -1091,6 +1103,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAnnouncementsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/approvals': {
+      id: '/app/approvals'
+      path: '/approvals'
+      fullPath: '/app/approvals'
+      preLoaderRoute: typeof AppApprovalsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/billing': {
       id: '/app/billing'
       path: '/billing'
@@ -1281,6 +1300,7 @@ interface AppRouteChildren {
   AppAccountingRoute: typeof AppAccountingRoute
   AppAccountsRoute: typeof AppAccountsRoute
   AppAnnouncementsRoute: typeof AppAnnouncementsRoute
+  AppApprovalsRoute: typeof AppApprovalsRoute
   AppBillingRoute: typeof AppBillingRoute
   AppCustodyRoute: typeof AppCustodyRoute
   AppDocumentsRoute: typeof AppDocumentsRouteWithChildren
@@ -1307,6 +1327,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountingRoute: AppAccountingRoute,
   AppAccountsRoute: AppAccountsRoute,
   AppAnnouncementsRoute: AppAnnouncementsRoute,
+  AppApprovalsRoute: AppApprovalsRoute,
   AppBillingRoute: AppBillingRoute,
   AppCustodyRoute: AppCustodyRoute,
   AppDocumentsRoute: AppDocumentsRouteWithChildren,

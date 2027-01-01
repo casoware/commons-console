@@ -61,6 +61,7 @@ const work: Group[] = [
 		icon: IconBuildingEstate,
 		items: [
 			{ to: "/app/properties", label: "Properties" },
+			{ to: "/app/approvals", label: "Approvals" },
 			{
 				to: "/app/ownership",
 				label: "Ownership",

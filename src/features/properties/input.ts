@@ -109,6 +109,11 @@ const toggle = z
 	.optional()
 	.transform((value) => value === "on");
 const personal = { personId: z.uuid(), revision };
+// The person reads it in a notice, which takes plain text.
+const why = z
+	.string()
+	.transform((value) => value.replace(/[<>\s\p{Cc}]+/gu, " ").trim())
+	.pipe(z.string().min(1).max(500));
 export const householdInput = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("invite"),
@@ -120,7 +125,10 @@ export const householdInput = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("decide"),
 		...invite,
-		decision: z.enum(["approve", "revoke"]),
+		// A request is approved or refused. An invitation nobody claimed and an
+		// approval are revoked.
+		decision: z.enum(["approve", "refuse", "revoke"]),
+		reason: why.optional(),
 	}),
 	z.strictObject({
 		action: z.literal("delivery"),
@@ -161,5 +169,20 @@ export const householdInput = z.discriminatedUnion("action", [
 		personId: z.uuid(),
 		correctionId: z.uuid(),
 		decision: z.enum(["accept", "reject"]),
+		reason: why.optional(),
 	}),
 ]);
+
+// One decision about one or more requests that wait under Approvals.
+export const requestKinds = ["home", "contact"] as const;
+export const requestDecision = z
+	.strictObject({
+		requests: z
+			.array(z.strictObject({ kind: z.enum(requestKinds), id: z.uuid() }))
+			.min(1)
+			.max(100),
+		decision: z.enum(["approve", "refuse"]),
+		reason: why.optional(),
+	})
+	.refine((x) => x.decision === "approve" || x.reason, "Give a reason.");
+export type RequestDecision = z.input<typeof requestDecision>;

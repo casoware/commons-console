@@ -8,6 +8,8 @@ import { assignedWork, waiting } from "./overview.server";
 
 const association = associations();
 const none = {
+	requests: 0,
+	ownRequests: 0,
 	forms: 0,
 	bank: 0,
 	bills: 0,

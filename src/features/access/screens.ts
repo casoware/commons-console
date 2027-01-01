@@ -8,6 +8,11 @@ const starting = (area: string) =>
 const screens: Record<string, Action[][]> = {
 	"/app/properties": [["properties.view"]],
 	"/app/ownership": [["properties.view"]],
+	// Access to a home, and changes of contact details.
+	"/app/approvals": [
+		["properties.approve", "properties.correct"],
+		["properties.view"],
+	],
 	"/app/accounting": [["accounting.view"]],
 	"/app/billing": [["accounting.view"]],
 	// Who may approve which amount is a decision about access. Whoever manages

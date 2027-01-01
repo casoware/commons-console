@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EvidenceField } from "../documents/evidence-field";
 import { shortAddress } from "./address";
+import { capacities } from "./capacity";
 import type { RosterInput } from "./input";
 import { type readRegister, saveRegister } from "./register.functions";
 
@@ -29,16 +30,9 @@ const headings: Record<Action, string> = {
 	expectEnd: "Expected end",
 	addRecord: "Add correspondence or evidence",
 };
-const labels = {
-	owner: "Owner",
-	tenant: "Tenant",
-	occupant: "Occupant",
-	vacancy: "Vacancy",
-	representative: "Representative",
-};
 
 export const relationshipRole = (row: Pick<Relationship, "role">) =>
-	labels[row.role];
+	capacities[row.role];
 export const activeOn = (row: Relationship, day: string) =>
 	!!row.startsOn && row.startsOn <= day && (!row.endsOn || row.endsOn > day);
 export function relationshipLabel(row: Relationship, data: Register) {
@@ -47,7 +41,7 @@ export function relationshipLabel(row: Relationship, data: Register) {
 	const residence = row.residence === "unknown" ? "" : ` · ${row.residence}`;
 	return (
 		[
-			labels[row.role],
+			capacities[row.role],
 			name(row.personId),
 			row.representsId ? `for ${name(row.representsId)}` : "",
 		]
@@ -296,7 +290,7 @@ export function Editor({
 									value={role}
 									onChange={(e) => setRole(e.target.value)}
 								>
-									{Object.entries(labels).map(([value, label]) => (
+									{Object.entries(capacities).map(([value, label]) => (
 										<option value={value} key={value}>
 											{label}
 										</option>

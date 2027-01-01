@@ -26,7 +26,11 @@ async function home(actor: Actor) {
 	const next = meetings.find((meeting) => !meeting.past);
 	return {
 		today: people.today,
-		invitations: people.invitations.length,
+		invitations: people.invitations.map(({ id, home, claimedAt }) => ({
+			id,
+			home,
+			claimed: !!claimedAt,
+		})),
 		homes: people.homes.map(({ id, name }) => {
 			const open = billing.rows.filter(
 				(bill) => bill.propertyId === id && bill.remaining > 0,
@@ -97,6 +101,7 @@ export async function counts() {
 	return {
 		notices,
 		places: {
+			"/app/approvals": work.requests,
 			"/app/inbox": work.unassigned + work.mine,
 			"/app/forms": work.forms,
 			"/app/accounting": work.bank,

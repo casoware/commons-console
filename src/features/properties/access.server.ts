@@ -10,11 +10,17 @@ import {
 	sql,
 } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { accessGrants as grants } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access-sql.server";
+import { accessGrants as grants, user } from "#/db/schema";
+import { type Actor, can, enrolled } from "#/features/access/access-sql.server";
 import { sameRight, standardRights } from "#/features/access/standard";
 import { PublicError } from "#/lib/public-error";
-import { invitations, propertyRelationships as links } from "./schema";
+import { homeNames } from "./address";
+import {
+	invitations,
+	propertyRelationships as links,
+	people,
+	properties,
+} from "./schema";
 
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
 export const zone = sql`coalesce((select timezone from association where singleton),'America/New_York')`;
@@ -24,6 +30,35 @@ export const denied = "This record is unavailable or your access has changed.";
 export class RegisterError extends PublicError {}
 export function ensure(ok: unknown, message = denied): asserts ok {
 	if (!ok) throw new RegisterError(message);
+}
+
+export const globalManager = (actor: Actor) =>
+	and(can(actor, "properties.view"), can(actor, "properties.correct"));
+// An invitation that can still be claimed, or approved once it was. Joined with
+// its account, relationship, person and home.
+export const pendingCheck = sql<boolean>`${invitations.revokedAt} is null and ${invitations.approvedAt} is null and ${invitations.expiresOn}>${today}
+ and ${enrolled(user.id)} and lower(${user.email})=${invitations.email} and lower(${people.email})=${invitations.email}
+ and ${currentLink} and ${properties.status}='active'`;
+
+// What a person is told about their homes: each one that they were ever invited
+// to, by its address. Two parcels can share an address, and then a number tells
+// them apart, the same one everywhere.
+export async function invitedHomes(
+	db: Pick<Database, "selectDistinct">,
+	userId: string,
+) {
+	return homeNames(
+		await db
+			.selectDistinct({
+				id: properties.id,
+				street: properties.streetAddress,
+				lot: properties.lotId,
+			})
+			.from(invitations)
+			.innerJoin(links, eq(links.id, invitations.relationshipId))
+			.innerJoin(properties, eq(properties.id, links.propertyId))
+			.where(eq(invitations.userId, userId)),
+	);
 }
 
 // A generic action grant alone cannot override a missing, expired or revoked approval.

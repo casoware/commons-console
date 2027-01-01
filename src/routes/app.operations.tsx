@@ -41,6 +41,7 @@ const jobNames: Record<ApplicationQueue, string> = {
 	"documents.expiry": "Document expiry",
 	"vendors.remind": "Vendor reminders",
 	"access.review": "Reminders of decisions due",
+	"homes.requests": "Requests about homes",
 	"protection.prune": "Clean-up of expired protection records",
 	"notifications.deliver": "Notifications",
 };
