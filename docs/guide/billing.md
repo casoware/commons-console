@@ -29,7 +29,7 @@ For one invoice, use **New draft**, save it, review the PDF and issue it from **
 ## Take money
 
 - **Payments**: record the payer, date, method, reference and the invoices it pays. Anything left over stays as unapplied credit.
-- **Deposits**: group checks and cash into the deposit you take to the bank.
+- **Deposits**: group checks and cash into the deposit you take to the bank. If a card or ACH service paid out less than the payments, enter what it kept as the processing fee. The payments stay whole and the register gets what reached the bank.
 - **Processor**: set up and monitor online payments through Stripe, if you use them.
 
 ## Follow up

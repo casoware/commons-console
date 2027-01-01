@@ -4,11 +4,11 @@ Volunteers change. This is how the next one gets the work and the records.
 
 ## Change officers
 
-![Offices and access: forms to create a position and appoint a person, above the register of officers and committee members with their term dates](../images/offices-and-access.png)
+![Offices and access: the Treasurer’s term with the 25 rights the office holds, grouped by area, and when they end](../images/offices-and-access.png)
 
 Needs `access · manage`.
 
-1. In **Offices and access**, let the old term end or press **Revoke**.
+1. In **[Offices and access](offices.md)**, let the old term end or press **Revoke**.
 2. **Appoint a person** to the same position. Grants belong to the position, so the successor gets them.
 3. Revoke any personal grants the former officer still holds.
 4. In **Inbox**, open **Mailbox settings and handoff** and transfer open conversations.

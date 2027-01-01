@@ -97,6 +97,42 @@ console_compose exec -T app node .output/jobs-doctor.mjs
 
 Verify health, account access, record counts and downloads of known attachments, including a denial check with an unauthorized account. Review pending deliveries and compare file hashes with the original records. Reopen access and outbound traffic only after verification. Repeat the drill periodically in isolation.
 
+## Rehearse a restore behind a proxy
+
+`scripts/restore-stack.sh` restores a real backup into a second stack and checks it. The installation can keep running. The copy has its own name, volumes and networks, and the script refuses to touch a stack that exists. The app and the database sit on a network without a way out, so pending jobs cannot send mail or reach a provider. A Caddy proxy with its own certificate authority answers over HTTPS on `127.0.0.1` only. The script needs Docker and curl, not Bun or Node.
+
+The backup directory holds `.env.local`, `database.dump`, `files.tar`, `revision` and `SHA256SUMS`, as [above](#back-up). An installation with its own Compose file needs the same five files. Its `.env.local` contains the application settings by the names in `.env.example`, at least `BETTER_AUTH_SECRET` and `APP_BASE_URL`. Without the original secret nobody can sign in with an authenticator. Use the database and the files of one backup, never of two.
+
+Run it from a checkout, with the image the installation uses or one built from the saved revision:
+
+```sh
+export REHEARSAL_IMAGE=commons-console:local
+scripts/restore-stack.sh up "$BACKUP"
+```
+
+It compares the checksums, restores both parts, starts the app and the proxy, and prints one line for each check. It stops with an error if one fails.
+
+| Check | What the script does | What you do |
+|---|---|---|
+| Sign-in | Health over HTTPS | Sign in with your password and authenticator |
+| Files | Compares each stored file with the record and the hash in the database | Download one document you know |
+| Access | A visitor is refused a document | Open one that your account may not see |
+| Trial balance | Debits equal credits in every entry and fund, with the totals | Compare **Accounting → Reports** with the installation on the day of the backup |
+| Jobs | The queue schema is right, and nothing is due or running | Look at **Operations** |
+| Mail limit | The limit is the same after the start as in the backup | See that the notice about limited mail is still there, and the held messages in **Operations** |
+
+If the installation already sends mail without the limit, the copy is not limited either, and the script says so. Only its closed network holds the mail back. Never connect the copy to another network.
+
+Open `https://127.0.0.1:3443` in a browser on the same host, or from your computer through `ssh -L 3443:127.0.0.1:3443` to the host. The browser warns about the certificate. To avoid that, save the output of `scripts/restore-stack.sh certificate` and trust it in a separate browser profile. Links in the copy that use `APP_BASE_URL` lead to the real installation, so stay on the address of the copy.
+
+Remove the copy and its data when you are done. It holds the same private records as the installation.
+
+```sh
+scripts/restore-stack.sh down
+```
+
+`scripts/restore-stack.sh check` repeats the checks. Set `REHEARSAL_PORT` if 3443 is taken, and `REHEARSAL_SUBNET` and `REHEARSAL_PROXY_SUBNET` if Docker reports that `172.31.250.0/28` or `172.31.250.16/28` overlaps another network. `REHEARSAL_NAME` names the stack.
+
 ## Operations and recovery ownership
 
 Grant `operations.view` to a named administrator or board member to inspect **Operations**. Without it an administrator sees only **Held mail** there. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
@@ -105,4 +141,4 @@ The application records the latest completion and failure of each background han
 
 After checking a complete backup, obtain its manifest digest with `sha256sum "$BACKUP/SHA256SUMS"`. Record only the digest, completion time, outcome and next due date in Operations. Record a separate restore check against the same digest after testing recovery. These are manual attestations. Missing, failed and overdue reports require review. Keep encrypted material and recovery instructions outside the application.
 
-For an isolated rehearsal on a development host with Bun, Node and Docker, run `bash scripts/rehearse-restore.sh` from the checkout. It creates two disposable PostgreSQL instances, copies synthetic configuration and recovery material, archives restricted files and restores a full database dump. It checks configuration and file integrity, access denial, job and queue health, backup reporting and actual account recovery using a local callback. It starts no application worker and sends no external messages. This exercise does not verify a production backup. Test that backup separately using the controlled restore steps above.
+For an automated check of this procedure with synthetic records, on a development host with Bun, Node and Docker, run `bash scripts/rehearse-restore.sh` from the checkout. It creates two disposable PostgreSQL instances, copies synthetic configuration and recovery material, archives restricted files and restores a full database dump. It checks configuration and file integrity, access denial, job and queue health, backup reporting and actual account recovery using a local callback. It starts no application worker and sends no external messages. Set `REHEARSAL_IMAGE` to an application image as well, and it also starts that image from the same synthetic backup behind a TLS proxy, runs the checks above, signs in with a password and an authenticator through the proxy and downloads the saved document. This exercise does not verify a production backup. [Rehearse the restore](#rehearse-a-restore-behind-a-proxy) of that backup separately.

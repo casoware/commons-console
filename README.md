@@ -67,7 +67,7 @@ Google and Facebook are optional sign-in methods. Set both `GOOGLE_CLIENT_ID` an
 
 ## Offices and access
 
-The first administrator can manage settings and the access register. Grant operational permissions explicitly under **Offices and access**. Add an officer position or committee, appoint a person with a dated term, then grant individual actions to that position. Use **Acting as** to switch between the personal account and a current position. Times in the register are UTC. A new term can start at the exact end of its predecessor. To leave an office vacant, let the term end or revoke it.
+The first administrator can manage settings and the access register. Grant operational permissions explicitly under **Offices and access**. Add an officer position or committee, appoint a person with a dated term, then apply a preset to that position or grant individual rights. The presets are examples to review and edit first. Use **Acting as** to switch between the personal account and a current position. Times are in the time zone of the browser. A new term can start at the exact end of its predecessor. To leave an office vacant, let the term end or revoke it.
 
 A temporary delegate receives one office action within its existing term. Ending the appointment or permission also stops the delegation. Before transferring administration, verify the successor’s named account and grant it **administrator** with **access · manage**. The successor can then revoke the previous administrator’s grant. You cannot revoke your own administration.
 

@@ -27,7 +27,7 @@ Below each field are values as the import will read them and the number of rows 
 
 1. Map the street address. A row without a name adds the home without an owner, and the home stays in **Homes with no current owner** until it has one.
 2. Map the relationship (owner, tenant, other resident, former owner) and the party type (individual, trust, company or other entity), or leave them out if every row is an individual owner. One row can hold up to four people.
-3. Map an end date to bring in former owners. An owner whose end date has passed joins the ownership history of the home and gets no access, bill or vote. The start date may be blank.
+3. Map an end date to bring in former owners. An owner whose end date has passed joins the ownership history of the home and gets no access, bill or vote. The start date may be blank. Equal start and end dates mean an owner for one day.
 4. People know a home by its address. The lot ID is an internal key. Map it if the file has one. Otherwise homes are numbered in the order of the file, from the number you choose.
 5. Review the rows. A row that is already on record adds nothing. One more owner for a home that has an owner needs a decision for that row. So does a name that appears twice, in the file or on the roster: say whether it is one person with several homes or different people. Link the person, correct the row, or leave it out with a reason. Each decision keeps its actor and office.
 6. Count the rows, homes, people, homes with no owner and rows left out in the source, and enter them. Include the control amount if you mapped one. Confirming saves the comparison and adds nothing to the roster.
@@ -79,6 +79,8 @@ Use this for the bank activity of the earlier system. The file needs no debit an
 - **Bank account** and **Category or other account**: choose an account for each word in the file, or one for every row. Money in debits the bank account and credits the other account. Money out does the reverse.
 - **Fund**: from a column or one for every row.
 
+- **Processing fee**: what a payment service kept before the money reached the bank, if the file has it. The entry then debits the bank with the amount, processor fees with the fee, and credits the other account with both.
+
 If the file lists both sides of a transfer, choose the same transfer account for both. It then returns to zero. The rehearsal points out rows that post straight between two bank registers, and rows that repeat an imported row.
 
 ### Payments that the ledger already holds
@@ -94,6 +96,27 @@ Each payment is matched to a deposit by the ledger row ID, if the file has one. 
 The payment is applied to the charges of its home: the invoice it names, else the earliest due. It debits the account that the deposit credited and credits receivables. No cash moves, and income is counted once. A payment never reduces a charge below the open amount of the source. What is left over is kept as history and is not a credit.
 
 The rehearsal shows the ledger row of each payment. It lists payments without one, and invoices that differ from the open amount of the source. For a payment that is not matched but applies to a charge, choose the account the ledger used for owner payments.
+
+### Processing fees
+
+A card or ACH service often deposits less than the payments of a batch. Choose the expense account for **Processor fees** of each fund under **Accounting → Posting mappings**. Then map **Processing fee** for the payments. If the file has no fee column but names the ledger row of each payment, select that the difference is the processing fee. Each deposit then shares its difference among its payments by amount.
+
+The payments of a deposit, less their fees, must equal it to the cent. One balanced entry applies the payments to the charges, debits the fee as an expense and leaves the bank as imported. Income comes out at what the owners paid. A deposit that the ledger split between assessments and late fees keeps that split.
+
+The rehearsal shows the total of the fees to compare with the report of the service, each deposit whose payments do not tie to it, and the largest difference that counts as a fee.
+
+**Payments imported earlier without their fees.** They stay as they are, and nothing posted is changed.
+
+1. Map **Processor fees** to an expense account, and keep an accounting period open that covers the deposits.
+2. Open the file of the payments in **Migration** and choose **Processing fees of imported payments**.
+3. Map the record ID of the payment, and the processing fee, the ledger row ID of its deposit, or both. Without a record ID in the earlier batch, use the same file.
+4. Rehearse, compare the total, enter the totals and apply. This needs `accounting.view`, `accounting.post` and `accounting.correct`.
+
+Each deposit gets one linked entry on its own date. It debits processor fees and credits the accounts the deposit had credited. Payments that were not matched before are tied to their deposit in the same entry. A payment that already has its fee is left out, so applying the file again records nothing twice. This also works after the opening is declared complete, as long as no asset or liability account changes. A reconciled statement stays as it is, since the bank account does not move.
+
+Payments imported as **Not in the ledger** have no deposit to tie to. Undo that batch and import it again with the fee.
+
+### Money that is not in the ledger
 
 Choose **Not in the ledger** only if the ledger does not hold the money. Each payment then posts to the debit and credit accounts you map. It does not reduce a charge.
 
@@ -147,7 +170,7 @@ Undo is refused, with the reason, in these cases:
 - an entry is matched to the bank or settled
 - a completed reconciliation starts from an opening balance of the batch
 - the accounting period is closed
-- the opening is declared complete and the batch posted
+- the opening is declared complete and the batch posted, unless it only added processing fees that change no asset or liability
 - something else uses a record of the batch
 
 Posted history names its homes and people. After a batch with charges, the homes batch before it therefore stays, even if the charges are undone.
@@ -158,7 +181,7 @@ Enter the balance of each account in each fund at the cutover, from bank stateme
 
 Each bank account also needs the date of its statement. If that is before the cutover, you must accept the older balance. The declaration keeps the date.
 
-After this, [settle the imported bank history](ACCOUNTING.md#settle-imported-history) in Accounting. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post. Record corrections in Billing or Accounting.
+After this, [settle the imported bank history](ACCOUNTING.md#settle-imported-history) in Accounting. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post, except for [processing fees](#processing-fees) that change no asset or liability. Record corrections in Billing or Accounting.
 
 ## Records custody
 
