@@ -7,6 +7,7 @@ import {
 	isNull,
 	lt,
 	ne,
+	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
 import type { db } from "#/db";
@@ -26,8 +27,12 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { ensure, zone } from "../properties/access.server";
+import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
 import { type Change, grantError } from "./permissions";
+import { rightLabels } from "./standard";
+import { grantRights, missingRights } from "./standard.server";
 
 function officeMembership(actor: Actor) {
 	return sql<boolean>`exists(select 1 from office_term t where t.office_id=${offices.id}
@@ -40,6 +45,21 @@ function officeMembership(actor: Actor) {
 }
 
 const manage = (actor: Actor) => can(actor, "access.manage");
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+// Serialize register edits. Recheck authority after any wait for the lock.
+async function lockRegister(tx: Tx, actor: Actor) {
+	const rights = manage(actor);
+	await tx.execute(
+		sql`select pg_advisory_xact_lock(435975, 1) where ${rights}`,
+	);
+	const [manager] = await tx
+		.select({ id: grants.id })
+		.from(grants)
+		.where(and(rights, assigned(actor), eq(grants.action, "access.manage")))
+		.for("share");
+	return !!manager;
+}
 
 export function createRegister(database: typeof db) {
 	async function context(actor: Actor) {
@@ -106,66 +126,141 @@ export function createRegister(database: typeof db) {
 	async function read(actor: Actor) {
 		const rights = manage(actor);
 		const [viewer] = await database
-			.select({ id: user.id })
+			.select({ id: user.id, zone: sql<string>`${zone}` })
 			.from(user)
 			.where(and(eq(user.id, actor.userId), rights));
 		if (!viewer) return null;
-		const [accounts, positions, appointments, permissions, deputies, boxes] =
-			await Promise.all([
-				database
-					.select({ id: user.id, name: user.name, email: user.email })
-					.from(user)
-					.where(rights)
-					.orderBy(asc(user.name)),
-				database
-					.select()
-					.from(offices)
-					.where(rights)
-					.orderBy(asc(offices.title)),
-				database
-					.select({ ...getTableColumns(terms), active: active(terms) })
-					.from(terms)
-					.where(rights)
-					.orderBy(asc(terms.startsAt)),
-				database
-					.select({ ...getTableColumns(grants), active: active(grants) })
-					.from(grants)
-					.where(rights)
-					.orderBy(asc(grants.action)),
-				database
-					.select({
-						...getTableColumns(delegations),
-						active: active(delegations),
-					})
-					.from(delegations)
-					.where(rights)
-					.orderBy(asc(delegations.startsAt)),
-				database
-					.select({
-						id: mailboxes.id,
-						title: mailboxes.title,
-						address: mailboxes.address,
-						aliases: mailboxes.aliases,
-					})
-					.from(mailboxes)
-					.where(rights)
-					.orderBy(asc(mailboxes.title)),
-			]);
-		return { accounts, positions, appointments, permissions, deputies, boxes };
+		const [
+			accounts,
+			positions,
+			appointments,
+			permissions,
+			deputies,
+			boxes,
+			homes,
+		] = await Promise.all([
+			database
+				.select({ id: user.id, name: user.name, email: user.email })
+				.from(user)
+				.where(rights)
+				.orderBy(asc(user.name)),
+			database.select().from(offices).where(rights).orderBy(asc(offices.title)),
+			database
+				.select({ ...getTableColumns(terms), active: active(terms) })
+				.from(terms)
+				.where(rights)
+				.orderBy(asc(terms.startsAt)),
+			database
+				.select({ ...getTableColumns(grants), active: active(grants) })
+				.from(grants)
+				.where(rights)
+				.orderBy(asc(grants.action)),
+			database
+				.select({
+					...getTableColumns(delegations),
+					active: active(delegations),
+				})
+				.from(delegations)
+				.where(rights)
+				.orderBy(asc(delegations.startsAt)),
+			database
+				.select({
+					id: mailboxes.id,
+					title: mailboxes.title,
+					address: mailboxes.address,
+					aliases: mailboxes.aliases,
+				})
+				.from(mailboxes)
+				.where(rights)
+				.orderBy(asc(mailboxes.title)),
+			database
+				.select({
+					id: properties.id,
+					lotId: properties.lotId,
+					streetAddress: properties.streetAddress,
+					active: sql<boolean>`${properties.status}='active'`,
+				})
+				.from(properties)
+				.where(rights)
+				.orderBy(asc(properties.lotId)),
+		]);
+		return {
+			zone: viewer.zone,
+			accounts,
+			positions,
+			appointments,
+			permissions,
+			deputies,
+			boxes,
+			homes,
+		};
+	}
+	async function previewStandard(actor: Actor) {
+		const [viewer] = await database
+			.select({ id: user.id })
+			.from(user)
+			.where(and(eq(user.id, actor.userId), manage(actor)));
+		if (!viewer) return null;
+		const { approvals, missing, removed } = await missingRights(
+			database,
+			manage(actor),
+		);
+		const counts = new Map<string, number>();
+		for (const { action } of missing) {
+			const label = rightLabels[action] ?? action;
+			counts.set(label, (counts.get(label) ?? 0) + 1);
+		}
+		return {
+			accounts: new Set(approvals.map((row) => row.userId)).size,
+			homes: new Set(approvals.map((row) => row.propertyId)).size,
+			total: missing.length,
+			rights: [...counts].map(([label, count]) => ({ label, count })),
+			removed,
+		};
+	}
+	async function applyStandard(actor: Actor, expected: number) {
+		return database.transaction(async (tx) => {
+			ensure(await lockRegister(tx, actor));
+			// Approvals, revocations, endings and transfers lock the lot first. Hold
+			// every approved lot so none can end between the check and the grant.
+			await tx
+				.select({ id: properties.id })
+				.from(properties)
+				.where(
+					and(
+						manage(actor),
+						sql`exists(select 1 from home_invitation i join property_relationship r on r.id=i.relationship_id
+ where r.property_id=${properties.id} and i.grant_id is not null and i.revoked_at is null)`,
+					),
+				)
+				.orderBy(asc(properties.id))
+				.for("update");
+			const { missing } = await missingRights(tx, manage(actor));
+			ensure(
+				missing.length === expected,
+				"Approvals or rights changed. Check the counts again.",
+			);
+			await grantRights(tx, missing);
+			for (const id of new Set(missing.map((row) => row.invitationId))) {
+				const added = missing.filter((row) => row.invitationId === id);
+				await appendAuditEvent(tx, {
+					action: "access.standard",
+					actor: createAuditActor("user", actor.userId),
+					subject: createAuditSubject("invitation", id),
+					metadata: {
+						officeId: actor.officeId ?? null,
+						propertyId: added[0].propertyId,
+						rights: added.map((row) => `${row.role} ${row.action}`),
+					},
+				});
+			}
+			return missing.length;
+		});
 	}
 	async function apply(actor: Actor, input: Change) {
 		return database.transaction(async (tx) => {
 			const rights = manage(actor);
-			// Serialize register edits. Recheck authority after any wait for the lock.
-			await tx.execute(
-				sql`select pg_advisory_xact_lock(435975, 1) where ${rights}`,
-			);
-			const [manager] = await tx
-				.select({ id: grants.id })
-				.from(grants)
-				.where(and(rights, assigned(actor), eq(grants.action, "access.manage")))
-				.for("share");
-			if (!manager) return false;
+			if (!(await lockRegister(tx, actor))) return false;
 			const startsAt =
 				"startsAt" in input && input.startsAt
 					? new Date(input.startsAt)
@@ -258,6 +353,44 @@ export function createRegister(database: typeof db) {
 					}
 					const { role, action, userId, officeId, propertyId, mailboxId } =
 						input;
+					if (propertyId) {
+						const [lot] = await tx
+							.select({ status: properties.status })
+							.from(properties)
+							.where(and(rights, eq(properties.id, propertyId)))
+							.for("share");
+						ensure(lot, "That property is not in the register.");
+						ensure(
+							userId === undefined ||
+								lot.status === "active" ||
+								(role !== "owner" && role !== "resident"),
+							"That property is inactive.",
+						);
+					}
+					// Refuse a grant that adds no time to one already recorded.
+					const same = (column: SQLWrapper, value?: string) =>
+						sql`${column}::text is not distinct from ${value ?? null}::text`;
+					const [duplicate] = await tx
+						.select({ id: grants.id })
+						.from(grants)
+						.where(
+							and(
+								rights,
+								eq(grants.role, role),
+								eq(grants.action, action),
+								same(grants.userId, userId),
+								same(grants.officeId, officeId),
+								same(grants.propertyId, propertyId),
+								same(grants.mailboxId, mailboxId),
+								isNull(grants.revokedAt),
+								sql`${grants.startsAt}<=greatest(${startsAt},statement_timestamp())`,
+								endsAt
+									? sql`(${grants.endsAt} is null or ${grants.endsAt}>=${endsAt})`
+									: isNull(grants.endsAt),
+							),
+						)
+						.limit(1);
+					ensure(!duplicate, "This access is already granted.");
 					[record] = await tx
 						.insert(grants)
 						.values({
@@ -340,5 +473,5 @@ export function createRegister(database: typeof db) {
 			return true;
 		});
 	}
-	return { context, read, selectOffice, apply };
+	return { context, read, selectOffice, apply, previewStandard, applyStandard };
 }

@@ -11,6 +11,9 @@ import {
 	type Role,
 	roles,
 } from "#/features/access/permissions";
+import { PropertyPicker } from "#/features/access/picker";
+import { StandardRights } from "#/features/access/standard-view";
+import { zonedFormat, zonedInstant } from "#/features/access/time";
 import { button, input } from "#/features/account/security";
 import { addresses, categories } from "#/features/mail/input";
 
@@ -23,18 +26,15 @@ export const Route = createFileRoute("/app/access")({
 const panel = "grid min-w-0 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2";
 const title = "font-semibold sm:col-span-2";
 const label = "min-w-0 text-sm font-medium";
-const dates = new Intl.DateTimeFormat("en-US", {
-	timeZone: "UTC",
-	dateStyle: "medium",
-	timeStyle: "short",
-});
+const failed =
+	"Could not save. Check for overlapping terms, expired rights or duplicates.";
 type Period = {
 	active: boolean;
 	startsAt: Date;
 	endsAt: Date | null;
 	revokedAt: Date | null;
 };
-function period(row: Period) {
+function period(row: Period, dates: Intl.DateTimeFormat) {
 	return [
 		row.revokedAt ? "Revoked" : row.active ? "Active" : "Inactive",
 		dates.format(row.startsAt),
@@ -52,8 +52,19 @@ function AccessPage() {
 	const [revision, setRevision] = useState(0);
 	const [termId, setTermId] = useState("");
 	const [confirm, setConfirm] = useState("");
+	const [search, setSearch] = useState("");
 	if (!data) return <p>Access management unavailable.</p>;
-	const { accounts, positions, appointments, permissions, deputies } = data;
+	const {
+		accounts,
+		positions,
+		appointments,
+		permissions,
+		deputies,
+		homes,
+		zone,
+	} = data;
+	const dates = zonedFormat(zone);
+	const zoneName = zone.replaceAll("_", " ");
 	const account = (id: string | null) =>
 		accounts.find((a) => a.id === id)?.name ?? "Visitor";
 	const office = (id: string | null) =>
@@ -94,12 +105,13 @@ function AccessPage() {
 	const time = (end: boolean, permanent = false) => (
 		<>
 			<label className={label}>
-				Start in UTC · blank for now
+				Start in {zoneName} · blank for now
 				<input name="startsAt" type="datetime-local" className={input} />
 			</label>
 			{!permanent && (
 				<label className={label}>
-					End in UTC{end ? " · required" : " · optional"}
+					End in {zoneName}
+					{end ? " · required" : " · optional"}
 					<input
 						name="endsAt"
 						type="datetime-local"
@@ -111,29 +123,42 @@ function AccessPage() {
 		</>
 	);
 	const actionTitle = (a: string) => a.replace(".", " · ");
+	const home = (id: string | null) => {
+		if (!id) return;
+		const lot = homes.find((h) => h.id === id);
+		return lot
+			? `Lot ${lot.lotId} · ${lot.streetAddress}`
+			: "Property not in the register";
+	};
 	const grantLabel = (g: (typeof permissions)[number]) =>
 		[
 			office(g.officeId) ?? account(g.userId),
 			actionTitle(g.action),
-			g.propertyId ?? data.boxes.find((b) => b.id === g.mailboxId)?.title,
+			home(g.propertyId) ?? data.boxes.find((b) => b.id === g.mailboxId)?.title,
 		]
 			.filter(Boolean)
 			.join(" · ");
+	const term = search.trim().toLowerCase();
+	const listed = permissions
+		.map((g) => ({ g, name: `${g.role} · ${grantLabel(g)}` }))
+		.filter((item) => item.name.toLowerCase().includes(term));
 	async function perform(value: Change) {
 		if (busy) return;
 		setBusy(true);
 		setError("");
 		try {
-			if (!(await updateAccess({ data: value }))) throw new Error();
+			const result = await updateAccess({ data: value });
+			if (!result.ok) {
+				setError(result.message ?? failed);
+				return;
+			}
 			await router.invalidate();
 			setRevision((n) => n + 1);
 			setTermId("");
 			setConfirm("");
 			setError("Access register updated.");
 		} catch {
-			setError(
-				"Could not save. Check for overlapping terms, expired rights or duplicates.",
-			);
+			setError(failed);
 		} finally {
 			setBusy(false);
 		}
@@ -148,7 +173,7 @@ function AccessPage() {
 		for (const key of Object.keys(values)) {
 			if (!values[key]) delete values[key];
 			else if (key === "startsAt" || key === "endsAt")
-				values[key] = new Date(`${values[key]}Z`).toISOString();
+				values[key] = zonedInstant(values[key], zone);
 		}
 		const parsed = change.safeParse(
 			values.kind === "mailbox"
@@ -156,7 +181,7 @@ function AccessPage() {
 				: values,
 		);
 		if (!parsed.success) {
-			setError("Check all required fields and record IDs.");
+			setError("Check all required fields.");
 			return;
 		}
 		const issue = parsed.data.kind === "grant" ? grantError(parsed.data) : null;
@@ -179,7 +204,7 @@ function AccessPage() {
 			>
 				<div className="min-w-0 break-words">
 					<p className="font-medium">{name}</p>
-					<p className="text-xs text-muted-foreground">{period(item)}</p>
+					<p className="text-xs text-muted-foreground">{period(item, dates)}</p>
 				</div>
 				{!item.revokedAt && canRevoke && (
 					<button
@@ -215,8 +240,8 @@ function AccessPage() {
 					Offices and access
 				</h1>
 				<p className="mt-1 text-sm text-muted-foreground">
-					All times are UTC. Access starts at the given time and ends just
-					before the end time.
+					Times are in the association&apos;s time zone, {zoneName}. Access
+					starts at the given time and ends just before the end time.
 				</p>
 			</header>
 			<output
@@ -383,15 +408,10 @@ function AccessPage() {
 						</label>
 					)}
 					{(action.startsWith("properties.") || requiresProperty) && (
-						<label className={label}>
-							Property ID
-							{!requiresProperty && " · blank for all properties"}
-							<input
-								className={input}
-								name="propertyId"
-								required={requiresProperty}
-							/>
-						</label>
+						<PropertyPicker
+							homes={requiresProperty ? homes.filter((h) => h.active) : homes}
+							required={requiresProperty}
+						/>
 					)}
 					{time(role === "board", action === "access.manage")}
 					{action === "access.manage" && (
@@ -402,18 +422,35 @@ function AccessPage() {
 					)}
 					{save("Grant access")}
 				</form>
+				<StandardRights
+					done={async () => {
+						await router.invalidate();
+					}}
+				/>
 				<section className="rounded-xl border bg-card p-4">
 					<h2 className={title}>Action grants</h2>
+					<label className={`${label} my-3 block`}>
+						Find a person, office, lot or action
+						<input
+							type="search"
+							className={input}
+							value={search}
+							onChange={(e) => setSearch(e.target.value)}
+						/>
+					</label>
 					<ul>
-						{permissions.map((g) =>
+						{listed.map(({ g, name }) =>
 							row(
 								"grant",
 								g,
-								`${g.role} · ${grantLabel(g)}`,
+								name,
 								!(g.action === "access.manage" && g.userId === user.id),
 							),
 						)}
 					</ul>
+					{!listed.length && (
+						<p className="text-sm text-muted-foreground">No matching grants.</p>
+					)}
 				</section>
 				{appointments.length > 0 && (
 					<form className={panel} data-kind="delegate" onSubmit={submit}>

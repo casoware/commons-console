@@ -3,6 +3,7 @@ import {
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
+import { RegisterError } from "../properties/access.server";
 import { type Actor, requireActor } from "./access.server";
 import { createRegister } from "./register.server";
 
@@ -15,5 +16,17 @@ export async function request<T>(
 		return await fn(service, await requireActor(getRequestHeaders()));
 	} catch {
 		throw new Error("Access register unavailable");
+	}
+}
+// Pass on a refusal written for the administrator. Everything else stays generic.
+export async function explain(
+	change: () => Promise<{ ok: boolean }>,
+): Promise<{ ok: boolean; message?: string }> {
+	try {
+		return await change();
+	} catch (error) {
+		if (error instanceof RegisterError)
+			return { ok: false, message: error.message };
+		throw error;
 	}
 }

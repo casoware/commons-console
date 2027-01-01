@@ -15,7 +15,6 @@ What Commons Console does not do, and the sizes it accepts.
 - There is no public sign-up. Accounts come from a command on the server or from a resident invitation.
 - Every sign-in needs a second factor. There is no "trust this device".
 - Google and Facebook sign-in are optional, have to be linked first and still need the second factor.
-- Grants for owners and residents are entered per property by the property's internal ID, which the property screens do not show.
 
 ## Money
 

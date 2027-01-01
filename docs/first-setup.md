@@ -49,7 +49,7 @@ Leave amounts and dates blank until the association has confirmed them. Saving s
 
 As administrator you can manage settings and access. Every other action has to be granted, to you too. Open **Offices and access**.
 
-1. Under **Grant one action**, choose a role, an account or office, and one action. Press **Grant access**. Times are UTC.
+1. Under **Grant one action**, choose a role, an account or office, and one action. Press **Grant access**. Times are in the association's time zone.
 2. For an office, first use **Create a position**, for example *Treasurer*. Then **Appoint a person** with a start and an end. Grant actions to the position, not the person.
 3. A person with a current office picks it under **Acting as** at the top of the screen. Personal grants and office grants are separate views.
 
@@ -81,8 +81,15 @@ The website, public forms, public meetings and **Public records** stay closed to
 4. The resident sets up the account from the email, signs in and presses **Claim invitation** in **My homes**.
 5. Somebody with approval rights, other than the claimant, presses **Approve access**.
 
-Approval lets the person see that home's balance and invoices in **My homes**. Being a billing contact or having a matching name gives no access.
+Approval gives the person the standard rights for that home:
 
-!!! note "Grants for owners and residents"
+| Relationship | Rights |
+|---|---|
+| Owner or representative | Balance and invoices in **My homes**, member documents, members-only meetings, forms, online voting and proxies |
+| Tenant or occupant | The home in **My homes**, member documents and resident forms |
 
-    Member documents, members-only meetings, member forms and online voting also need a grant to the owner or resident for each property. The form under **Offices and access** asks for the property's internal ID, which the property screens do not show.
+Voting also needs a place in the register of the vote. Being a billing contact or having a matching name gives no access. The rights end with the relationship.
+
+!!! note "Approvals from an earlier version"
+
+    Earlier versions gave only the **My homes** view. Under **Offices and access**, press **Check approvals** in **Standard resident rights**, review the counts and press **Apply standard resident rights**. Rights somebody revoked after the approval stay revoked.
