@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section, useWaiting } from "#/components/section";
+import {
+	PageHeader,
+	Section,
+	useOpenRecord,
+	useWaiting,
+} from "#/components/section";
 import { FinanceView } from "#/features/accounting/finance-view";
 import { Journal } from "#/features/accounting/journal-view";
 import {
@@ -80,7 +81,7 @@ function Accounting() {
 	const { user, access } = Route.useRouteContext();
 	const search = Route.useSearch();
 	const navigate = useNavigate();
-	const record = useLocation({ select: (at) => at.state.record });
+	const record = useOpenRecord();
 	const entryId = record ?? search.entry ?? "";
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");

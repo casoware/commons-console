@@ -381,7 +381,11 @@ export const account: Group = {
 			label: "Notifications",
 			parts: inside["/app/notifications"],
 		},
-		{ to: "/app/security", label: "Account", parts: inside["/app/security"] },
+		{
+			to: "/app/security",
+			label: "Account security",
+			parts: inside["/app/security"],
+		},
 	],
 };
 /** The screen that an address belongs to, if the menu has it. */

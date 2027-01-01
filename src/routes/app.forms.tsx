@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import {
 	PageHeader,
 	Section,
 	SectionGroup,
 	SectionLink,
+	useOpenRecord,
 } from "#/components/section";
 import { Quarantine, useQuarantine } from "#/features/forms/quarantine";
 import {
@@ -36,10 +37,9 @@ export const Route = createFileRoute("/app/forms")({
 });
 function Forms() {
 	const { user, access } = Route.useRouteContext();
-	const record = useLocation({ select: (at) => at.state.record });
 	const search = Route.useSearch();
 	const { state } = search;
-	const submission = record ?? search.submission;
+	const submission = useOpenRecord(search.submission);
 	const view = search.view ?? (submission ? "submissions" : "open");
 	const scope = access.officeId ?? user.id;
 	const has = (right: (typeof access.actions)[number]) =>

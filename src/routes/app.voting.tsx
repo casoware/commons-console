@@ -1,5 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	useHydrated,
+	useLocation,
+} from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
@@ -8,6 +13,7 @@ import {
 	Section,
 	SectionGroup,
 	SectionLink,
+	useOpenRecord,
 } from "#/components/section";
 import { finder } from "#/features/properties/address";
 import { button, field, heading } from "#/features/site/published";
@@ -127,7 +133,8 @@ function Voting() {
 	const client = useQueryClient();
 	const search = Route.useSearch();
 	// The open contest is in the history entry. Older links name it after the #.
-	const named = useLocation({ select: (at) => at.state.record ?? at.hash });
+	const hash = useLocation({ select: (at) => at.hash });
+	const named = useOpenRecord(useHydrated() ? hash : undefined);
 	const query = useQuery({
 		queryKey: ["votes", user.id, access.officeId],
 		queryFn: () => votingDesk(),

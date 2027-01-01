@@ -126,12 +126,12 @@ export function Homes({ data, show }: { data: Ownership; show: Filter }) {
 				<table className="w-full text-sm [overflow-wrap:anywhere]">
 					<thead className="hidden lg:table-header-group">
 						<tr className="border-b text-left">
-							<th className="p-3">Home</th>
-							<th className="p-3">Owners of record</th>
-							<th className="p-3">Since</th>
+							<th className="whitespace-nowrap p-3">Home</th>
+							<th className="min-w-36 p-3">Owners of record</th>
+							<th className="whitespace-nowrap p-3">Since</th>
 							<th className="p-3">Household since</th>
-							<th className="p-3">Last transfer</th>
-							<th className="p-3">Owners on the roster</th>
+							<th className="whitespace-nowrap p-3">Last transfer</th>
+							<th className="min-w-36 p-3">Owners on the roster</th>
 						</tr>
 					</thead>
 					<tbody className="divide-y">

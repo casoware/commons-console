@@ -5,15 +5,11 @@ import {
 	IconPlus,
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { PageHeader, Section } from "#/components/section";
+import { PageHeader, Section, useOpenRecord } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { PropertyMoney } from "#/features/billing/property-money";
 import { Correspondence } from "#/features/correspondence/panel";
@@ -83,7 +79,7 @@ function displayDate(value: string) {
 function Properties() {
 	const { user, access } = Route.useRouteContext();
 	const { view, person, property } = Route.useSearch();
-	const record = useLocation({ select: (at) => at.state.record });
+	const record = useOpenRecord();
 	const navigate = useNavigate();
 	const tab = view ?? (person ? "people" : "properties");
 	const id =

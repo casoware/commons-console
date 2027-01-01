@@ -1,7 +1,12 @@
 // The parts that a section of the signed-in application is built from. See
 // "Screens of the signed-in application" in docs/ARCHITECTURE.md.
 import { type Icon, IconChevronDown } from "@tabler/icons-react";
-import { createLink, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+	createLink,
+	useHydrated,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
 import {
 	type ComponentProps,
 	createContext,
@@ -205,6 +210,15 @@ export function SectionMore({ children }: { children: ReactNode }) {
 /** How much waits on the open screen, as the menu counts it. */
 export const useWaiting = () =>
 	use(PlacesContext).places.find(({ current }) => current)?.count ?? 0;
+/**
+ * The record that is open, from the history entry, or `named` from the
+ * address. The server knows no history entry, so after a reload the page is
+ * drawn without it first.
+ */
+export function useOpenRecord(named?: string) {
+	const record = useLocation({ select: (at) => at.state.record });
+	return (useHydrated() ? record : undefined) ?? named;
+}
 /**
  * Opens the part that holds what an older link names after the #. The server
  * never sees that piece of an address, so the page moves on by itself.

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -7,6 +7,7 @@ import {
 	Section,
 	SectionGroup,
 	SectionLink,
+	useOpenRecord,
 } from "#/components/section";
 import { button } from "#/features/accounting/style";
 import { Contracts } from "#/features/vendors/contracts";
@@ -51,9 +52,8 @@ function VendorsPage() {
 }
 function Workspace() {
 	const { user, access } = Route.useRouteContext();
-	const record = useLocation({ select: (at) => at.state.record });
 	const { view, state, vendor, tab, message, ...search } = Route.useSearch();
-	const payable = record ?? search.payable;
+	const payable = useOpenRecord(search.payable);
 	const has = (right: (typeof access.actions)[number]) =>
 		access.actions.includes(right);
 	// Whoever only manages access has the screens that set limits.

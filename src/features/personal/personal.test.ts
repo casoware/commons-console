@@ -114,7 +114,10 @@ it("offers on the account screen only shared settings and what is kept", () => {
 	const blocks = [...screen.matchAll(/<Block of="(\w+)">/g)].map(([, k]) => k);
 	expect(blocks.sort()).toEqual(Object.keys(kept).sort());
 	expect(screen.match(/<h2/g)).toHaveLength(1);
-	expect(screen).toContain("<PersonalSettings />");
+	expect(screen).toContain("<PersonalSettings only={personal[view]} />");
+	// Each shared setting stands in one of the parts.
+	const parts = screen.match(/const personal[^;]*;/)?.[0];
+	for (const key of settingKeys) expect(parts).toContain(`"${key}"`);
 	expect(source("src/routes/app.accounts.tsx")).toContain(
 		"<PersonalSettings userId={",
 	);

@@ -1,10 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	Link,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import {
@@ -12,6 +7,7 @@ import {
 	Section,
 	SectionGroup,
 	SectionLink,
+	useOpenRecord,
 } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { input } from "#/features/accounting/style";
@@ -35,9 +31,8 @@ export const Route = createFileRoute("/app/matters")({
 });
 function MattersPage() {
 	const { user, access } = Route.useRouteContext();
-	const record = useLocation({ select: (at) => at.state.record });
 	const { matter: named, view = "active", kind } = Route.useSearch();
-	const matter = record ?? named;
+	const matter = useOpenRecord(named);
 	const navigate = useNavigate();
 	const scope = user.id + access.officeId;
 	const [search, setSearch] = useState("");
