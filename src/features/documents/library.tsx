@@ -278,7 +278,7 @@ function Publication({ row, options }: { row: Row; options?: Options }) {
 }
 
 const refusals: Record<number, string> = {
-	403: "The office you act in cannot add documents. Choose another one under Acting as, or ask the administrator.",
+	403: "The office you act in cannot add documents. Choose another one under Acting as, or ask a superuser.",
 	404: "You can no longer add a version to this document. Check the office you act in.",
 	413: "That file is larger than 16 MiB.",
 	429: "You added many files in a short time. Wait a few minutes, then add the rest.",
@@ -393,7 +393,7 @@ function Upload({
 					{!documentId && (
 						<label
 							className="sm:col-span-2"
-							title="Only this office can open drafts, add versions, publish and withdraw. An administrator can move the document later."
+							title="Only this office can open drafts, add versions, publish and withdraw. A superuser can move the document later."
 						>
 							Kept by
 							<select
@@ -649,7 +649,7 @@ export function Library({
 													<p>{reach(row)}</p>
 													<p className="text-muted-foreground">
 														{row.held
-															? "From before offices kept documents. Ask an administrator to move it to an office."
+															? "From before offices kept documents. Ask a superuser to move it to an office."
 															: `Kept by ${row.keeper ?? sharedKeeper.toLowerCase()}`}
 														{row.author && ` · Added by ${row.author}`}
 													</p>

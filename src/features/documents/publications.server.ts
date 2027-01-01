@@ -518,7 +518,7 @@ export async function openEvidence(db: Database, actor: Actor, raw: unknown) {
 	return db.transaction(async (tx) => {
 		ensure(
 			await holdRight(tx, actor, "access.manage"),
-			"Only an administrator can change who opens earlier evidence.",
+			"Only a superuser can change who opens earlier evidence.",
 		);
 		const rows = await tx
 			.update(documents)
@@ -547,7 +547,7 @@ export async function reassign(db: Database, actor: Actor, raw: unknown) {
 	return db.transaction(async (tx) => {
 		ensure(
 			await holdRight(tx, actor, "access.manage"),
-			"Only an administrator can change who keeps a document.",
+			"Only a superuser can change who keeps a document.",
 		);
 		ensure(
 			!input.officeId || (await canKeep(tx, input.officeId)),

@@ -343,7 +343,7 @@ function MessageCard({
 						</button>
 					) : (
 						<p className={minor}>
-							An administrator can release it under Operations.
+							A superuser can release it under Operations.
 						</p>
 					)}
 				</div>

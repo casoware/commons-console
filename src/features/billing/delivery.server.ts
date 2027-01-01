@@ -181,7 +181,7 @@ async function prepare(
 		// would send the same balance again and again.
 		requireBilling(
 			latest?.state !== "restricted",
-			"An email for this record is held, because mail is limited. An administrator can release or discard it under Operations.",
+			"An email for this record is held, because mail is limited. A superuser can release or discard it under Operations.",
 		);
 	}
 	const { person, propertyId, subject, body } =

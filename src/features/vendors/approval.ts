@@ -34,11 +34,11 @@ export function approvalProblem(
 	const limits = standing.filter((rule) => rule.enabled);
 	if (!limits.length)
 		return standing.length
-			? `No approval limit is set for ${names(standing)}. An administrator sets one under Vendors, Authority.`
+			? `No approval limit is set for ${names(standing)}. A superuser sets one under Vendors, Authority.`
 			: "Approving needs the right to approve under accounting.";
 	const open = limits.filter((rule) => !bill.prepared || rule.allowPreparer);
 	if (!open.length)
-		return "You entered this bill, so somebody else has to approve it. An administrator can allow one person to do both under Vendors, Authority.";
+		return "You entered this bill, so somebody else has to approve it. A superuser can allow one person to do both under Vendors, Authority.";
 	const highest = open.some((rule) => rule.maximum === null)
 		? null
 		: Math.max(...open.map((rule) => rule.maximum ?? 0));

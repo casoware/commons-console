@@ -113,8 +113,8 @@ function SettingsPage() {
 				<IconBuildingCommunity size={32} aria-hidden />
 				<h1 className="text-2xl font-semibold">Accept administration</h1>
 				<p className="break-words">
-					You were nominated as the first administrator. Accept to manage
-					association settings as {user.name} ({user.email}).
+					You were nominated as the superuser. Accept to manage association
+					settings as {user.name} ({user.email}).
 				</p>
 				<button
 					type="button"
@@ -122,7 +122,7 @@ function SettingsPage() {
 					onClick={accept}
 					className={button}
 				>
-					Accept administrator role
+					Accept the superuser role
 				</button>
 				{status}
 			</section>

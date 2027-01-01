@@ -91,7 +91,7 @@ export function LimitBanner({ account }: { account: string }) {
 			<strong>Preview: mail goes only to allowed addresses.</strong>{" "}
 			{data.manage
 				? settings("Change in Settings")
-				: "Other messages are held for an administrator."}
+				: "Other messages are held for a superuser."}
 		</p>
 	);
 }

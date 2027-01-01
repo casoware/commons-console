@@ -42,7 +42,7 @@ export async function restoreAdministrator(
 			.where(isNotNull(association.acceptedAt));
 		if (!accepted)
 			throw new RestoreError(
-				"No administrator has accepted the association yet. Provision the account again instead.",
+				"No superuser has accepted the association yet. Provision the account again instead.",
 			);
 		const [target] = await tx
 			.select({ id: user.id, email: user.email })
@@ -77,7 +77,7 @@ export async function restoreAdministrator(
 		const recent = administrators.some((row) => row.recent);
 		if (recent && !values.force)
 			throw new RestoreError(
-				"An administrator used Commons Console within the last 48 hours. Ask them to grant access, or run this again with force.",
+				"A superuser used Commons Console within the last 48 hours. Ask them to grant access, or run this again with force.",
 			);
 		const held = administrators.some((row) => row.id === target.id);
 		if (!held)
