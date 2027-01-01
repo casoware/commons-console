@@ -914,7 +914,7 @@ it("keeps history, matches and posted entries through a reopen", async () => {
 		line("2025-01-15", -1200, "Service charge", "T2"),
 		line("2025-01-31", 800, "Early deposit", "T3"),
 	]);
-	await bring(checking, "csv", [line("2025-01-06", 30000, "Deposit mobile")]);
+	await bring(checking, "csv", [line("2025-01-07", 30000, "Deposit mobile")]);
 	const copy = await find(checking, "Deposit mobile");
 	const deposit = await activity(checking, "2025-01-06", 30000, "Deposit 1");
 	const depositLine = await registerLine(checking, deposit.id);

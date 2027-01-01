@@ -109,19 +109,22 @@ const words = (value: string) =>
 		.split(/[^a-z0-9]+/)
 		.filter((word) => word.length > 2);
 // Two checks for one amount are different events when their numbers differ.
+export function differentChecks(a: string, b: string) {
+	const number = (text: string) =>
+		words(text).filter((word) => /^\d{3,}$/.test(word));
+	const [left, right] = [number(a), number(b)];
+	return (
+		[a, b].every((text) => /\b(check|chk|ck)\b/i.test(text)) &&
+		left.length > 0 &&
+		right.length > 0 &&
+		!left.some((word) => right.includes(word))
+	);
+}
 export function compatibleText(a: string, b: string) {
 	const left = words(a),
 		right = words(b);
-	const number = (list: string[]) => list.filter((w) => /^\d{3,}$/.test(w));
-	const checks = [a, b].every((text) => /\b(check|chk|ck)\b/i.test(text));
-	if (
-		checks &&
-		number(left).length &&
-		number(right).length &&
-		!number(left).some((w) => right.includes(w))
-	)
-		return false;
 	return (
-		!left.length || !right.length || left.some((word) => right.includes(word))
+		!differentChecks(a, b) &&
+		(!left.length || !right.length || left.some((word) => right.includes(word)))
 	);
 }

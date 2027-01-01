@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { and, asc, eq, type SQL, sql } from "drizzle-orm";
-import type { JobActor } from "#/features/access/access.server";
+import { createHash, randomUUID } from "node:crypto";
+import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
+import type { JobActor } from "#/features/access/access-sql.server";
 import { dayDistance } from "#/features/payments/model";
 import { logChange, unavailable } from "./finance.server";
 import {
@@ -13,10 +13,13 @@ import { controlTotal } from "./parse-statement.server";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import {
 	compatibleText,
+	differentChecks,
+	isOpen,
 	isUndecided,
 	keptLine,
 	lineSchema,
 	nearDays,
+	pairDays,
 	plainText,
 	type StatementLine,
 	type StatementMapping,
@@ -34,8 +37,15 @@ type Source = {
 			mapping?: StatementMapping;
 			storageKey: string;
 	  }
-	| { format: "feed"; mapping?: never; storageKey?: never }
+	| {
+			format: "feed";
+			mapping?: never;
+			storageKey?: never;
+			// The days the feed was asked for. It lists every pending line of them.
+			window?: Window;
+	  }
 );
+type Window = { from: string; to: string };
 type Seen = Pick<
 	typeof statementRows.$inferSelect,
 	| "transactionId"
@@ -63,16 +73,27 @@ const signature = (
 		line.pending,
 	]);
 const gap = (a: string, b: string) => Math.abs(dayDistance(a, b));
+const dropped = "The bank no longer lists this pending line.";
+// Set aside by an import, not by a person. It counts again if it comes back.
+const wasDropped = (row: RecordRow) =>
+	row.pending && row.resolution === "excluded" && !row.decidedBy;
 
 // Decide what each incoming line is: one already held, a pending one that has
 // now posted, a possible copy from another source, or a new bank line. Lines
 // listed together in one import are always separate transactions.
+//
+// A file and the feed number their lines differently, so across the two a line
+// is known by its account, posted day, amount and wording. Each listed line
+// takes one held line, so two equal charges stay two.
+//
+// Only a pending row is ever changed here. A posted one stays as it was.
 export function classify(
 	rows: RecordRow[],
 	history: Seen[],
 	bankId: string,
 	format: Origin,
 	lines: StatementLine[],
+	window?: Window,
 ) {
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	const held = new Map(
@@ -82,6 +103,7 @@ export function classify(
 				row,
 				seen: new Set([signature(row)]),
 				ids: new Set<string>(),
+				origins: new Set<string>(),
 				// A person words a line differently from the bank.
 				manual: true,
 			},
@@ -92,6 +114,7 @@ export function classify(
 		if (!known) continue;
 		known.manual = false;
 		known.seen.add(signature(item));
+		known.origins.add(originOf(item.format));
 		if (item.externalId)
 			known.ids.add(`${originOf(item.format)}/${item.externalId}`);
 	}
@@ -117,7 +140,19 @@ export function classify(
 		transactionId: string,
 		outcome: typeof statementRows.$inferSelect.outcome,
 	) => observations.set(line, { ...line, transactionId, outcome });
-	const remaining: { line: StatementLine; sameId?: RecordRow }[] = [];
+	// What the bank says now about a line it had not posted yet.
+	const settle = (row: RecordRow, line: StatementLine) => {
+		const { rowNumber: _row, ...values } = line;
+		const back = wasDropped(row);
+		if (!back && signature(row) === signature(line)) return;
+		Object.assign(
+			row,
+			values,
+			back ? { resolution: null, reason: null, decidedAt: null } : {},
+		);
+		updated.set(row.id, row);
+	};
+	let remaining: { line: StatementLine; sameId?: RecordRow }[] = [];
 	// An identical row from an overlapping range is the row already held.
 	for (const line of lines) {
 		const key = signature(line);
@@ -127,6 +162,7 @@ export function classify(
 		if (!match) continue;
 		absorbed.add(match.row.id);
 		take(match.row);
+		if (wasDropped(match.row)) settle(match.row, line);
 		observe(line, match.row.id, "existing");
 	}
 	for (const line of lines) {
@@ -140,11 +176,12 @@ export function classify(
 					)
 					.map(({ row }) => keptLine(byId, row))
 			: [];
+		// A pending amount can change, for example when a hold becomes a purchase.
 		const target = same.find(
 			(row) =>
-				row.cents === line.cents &&
-				(line.pending !== row.pending ||
-					gap(row.occurredOn, line.occurredOn) <= nearDays),
+				row.pending ||
+				(row.cents === line.cents &&
+					(line.pending || gap(row.occurredOn, line.occurredOn) <= nearDays)),
 		);
 		if (!target) {
 			remaining.push({ line, sameId: same[0] });
@@ -152,12 +189,121 @@ export function classify(
 		}
 		take(target);
 		const settles = target.pending && !line.pending;
-		if (settles) {
-			const { rowNumber: _row, ...values } = line;
-			Object.assign(target, values);
-			updated.set(target.id, target);
-		}
+		if (target.pending) settle(target, line);
 		observe(line, target.id, settles ? "advanced" : "existing");
+	}
+	// The same posted line from the other kind of source. Identical wording
+	// decides first. Different wording is enough only if each side has a single
+	// line of that amount on that day and nothing in the text speaks against it.
+	const across = (line: StatementLine) =>
+		[...groups].flatMap(([id, members]) => {
+			const kept = byId.get(id);
+			return kept &&
+				!taken.has(id) &&
+				(isOpen(kept) || isUndecided(kept)) &&
+				!kept.pending &&
+				kept.cents === line.cents &&
+				kept.occurredOn === line.occurredOn &&
+				members.every((row) => {
+					const origins = held.get(row.id)?.origins;
+					return origins?.size && !origins.has(originOf(format));
+				})
+				? [{ kept, members }]
+				: [];
+		});
+	const merge = (
+		pick: (
+			line: StatementLine,
+			held: ReturnType<typeof across>,
+		) => RecordRow | undefined,
+	) => {
+		remaining = remaining.filter(({ line, sameId }) => {
+			const kept =
+				format === "manual" || line.pending || sameId
+					? undefined
+					: pick(line, across(line));
+			if (!kept) return true;
+			take(kept);
+			observe(line, kept.id, "existing");
+			return false;
+		});
+	};
+	merge(
+		(line, held) =>
+			held.find(({ members }) =>
+				members.some(
+					(row) => plainText(row.description) === plainText(line.description),
+				),
+			)?.kept,
+	);
+	const rivals = (line: StatementLine) =>
+		lines.filter(
+			(other) =>
+				!other.pending &&
+				other.cents === line.cents &&
+				other.occurredOn === line.occurredOn,
+		).length;
+	merge((line, held) =>
+		held.length === 1 &&
+		rivals(line) === 1 &&
+		held[0].members.some((row) =>
+			compatibleText(row.description, line.description),
+		)
+			? held[0].kept
+			: undefined,
+	);
+	// A pending line the feed stopped listing has posted, often under a new ID,
+	// or was cancelled. Nothing can have been matched to it, so the posted line
+	// takes its place. The rest are set aside.
+	const gone = window
+		? rows.filter(
+				(row) =>
+					row.pending &&
+					!row.resolution &&
+					!taken.has(row.id) &&
+					row.occurredOn >= window.from &&
+					row.occurredOn <= window.to &&
+					held.get(row.id)?.origins.has("feed") &&
+					held.get(row.id)?.origins.size === 1,
+			)
+		: [];
+	const successors = remaining
+		.flatMap(({ line }) =>
+			gone.flatMap((row) => {
+				const days = dayDistance(row.occurredOn, line.occurredOn);
+				return !line.pending &&
+					row.cents === line.cents &&
+					days >= -nearDays &&
+					days <= pairDays &&
+					!differentChecks(row.description, line.description)
+					? [
+							{
+								line,
+								row,
+								score:
+									Math.abs(days) +
+									(compatibleText(row.description, line.description) ? 0 : 20),
+							},
+						]
+					: [];
+			}),
+		)
+		.sort((a, b) => a.score - b.score);
+	for (const { line, row } of successors) {
+		if (observations.has(line) || taken.has(row.id)) continue;
+		settle(row, line);
+		take(row);
+		observe(line, row.id, "advanced");
+	}
+	remaining = remaining.filter(({ line }) => !observations.has(line));
+	for (const row of gone) {
+		if (taken.has(row.id)) continue;
+		Object.assign(row, {
+			resolution: "excluded",
+			reason: dropped,
+			decidedAt: new Date(),
+		});
+		updated.set(row.id, row);
 	}
 	// Propose the closest copy for each line, one proposal per held line.
 	const proposals = remaining
@@ -178,12 +324,17 @@ export function classify(
 							key.startsWith(`${originOf(format)}/`),
 						),
 					);
+				const origins = held.get(kept.id)?.origins;
+				const crossed = origins?.size && !origins.has(originOf(format));
 				const eligible = otherId
 					? identical && !days
 					: (identical && kept.pending && !line.pending && days <= 7) ||
 						(days <= nearDays &&
 							members.some(
 								(row) =>
+									(crossed &&
+										!days &&
+										!differentChecks(row.description, line.description)) ||
 									format === "manual" ||
 									held.get(row.id)?.manual ||
 									compatibleText(row.description, line.description),
@@ -276,7 +427,7 @@ export async function importStatement(
 				eq(statementImports.digest, source.digest),
 			),
 		);
-	if (existing) {
+	if (existing && source.format !== "feed") {
 		if (
 			existing.format !== source.format ||
 			JSON.stringify(
@@ -291,15 +442,49 @@ export async function importStatement(
 			throw new AccountingError("Already imported with different columns.");
 		return { id: existing.id, replayed: true };
 	}
+	let { digest } = source;
+	if (source.format === "feed") {
+		// The feed answers with the same lines again on a quiet day, which adds
+		// nothing. But the same answer after a different one is news: a pending
+		// line can leave the list and return.
+		const [last, before] = await tx
+			.select({ id: statementImports.id, digest: statementImports.digest })
+			.from(statementImports)
+			.where(
+				and(
+					allowed,
+					eq(statementImports.bankId, bank.id),
+					eq(statementImports.format, "feed"),
+				),
+			)
+			.orderBy(desc(statementImports.createdAt))
+			.limit(2);
+		const after = (earlier: string) =>
+			createHash("sha256").update(`${earlier}/${source.digest}`).digest("hex");
+		if (
+			last &&
+			(last.digest === digest ||
+				(before && last.digest === after(before.digest)))
+		)
+			return { id: last.id, replayed: true };
+		if (existing && last) digest = after(last.digest);
+	}
 	const {
 		rows: [receipt],
 	} = await tx.execute<{ id: string }>(sql`
  insert into ${statementImports} (bank_id,format,mapping,digest,storage_key,byte_count,row_count,total_cents,actor_id,office_id)
- select ${source.bankId},${source.format},${source.mapping ? JSON.stringify(source.mapping) : null}::jsonb,${source.digest},${source.storageKey ?? null},
+ select ${source.bankId},${source.format},${source.mapping ? JSON.stringify(source.mapping) : null}::jsonb,${digest},${source.storageKey ?? null},
  ${source.byteCount},${lines.length},${total},${actor.userId},${actor.officeId ?? null} where ${allowed} returning id`);
 	if (!receipt) throw new AccountingError(unavailable);
 	const { rows, history } = await heldLines(tx, allowed, source.bankId);
-	const batch = classify(rows, history, source.bankId, source.format, lines);
+	const batch = classify(
+		rows,
+		history,
+		source.bankId,
+		source.format,
+		lines,
+		source.format === "feed" ? source.window : undefined,
+	);
 	const required = async (query: SQL, count: number) => {
 		if (count && (await tx.execute(query)).rowCount !== count)
 			throw new AccountingError(unavailable);
@@ -314,9 +499,11 @@ export async function importStatement(
 	);
 	await required(
 		sql`
- update ${bankTransactions} t set occurred_on=r."occurredOn",description=r.description,pending=false
- from jsonb_to_recordset(${JSON.stringify(batch.updated)}::jsonb) as r(id uuid,"occurredOn" date,description text)
- where t.id=r.id and t.bank_id=${source.bankId} and ${allowed}`,
+ update ${bankTransactions} t set occurred_on=r."occurredOn",cents=r.cents,description=r.description,external_id=r."externalId",
+ pending=r.pending,resolution=r.resolution,reason=r.reason,decided_at=r."decidedAt"
+ from jsonb_to_recordset(${JSON.stringify(batch.updated)}::jsonb) as r(id uuid,"occurredOn" date,cents bigint,description text,"externalId" text,
+ pending boolean,resolution text,reason text,"decidedAt" timestamptz)
+ where t.id=r.id and t.pending and t.bank_id=${source.bankId} and ${allowed}`,
 		batch.updated.length,
 	);
 	await required(
