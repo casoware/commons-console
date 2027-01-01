@@ -68,6 +68,11 @@ export function associations() {
 		} finally {
 			await pool.end();
 		}
+		// Dropping a database waits until the server has written everything to disk,
+		// here the tables of all migrations. Without this the first test of the file
+		// would wait for it when it drops its copy.
+		await manage(`create database "${template}_spare"`);
+		await manage(`drop database "${template}_spare"`);
 	}, 30000);
 	afterAll(() => manage(`drop database if exists "${template}"`));
 	return (work: Work) => association(work, undefined, template);
