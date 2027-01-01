@@ -51,10 +51,10 @@ function permitted(a: Actor) {
 		),
 	);
 }
-// Every file in the package is open to the person. Compares all packages with
-// one list of readable files, because the access rule is costly to repeat.
+// Every matter and file in the package is open to the person. Compares all
+// packages with one list of each, because the access rules are costly to repeat.
 const visible = (a: Actor) =>
-	sql<boolean>`(not exists(select 1 from unnest(${packs.matters}) as inside(id) where not ${readable(a, sql`inside.id`)})
+	sql<boolean>`(${packs.id} not in (select held.id from ${packs} held cross join unnest(held.matters) as inside(id) where not ${readable(a, sql`inside.id`)})
  and ${packs.id} not in (select held.id from ${packs} held cross join unnest(held.versions) as v(id)
  left join (select ${documentVersions.id} from ${documentVersions} where ${visibleVersion(a)}) readable on readable.id=v.id
  where readable.id is null))`;
@@ -79,8 +79,18 @@ export async function custody(db: Database, a: Actor) {
 		.select({ id: mailboxes.id, title: mailboxes.title })
 		.from(mailboxes)
 		.where(allowedBoxes(a));
-	const downloadable = sql<boolean>`(${permitted(a)} and ${visible(a)} and ${packs.disposedAt} is null)`;
+	// Named once: a second copy of the rule in the filter makes the database
+	// compile it all again, which takes seconds.
+	const open = db.$with("open").as(
+		db
+			.select({ id: packs.id })
+			.from(packs)
+			.leftJoin(mailboxes, eq(mailboxes.id, packs.mailboxId))
+			.where(and(permitted(a), visible(a), isNull(packs.disposedAt))),
+	);
+	const downloadable = sql<boolean>`${open.id} is not null`;
 	const list = await db
+		.with(open)
 		.select({
 			id: packs.id,
 			scope: packs.scope,
@@ -99,7 +109,7 @@ export async function custody(db: Database, a: Actor) {
 			eligible: sql<boolean>`(${manager} and ${packs.storageKey} is not null and (${packs.disposedAt} is not null or coalesce(${eligible},false)))`,
 		})
 		.from(packs)
-		.leftJoin(mailboxes, eq(mailboxes.id, packs.mailboxId))
+		.leftJoin(open, eq(open.id, packs.id))
 		.where(or(manager, downloadable))
 		.orderBy(desc(packs.createdAt));
 	return {
