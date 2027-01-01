@@ -121,4 +121,4 @@ If homes carry different numbers of votes, a certificate does not say how many v
 
 ### What goes into a records package
 
-The scope **Votes, registers and certificates** in [Records custody](MIGRATION-PREVIEWS.md#records-custody) needs `custody.export` and `voting.certify`. It has the contests drafted in the period with their rules, register, participation, issued ballots, results, certificates, tie decisions, history and signed files. It says which homes took part and leaves the choices out, also for recorded ballots.
+The scope **Votes, registers and certificates** in [Export](MIGRATION-PREVIEWS.md#export) needs `custody.export` and `voting.certify`. It has the contests drafted in the period with their rules, register, participation, issued ballots, results, certificates, tie decisions, history and signed files. It says which homes took part and leaves the choices out, also for recorded ballots.

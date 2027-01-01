@@ -18,28 +18,31 @@ A server function that answers with an error text uses `refusalText(error, "..."
 
 ## Screens of the signed-in application
 
-`src/features/shell/shell.tsx` draws the top bar and the menu. The menu comes from `src/features/navigation.ts`: groups by kind of work, and the screens of each group. Counts come from `menuCounts`, which asks for them in SQL with the rights of the caller. Add a screen there and it is in the menu, in the sidebar of its group and under **Search or jump**.
+`src/features/shell/shell.tsx` draws the top bar and `menu.tsx` the menu. The menu comes from `src/features/navigation.ts`: groups by kind of work, the screens of each group and the pages of each screen. Counts come from `menuCounts`, which asks for them in SQL with the rights of the caller. Add a screen or a page there and it is in the menu and under **Search or jump**.
 
-The parts of a screen are in the same file, in `inside`: the address of each, its label, its heading and the rights it needs. They appear in the sidebar and under **Search or jump** only for somebody who has these rights. That is a display rule. The server decides again for every query.
+**The pages of a screen are nested under it in the menu.** They fold, and the way to the open page shows. What somebody opens or closes stays in their browser. With icons only, a section opens beside its icon, and on a phone the menu is a drawer. A screen has a sidebar of its own only when it has many items of its own: the inbox with its mailboxes, folders, tags and searches, and the documents with their tree of folders. Something that only narrows a list, such as a state or a kind, is a `Filter` in the toolbar of the page and neither in the menu nor in a sidebar.
+
+`inside` in `navigation.ts` has the address of each page, its label, its heading and the rights it needs. Only somebody who has these rights sees it. Where only the data can tell, the page is marked with `asks`, and it appears when the screen has said so. That is a display rule. The server decides again for every query.
 
 A route builds its page from these parts:
 
 | Part | Use |
 |---|---|
-| `Section` in `src/components/section.tsx` | Sidebar and main area. `at` names the open part, `counts` the numbers beside the parts, and `without` the parts that the loaded data rules out. `nav` adds what the page itself offers, such as folders or saved filters. `flush` lets the page run to the edges. `wide` gives names in the sidebar more room. |
-| `SectionMore` | Adds groups to the sidebar from inside the page, where their counts are loaded |
-| `useOldAnchors` | Leads an older link with a `#` to the part that holds it now |
-| `SectionGroup`, `SectionLink`, `SectionButton` | Entries of the sidebar, with an icon and a count |
-| `PageHeader`, `Toolbar` | The heading with the actions for the whole page, and a compact row of controls. Without a title the heading names the open part. |
+| `Section` in `src/components/section.tsx` | The main area. It tells the menu which page is open (`at`), what waits on the pages (`counts`) and which pages this person does not have (`without`). `nav` draws a sidebar of its own, for the two screens above. `flush` lets the page run to the edges. `wide` gives names in that sidebar more room. |
+| `SectionGroup`, `SectionLink`, `SectionButton` | Entries of such a sidebar, with an icon and a count |
+| `PageHeader`, `Toolbar` | The heading with the actions for the whole page, and a compact row of controls. Without a title the heading names the open page. |
+| `Filter` | Narrows what the page lists, with the number of each choice. The choice is in the address. |
+| `Tabs`, `TabLink` | A few views of one record or list, each with an address |
 | `Listing` in `src/components/listing.tsx` | Records as a sorted table. The chosen one opens above it. `pick` adds boxes to choose several, also a range with Shift. |
 | `SplitView`, `Pane`, `useKeys` in `src/components/split-view.tsx` | A list beside the open record, and keys for next and previous. On a narrow screen the record replaces the list. |
 | `Frame` in `src/components/frame.tsx` | The decorated frame, for one thing on a screen that must not be missed |
+| `RecordLink` in `src/features/record-link.tsx` | A link that opens one record on its screen |
 
-A route that uses `Section` itself sets `staticData: { section: true }`. Every other page gets one with the screens of its group. `app.inbox.tsx` and `src/features/mail` are the example for a list with records, `app.vendors.tsx` for a screen with parts and tables, `app.index.tsx` for a page of short lists.
+A route that uses `Section` itself sets `staticData: { section: true }`. The shell puts every other page into one. `app.inbox.tsx` and `src/features/mail` are the example for a list with records, `app.vendors.tsx` for a screen with pages and tables, `app.index.tsx` for a page of short lists.
 
-A part is an address: `validateSearch` reads it from `view`, and an address from before keeps opening its part.
+A page is an address: `validateSearch` reads it from `view`. Put no internal identifier in an address or on the screen. To open a record from another page use `RecordLink`, which hands its ID over in the history state, and read it with `useOpenRecord`. A link in an email can name a conversation or a matter, and the screen takes the ID out of the address when it opens.
 
-Put nothing in the sidebar that changes data. The folders of the library are the exception, because they take what is dropped on them. Put no internal identifier in an address or on the screen. To open a record from another page, hand its ID over in the history state, as `threadLink` does. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
+Put nothing in a menu or sidebar that changes data. The folders of the library are the exception, because they take what is dropped on them. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
 
 ## Dated authority
 

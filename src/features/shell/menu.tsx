@@ -299,6 +299,7 @@ function Row({
 			data-line
 			data-toggle
 			aria-expanded={open}
+			aria-current={here && !open ? "true" : undefined}
 			className={`${look} pr-1.5!`}
 			onClick={toggle}
 		>

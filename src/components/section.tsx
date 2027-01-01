@@ -162,11 +162,12 @@ const HereContext = createContext<string | undefined>(undefined);
 /** How much waits on the open screen, as the menu counts it. */
 export const useWaiting = () => use(PlaceContext).place?.count ?? 0;
 /**
- * The record that is open, from the history entry. The server knows no history
- * entry, so after a reload the page is drawn without it first.
+ * The record that is open, from the history entry, or what it is `from`. The
+ * server knows no history entry, so after a reload the page is drawn without
+ * it first.
  */
-export function useOpenRecord() {
-	const record = useLocation({ select: (at) => at.state.record });
+export function useOpenRecord(key: "record" | "from" = "record") {
+	const record = useLocation({ select: (at) => at.state[key] });
 	return useHydrated() ? record : undefined;
 }
 /**

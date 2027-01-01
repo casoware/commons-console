@@ -53,4 +53,4 @@ What Commons Console does not do, and the sizes it accepts.
 | Association logo | PNG, 256 KB, 2,048 pixels per side |
 | Migration table | 5,000 rows and 64 columns per sheet, 4 MiB |
 
-A record export has its own limits, listed under [records custody](MIGRATION-PREVIEWS.md#records-custody).
+A record export has its own limits, listed under [export](MIGRATION-PREVIEWS.md#export).

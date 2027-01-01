@@ -138,4 +138,4 @@ Suggestions are worked out again each time you open the page, so nothing has to 
 - Correcting a first day leaves past bills and votes as they are. The rehearsal counts the invoices it touches.
 - Public records can be wrong or late. The application does not judge title.
 
-More detail: [Migration and records custody](../MIGRATION-PREVIEWS.md#public-records).
+More detail: [Migration and export](../MIGRATION-PREVIEWS.md#public-records).

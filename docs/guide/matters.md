@@ -61,5 +61,5 @@ Enter the outcome and a closing note. The matter stays readable under **Closed**
 - Each time somebody opens a matter, the audit log records it.
 - A matter for **Named people only** needs a responsible office. If you open one, you are added to it. To change a matter to this later, add yourself first if you do not act in that office.
 - A due date sends no reminder by itself. Adding a person is the only step that sends mail.
-- To hand over matters with their logs and files, use [Records custody](../MIGRATION-PREVIEWS.md#records-custody). The package holds only what its maker can open.
+- To hand over matters with their logs and files, use [Export](../MIGRATION-PREVIEWS.md#export). The package holds only what its maker can open.
 - This is a record, not legal advice. It files nothing with a court or an office.

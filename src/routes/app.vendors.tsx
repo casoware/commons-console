@@ -1,9 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -58,7 +54,7 @@ function Workspace() {
 	const navigate = useNavigate();
 	const record = useOpenRecord();
 	// The message that a new bill is recorded from.
-	const message = useLocation({ select: (place) => place.state.from });
+	const message = useOpenRecord("from");
 	const has = (right: (typeof access.actions)[number]) =>
 		access.actions.includes(right);
 	// Whoever only manages access has the screens that set limits.

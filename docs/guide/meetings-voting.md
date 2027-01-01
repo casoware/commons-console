@@ -20,7 +20,7 @@ The calendar, agendas, minutes, annual tasks, notices and votes.
 3. Check people in, record disclosures, recusals and resolutions.
 4. Approve the minutes to release them with the resolutions.
 
-The calendar lists the next meeting first. Past ones are under **Earlier**. Readers can add the meeting to their calendar or print a packet. **Checklist** in the sidebar assigns recurring work to offices: **My offices** has what waits for you, **All** the whole list.
+The calendar lists the next meeting first. Past ones are under **Earlier**. Readers can add the meeting to their calendar or print a packet. **Meetings → Checklist** assigns recurring work to offices: **Tasks of my offices** has what waits for you, **All tasks** the whole list.
 
 ## Send a notice
 
@@ -30,14 +30,14 @@ The calendar lists the next meeting first. Past ones are under **Earlier**. Read
 
 ## Run a vote
 
-![An open recorded vote to elect two board members: its parts in the sidebar, the voting window, the quorum count and one entry per home](../images/recorded-vote.png)
+![An open recorded vote to elect two board members: its parts side by side, the voting window, the quorum count and one entry per home](../images/recorded-vote.png)
 
 1. Open **Voting** and create one contest per question, with its rules: seats, dates, channels, quorum, threshold, ties and proxies.
 2. **Freeze eligibility register**, then resolve the exceptions.
 3. **Approve rules and open on schedule**. Members vote online, on paper or in person. One vote per property.
 4. **Close and lock all channels**, **Count recorded votes**, review and **Certify outcome**.
 
-Choose a contest to work on it. The sidebar has its parts: **Question and rules**, **Register**, **Ballots**, **Proxies** and **Result**. Approving, closing and voiding are under **Question and rules**, counting and certifying under **Result**.
+Choose a contest to work on it. It has these parts: **Question and rules**, **Register**, **Ballots**, **Proxies** and **Result**. Approving, closing and voiding are under **Question and rules**, counting and certifying under **Result**.
 
 Recorded ballots can be traced in the database. For a secret vote, use the steps below.
 

@@ -23,7 +23,7 @@ The screenshots show a made-up association.
 | [Website and forms](docs/ARCHITECTURE.md#website-and-forms) | Publish sections, collect submissions, route reviews and follow up privately. Handle [fees, closing statements and title changes](docs/CLOSINGS.md) separately. |
 | [Meetings](docs/MEETINGS.md) | Publish announcements, manage agendas and minutes, assign annual tasks and run [votes](docs/VOTING.md). |
 | [Documents](#document-library) | Keep every version in folders, show who can open each one, share with one home and track expiry. |
-| [Migration and records custody](docs/MIGRATION-PREVIEWS.md) | Reconcile source files, apply confirmed batches and export scoped records with attachments and checksums. |
+| [Migration and export](docs/MIGRATION-PREVIEWS.md) | Reconcile source files, apply confirmed batches and export scoped records with attachments and checksums. |
 
 **Operating limits.** The ledger uses USD and accrual accounting. Bank feeds and direct Stripe payments are optional. Manual entry, statement imports and paper receipts work independently. Charges, penalties and automatic payments require explicit setup. Binding votes require adopted rules and approval. Ballots cast in the application are attributable in the database. Secret ballots are cast and counted outside it.
 

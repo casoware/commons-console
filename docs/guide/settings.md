@@ -82,7 +82,7 @@ Above the limits the page shows the address your own request came from. If it is
 
 A superuser and every [Administrator](offices.md#superuser-and-administrator) see everybody who can sign in under **Accounts**: who is superuser or Administrator, the address, the person on the roster, offices, access and matters, the last sign-in, the ways to sign in and the open sessions.
 
-Choose **Address to check** to find accounts whose address several people may read: a [shared address](#shared-addresses), a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
+Under **Show**, choose **Address to check** to find accounts whose address several people may read: a [shared address](#shared-addresses), a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
 
 | To | Press |
 |---|---|

@@ -33,9 +33,9 @@ The lists fill themselves. Publish an [announcement](meetings-voting.md), a meet
 
 ## Edit a page
 
-![The website editor: the pages in the sidebar, the state of the page with Preview, Save draft and Publish, and the title, introduction and picture of the home page](../images/website-editor.png)
+![The website editor: the choice of the page, its state with Preview, Save draft and Publish, and the title, introduction and picture of the home page](../images/website-editor.png)
 
-1. Open **Website** and choose the page in the sidebar.
+1. Open **Website → Pages** and choose the page at the top.
 2. Change the title, the introduction, the picture and the buttons. Open a section to change it, move it or remove it. **Add a section** lists the kinds there are.
 3. Press **Preview** to see the page as a computer and as a phone shows it.
 4. Press **Publish**. Or press **Save draft** and go on later. Visitors keep the published page until then.
@@ -90,7 +90,7 @@ The one public page of earlier versions becomes the home page when you update. I
 
 When several people see a submission, the first to press **I will handle this** is shown on it, so that two people do not do the same work. Somebody else can take it over, and **Hand it back** clears the name. It limits nobody.
 
-**Assigned to me** lists what you handle, and the sidebar has the submissions by state.
+**Assigned to me** lists what you handle, and **State** above the submissions narrows them.
 
 Under **Submissions**, assign each one with a due date if you want to, then approve, deny or ask for information. The person gets an email receipt and can follow the status. The link for somebody without an account lasts 24 hours and shows that one submission.
 

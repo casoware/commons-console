@@ -5,11 +5,7 @@ import {
 	IconPlus,
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -157,7 +153,7 @@ function RegisterPage({
 }) {
 	const client = useQueryClient();
 	// Another record of that person, to merge.
-	const other = useLocation({ select: (place) => place.state.from });
+	const other = useOpenRecord("from");
 	const [editor, setEditor] = useState<{
 		action: Action;
 		relationship?: Relationship;

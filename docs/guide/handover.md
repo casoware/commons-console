@@ -43,7 +43,7 @@ When all balances are in, open **Declare the opening complete** under **Import h
 
 ## Export records
 
-With `custody · export` and the rights for the records themselves, open **Records custody → Prepare a package**, choose a scope and dates, and press **Prepare package**. You get a ZIP with data, attachments and checksums under **Packages**. Holds and retention periods apply to saved packages.
+With `custody · export` and the rights for the records themselves, open **Administration → Export → Prepare a package**, choose a scope and dates, and press **Prepare package**. You get a ZIP with data, attachments and checksums under **Packages**. Holds and retention periods apply to saved packages.
 
 ## Check backups and jobs
 
@@ -55,4 +55,4 @@ With `operations · view`, **Operations** shows background work, integrations an
 - An export covers the scope you chose. It is not a backup of the installation.
 - Imported invoices get no automatic reminders, penalties or payments.
 
-More detail: [Migration and records custody](../MIGRATION-PREVIEWS.md) and [account recovery](../ACCOUNT-RECOVERY.md).
+More detail: [Migration and export](../MIGRATION-PREVIEWS.md) and [account recovery](../ACCOUNT-RECOVERY.md).

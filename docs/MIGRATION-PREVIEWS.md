@@ -1,4 +1,4 @@
-# Migration and records custody
+# Migration and export
 
 Open **Migration** with association-wide migration.manage and properties.view in the same context. Only operators with both grants can see or download originals, row details and decisions. These grants cover every staged source, including financial originals. Limit them to named migration staff.
 
@@ -183,9 +183,9 @@ Each bank account also needs the date of its statement. If that is before the cu
 
 After this, [settle the imported bank history](ACCOUNTING.md#settle-imported-history) in Accounting. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post, except for [processing fees](#processing-fees) that change no asset or liability. Record corrections in Billing or Accounting.
 
-## Records custody
+## Export
 
-Grant `custody.export` and the applicable source actions in the same context. Choose an inclusive range in **Records custody**. Each ZIP contains JSON tables, a manifest with row counts and SHA-256 digests, and attachments by record ID. Match each attachment to its name through the manifest. Export dates for timestamps use UTC. The scope for votes needs `voting.certify` and [leaves every choice out](VOTING.md#what-goes-into-a-records-package). Split ranges exceeding 20,000 rows, 1,000 messages, 1,000 attachments or 64 MiB.
+Grant `custody.export` and the applicable source actions in the same context. Choose an inclusive range under **Administration → Export → Prepare a package**. Each ZIP contains JSON tables, a manifest with row counts and SHA-256 digests, and attachments by record ID. Match each attachment to its name through the manifest. Export dates for timestamps use UTC. The scope for votes needs `voting.certify` and [leaves every choice out](VOTING.md#what-goes-into-a-records-package). Split ranges exceeding 20,000 rows, 1,000 messages, 1,000 attachments or 64 MiB.
 
 | Scope | Additional authority and content |
 | --- | --- |
