@@ -1,21 +1,42 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
-import { button, primary } from "#/features/accounting/style";
+import {
+	PageHeader,
+	Section,
+	SectionGroup,
+	SectionLink,
+} from "#/components/section";
+import { button } from "#/features/accounting/style";
 import { Contracts } from "#/features/vendors/contracts";
-import { Authority, Directory } from "#/features/vendors/directory";
+import { Conflicts, Directory, Limits } from "#/features/vendors/directory";
 import { command } from "#/features/vendors/input";
-import { Payables, Record } from "#/features/vendors/payables";
+import { Payables, payableStates } from "#/features/vendors/payables";
 import {
 	applyChange,
 	readDirectory,
 } from "#/features/vendors/vendors.functions";
-import { row, type Save } from "#/features/vendors/view";
+import type { Save } from "#/features/vendors/view";
 
+const views = [
+	"directory",
+	"retired",
+	"contracts",
+	"payables",
+	"reimbursements",
+	"conflicts",
+	"authority",
+] as const;
+type View = (typeof views)[number];
 export const Route = createFileRoute("/app/vendors")({
+	staticData: { section: true },
 	validateSearch: z.object({
+		view: z.enum(views).optional().catch(undefined),
+		// Payables and reimbursements in one state.
+		state: z.enum(payableStates).optional().catch(undefined),
 		vendor: z.uuid().optional(),
+		// Older links open the payables with this.
 		tab: z.literal("Payables").optional().catch(undefined),
 		payable: z.uuid().optional(),
 		message: z.uuid().optional(),
@@ -26,58 +47,55 @@ export const Route = createFileRoute("/app/vendors")({
 });
 function VendorsPage() {
 	const { user, access } = Route.useRouteContext();
-	const record = useLocation({ select: (at) => at.state.record });
-	const { message, payable = record, tab } = Route.useSearch();
-	return (
-		<Workspace
-			key={[user.id, access.officeId, message, payable].join("/")}
-			actor={user.id}
-			payable={payable}
-			office={access.officeId}
-			message={message}
-			start={tab}
-		/>
-	);
+	return <Workspace key={`${user.id}/${access.officeId}`} />;
 }
-function Workspace({
-	payable,
-	actor,
-	office,
-	message,
-	start,
-}: {
-	payable?: string;
-	actor: string;
-	office: string | null;
-	message?: string;
-	start?: string;
-}) {
-	const [tab, setTab] = useState(
-		payable
-			? "Selected payable"
-			: message
-				? "Payables"
-				: (start ?? "Directory"),
-	);
+function Workspace() {
+	const { user, access } = Route.useRouteContext();
+	const record = useLocation({ select: (at) => at.state.record });
+	const { view, state, vendor, tab, message, ...search } = Route.useSearch();
+	const payable = record ?? search.payable;
+	const has = (right: (typeof access.actions)[number]) =>
+		access.actions.includes(right);
+	// Whoever only manages access has the screens that set limits.
+	const at: View =
+		view ??
+		(tab || payable || message
+			? "payables"
+			: has("vendors.view")
+				? "directory"
+				: "authority");
+	const mail = at === "payables" || at === "reimbursements";
 	const [privateId, setPrivate] = useState<string>();
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
-	const mail = tab === "Payables" || tab === "Reimbursements";
+	// biome-ignore lint/correctness/useExhaustiveDependencies: both belong to the part that was open
+	useEffect(() => {
+		setPrivate(undefined);
+		setNotice("");
+	}, [at]);
 	const selection = {
-		contracts: tab === "Contracts",
+		contracts: at === "contracts",
 		vendorId: privateId,
 		private: !!privateId,
 		mail,
 		messageId: mail ? message : undefined,
 	};
+	const part = [at === "contracts", mail, selection.messageId].join();
 	const query = useQuery({
-		queryKey: ["vendors", actor, office, selection],
+		queryKey: ["vendors", user.id, access.officeId, part, selection],
 		queryFn: () => readDirectory({ data: selection }),
 		retry: false,
 		gcTime: 0,
 		refetchInterval: privateId ? false : 30000,
+		// The directory stays while restricted details are opened or closed.
+		placeholderData: (previous, from) =>
+			from?.queryKey[3] === part ? previous : undefined,
 	});
-	const data = query.data;
+	// What stays must not show the restricted details of another vendor.
+	const data =
+		query.data && query.isPlaceholderData
+			? { ...query.data, details: null }
+			: query.data;
 	const save: Save = async (candidate) => {
 		if (busy) return false;
 		setBusy(true);
@@ -101,90 +119,120 @@ function Workspace({
 			setBusy(false);
 		}
 	};
-	if (query.isError) return <p role="alert">{query.error.message}</p>;
-	if (!data) return <p>Loading vendors…</p>;
-	const selected = data.bills.find((b) => b.id === payable);
-	const tabs = [
-		...(data.access.view ? ["Directory", "Contracts"] : []),
-		...(payable && data.access.bills ? ["Selected payable"] : []),
-		...(data.access.bills ? ["Payables", "Reimbursements"] : []),
-		...(data.access.manage
-			? ["Authority"]
-			: data.access.conflict
-				? ["Conflicts"]
-				: []),
-	];
-	// Whoever only manages access has the one screen that sets limits.
-	const shown = tabs.includes(tab) ? tab : tabs[0];
+	const selected = data?.bills.find((b) => b.id === payable);
+	// A link to a bill does not say that it is a reimbursement.
+	const open =
+		at === "payables" && !view && selected?.kind === "reimbursement"
+			? "reimbursements"
+			: at;
+	const bills = (data?.bills ?? []).filter(
+		(b) => (b.kind === "reimbursement") === (open === "reimbursements"),
+	);
+	const count = (kind: boolean) =>
+		data?.bills.filter((b) => (b.kind === "reimbursement") === kind).length;
 	return (
-		<section className="grid min-w-0 gap-4 text-sm">
-			<h1 className="text-2xl font-semibold">Vendors</h1>
-			<div className={row}>
-				{tabs.map((name) => (
-					<button
-						type="button"
-						key={name}
-						className={shown === name ? primary : button}
-						aria-pressed={shown === name}
-						onClick={() => {
-							setTab(name);
-							setPrivate(undefined);
-							setNotice("");
-						}}
+		<Section
+			at={open}
+			counts={{
+				directory: data?.list.filter((v) => v.active).length,
+				retired: data?.list.filter((v) => !v.active).length,
+				payables: count(false),
+				reimbursements: count(true),
+				conflicts: data?.conflicts.length,
+			}}
+			countLabel="records"
+			nav={
+				mail &&
+				data?.access.bills && (
+					<SectionGroup title="State">
+						{[undefined, ...payableStates].map((key) => (
+							<SectionLink
+								key={key ?? ""}
+								to="/app/vendors"
+								search={{ view: open, state: key }}
+								current={state === key}
+								count={bills.filter((b) => !key || b.state === key).length}
+								countLabel="records"
+								className="capitalize"
+							>
+								{key ?? "All"}
+							</SectionLink>
+						))}
+					</SectionGroup>
+				)
+			}
+		>
+			{query.isError ? (
+				<p role="alert">{query.error.message}</p>
+			) : !data ? (
+				<p role="status">Loading vendors…</p>
+			) : (
+				<section className="grid min-w-0 gap-4 text-sm">
+					<PageHeader
+						title={
+							open === "directory"
+								? "Vendors"
+								: open === "retired"
+									? "Retired vendors"
+									: undefined
+						}
+						detail={
+							mail && state && <span className="capitalize">{state}</span>
+						}
 					>
-						{name}
-					</button>
-				))}
-				<button
-					type="button"
-					className={button}
-					onClick={() => query.refetch()}
-				>
-					Refresh
-				</button>
-			</div>
-			{notice && (
-				<p
-					role="status"
-					className="sticky top-(--below-bar) rounded-lg border bg-card p-3"
-				>
-					{notice}
-				</p>
+						<button
+							type="button"
+							className={button}
+							onClick={() => query.refetch()}
+						>
+							Refresh
+						</button>
+					</PageHeader>
+					{notice && (
+						<p
+							role="status"
+							className="sticky top-(--below-bar) z-10 rounded-lg border bg-card p-3"
+						>
+							{notice}
+						</p>
+					)}
+					<fieldset disabled={busy} className="grid min-w-0 gap-4">
+						{data.access.view && open === "contracts" && (
+							<Contracts data={data} save={save} />
+						)}
+						{data.access.view &&
+							(open === "directory" || open === "retired") && (
+								<Directory
+									key={open}
+									data={data}
+									save={save}
+									active={open === "directory"}
+									vendor={vendor}
+									privateId={privateId}
+									select={setPrivate}
+								/>
+							)}
+						{mail && data.access.bills && (
+							<>
+								{payable && !selected && <p>Payable unavailable.</p>}
+								<Payables
+									key={[open, state, message, payable].join()}
+									data={data}
+									save={save}
+									rows={bills.filter((b) => !state || b.state === state)}
+									reimburse={open === "reimbursements"}
+									message={message}
+									first={payable}
+								/>
+							</>
+						)}
+						{open === "conflicts" && <Conflicts data={data} save={save} />}
+						{data.access.manage && open === "authority" && (
+							<Limits data={data} save={save} />
+						)}
+					</fieldset>
+				</section>
 			)}
-			<fieldset disabled={busy} className="grid min-w-0 gap-4">
-				{shown === "Selected payable" &&
-					(selected ? (
-						<Record
-							key={selected.id + selected.revision}
-							b={selected}
-							data={data}
-							save={save}
-						/>
-					) : (
-						<p>Payable unavailable.</p>
-					))}
-				{shown === "Contracts" && <Contracts data={data} save={save} />}
-				{shown === "Directory" && (
-					<Directory
-						data={data}
-						save={save}
-						privateId={privateId}
-						select={setPrivate}
-					/>
-				)}
-				{mail && data.access.bills && (
-					<Payables
-						key={shown}
-						data={data}
-						save={save}
-						reimburse={shown === "Reimbursements"}
-						message={message}
-					/>
-				)}
-				{(shown === "Authority" || shown === "Conflicts") && (
-					<Authority data={data} save={save} />
-				)}
-			</fieldset>
-		</section>
+		</Section>
 	);
 }

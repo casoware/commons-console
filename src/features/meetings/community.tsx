@@ -17,42 +17,44 @@ export function ResidentUpdates({ scope }: { scope: string }) {
 		<p role="alert">Updates unavailable</p>
 	) : null;
 }
-export function Community({ data }: { data: Data }) {
+type Notice = Data["notices"][number];
+export function Notices({ notices }: { notices: Notice[] }) {
+	return notices.map((row) => (
+		<article
+			key={row.id}
+			className={panel + (row.urgent ? " border-l-4 border-l-warning" : "")}
+		>
+			<p className="text-xs font-medium uppercase tracking-wider">
+				{row.pinned && "Pinned · "}
+				{row.urgent && "Urgent · "}
+				{row.kind === "official" ? "Official notice" : "News"} · Until{" "}
+				{new Date(row.expiresAt).toLocaleString("en-US")}
+			</p>
+			<h2 className={heading}>{row.title}</h2>
+			<Body text={row.body} />
+		</article>
+	));
+}
+/** Meetings of the calendar, a line each that opens. */
+export function Calendar({ events }: { events: Data["events"] }) {
+	return events.map((row) => <Meeting key={row.id} row={row} />);
+}
+function Community({ data }: { data: Data }) {
 	const earlier = data.events.filter((row) => row.past);
 	return (
 		<>
-			{data.notices.map((row) => (
-				<article
-					key={row.id}
-					className={panel + (row.urgent ? " border-l-4 border-l-warning" : "")}
-				>
-					<p className="text-xs font-medium uppercase tracking-wider">
-						{row.pinned && "Pinned · "}
-						{row.urgent && "Urgent · "}
-						{row.kind === "official" ? "Official notice" : "News"} · Until{" "}
-						{new Date(row.expiresAt).toLocaleString("en-US")}
-					</p>
-					<h2 className={heading}>{row.title}</h2>
-					<Body text={row.body} />
-				</article>
-			))}
+			<Notices notices={data.notices} />
 			{data.events.length > 0 && (
 				<section className={panel}>
 					<h2 className={heading}>Meeting calendar</h2>
-					{data.events
-						.filter((row) => !row.past)
-						.map((row) => (
-							<Meeting key={row.id} row={row} />
-						))}
+					<Calendar events={data.events.filter((row) => !row.past)} />
 					{earlier.length > 0 && (
 						<details className="border-t pt-3">
 							<summary className="cursor-pointer font-medium">
 								Earlier meetings · {earlier.length}
 							</summary>
 							<div className="mt-3 space-y-3">
-								{earlier.map((row) => (
-									<Meeting key={row.id} row={row} />
-								))}
+								<Calendar events={earlier} />
 							</div>
 						</details>
 					)}

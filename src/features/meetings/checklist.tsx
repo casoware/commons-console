@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
+import { type Column, Listing } from "#/components/listing";
 import { EvidenceField } from "../documents/evidence-field";
-import { field, heading, panel } from "../site/published";
+import { field } from "../site/published";
 import { Save } from "./controls";
 import type { readEvents } from "./events.functions";
 import { states } from "./input";
@@ -63,60 +64,67 @@ export function Assignment({
 		</>
 	);
 }
+type Item = Workspace["items"][number];
+type Line = Item & { about: string; office: string };
+const lineId = (row: Line) => row.id;
+const columns: Column<Line>[] = [
+	{ title: "Task", value: (r) => r.title, opens: true },
+	{ title: "For", value: (r) => r.about, wide: true },
+	{
+		title: "Status",
+		value: (r) => states.indexOf(r.status as (typeof states)[number]),
+		show: (r) => <span className="capitalize">{r.status}</span>,
+	},
+	{ title: "Office", value: (r) => r.office, wide: true },
+	{ title: "Due", value: (r) => r.dueOn ?? "" },
+];
+/** The tasks of the offices this person acts for. */
+export const ownTasks = (data: Workspace) => {
+	const own = new Set(data.offices.filter((o) => o.mine).map((o) => o.id));
+	return data.items.filter((row) => row.officeId && own.has(row.officeId));
+};
 export function Checklist({
 	data,
 	manage,
+	items,
 }: {
 	data: Workspace;
 	manage: boolean;
+	items: Item[];
 }) {
 	const office = (id: string | null) => {
 		const row = data.offices.find((o) => o.id === id);
 		return row ? row.title + (row.filled ? "" : " · Vacant") : "Unassigned";
 	};
+	const rows = items.map((row) => ({
+		...row,
+		about: String(
+			row.year ??
+				(row.matter && `Matter: ${row.matter}`) ??
+				data.rows.find((r) => r.id === row.meetingId)?.title ??
+				"Meeting",
+		),
+		office: office(row.officeId),
+	}));
 	return (
-		<section className={panel}>
-			<h2 id="checklist" className={heading}>
-				Annual checklist and follow-ups
-			</h2>
-			{manage && (
-				<Save
-					label="Start cycle"
-					event={(v) => ({ action: "cycle", year: Number(v.year) })}
-				>
-					<label>
-						Year
-						<input
-							type="number"
-							min={1900}
-							max={9999}
-							name="year"
-							className={field}
-							required
-						/>
-					</label>
-				</Save>
-			)}
-			{data.items.map((row) => (
-				<details
-					key={`${row.id}-${row.revision}`}
-					className="space-y-3 border-t pt-3"
-				>
-					<summary className="cursor-pointer">
-						<strong>
-							{row.year ??
-								(row.matter && `Matter: ${row.matter}`) ??
-								data.rows.find((r) => r.id === row.meetingId)?.title ??
-								"Meeting"}{" "}
-							· {row.title}
-						</strong>{" "}
-						· {row.status} · {office(row.officeId)} ·{" "}
-						{row.dueOn ?? "No due date"}
-					</summary>
+		<Listing
+			label="Annual checklist and follow-ups"
+			rows={rows}
+			columns={columns}
+			id={lineId}
+			empty="No tasks here."
+			detail={(row) => (
+				<div key={`${row.id}-${row.revision}`} className="space-y-3 text-sm">
+					<h4 className="font-semibold">
+						{row.about} · {row.title}
+					</h4>
+					<p className="text-muted-foreground">
+						{row.status} · {row.office} · {row.dueOn ?? "No due date"}
+					</p>
 					{row.matterId && (
 						<Link
 							to="/app/matters"
-							search={{ matter: row.matterId }}
+							state={{ record: row.matterId }}
 							className="underline"
 						>
 							Open the matter
@@ -175,8 +183,29 @@ export function Checklist({
 								)}
 							</p>
 						))}
-				</details>
-			))}
-		</section>
+				</div>
+			)}
+		/>
+	);
+}
+/** Starts the recurring tasks of a year. */
+export function StartCycle() {
+	return (
+		<Save
+			label="Start cycle"
+			event={(v) => ({ action: "cycle", year: Number(v.year) })}
+		>
+			<label>
+				Year
+				<input
+					type="number"
+					min={1900}
+					max={9999}
+					name="year"
+					className={field}
+					required
+				/>
+			</label>
+		</Save>
 	);
 }

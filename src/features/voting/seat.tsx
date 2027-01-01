@@ -28,6 +28,9 @@ type Props = {
 	register: boolean;
 	// Shown inside the register, which already names the home.
 	inside?: boolean;
+	// What the open part of the contest is about. All of it otherwise.
+	part?: "register" | "ballots" | "proxies";
+	open?: boolean;
 };
 // Cumulative voting: the votes of one entitlement spread freely.
 function Spread({
@@ -280,7 +283,16 @@ function Cast({
 		</div>
 	);
 }
-export function SeatView({ row, seat, data, register, inside }: Props) {
+export function SeatView({
+	row,
+	seat,
+	data,
+	register,
+	inside,
+	part,
+	open: shown,
+}: Props) {
+	const about = (name: NonNullable<Props["part"]>) => !part || part === name;
 	const outside = row.method === "outside";
 	const ref = { id: row.id, seatId: seat.id };
 	const actors = data.actors.filter((t) => t.seatId === seat.id);
@@ -299,7 +311,7 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 	const offer = available && !seat.checkedIn && row.rules.proxy !== "disabled";
 	const volunteers = data.volunteers.filter((v) => v.contestId === row.id);
 	return (
-		<details className={inside ? "space-y-3" : panel} open={inside}>
+		<details className={inside ? "space-y-3" : panel} open={inside || shown}>
 			<summary className={inside ? "sr-only" : "cursor-pointer font-semibold"}>
 				{seat.label} · {seat.state} {seat.checkedIn && "· Checked in"}{" "}
 				{seat.voted
@@ -316,7 +328,7 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 					issued and returned.
 				</p>
 			)}
-			{register && row.status === "review" && !inside && (
+			{about("register") && register && row.status === "review" && !inside && (
 				<Save
 					label="Set votes"
 					create={(d) => ({
@@ -340,15 +352,29 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 					</label>
 				</Save>
 			)}
-			{seat.receipt && <p>Confirmation · {seat.receipt}</p>}
-			{seat.entryId && (
+			{about("ballots") && seat.receipt && (
+				<p>
+					Confirmation · {seat.receipt.slice(0, 8)}{" "}
+					<button
+						type="button"
+						className="underline"
+						title="Copies the whole confirmation"
+						onClick={() =>
+							void navigator.clipboard.writeText(seat.receipt ?? "")
+						}
+					>
+						Copy
+					</button>
+				</p>
+			)}
+			{about("ballots") && seat.entryId && (
 				<p>
 					Entered by a registrar · {seat.entryChannel}
 					{seat.receivedAt &&
 						` · Received ${new Date(seat.receivedAt).toLocaleString()}`}
 				</p>
 			)}
-			{register && open && seat.entryId && (
+			{about("ballots") && register && open && seat.entryId && (
 				<details>
 					<summary className="cursor-pointer">
 						Correct this ballot entry
@@ -373,7 +399,8 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 			{register && (
 				<p>{actors.map((t) => `${t.name} (${t.role})`).join(", ")}</p>
 			)}
-			{register &&
+			{about("register") &&
+				register &&
 				(row.status === "review" ||
 					open ||
 					(row.status === "locked" && seat.state === "contested")) && (
@@ -444,7 +471,7 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 					)}
 				</p>
 			)}
-			{offer && proxy && (
+			{about("proxies") && offer && proxy && (
 				<div className="flex flex-wrap gap-2">
 					{proxy.mine && !proxy.paper && !proxy.acceptedAt && row.upcoming && (
 						<Save
@@ -489,72 +516,83 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 					)}
 				</div>
 			)}
-			{register && offer && (!proxy || row.rules.proxy === "substitution") && (
-				<details>
-					<summary className="cursor-pointer">
-						{proxy ? "Record a substitute paper proxy" : "Record a paper proxy"}
-					</summary>
-					<Save
-						grid
-						label="Record paper proxy"
-						create={(d) => ({
-							action: "paper proxy",
-							...ref,
-							grantorId: value(d, "grantor"),
-							holder: value(d, "holder"),
-							delegateId: value(d, "delegate") || undefined,
-							receivedAt: time(value(d, "receivedAt")),
-							evidenceId: value(d, "evidence") || undefined,
-							...why(row, d),
-						})}
-					>
-						<label>
-							Signed by
-							<select name="grantor" className={field} required>
-								{principals
-									.filter((t) => !proxy || t.id === proxy.grantorId)
-									.map((t) => (
-										<option key={t.id} value={t.id}>
-											{t.name}
-										</option>
-									))}
-							</select>
-						</label>
-						<label>
-							Proxy holder named on the paper
-							<input name="holder" className={field} required maxLength={240} />
-						</label>
-						{volunteers.length > 0 && (
+			{about("proxies") &&
+				register &&
+				offer &&
+				(!proxy || row.rules.proxy === "substitution") && (
+					<details>
+						<summary className="cursor-pointer">
+							{proxy
+								? "Record a substitute paper proxy"
+								: "Record a paper proxy"}
+						</summary>
+						<Save
+							grid
+							label="Record paper proxy"
+							create={(d) => ({
+								action: "paper proxy",
+								...ref,
+								grantorId: value(d, "grantor"),
+								holder: value(d, "holder"),
+								delegateId: value(d, "delegate") || undefined,
+								receivedAt: time(value(d, "receivedAt")),
+								evidenceId: value(d, "evidence") || undefined,
+								...why(row, d),
+							})}
+						>
 							<label>
-								Holder's account, to vote online
-								<select name="delegate" className={field}>
-									<option value="">None</option>
-									{volunteers.map((v) => (
-										<option key={v.id} value={v.id}>
-											{v.name}
-										</option>
-									))}
+								Signed by
+								<select name="grantor" className={field} required>
+									{principals
+										.filter((t) => !proxy || t.id === proxy.grantorId)
+										.map((t) => (
+											<option key={t.id} value={t.id}>
+												{t.name}
+											</option>
+										))}
 								</select>
 							</label>
-						)}
-						<Received label="Paper received" />
-						<EvidenceField
-							kind="proxy"
-							label="Scanned proxy"
-							name="evidence"
-							empty="None"
-							options={data.documents}
-							className={field}
-						/>
-						<Why
-							row={row}
-							about="paper"
-							label="Evidence reference, such as where the paper is filed"
-						/>
-					</Save>
-				</details>
-			)}
-			{offer &&
+							<label>
+								Proxy holder named on the paper
+								<input
+									name="holder"
+									className={field}
+									required
+									maxLength={240}
+								/>
+							</label>
+							{volunteers.length > 0 && (
+								<label>
+									Holder's account, to vote online
+									<select name="delegate" className={field}>
+										<option value="">None</option>
+										{volunteers.map((v) => (
+											<option key={v.id} value={v.id}>
+												{v.name}
+											</option>
+										))}
+									</select>
+								</label>
+							)}
+							<Received label="Paper received" />
+							<EvidenceField
+								kind="proxy"
+								label="Scanned proxy"
+								name="evidence"
+								empty="None"
+								options={data.documents}
+								className={field}
+							/>
+							<Why
+								row={row}
+								about="paper"
+								label="Evidence reference, such as where the paper is filed"
+							/>
+						</Save>
+					</details>
+				)}
+			{about("proxies") &&
+				offer &&
 				row.upcoming &&
 				principals.some((t) => t.mine) &&
 				(!proxy || (proxy.granted && row.rules.proxy === "substitution")) && (
@@ -572,7 +610,8 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 						</label>
 					</Save>
 				)}
-			{register &&
+			{about("register") &&
+				register &&
 				open &&
 				row.upcoming &&
 				seat.state === "eligible" &&
@@ -603,7 +642,7 @@ export function SeatView({ row, seat, data, register, inside }: Props) {
 						</p>
 					</Save>
 				)}
-			{!outside && available && row.recordable && (
+			{about("ballots") && !outside && available && row.recordable && (
 				<>
 					{row.active &&
 						mine.length > 0 &&

@@ -61,7 +61,7 @@ export function WaitingWork({
 			"bills",
 			<Link
 				to="/app/vendors"
-				search={{ tab: "Payables" }}
+				search={{ view: "payables", state: "review" }}
 				className={line}
 				key="bills"
 			>

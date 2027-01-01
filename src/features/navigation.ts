@@ -150,7 +150,7 @@ const inside: Record<string, ScreenPart[]> = {
 			"Work and bills",
 		),
 		...needing(
-			[["vendors.view"], ["access.manage", "vendors.correct"]],
+			[["access.manage", "vendors.correct"]],
 			{ conflicts: "Conflicts" },
 			"Approval",
 		),

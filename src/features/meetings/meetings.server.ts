@@ -28,6 +28,7 @@ import {
 	assigned,
 	can,
 	inForce,
+	inOffice,
 	publicSiteEnabled,
 	reaches,
 	verified,
@@ -247,6 +248,8 @@ export async function workspace(db: Database, a: Actor) {
 			// Drizzle leaves the table out of a single-table selection, and this one
 			// then compared a term with itself.
 			filled: sql<boolean>`exists(select 1 from office_term held where held.office_id="office"."id" and ${inForce("held")})`,
+			// An office this person acts for.
+			mine: a.officeId ? inOffice(a, offices.id) : sql<boolean>`false`,
 		})
 		.from(offices)
 		.where(or(manages(a), can(a, "checklists.work")));

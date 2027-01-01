@@ -382,13 +382,16 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 				))}
 			{b.entryId && (
 				<p className={hint}>
-					Journal {b.entryId}{" "}
+					<a className="underline" href={recordUrl("entry", b.entryId)}>
+						Journal entry
+					</a>{" "}
+					·{" "}
 					<button
 						type="button"
 						className="underline"
 						onClick={() => navigator.clipboard.writeText(b.entryId ?? "")}
 					>
-						Copy ID
+						Copy reference
 					</button>
 				</p>
 			)}
@@ -411,7 +414,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 						</p>
 						<p className={hint}>
 							<a className="underline" href={recordUrl("entry", p.entryId)}>
-								Journal {p.entryId}
+								Journal entry
 							</a>
 						</p>
 						{p.voidEntryId ? (
@@ -492,6 +495,17 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 		</article>
 	);
 }
+export const payableStates = [
+	"draft",
+	"review",
+	"returned",
+	"rejected",
+	"approved",
+	"partial",
+	"paid",
+	"applied",
+	"void",
+] as const;
 const billId = (b: Bill) => b.id;
 const columns: Column<Bill>[] = [
 	{ title: "Date", value: (b) => b.serviceDate },
@@ -513,23 +527,23 @@ const columns: Column<Bill>[] = [
 export function Payables({
 	data,
 	save,
+	rows,
 	reimburse,
 	message,
+	first,
 }: {
 	data: Data;
 	save: Save;
+	rows: Bill[];
 	reimburse: boolean;
 	message?: string;
+	first?: string;
 }) {
-	const [state, setState] = useState("");
 	const [name, setName] = useState("");
-	const rows = data.bills.filter(
-		(b) =>
-			reimburse === (b.kind === "reimbursement") &&
-			(!state || state === b.state) &&
-			[b.payee, b.invoiceNumber].some((v) =>
-				v.toLowerCase().includes(name.toLowerCase()),
-			),
+	const found = rows.filter((b) =>
+		[b.payee, b.invoiceNumber].some((v) =>
+			v.toLowerCase().includes(name.toLowerCase()),
+		),
 	);
 	return (
 		<>
@@ -546,45 +560,21 @@ export function Payables({
 					/>
 				</details>
 			)}
-			<div className={split}>
-				<label>
-					Payee or reference
-					<input
-						type="search"
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						className={input}
-					/>
-				</label>
-				<label>
-					Status
-					<select
-						className={input}
-						value={state}
-						onChange={(e) => setState(e.target.value)}
-					>
-						<option value="">All</option>
-						{[
-							"draft",
-							"review",
-							"returned",
-							"rejected",
-							"approved",
-							"partial",
-							"paid",
-							"applied",
-							"void",
-						].map((x) => (
-							<option key={x}>{x}</option>
-						))}
-					</select>
-				</label>
-			</div>
+			<label className="max-w-md">
+				Payee or reference
+				<input
+					type="search"
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					className={input}
+				/>
+			</label>
 			<Listing
 				label={reimburse ? "Reimbursements" : "Vendor bills and expenses"}
-				rows={rows}
+				rows={found}
 				columns={columns}
 				id={billId}
+				first={first}
 				sort={{ by: "Date", down: true }}
 				detail={(b) => (
 					<Record key={b.id + b.revision} data={data} save={save} b={b} />

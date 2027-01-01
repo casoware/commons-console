@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { apart } from "#/features/access/labels";
 import { formatAmount } from "../accounting/journal";
 import { input, primary } from "../accounting/style";
@@ -359,6 +360,48 @@ function HistoryForm({ data, save }: Props) {
 		</details>
 	);
 }
+type Bid = Data["contracts"]["proposals"][number];
+type Project = {
+	project: string;
+	bids: Bid[];
+	vendors: string;
+	selected: string;
+	from: string;
+	cents: number;
+};
+const projectId = (p: Project) => p.project;
+const projectColumns: Column<Project>[] = [
+	{ title: "Project", value: (p) => p.project, opens: true },
+	{ title: "Bids", value: (p) => p.bids.length, amount: true },
+	{ title: "Vendors", value: (p) => p.vendors, wide: true },
+	{ title: "Selected", value: (p) => p.selected },
+	{ title: "From", value: (p) => p.from, wide: true },
+	{
+		title: "Price",
+		hint: "Of the selected bid, or the lowest one",
+		value: (p) => p.cents,
+		show: (p) => formatAmount(p.cents),
+		amount: true,
+	},
+];
+type Kept = Data["contracts"]["history"][number] & {
+	vendor: string;
+	project?: string;
+	replaced: boolean;
+};
+const keptId = (h: Kept) => h.id;
+const keptColumns: Column<Kept>[] = [
+	{ title: "Date", value: (h) => h.effective },
+	{ title: "Record", value: (h) => h.label, opens: true },
+	{ title: "Vendor", value: (h) => h.vendor },
+	{ title: "Kind", value: (h) => kinds[h.kind], wide: true },
+	{ title: "Expires", value: (h) => h.expires ?? "", wide: true },
+	{
+		title: "State",
+		value: (h) => (h.replaced ? "Replaced" : "Current"),
+		wide: true,
+	},
+];
 export function Contracts(props: Props) {
 	const { data } = props;
 	const { contracts, proposals, history, attachments, today } = data.contracts;
@@ -369,7 +412,32 @@ export function Contracts(props: Props) {
 	const office = (id: string) =>
 		data.positions.find((o) => o.id === vendor(id)?.responsibleOfficeId)
 			?.title ?? "No responsible office";
-	const projects = [...new Set(proposals.map((b) => b.project))];
+	const named = (id: string) => vendor(id)?.displayName ?? "";
+	const projects = [...new Set(proposals.map((b) => b.project))]
+		.map((project) => {
+			const bids = proposals.filter((b) => b.project === project);
+			const signed = contracts.find((c) => c.project === project);
+			const chosen = bids.find((b) => b.id === signed?.bidId);
+			return {
+				project,
+				bids,
+				vendors: bids.map((b) => named(b.vendorId)).join(", "),
+				selected: chosen ? named(chosen.vendorId) : "",
+				from: signed?.starts ?? "",
+				cents: chosen?.cents ?? Math.min(...bids.map((b) => b.cents)),
+			};
+		})
+		.filter((p) => matches(`${p.project} ${p.vendors}`));
+	const kept = history
+		.map((h) => ({
+			...h,
+			vendor: named(h.vendorId),
+			project: proposals.find((v) => v.id === h.bidId)?.project,
+			replaced: history.some(
+				(next) => next.replaces === h.id && next.effective <= today,
+			),
+		}))
+		.filter((h) => matches(`${h.label} ${h.vendor} ${h.project ?? ""}`));
 	function window(
 		label: string,
 		opens: string | null,
@@ -400,7 +468,7 @@ export function Contracts(props: Props) {
 					</>
 				)}
 			</div>
-			<label>
+			<label className="max-w-md">
 				Find project or vendor
 				<input
 					type="search"
@@ -410,87 +478,90 @@ export function Contracts(props: Props) {
 				/>
 			</label>
 			<h2 className="text-lg font-semibold">Proposals and contracts</h2>
-			{!projects.length && <p>No proposals recorded.</p>}
-			{projects.map((project) => {
-				const bids = proposals.filter((b) => b.project === project);
-				if (
-					!bids.some((b) =>
-						matches(`${project} ${vendor(b.vendorId)?.displayName}`),
-					)
-				)
-					return null;
-				const signed = contracts.find((c) => c.project === project);
-				return (
-					<article className={card} key={project}>
-						<h3 className="text-base font-semibold">{project}</h3>
-						{bids.map((b) => (
-							<div className="grid gap-2 border-t pt-3" key={b.id}>
-								<div className={row}>
-									<strong>{vendor(b.vendorId)?.displayName}</strong>
-									<span className="tabular-nums">
-										{formatAmount(b.cents)} · {b.basis}
-									</span>
-									<span className={hint}>{b.received}</span>
-								</div>
-								<p className="whitespace-pre-wrap">{b.scope}</p>
-								{!signed && data.access.award && vendor(b.vendorId)?.active && (
-									<Award {...props} bidId={b.id} />
-								)}
-								{signed?.bidId === b.id && (
-									<div className="grid gap-1 rounded-md bg-muted p-3">
-										<strong>
-											Selected · {signed.starts}
-											{signed.ends && ` to ${signed.ends}`}
-										</strong>
-										<p>
-											{signed.resolution
-												? `${signed.meeting} · ${signed.resolution}`
-												: "Board resolution on file"}
-										</p>
-										<p>{signed.rationale}</p>
-										<p>{office(b.vendorId)}</p>
-										{window(
-											"Renewal",
-											signed.renewOpens,
-											signed.renewBy,
-											signed.renewReminder,
-										)}
-										{window(
-											"Cancellation",
-											signed.cancelOpens,
-											signed.cancelBy,
-											signed.cancelReminder,
-										)}
-										{window(
-											"Expiry",
-											null,
-											signed.ends,
-											signed.expiresReminder,
-										)}
+			<Listing
+				label="Proposals and contracts"
+				rows={projects}
+				columns={projectColumns}
+				id={projectId}
+				empty={
+					proposals.length ? "No matching proposals." : "No proposals recorded."
+				}
+				detail={({ project, bids }) => {
+					const signed = contracts.find((c) => c.project === project);
+					return (
+						<article className={card} key={project}>
+							<h4 className="text-base font-semibold">{project}</h4>
+							{bids.map((b) => (
+								<div className="grid gap-2 border-t pt-3" key={b.id}>
+									<div className={row}>
+										<strong>{vendor(b.vendorId)?.displayName}</strong>
+										<span className="tabular-nums">
+											{formatAmount(b.cents)} · {b.basis}
+										</span>
+										<span className={hint}>{b.received}</span>
 									</div>
-								)}
-							</div>
-						))}
-					</article>
-				);
-			})}
+									<p className="whitespace-pre-wrap">{b.scope}</p>
+									{!signed &&
+										data.access.award &&
+										vendor(b.vendorId)?.active && (
+											<Award {...props} bidId={b.id} />
+										)}
+									{signed?.bidId === b.id && (
+										<div className="grid gap-1 rounded-md bg-muted p-3">
+											<strong>
+												Selected · {signed.starts}
+												{signed.ends && ` to ${signed.ends}`}
+											</strong>
+											<p>
+												{signed.resolution
+													? `${signed.meeting} · ${signed.resolution}`
+													: "Board resolution on file"}
+											</p>
+											<p>{signed.rationale}</p>
+											<p>{office(b.vendorId)}</p>
+											{window(
+												"Renewal",
+												signed.renewOpens,
+												signed.renewBy,
+												signed.renewReminder,
+											)}
+											{window(
+												"Cancellation",
+												signed.cancelOpens,
+												signed.cancelBy,
+												signed.cancelReminder,
+											)}
+											{window(
+												"Expiry",
+												null,
+												signed.ends,
+												signed.expiresReminder,
+											)}
+										</div>
+									)}
+								</div>
+							))}
+						</article>
+					);
+				}}
+			/>
 			<h2 className="text-lg font-semibold">Service and records</h2>
-			{!history.length && <p>No records available.</p>}
-			{history.map((h) => {
-				const b = proposals.find((v) => v.id === h.bidId);
-				const attachment = attachments.find((f) => f.recordId === h.id);
-				const replaced = history.some(
-					(next) => next.replaces === h.id && next.effective <= today,
-				);
-				return (
-					matches(
-						`${h.label} ${vendor(h.vendorId)?.displayName} ${b?.project ?? ""}`,
-					) && (
+			<Listing
+				label="Service and records"
+				rows={kept}
+				columns={keptColumns}
+				id={keptId}
+				empty={
+					history.length ? "No matching records." : "No records available."
+				}
+				detail={(h) => {
+					const b = proposals.find((v) => v.id === h.bidId);
+					const attachment = attachments.find((f) => f.recordId === h.id);
+					return (
 						<article key={h.id} className={card}>
-							<h3 className="font-semibold">
-								{vendor(h.vendorId)?.displayName} · {h.label}{" "}
-								{replaced && "· Replaced"}
-							</h3>
+							<h4 className="font-semibold">
+								{h.vendor} · {h.label} {h.replaced && "· Replaced"}
+							</h4>
 							<p className={hint}>
 								{kinds[h.kind]} · {h.effective}{" "}
 								{b && ` · ${b.project} · ${b.received}`}
@@ -508,9 +579,9 @@ export function Contracts(props: Props) {
 								</a>
 							)}
 						</article>
-					)
-				);
-			})}
+					);
+				}}
+			/>
 		</>
 	);
 }

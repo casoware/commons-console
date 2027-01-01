@@ -260,6 +260,12 @@ export function Section({
 	const id = useId();
 	const current = places.find((place) => place.current);
 	const parts = current?.parts?.length ? current : undefined;
+	// An address can name a part that the menu does not offer this person.
+	const shut =
+		!!offer.at &&
+		!!parts &&
+		(offer.without?.includes(offer.at) ||
+			!parts.parts?.some((part) => partId(part) === offer.at));
 	const here =
 		named ??
 		parts?.parts?.find((part) => !!offer.at && partId(part) === offer.at)
@@ -335,7 +341,11 @@ export function Section({
 						{notice}
 					</div>
 				)}
-				<HereContext value={within}>{children}</HereContext>
+				{shut ? (
+					<p role="alert">Your rights do not open this part.</p>
+				) : (
+					<HereContext value={within}>{children}</HereContext>
+				)}
 			</main>
 		</div>
 	);

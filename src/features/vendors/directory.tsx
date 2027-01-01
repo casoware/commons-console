@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -213,35 +214,66 @@ function Private({
 		</div>
 	);
 }
+type Entry = Vendor & { office: string; open: string };
+const vendorId = (v: Entry) => v.id;
+const listed: Column<Entry>[] = [
+	{ title: "Vendor", value: (v) => v.displayName, opens: true },
+	{ title: "Services", value: (v) => v.categories.join(", "), wide: true },
+	{ title: "Responsible", value: (v) => v.office, wide: true },
+];
+const withBills: Column<Entry>[] = [
+	...listed,
+	{
+		title: "Open",
+		hint: "Approved bills that are not paid in full",
+		value: (v) => Number(v.open),
+		show: (v) => formatAmount(BigInt(v.open)),
+		amount: true,
+	},
+];
 export function Directory({
 	data,
 	save,
+	active,
+	vendor,
 	privateId,
 	select,
 }: {
 	data: Data;
 	save: Save;
+	active: boolean;
+	// The one a link names.
+	vendor?: string;
 	privateId?: string;
 	select: (value?: string) => void;
 }) {
 	const [service, setService] = useState("");
-	const target =
-		typeof window === "undefined"
-			? null
-			: new URLSearchParams(window.location.search).get("vendor");
-	const [name, setName] = useState(target ?? "");
-	const [active, setActive] = useState(
-		data.list.find((row) => row.id === target)?.active ?? true,
-	);
+	const [name, setName] = useState("");
 	const services = [...new Set(data.list.flatMap((v) => v.categories))].sort();
-	const rows = data.list.filter(
-		(v) =>
-			v.active === active &&
-			(!service || v.categories.includes(service)) &&
-			[v.id, v.displayName, v.legalName].some((s) =>
-				s.toLowerCase().includes(name.toLowerCase()),
-			),
-	);
+	const rows = data.list
+		.filter(
+			(v) =>
+				// A link opens a vendor wherever it is listed.
+				(v.active === active || v.id === vendor) &&
+				(!service || v.categories.includes(service)) &&
+				[v.id, v.displayName, v.legalName].some((s) =>
+					s.toLowerCase().includes(name.toLowerCase()),
+				),
+		)
+		.map((v) => ({
+			...v,
+			office:
+				data.positions.find((o) => o.id === v.responsibleOfficeId)?.title ??
+				"Unassigned",
+			open: data.bills
+				.filter(
+					(b) =>
+						b.vendorId === v.id &&
+						(b.state === "approved" || b.state === "partial"),
+				)
+				.reduce((n, b) => n + BigInt(b.cents - b.settled), 0n)
+				.toString(),
+		}));
 	return (
 		<>
 			{data.access.edit && (
@@ -274,46 +306,35 @@ export function Directory({
 					</select>
 				</label>
 			</div>
-			<div className={row}>
-				{[true, false].map((value) => (
-					<button
-						type="button"
-						key={String(value)}
-						aria-pressed={value === active}
-						className={value === active ? primary : button}
-						onClick={() => setActive(value)}
-					>
-						{value ? "Active" : "Retired"}
-					</button>
-				))}
-			</div>
-			{!rows.length && <p>No matching vendors.</p>}
-			{rows.map((v) => {
-				const bills = data.bills.filter((b) => b.vendorId === v.id);
-				const open = bills
-					.filter((b) => b.state === "approved" || b.state === "partial")
-					.reduce((n, b) => n + BigInt(b.cents - b.settled), 0n);
-				return (
+			<Listing
+				key={vendor}
+				label={active ? "Active vendors" : "Retired vendors"}
+				rows={rows}
+				columns={data.access.bills ? withBills : listed}
+				id={vendorId}
+				first={vendor}
+				empty="No matching vendors."
+				detail={(v) => (
 					<article key={v.id} className={card}>
 						<div className={row}>
-							<h2 className="mr-auto text-base font-semibold">
+							<h4 className="mr-auto text-base font-semibold">
 								{v.displayName}
-							</h2>
+							</h4>
 							{data.access.bills && (
-								<span className="tabular-nums">{formatAmount(open)} open</span>
+								<span className="tabular-nums">
+									{formatAmount(BigInt(v.open))} open
+								</span>
 							)}
 							<button
 								type="button"
 								className={button}
 								onClick={() => navigator.clipboard.writeText(v.id)}
 							>
-								Copy ID
+								Copy reference
 							</button>
 						</div>
 						<p>
-							{v.legalName} · {v.categories.join(", ")} ·{" "}
-							{data.positions.find((o) => o.id === v.responsibleOfficeId)
-								?.title ?? "Unassigned"}
+							{v.legalName} · {v.categories.join(", ")} · {v.office}
 						</p>
 						<Correspondence kind="vendor" id={v.id} />
 						<Activity id={v.id} />
@@ -362,20 +383,16 @@ export function Directory({
 							/>
 						)}
 					</article>
-				);
-			})}
+				)}
+			/>
 		</>
 	);
 }
 
-export function Authority({ data, save }: { data: Data; save: Save }) {
+export function Conflicts({ data, save }: { data: Data; save: Save }) {
 	const { manage, conflict } = data.access;
 	return (
 		<>
-			{manage && <Limits data={data} save={save} />}
-			{(conflict || data.conflicts.length > 0) && (
-				<h2 className="text-lg font-semibold">Conflicts</h2>
-			)}
 			{conflict && (
 				<form
 					className={card}
@@ -414,6 +431,7 @@ export function Authority({ data, save }: { data: Data; save: Save }) {
 					</button>
 				</form>
 			)}
+			{!data.conflicts.length && <p>No conflicts recorded.</p>}
 			{data.conflicts.map((c) => (
 				<div className={row} key={c.id}>
 					{c.person} · {c.vendor ?? "a payee you have no right to see"}
@@ -432,10 +450,9 @@ export function Authority({ data, save }: { data: Data; save: Save }) {
 	);
 }
 
-function Limits({ data, save }: { data: Data; save: Save }) {
+export function Limits({ data, save }: { data: Data; save: Save }) {
 	return (
 		<>
-			<h2 className="text-lg font-semibold">Approval authority</h2>
 			<p>
 				Nobody approves a bill until a limit is set and enabled here. A limit
 				belongs to an office or a person, and delegates share it. Approving
@@ -463,10 +480,10 @@ function Limits({ data, save }: { data: Data; save: Save }) {
 						});
 					}}
 				>
-					<h3 className="font-semibold">
+					<h2 className="font-semibold">
 						{g.office ?? g.person}
 						{g.endsAt ? ` · Ends ${g.endsAt.toLocaleDateString()}` : ""}
-					</h3>
+					</h2>
 					{g.office && (
 						<p className={hint}>
 							{g.holders ? `Held by ${g.holders}` : "Nobody holds this office"}

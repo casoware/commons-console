@@ -1,14 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
+import { type Column, Listing } from "#/components/listing";
+import { PageHeader, Section, useOldAnchors } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
 import {
 	Assignment,
 	Checklist,
 	Files,
+	ownTasks,
+	StartCycle,
 	type Workspace,
 } from "#/features/meetings/checklist";
-import { Community } from "#/features/meetings/community";
+import { Calendar, Notices } from "#/features/meetings/community";
 import {
 	local,
 	Save,
@@ -17,15 +21,51 @@ import {
 	timezone,
 } from "#/features/meetings/controls";
 import { readEvents } from "#/features/meetings/events.functions";
-import { Body, field, heading, panel } from "#/features/site/published";
+import { Body, field, heading } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
 import { PublishedResults } from "#/features/voting/results";
 
+const views = ["upcoming", "earlier", "notices", "tasks", "checklist"] as const;
 export const Route = createFileRoute("/app/meetings")({
-	validateSearch: z.object({ resolution: z.uuid().optional() }),
+	staticData: { section: true },
+	validateSearch: z.object({
+		view: z.enum(views).optional().catch(undefined),
+		resolution: z.uuid().optional(),
+	}),
 	component: Meetings,
 });
 type Row = Workspace["rows"][number];
+const rowId = (row: Row) => row.id;
+const state = (row: Row) =>
+	row.cancelledAt
+		? "Cancelled"
+		: row.minutesApprovedAt
+			? "Minutes released"
+			: row.approvedAt
+				? "Approved"
+				: "Draft";
+const columns: Column<Row>[] = [
+	{
+		title: "Date",
+		value: (row) => row.startsAt.getTime(),
+		show: (row) => row.startsAt.toLocaleDateString("en-US"),
+	},
+	{ title: "Meeting", value: (row) => row.title, opens: true },
+	{
+		title: "Type",
+		value: (row) => row.kind,
+		show: (row) => <span className="capitalize">{row.kind}</span>,
+		wide: true,
+	},
+	{
+		title: "Audience",
+		value: (row) => row.audience,
+		show: (row) => <span className="capitalize">{row.audience}</span>,
+		wide: true,
+	},
+	{ title: "State", value: state },
+	{ title: "Version", value: (row) => row.revision, amount: true, wide: true },
+];
 function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	// The server refuses these changes too. A vote may open after this page loads.
 	const voting = !!row?.openVotes;
@@ -165,305 +205,370 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	);
 }
 function Meetings() {
-	const { resolution } = Route.useSearch();
+	const { resolution, ...search } = Route.useSearch();
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
 		queryKey: ["events", user.id, access.officeId],
 		queryFn: () => readEvents(),
 		gcTime: 0,
 	});
-	if (query.isError) return <p role="alert">Meetings unavailable.</p>;
-	const data = query.data;
-	if (!data) return <p role="status">Loading meetings…</p>;
+	const { data } = query;
+	const has = (action: string) => access.actions.includes(action);
+	const manage = has("meetings.manage"),
+		assign = has("checklists.manage");
+	const over = (row: Row) => row.endsAt.getTime() < Date.now();
+	// A link names the resolution, which opens its meeting.
+	const decided = data?.decisions.find((d) => d.id === resolution)?.meetingId;
+	const named = data?.rows.find((row) => row.id === decided);
+	const view = search.view ?? (named && over(named) ? "earlier" : "upcoming");
+	useOldAnchors("/app/meetings", view, { checklist: "checklist" });
+	const earlier = view === "earlier";
+	const meetings = view === "upcoming" || earlier;
+	const rows = (data?.rows ?? []).filter((row) => over(row) === earlier);
+	const calendar = (data?.calendar ?? []).filter((row) => row.past === earlier);
+	const open = (items: Workspace["items"]) =>
+		items.filter((row) => row.status !== "complete").length;
+	return (
+		<Section
+			at={view}
+			counts={
+				data && {
+					notices: data.notices.length,
+					tasks: open(ownTasks(data)),
+					checklist: open(data.items),
+				}
+			}
+			countLabel={view === "notices" ? "notices" : "open"}
+		>
+			{query.isError ? (
+				<p role="alert">Meetings unavailable.</p>
+			) : !data ? (
+				<p role="status">Loading meetings…</p>
+			) : (
+				<section className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
+					<PageHeader
+						title={
+							view === "upcoming"
+								? "Meetings"
+								: earlier
+									? "Earlier meetings"
+									: view === "tasks"
+										? "Tasks of my offices"
+										: view === "checklist"
+											? "Annual checklist and follow-ups"
+											: undefined
+						}
+					/>
+					{view === "upcoming" && (
+						<OpenVotes scope={user.id + (access.officeId ?? "")} />
+					)}
+					{view === "upcoming" && manage && <Schedule data={data} />}
+					{meetings && (
+						<>
+							{calendar.length > 0 ? (
+								<div className="space-y-3 border-b pb-3">
+									<Calendar events={calendar} />
+								</div>
+							) : (
+								!rows.length && (
+									<p>
+										{earlier
+											? "No earlier meetings."
+											: "No meetings on your calendar."}
+									</p>
+								)
+							)}
+							{rows.length > 0 && (
+								<>
+									<h2 className={heading}>Meeting records</h2>
+									<Listing
+										key={`${view} ${named?.id}`}
+										label="Meeting records"
+										rows={rows}
+										columns={columns}
+										id={rowId}
+										first={named?.id}
+										sort={{ by: "Date", down: earlier }}
+										detail={(row) => (
+											<MeetingRecord key={row.id} data={data} row={row} />
+										)}
+									/>
+								</>
+							)}
+						</>
+					)}
+					{view === "notices" && (
+						<>
+							{has("announcements.manage") && (
+								<Link
+									className="inline-block underline"
+									to="/app/announcements"
+								>
+									Prepare a meeting notice
+								</Link>
+							)}
+							<Notices notices={data.notices} />
+							{!data.notices.length && <p>No notices.</p>}
+						</>
+					)}
+					{(assign || has("checklists.work")) && !meetings && (
+						<>
+							{view === "checklist" && assign && <StartCycle />}
+							{view !== "notices" && (
+								<Checklist
+									key={view}
+									data={data}
+									manage={assign}
+									items={view === "tasks" ? ownTasks(data) : data.items}
+								/>
+							)}
+						</>
+					)}
+				</section>
+			)}
+		</Section>
+	);
+}
+function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
+	const { access } = Route.useRouteContext();
 	const has = (action: string) => access.actions.includes(action);
 	const manage = has("meetings.manage"),
 		approve = has("meetings.approve"),
 		assign = has("checklists.manage");
+	const version = { id: row.id, revision: row.revision };
+	const attendees = data.attendees.filter((t) => t.meetingId === row.id);
+	const decisions = data.decisions.filter((t) => t.meetingId === row.id);
+	const results = data.results.filter((t) => t.meetingId === row.id);
+	const disclosures = data.disclosures.filter((t) => t.meetingId === row.id);
+	const active = !row.cancelledAt && !row.minutesApprovedAt;
 	return (
-		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-			<h1 className="text-3xl font-semibold tracking-tight">Meetings</h1>
-			{access.actions.some((k) => k.startsWith("voting.")) && (
-				<Link className="underline" to="/app/voting">
-					Voting, proxies and quorum
-				</Link>
-			)}
-			<OpenVotes scope={user.id + (access.officeId ?? "")} />
-			{data.calendar.length || data.notices.length ? (
-				<Community data={{ events: data.calendar, notices: data.notices }} />
-			) : (
-				<p>No meetings on your calendar.</p>
-			)}
-			{manage && (
-				<section className={panel}>
-					<Schedule data={data} />
-				</section>
-			)}
-			{has("announcements.manage") && (
-				<Link
-					className="inline-block text-sm underline"
-					to="/app/announcements"
+		<div className="space-y-3">
+			<h3 className={heading}>{row.title}</h3>
+			<p className="text-muted-foreground">
+				{row.audience} · {state(row)} · v{row.revision}
+			</p>
+			<p>
+				{row.kind} · {row.startsAt.toLocaleString()} –{" "}
+				{row.endsAt.toLocaleString()} · {row.location} {row.remoteUrl}
+			</p>
+			<Body text={row.agenda} />
+			{row.fileName && (
+				<a
+					className="underline"
+					href={`/api/documents?version=${row.evidenceId}`}
 				>
-					Prepare a meeting notice
-				</Link>
+					{row.fileName}
+				</a>
 			)}
-			{data.rows.map((row) => {
-				const version = { id: row.id, revision: row.revision };
-				const attendees = data.attendees.filter((t) => t.meetingId === row.id);
-				const decisions = data.decisions.filter((t) => t.meetingId === row.id);
-				const results = data.results.filter((t) => t.meetingId === row.id);
-				const disclosures = data.disclosures.filter(
-					(t) => t.meetingId === row.id,
-				);
-				const active = !row.cancelledAt && !row.minutesApprovedAt;
-				return (
-					<details
-						key={row.id}
-						className={panel}
-						open={decisions.some((d) => d.id === resolution) || undefined}
-					>
-						<summary className="cursor-pointer">
-							<strong className={heading}>{row.title}</strong> · {row.audience}{" "}
-							·{" "}
-							{row.cancelledAt
-								? "Cancelled"
-								: row.minutesApprovedAt
-									? "Minutes released"
-									: row.approvedAt
-										? "Approved"
-										: "Draft"}{" "}
-							· v{row.revision}
-						</summary>
-						<p>
-							{row.kind} · {row.startsAt.toLocaleString()} –{" "}
-							{row.endsAt.toLocaleString()} · {row.location} {row.remoteUrl}
+			{manage &&
+				active &&
+				!row.minutes &&
+				!attendees.length &&
+				!decisions.length && (
+					<Schedule key={row.revision} data={data} row={row} />
+				)}
+			<div className="flex flex-wrap gap-2">
+				{approve && active && !row.approvedAt && (
+					<Save
+						label="Approve calendar release"
+						event={() => ({ action: "approve", ...version })}
+					/>
+				)}
+				{manage && active && !row.openVotes && (
+					<Save
+						label="Cancel meeting"
+						event={() => ({ action: "cancel", ...version })}
+					/>
+				)}
+				{manage && active && row.openVotes > 0 && (
+					<p>
+						A vote is open. Close and lock it or void it before cancelling this
+						meeting.
+					</p>
+				)}
+			</div>
+			{row.approvedAt && (
+				<>
+					<h4 className="font-semibold">
+						Attendance · {attendees.length}
+						{row.representedHomes > 0 &&
+							` · ${row.representedHomes} ${row.representedHomes === 1 ? "home" : "homes"} represented, votes included`}
+					</h4>
+					{attendees.map((t) => (
+						<p key={t.id}>
+							{t.name} {t.property && `· ${t.property}`} · {t.method} ·{" "}
+							{t.createdAt.toLocaleTimeString()}
 						</p>
-						<Body text={row.agenda} />
-						{row.fileName && (
-							<a
-								className="underline"
-								href={`/api/documents?version=${row.evidenceId}`}
-							>
-								{row.fileName}
-							</a>
-						)}
-						{manage &&
-							active &&
-							!row.minutes &&
-							!attendees.length &&
-							!decisions.length && (
-								<Schedule key={row.revision} data={data} row={row} />
-							)}
-						<div className="flex flex-wrap gap-2">
-							{approve && active && !row.approvedAt && (
-								<Save
-									label="Approve calendar release"
-									event={() => ({ action: "approve", ...version })}
-								/>
-							)}
-							{manage && active && !row.openVotes && (
-								<Save
-									label="Cancel meeting"
-									event={() => ({ action: "cancel", ...version })}
-								/>
-							)}
-							{manage && active && row.openVotes > 0 && (
-								<p>
-									A vote is open. Close and lock it or void it before cancelling
-									this meeting.
-								</p>
+					))}
+					{manage && active && (
+						<Save
+							label="Check in"
+							event={(v) => ({
+								action: "attend",
+								...version,
+								name: v.name,
+								method: v.method as "remote" | "in person",
+							})}
+						>
+							<label>
+								Name
+								<input name="name" className={field} required />
+							</label>
+							<label>
+								Method
+								<select className={field} name="method">
+									<option>in person</option>
+									<option>remote</option>
+								</select>
+							</label>
+						</Save>
+					)}
+					{results.length > 0 && (
+						<>
+							<h4 className="font-semibold">Votes</h4>
+							<PublishedResults results={results} />
+						</>
+					)}
+					<h4 className="font-semibold">Resolutions</h4>
+					{decisions.map((r) => (
+						<div key={r.id}>
+							<p>
+								{r.title} · {r.decision} · {r.rationale}
+							</p>
+							{row.kind === "board" && row.minutesApprovedAt && (
+								<Correspondence kind="resolution" id={r.id} />
 							)}
 						</div>
-						{row.approvedAt && (
-							<>
-								<h2 className={heading}>
-									Attendance · {attendees.length}
-									{row.representedHomes > 0 &&
-										` · ${row.representedHomes} ${row.representedHomes === 1 ? "home" : "homes"} represented, votes included`}
-								</h2>
-								{attendees.map((t) => (
-									<p key={t.id}>
-										{t.name} {t.property && `· ${t.property}`} · {t.method} ·{" "}
-										{t.createdAt.toLocaleTimeString()}
-									</p>
-								))}
-								{manage && active && (
-									<Save
-										label="Check in"
-										event={(v) => ({
-											action: "attend",
-											...version,
-											name: v.name,
-											method: v.method as "remote" | "in person",
-										})}
-									>
-										<label>
-											Name
-											<input name="name" className={field} required />
-										</label>
-										<label>
-											Method
-											<select className={field} name="method">
-												<option>in person</option>
-												<option>remote</option>
-											</select>
-										</label>
-									</Save>
-								)}
-								{results.length > 0 && (
-									<>
-										<h2 className={heading}>Votes</h2>
-										<PublishedResults results={results} />
-									</>
-								)}
-								<h2 className={heading}>Resolutions</h2>
-								{decisions.map((r) => (
-									<div key={r.id}>
-										<p>
-											{r.title} · {r.decision} · {r.rationale}
-										</p>
-										{row.kind === "board" && row.minutesApprovedAt && (
-											<Correspondence kind="resolution" id={r.id} />
-										)}
-									</div>
-								))}
-								{manage && active && (
-									<Save
-										label="Record resolution"
-										event={(v) => ({
-											action: "resolve",
-											...version,
-											title: v.title,
-											decision: v.decision as
-												| "adopted"
-												| "rejected"
-												| "deferred",
-											rationale: v.rationale,
-										})}
-									>
-										<label>
-											Resolution
-											<input name="title" required className={field} />
-										</label>
-										<label>
-											Decision
-											<select name="decision" required className={field}>
-												<option value="">Select</option>
-												<option>adopted</option>
-												<option>rejected</option>
-												<option>deferred</option>
-											</select>
-										</label>
-										<label>
-											Rationale
-											<textarea name="rationale" required className={field} />
-										</label>
-									</Save>
-								)}
-								<h2 className={heading}>Conflicts and recusals</h2>
-								{disclosures.map((c) => (
-									<p key={c.id}>
-										{attendees.find((t) => t.id === c.attendanceId)?.name} ·{" "}
-										{decisions.find((t) => t.id === c.resolutionId)?.title ??
-											"Meeting"}{" "}
-										· {c.recused ? "Recused" : "Disclosed"} · {c.reason}
-									</p>
-								))}
-								{manage && active && attendees.length > 0 && (
-									<Save
-										label="Record disclosure"
-										event={(v) => ({
-											action: "conflict",
-											...version,
-											reason: v.reason,
-											attendanceId: v.attendanceId,
-											resolutionId: v.resolutionId,
-											recused: !!v.recused,
-										})}
-									>
-										<label>
-											Participant
-											<select name="attendanceId" className={field} required>
-												{attendees.map((t) => (
-													<option key={t.id} value={t.id}>
-														{t.name}
-													</option>
-												))}
-											</select>
-										</label>
-										<label>
-											Scope
-											<select name="resolutionId" className={field}>
-												<option value="">Meeting</option>
-												{decisions.map((t) => (
-													<option key={t.id} value={t.id}>
-														{t.title}
-													</option>
-												))}
-											</select>
-										</label>
-										<label>
-											Reason
-											<input className={field} required name="reason" />
-										</label>
-										<label>
-											<input type="checkbox" name="recused" /> Recused
-										</label>
-									</Save>
-								)}
-								{manage && active && assign && (
-									<Save
-										label="Assign follow-up"
-										event={(v) => ({
-											action: "task",
-											...version,
-											title: v.title,
-											officeId: v.officeId,
-											dueOn: v.dueOn,
-										})}
-									>
-										<label>
-											Action
-											<input required name="title" className={field} />
-										</label>
-										<Assignment data={data} />
-									</Save>
-								)}
-								<h2 className={heading}>Minutes</h2>
-								{row.minutes && <Body text={row.minutes} />}
-								{manage && active && (
-									<Save
-										label="Save minutes"
-										event={(v) => ({
-											action: "minutes",
-											...version,
-											minutes: v.minutes,
-										})}
-									>
-										<Text
-											name="minutes"
-											title="Minutes draft"
-											initial={row.minutes ?? ""}
-										/>
-									</Save>
-								)}
-								{approve && active && row.minutes && (
-									<Save
-										label="Approve and release minutes and resolutions"
-										event={() => ({
-											action: "approveMinutes",
-											...version,
-											recordRevision: row.recordRevision,
-										})}
-									/>
-								)}
-							</>
-						)}
-					</details>
-				);
-			})}
-			{(assign || has("checklists.work")) && (
-				<Checklist data={data} manage={assign} />
+					))}
+					{manage && active && (
+						<Save
+							label="Record resolution"
+							event={(v) => ({
+								action: "resolve",
+								...version,
+								title: v.title,
+								decision: v.decision as "adopted" | "rejected" | "deferred",
+								rationale: v.rationale,
+							})}
+						>
+							<label>
+								Resolution
+								<input name="title" required className={field} />
+							</label>
+							<label>
+								Decision
+								<select name="decision" required className={field}>
+									<option value="">Select</option>
+									<option>adopted</option>
+									<option>rejected</option>
+									<option>deferred</option>
+								</select>
+							</label>
+							<label>
+								Rationale
+								<textarea name="rationale" required className={field} />
+							</label>
+						</Save>
+					)}
+					<h4 className="font-semibold">Conflicts and recusals</h4>
+					{disclosures.map((c) => (
+						<p key={c.id}>
+							{attendees.find((t) => t.id === c.attendanceId)?.name} ·{" "}
+							{decisions.find((t) => t.id === c.resolutionId)?.title ??
+								"Meeting"}{" "}
+							· {c.recused ? "Recused" : "Disclosed"} · {c.reason}
+						</p>
+					))}
+					{manage && active && attendees.length > 0 && (
+						<Save
+							label="Record disclosure"
+							event={(v) => ({
+								action: "conflict",
+								...version,
+								reason: v.reason,
+								attendanceId: v.attendanceId,
+								resolutionId: v.resolutionId,
+								recused: !!v.recused,
+							})}
+						>
+							<label>
+								Participant
+								<select name="attendanceId" className={field} required>
+									{attendees.map((t) => (
+										<option key={t.id} value={t.id}>
+											{t.name}
+										</option>
+									))}
+								</select>
+							</label>
+							<label>
+								Scope
+								<select name="resolutionId" className={field}>
+									<option value="">Meeting</option>
+									{decisions.map((t) => (
+										<option key={t.id} value={t.id}>
+											{t.title}
+										</option>
+									))}
+								</select>
+							</label>
+							<label>
+								Reason
+								<input className={field} required name="reason" />
+							</label>
+							<label>
+								<input type="checkbox" name="recused" /> Recused
+							</label>
+						</Save>
+					)}
+					{manage && active && assign && (
+						<Save
+							label="Assign follow-up"
+							event={(v) => ({
+								action: "task",
+								...version,
+								title: v.title,
+								officeId: v.officeId,
+								dueOn: v.dueOn,
+							})}
+						>
+							<label>
+								Action
+								<input required name="title" className={field} />
+							</label>
+							<Assignment data={data} />
+						</Save>
+					)}
+					<h4 className="font-semibold">Minutes</h4>
+					{row.minutes && <Body text={row.minutes} />}
+					{manage && active && (
+						<Save
+							label="Save minutes"
+							event={(v) => ({
+								action: "minutes",
+								...version,
+								minutes: v.minutes,
+							})}
+						>
+							<Text
+								name="minutes"
+								title="Minutes draft"
+								initial={row.minutes ?? ""}
+							/>
+						</Save>
+					)}
+					{approve && active && row.minutes && (
+						<Save
+							label="Approve and release minutes and resolutions"
+							event={() => ({
+								action: "approveMinutes",
+								...version,
+								recordRevision: row.recordRevision,
+							})}
+						/>
+					)}
+				</>
 			)}
-		</section>
+		</div>
 	);
 }

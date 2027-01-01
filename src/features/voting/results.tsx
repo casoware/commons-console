@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { EvidenceField } from "../documents/evidence-field";
 import { local, time, timezone } from "../meetings/controls";
@@ -43,9 +44,13 @@ export function PublishedResults({
 	return results.map((result) => (
 		<section key={result.id} className="space-y-1">
 			<p>
-				<a className="font-medium underline" href={`/app/voting#${result.id}`}>
+				<Link
+					className="font-medium underline"
+					to="/app/voting"
+					state={{ record: result.id }}
+				>
 					{result.title}
-				</a>{" "}
+				</Link>{" "}
 				·{" "}
 				{result.binding
 					? result.method === "outside"

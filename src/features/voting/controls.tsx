@@ -24,7 +24,7 @@ export function OpenVotes({ scope }: { scope: string }) {
 			{query.data.map((v) => (
 				<Link
 					to="/app/voting"
-					hash={v.id}
+					state={{ record: v.id }}
 					className="block font-semibold underline"
 					key={v.id}
 				>

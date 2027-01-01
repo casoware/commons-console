@@ -131,7 +131,7 @@ export function Tasks({ work }: { work: AssignedWork }) {
 						{children}
 					</Link>
 				) : (
-					<Link to="/app/meetings" hash="checklist" className={line}>
+					<Link to="/app/meetings" search={{ view: "tasks" }} className={line}>
 						{children}
 					</Link>
 				),
