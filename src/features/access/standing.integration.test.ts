@@ -336,9 +336,7 @@ it("lists the rights of an earlier version until somebody keeps or ends them", (
 				),
 			)
 			.returning();
-		await expect(decide("end", [own.id])).rejects.toThrow(
-			"Another administrator",
-		);
+		await expect(decide("end", [own.id])).rejects.toThrow("last superuser");
 	}));
 
 it("reminds the people who can decide once a month and changes no access", () =>

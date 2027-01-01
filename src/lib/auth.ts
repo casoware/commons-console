@@ -25,6 +25,7 @@ import { signedIn } from "#/features/access/access-sql.server";
 import {
 	codeMail,
 	deliverMail,
+	fromAdministrator,
 	MailUnavailable,
 	nothingMailed,
 	passwordMail,
@@ -291,7 +292,10 @@ export const auth = betterAuth({
 		async sendResetPassword({ user: recipient, token }, request) {
 			const mail = passwordMail(recipient.email, token);
 			// Operators wait for the answer of their mail server.
-			await requireMail(mail, request ? undefined : deliverMail);
+			await requireMail(
+				mail,
+				request || fromAdministrator() ? undefined : deliverMail,
+			);
 		},
 		async onPasswordReset({ user: recipient }) {
 			// The first emailed password setup proves control of the provisioned address.

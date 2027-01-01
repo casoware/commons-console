@@ -17,7 +17,8 @@ import type { PersonalSettings as Data } from "./personal.server";
 
 /**
  * Everything a person can set for themselves. With `userId`, an administrator
- * sets the same for that person. Both show every entry of `settings`.
+ * sets the same for that person. Both show every entry of `settings` whose
+ * condition the person meets.
  */
 export function PersonalSettings({ userId }: { userId?: string }) {
 	const router = useRouter();
@@ -151,7 +152,11 @@ const when = new Intl.DateTimeFormat("en-US", {
 	dateStyle: "medium",
 	timeStyle: "short",
 });
-const roles = { administrator: "administrator", mailbox: "mailbox manager" };
+const roles = {
+	superuser: "superuser",
+	administrator: "administrator",
+	mailbox: "mailbox manager",
+};
 
 /** What happened to the account, newest first. The person sees it too. */
 function History({ entries }: { entries: Data["history"] }) {

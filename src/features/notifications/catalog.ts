@@ -81,16 +81,16 @@ export function possible(key: NoticeKey, { app, email }: Choice): Choice {
 }
 export const same = (a: Choice, b: Choice) =>
 	a.app === b.app && a.email === b.email;
-/** The choice after one of its channels was turned on or off. */
+/** The choice after one of its channels, or both, was turned on or off. */
 export const turned = (
 	key: NoticeKey,
 	choice: Choice,
-	channel: Channel,
+	channel: Channel | "both",
 	on: boolean,
 ) =>
 	possible(key, {
 		...choice,
-		[channel]: on,
+		...(channel === "both" ? { app: on, email: on } : { [channel]: on }),
 		// Asking for the email asks for the notice it copies.
 		...(channel === "email" && on ? { app: true } : {}),
 	});

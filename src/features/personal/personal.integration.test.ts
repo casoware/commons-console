@@ -242,7 +242,7 @@ it("records who changed what, tells the person once and keeps the words out", ()
 		expect(rows).toHaveLength(2);
 		expect(rows[0]).toMatchObject({ actorType: "user", actorId: admin.userId });
 		expect(rows[0].metadata).toMatchObject({
-			as: "administrator",
+			as: "superuser",
 			changes: [
 				{ setting: "name" },
 				{ setting: "signature" },
@@ -263,7 +263,7 @@ it("records who changed what, tells the person once and keeps the words out", ()
 		expect(history[1]).toMatchObject({
 			by: "Ada Admin",
 			self: false,
-			as: "administrator",
+			as: "superuser",
 			changes: expect.arrayContaining([
 				{ setting: "notices", notice: "mail.new", mailbox: "Board", ...off },
 			]),
@@ -639,6 +639,105 @@ it("turns a notice for several people, in general and where they chose for a mai
 		});
 		expect(o.told.map((t) => t.input.recipientId)).not.toContain(
 			manager.userId,
+		);
+	}));
+
+it("turns only the email of several people, and only the notice in the application", () =>
+	associated(async (kit) => {
+		const o = await office(kit);
+		const { admin, ann, stranger, board } = o;
+		const userIds = [ann.userId, stranger.userId];
+		const turn = (on: boolean, channel: string, notices = ["mail.new"]) =>
+			o.all(admin, {
+				userIds,
+				change: { kind: "notice", notices, channel, on },
+			});
+		const now = async () => [
+			await o.hears(ann, "mail.new", "app"),
+			await o.hears(ann, "mail.new", "email"),
+		];
+		await o.save(
+			ann,
+			{},
+			{
+				notices: [
+					{ notice: "mail.new", app: true, email: true, mailboxId: board.id },
+				],
+			},
+		);
+		await turn(false, "email");
+		expect(await now()).toEqual([true, false]);
+		expect(await o.hears(ann, "mail.new", "app", board.id)).toBe(true);
+		expect(await o.hears(ann, "mail.new", "email", board.id)).toBe(false);
+		await turn(false, "both");
+		expect(await now()).toEqual([false, false]);
+		await turn(true, "app");
+		expect(await now()).toEqual([true, false]);
+		await turn(true, "both");
+		expect(await now()).toEqual([true, true]);
+		// The email copies the notice, so it does not stay on without it.
+		await turn(false, "app");
+		expect(await now()).toEqual([false, false]);
+		// A notice that only goes out by email has nothing to turn off besides.
+		expect(await turn(false, "app", ["forms.review"])).toBe(0);
+		expect(await turn(false, "both", ["forms.review"])).toBe(2);
+	}));
+
+it("has a signature only for somebody who answers a shared mailbox", () =>
+	associated(async (kit) => {
+		const o = await office(kit);
+		const { db, admin, manager, ann, stranger, board, pool } = o;
+		const signature = { signature: "x" };
+		const none = "Only somebody who answers";
+		const home = await o.person("Hana Home");
+		// Reads the mailbox, or manages it, and answers nothing from it.
+		const reader = await o.person("Rita Reader");
+		await o.allow(reader, ["view"], board.id);
+		for (const who of [home, reader, manager]) {
+			await expect(o.save(who, {}, signature)).rejects.toThrow(none);
+			await expect(
+				o.save(admin, { userId: who.userId }, signature),
+			).rejects.toThrow(none);
+			expect((await o.read(who)).meets).toEqual({ answers: false });
+			expect((await o.read(admin, who.userId)).meets.answers).toBe(false);
+		}
+		await expect(
+			o.save(
+				manager,
+				{ userId: reader.userId, mailboxId: board.id },
+				signature,
+			),
+		).rejects.toThrow(none);
+		// One who has none stops the change for all of them.
+		const fill = (userIds: string[]) =>
+			o.all(admin, { userIds, change: { kind: "signature", ...signature } });
+		const before = await kit.census();
+		await expect(fill([ann.userId, home.userId])).rejects.toThrow(none);
+		expect(await kit.census()).toEqual(before);
+		expect(
+			(await readSigning(db, admin, [ann.userId, home.userId])).map(
+				(p) => p.id,
+			),
+		).toEqual([ann.userId]);
+		// Through an office, and in their own name.
+		expect(await fill([ann.userId, stranger.userId])).toBe(2);
+		expect((await o.read(ann)).meets.answers).toBe(true);
+		expect(
+			(await mailboxPeople(db, manager, board.id)).map((p) => [
+				p.name,
+				p.signs,
+			]),
+		).toEqual([
+			["Ann Lee", true],
+			["Rita Reader", false],
+		]);
+		// Nobody answers a retired mailbox.
+		await db
+			.update(s.mailboxes)
+			.set({ retiredAt: new Date() })
+			.where(eq(s.mailboxes.id, pool.id));
+		await expect(o.save(stranger, {}, { signature: "y" })).rejects.toThrow(
+			none,
 		);
 	}));
 

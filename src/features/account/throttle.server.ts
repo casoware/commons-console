@@ -16,8 +16,11 @@ export const ruleOf = (kind: Kind): Rule => kinds[kind];
 const subject = (kind: Kind, of: string) => `${kind}:${of}`;
 
 /** Count one attempt. Says whether it may go on, and how long to wait if not. */
-export const count = (kind: Kind, of: string, database = db) =>
-	consume(database, kinds[kind], subject(kind, of));
+export const count = (
+	kind: Kind,
+	of: string,
+	database: Pick<typeof db, "select" | "insert"> = db,
+) => consume(database, kinds[kind], subject(kind, of));
 /** Count one attempt. False once the limit for this period is spent. */
 export const attempt = async (kind: Kind, of: string, database = db) =>
 	(await count(kind, of, database)).allowed;

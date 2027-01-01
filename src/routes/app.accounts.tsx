@@ -1,14 +1,19 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useMemo, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import {
 	readAccounts,
+	updateAccess,
 	updateAccount,
 } from "#/features/access/access.functions";
 import type {
 	AccountChange,
 	AccountRow,
 } from "#/features/access/accounts.server";
+import { administratorRights, levelNames } from "#/features/access/levels";
+import { badge } from "#/features/access/review";
+import { rightName } from "#/features/access/rights";
 import { SharedCheck } from "#/features/access/shared";
 import { zonedFormat } from "#/features/access/time";
 import { confirmed } from "#/features/account/confirm";
@@ -29,6 +34,7 @@ const label = "block min-w-0 text-sm font-medium";
 const failed = "Could not save. Refresh and try again.";
 const filters = {
 	open: "Open accounts",
+	levels: "Superusers and Administrators",
 	attention: "Address to check",
 	closed: "Closed accounts",
 	all: "All accounts",
@@ -36,6 +42,7 @@ const filters = {
 type Filter = keyof typeof filters;
 const shown: Record<Filter, (a: AccountRow) => boolean> = {
 	open: (a) => !a.closedAt,
+	levels: (a) => !!a.level,
 	attention: (a) => a.warnings.length > 0,
 	closed: (a) => !!a.closedAt,
 	all: () => true,
@@ -46,6 +53,8 @@ const methods: Record<string, string> = {
 	facebook: "Facebook",
 };
 type Panel = "close" | "reopen" | "address";
+type Opened = Panel | "settings" | "help" | "level";
+type Message = "invite" | "link" | "reset";
 const id = (a: AccountRow) => a.id;
 
 function AccountsPage() {
@@ -55,7 +64,7 @@ function AccountsPage() {
 	const [search, setSearch] = useState("");
 	const [open, setOpen] = useState<{
 		id: string;
-		panel: Panel | "settings";
+		panel: Opened;
 	} | null>(null);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [sure, setSure] = useState("");
@@ -73,6 +82,13 @@ function AccountsPage() {
 				opens: true,
 			},
 			{ title: "Address", value: (a) => a.address, wide: true },
+			{
+				title: "Level",
+				value: (a) => (a.level ? levelNames[a.level] : ""),
+				show: (a) =>
+					a.level && <span className={badge}>{levelNames[a.level]}</span>,
+				wide: true,
+			},
 			{
 				title: "Holds",
 				value: (a) => a.holds.join(", "),
@@ -104,21 +120,38 @@ function AccountsPage() {
 			.toLowerCase();
 		return shown[filter](a) && words.every((word) => text.includes(word));
 	});
-	async function save(change: AccountChange, done: string) {
+	const save = (change: AccountChange, done: string) =>
+		run(
+			() => confirmed(() => updateAccount({ data: change })),
+			done,
+			change.action === "address" ? change.email : undefined,
+		);
+	const setLevel = (a: AccountRow, administrator: boolean) =>
+		run(
+			() =>
+				updateAccess({
+					data: { kind: "level", userId: a.id, administrator },
+				}),
+			administrator
+				? `${a.name} is an Administrator now.`
+				: `${a.name} is no longer an Administrator.`,
+		);
+	async function run(
+		work: () => Promise<{ ok: boolean; message?: string; shared?: boolean }>,
+		done: string,
+		to?: string,
+	) {
 		if (busy) return;
 		setBusy(true);
 		setMessage("");
 		try {
-			const result = await confirmed(() => updateAccount({ data: change }));
+			const result = await work();
 			if (!result.ok) {
 				setMessage(result.message ?? failed);
 				setShared(!!result.shared);
 				return;
 			}
-			const held =
-				change.action === "address"
-					? await heldAmong({ data: [change.email] })
-					: [];
+			const held = to ? await heldAmong({ data: [to] }) : [];
 			setMessage([done, willHold(held.length, 1)].filter(Boolean).join(" "));
 			setOpen(null);
 			setSure("");
@@ -130,10 +163,10 @@ function AccountsPage() {
 		}
 	}
 	// Nobody is chosen whom the filter hides, and nobody changes themselves here.
-	const choosable = (a: AccountRow) => !a.self && !a.closedAt;
+	const choosable = (a: AccountRow) => !a.self && !a.closedAt && a.can.settings;
 	const offered = rows.filter(choosable).map(id);
 	const chosen = picked.filter((one) => offered.includes(one));
-	const toggle = (a: AccountRow, panel: Panel | "settings", text: string) => {
+	const toggle = (a: AccountRow, panel: Opened, text: string) => {
 		const active = open?.id === a.id && open.panel === panel;
 		return (
 			<button
@@ -166,13 +199,33 @@ function AccountsPage() {
 			<header>
 				<h1 className="text-3xl font-semibold tracking-tight">Accounts</h1>
 				<p className="mt-1 text-sm text-muted-foreground">
-					Everybody who can sign in. Give or end rights under{" "}
-					<Link to="/app/access" className="underline">
-						Offices and access
-					</Link>
-					.
+					{data.superuser ? (
+						<>
+							Everybody who can sign in. Give or end rights under{" "}
+							<Link to="/app/access" className="underline">
+								Offices and access
+							</Link>
+							.
+						</>
+					) : (
+						"Everybody who can sign in. You help people with their accounts. A superuser gives and ends rights."
+					)}
 				</p>
 			</header>
+			{data.superuser && data.superusers > 1 && (
+				<p className="rounded-lg border border-l-4 border-l-destructive p-3 text-sm">
+					{data.superusers} accounts are superuser. Each can change everything,
+					the access of the others included. Keep one, and make the others
+					Administrators.{" "}
+					<button
+						type="button"
+						className="underline"
+						onClick={() => setFilter("levels")}
+					>
+						Show them
+					</button>
+				</p>
+			)}
 			<output
 				aria-live="polite"
 				className="sticky top-2 z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
@@ -214,7 +267,11 @@ function AccountsPage() {
 					Choose everybody listed except yourself
 				</label>
 			)}
-			<Bulk userIds={chosen} done={() => router.invalidate()} />
+			<Bulk
+				userIds={chosen}
+				signers={rows.filter((a) => a.signs).map(id)}
+				done={() => router.invalidate()}
+			/>
 			<Listing
 				label="Accounts"
 				rows={rows}
@@ -233,7 +290,10 @@ function AccountsPage() {
 							<div className="min-w-0">
 								<h2 className="break-words font-semibold">
 									{a.name}
-									{a.self && " (you)"}
+									{a.self && " (you)"}{" "}
+									{a.level && (
+										<span className={badge}>{levelNames[a.level]}</span>
+									)}
 								</h2>
 								<p className="break-all">{a.address}</p>
 								<p className="break-words text-muted-foreground">
@@ -302,19 +362,21 @@ function AccountsPage() {
 								<span className="min-w-0 break-words">
 									Waiting for {a.pending} to confirm the change of address
 								</span>
-								<button
-									type="button"
-									className={secondary}
-									disabled={busy}
-									onClick={() =>
-										save(
-											{ action: "cancel address", userId: a.id },
-											"The change of address is cancelled.",
-										)
-									}
-								>
-									Cancel the change
-								</button>
+								{a.can.address && !a.self && (
+									<button
+										type="button"
+										className={secondary}
+										disabled={busy}
+										onClick={() =>
+											save(
+												{ action: "cancel address", userId: a.id },
+												"The change of address is cancelled.",
+											)
+										}
+									>
+										Cancel the change
+									</button>
+								)}
 							</p>
 						)}
 						{a.self ? (
@@ -324,36 +386,95 @@ function AccountsPage() {
 						) : (
 							<div className="flex flex-wrap gap-x-4 gap-y-2">
 								{a.closedAt ? (
-									toggle(a, "reopen", "Reopen")
+									a.can.close && toggle(a, "reopen", "Reopen")
 								) : (
 									<>
-										{toggle(a, "settings", "Settings")}
-										{toggle(a, "address", "Change address")}
-										{a.sessions > 0 &&
+										{a.can.settings && toggle(a, "settings", "Settings")}
+										{(a.can.reset || a.can.invite) &&
+											toggle(a, "help", "Help to sign in")}
+										{a.can.address && toggle(a, "address", "Change address")}
+										{a.can.sessions &&
+											a.sessions > 0 &&
 											twice(`out ${a.id}`, "Sign out everywhere", () =>
 												save(
 													{ action: "sign out", userId: a.id },
 													`${a.name} is signed out everywhere.`,
 												),
 											)}
-										{toggle(a, "close", "Close account")}
+										{a.can.close && toggle(a, "close", "Close account")}
+										{data.superuser &&
+											(a.level === "administrator"
+												? twice(
+														`level ${a.id}`,
+														"End the Administrator level",
+														() => setLevel(a, false),
+													)
+												: !a.level && toggle(a, "level", "Make Administrator"))}
 									</>
+								)}
+								{!data.superuser && a.level && (
+									<p className="basis-full text-muted-foreground">
+										{a.level === "superuser"
+											? "Only a superuser can help with the account of a superuser."
+											: "Only a superuser can help another Administrator to sign in."}
+									</p>
 								)}
 							</div>
 						)}
-						{open?.id === a.id && open.panel === "settings" && (
-							<Managed account={a} />
-						)}
-						{open?.id === a.id && open.panel !== "settings" && (
-							<Change
-								key={open.panel}
-								account={a}
-								panel={open.panel}
-								busy={busy}
-								shared={shared}
-								save={save}
-							/>
-						)}
+						{open?.id === a.id &&
+							(open.panel === "settings" ? (
+								<Managed account={a} superuser={data.superuser} />
+							) : open.panel === "help" ? (
+								<HelpSignIn
+									account={a}
+									superuser={data.superuser}
+									busy={busy}
+									shared={shared}
+									send={(action, done, confirmed) =>
+										save(
+											{
+												action,
+												userId: a.id,
+												...(confirmed && { shared: "on" }),
+											},
+											done,
+										)
+									}
+								/>
+							) : open.panel === "level" ? (
+								<div className="max-w-xl space-y-3 rounded-lg border p-3">
+									<p>{a.name} can then do this for other people:</p>
+									<ul className="list-disc pl-5">
+										{administratorRights.map((right) => (
+											<li key={right}>{rightName(right)}</li>
+										))}
+									</ul>
+									<p>
+										Not for a superuser, and no right in mail, money or access.
+										It lasts until you end it.
+										{!a.authenticator &&
+											` ${a.name} sets up an authenticator app at the next sign-in.`}
+									</p>
+									<button
+										type="button"
+										className={button}
+										disabled={busy}
+										onClick={() => setLevel(a, true)}
+									>
+										Make Administrator
+									</button>
+								</div>
+							) : (
+								<Change
+									key={open.panel}
+									account={a}
+									panel={open.panel}
+									superuser={data.superuser}
+									busy={busy}
+									shared={shared}
+									save={save}
+								/>
+							))}
 					</article>
 				)}
 			/>
@@ -362,8 +483,14 @@ function AccountsPage() {
 }
 
 /** What a person sees under Account security, for an administrator to fill in. */
-function Managed({ account }: { account: AccountRow }) {
-	const { id, name, verified } = account;
+function Managed({
+	account,
+	superuser,
+}: {
+	account: AccountRow;
+	superuser: boolean;
+}) {
+	const { id, name } = account;
 	return (
 		<div className="min-w-0 max-w-xl space-y-6 rounded-lg border p-3 sm:p-4">
 			<p>
@@ -385,25 +512,12 @@ function Managed({ account }: { account: AccountRow }) {
 			<section className="space-y-2 border-t pt-5">
 				<h2 className="text-base font-medium">Trouble signing in</h2>
 				<ul className="list-disc space-y-1 pl-5">
-					{!verified && (
-						<li>
-							Never signed in: send the invitation again under{" "}
-							<Link to="/app/access" className="underline">
-								Offices and access
-							</Link>
-							, “Not signed in yet”.
-						</li>
-					)}
 					<li>
-						Forgotten password: an emailed link or code on the sign-in page.
+						Never signed in, or a forgotten password: “Help to sign in” above.
 					</li>
 					<li>
-						Lost authenticator and recovery codes: a custodian starts the
-						recovery under{" "}
-						<Link to="/app/security" hash="recovery" className="underline">
-							Account security
-						</Link>
-						.
+						Lost authenticator and recovery codes:{" "}
+						<LostFactor superuser={superuser} />
 					</li>
 					<li>
 						A lost or stolen device: “Sign out everywhere” above ends every
@@ -411,6 +525,126 @@ function Managed({ account }: { account: AccountRow }) {
 					</li>
 				</ul>
 			</section>
+		</div>
+	);
+}
+
+function LostFactor({ superuser }: { superuser: boolean }) {
+	return superuser ? (
+		<>
+			start the recovery under{" "}
+			<Link to="/app/security" hash="recovery" className="underline">
+				Account security
+			</Link>
+			. It is there for whoever holds the right “{rightName("account.recover")}”
+			in their own name.
+		</>
+	) : (
+		<>ask the superuser. An Administrator cannot reset them.</>
+	);
+}
+
+const messages: Record<Message, { button: string; does: string }> = {
+	invite: {
+		button: "Send the invitation again",
+		does: "How to sign in for the first time.",
+	},
+	link: {
+		button: "Send a sign-in link",
+		does: "Signs in with one press, without a password. Works for 15 minutes.",
+	},
+	reset: {
+		button: "Send a message to choose a password",
+		does: "A link to choose a new password. Works for 30 minutes.",
+	},
+};
+/** Sends the person a message. What it holds is never shown here. */
+function HelpSignIn({
+	account,
+	superuser,
+	busy,
+	shared,
+	send,
+}: {
+	account: AccountRow;
+	superuser: boolean;
+	busy: boolean;
+	shared: boolean;
+	send: (action: Message, done: string, shared: boolean) => void;
+}) {
+	const { address, name, verified, authenticator } = account;
+	const [both, setBoth] = useState(false);
+	const held = useQuery({
+		queryKey: ["held-among", address],
+		queryFn: () => heldAmong({ data: [address] }),
+		gcTime: 0,
+		retry: false,
+	});
+	const offered: Message[] = verified ? ["link", "reset"] : ["invite"];
+	return (
+		<div className="max-w-xl space-y-3 rounded-lg border p-3">
+			<p className="break-words">
+				The message goes to {address} and nowhere else. You do not see the link
+				in it.
+			</p>
+			{!!held.data?.length && (
+				<p
+					role="status"
+					className="border-l-4 border-l-destructive pl-3 font-medium"
+				>
+					{verified
+						? "Mail is limited to allowed addresses, and this one is not among them. The message would never arrive, because a message to sign in with is not kept."
+						: willHold(1, 1)}{" "}
+					{superuser ? (
+						<Link to="/app/settings" className="underline">
+							Change the limit under Settings
+						</Link>
+					) : (
+						"Ask a superuser to allow the address."
+					)}
+				</p>
+			)}
+			{shared && (
+				<label className="block">
+					<input
+						type="checkbox"
+						checked={both}
+						onChange={(e) => setBoth(e.target.checked)}
+					/>{" "}
+					Everybody who reads {address} may sign in to this account
+				</label>
+			)}
+			<ul className="space-y-3">
+				{offered.map((action) => (
+					<li key={action}>
+						<button
+							type="button"
+							className={button}
+							disabled={busy || (shared && !both)}
+							onClick={() =>
+								send(
+									action,
+									held.data?.length
+										? `Asked for. Mail is limited, so the message to ${address} is held.`
+										: `The message to ${name} is on its way to ${address}.`,
+									both,
+								)
+							}
+						>
+							{messages[action].button}
+						</button>
+						<p className="mt-1 text-muted-foreground">
+							{messages[action].does}
+						</p>
+					</li>
+				))}
+			</ul>
+			{authenticator && (
+				<p>
+					{name} still needs the authenticator app or a recovery code after
+					that. If both are lost: <LostFactor superuser={superuser} />
+				</p>
+			)}
 		</div>
 	);
 }
@@ -432,12 +666,14 @@ const explained: Record<Panel, { text: string; submit: string }> = {
 function Change({
 	account,
 	panel,
+	superuser,
 	busy,
 	shared,
 	save,
 }: {
 	account: AccountRow;
 	panel: Panel;
+	superuser: boolean;
 	busy: boolean;
 	shared: boolean;
 	save: (change: AccountChange, done: string) => Promise<void>;
@@ -478,21 +714,28 @@ function Change({
 						</li>
 					))}
 				</ul>
-				<p>
-					Offices and personal access are under{" "}
-					<Link to="/app/access" className="underline">
-						Offices and access
-					</Link>
-					, homes under{" "}
-					<Link to="/app/properties" className="underline">
-						Properties
-					</Link>
-					, matters under{" "}
-					<Link to="/app/matters" className="underline">
-						Matters
-					</Link>
-					.
-				</p>
+				{superuser ? (
+					<p>
+						Offices and personal access are under{" "}
+						<Link to="/app/access" className="underline">
+							Offices and access
+						</Link>
+						, homes under{" "}
+						<Link to="/app/properties" className="underline">
+							Properties
+						</Link>
+						, matters under{" "}
+						<Link to="/app/matters" className="underline">
+							Matters
+						</Link>
+						.
+					</p>
+				) : (
+					<p>
+						A superuser ends offices and personal access. Whoever manages homes
+						ends the access to a home.
+					</p>
+				)}
 			</div>
 		);
 	const { text, submit: action } = explained[panel];

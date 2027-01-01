@@ -7,7 +7,8 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import { type Actor, canQueued } from "../access/access-sql.server";
+import type { Actor } from "../access/access-sql.server";
+import { stillHelps } from "../access/levels.server";
 import { addressMail, changeMail, queueMail, tryMail } from "./mail.server";
 import { cancelAddressChange, cancelPending } from "./pending.server";
 
@@ -81,7 +82,7 @@ export async function confirmAddress(
 			.where(
 				and(
 					eq(user.id, change.requestedBy),
-					canQueued({ userId: change.requestedBy }, "access.manage"),
+					stillHelps({ userId: change.requestedBy }, "address", account.id),
 				),
 			);
 		if (!requester) return;

@@ -480,6 +480,10 @@ export const accessGrants = pgTable(
 			"access_manage",
 			sql`${t.action}!='access.manage' or (${t.role}='administrator' and ${t.endsAt} is null and ${t.mailboxId} is null and ${t.propertyId} is null)`,
 		),
+		check(
+			"access_accounts",
+			sql`${t.action} not like 'accounts.%' or (${t.role}='administrator' and ${t.mailboxId} is null and ${t.propertyId} is null)`,
+		),
 		index("grant_user_action_idx").on(t.userId, t.action),
 		index("grant_office_action_idx").on(t.officeId, t.action),
 		index("grant_property_idx").on(t.propertyId),

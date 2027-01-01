@@ -14,6 +14,15 @@ export const roles = [
 export const actions = [
 	"access.manage",
 	"account.recover",
+	// Help with the account of somebody else. Whoever holds these for the
+	// association is an Administrator, one level below the superuser.
+	"accounts.view",
+	"accounts.invite",
+	"accounts.reset",
+	"accounts.address",
+	"accounts.sessions",
+	"accounts.close",
+	"accounts.settings",
 	"operations.view",
 	"operations.manage",
 	"properties.view",
@@ -113,7 +122,9 @@ export function allowed(role: Role, action: Action) {
 	if (action.startsWith("matters.") && role === "committee") return false;
 	if (action === "voting.board") return role === "board";
 	if (action === "voting.cast" || action === "voting.proxy") return false;
-	if (action === "access.manage") return role === "administrator";
+	// Given to a person by name, never to an office.
+	if (action === "access.manage" || action.startsWith("accounts."))
+		return role === "administrator";
 	return action !== "site.view" && action !== "home.view";
 }
 const id = z.string().trim().min(1).max(128);
@@ -198,6 +209,12 @@ export const change = z.discriminatedUnion("kind", [
 		.refine((x) =>
 			x.officeId ? !!x.expectedEnd && !x.endsAt : !x.expectedEnd && !x.replaces,
 		),
+	// The preset for a person: makes somebody an Administrator, or ends it.
+	z.strictObject({
+		kind: z.literal("level"),
+		userId,
+		administrator: z.boolean(),
+	}),
 	z.strictObject({
 		kind: z.literal("remind"),
 		userId,
@@ -233,8 +250,11 @@ export function actionError(
 		return "This action cannot be limited to a property.";
 	if (!!mailboxId !== action.startsWith("mailbox."))
 		return "Grant mailbox actions on their own, for one mailbox.";
+	// The preset gives these together, so an Administrator is always a whole one.
+	if (action.startsWith("accounts."))
+		return "Make this person an Administrator under Accounts. That gives all of it together.";
 	if (action === "access.manage" && input.endsAt)
-		return "Transfer administrator access explicitly.";
+		return "A superuser has no end date. Make somebody else superuser first, then end this one.";
 	if (role === "board" && !input.expectedEnd && !input.endsAt)
 		return "Set the expected end of the board term.";
 	if (role !== "board" && input.expectedEnd)

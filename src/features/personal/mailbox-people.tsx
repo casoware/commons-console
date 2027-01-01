@@ -56,6 +56,7 @@ export function MailboxPeople({ box }: { box: { id: string; title: string } }) {
 			</label>
 			<Bulk
 				userIds={chosen}
+				signers={data.filter((p) => p.signs).map((p) => p.id)}
 				mailbox={{ id: box.id, people: data }}
 				done={refetch}
 			/>
@@ -129,7 +130,7 @@ function Person({
 					change: {
 						kind: "notice",
 						notices: mailNotices,
-						channel: on ? "email" : "app",
+						channel: "both",
 						on,
 					},
 				},
@@ -171,7 +172,7 @@ function Person({
 						setOpen(!open);
 					}}
 				>
-					{open ? "Close" : "Notices and signature"}
+					{open ? "Close" : person.signs ? "Notices and signature" : "Notices"}
 				</button>
 			</div>
 			{message && <p role="status">{message}</p>}
@@ -185,33 +186,35 @@ function Person({
 							save({ notices: [{ notice, ...choice, mailboxId: boxId }] })
 						}
 					/>
-					<div className="grid min-w-0 gap-2">
-						<p>Signature of {person.name}, for all their mailboxes</p>
-						<SignatureEditor
-							start={person.signature}
-							text={text}
-							set={setText}
-						/>
-						<Ending
-							text={text}
-							ends={[
-								{
-									id: boxId,
-									title: person.words.mailbox,
-									template: person.template,
-									words: person.words,
-								},
-							]}
-						/>
-						<button
-							type="button"
-							className={`${button} justify-self-start`}
-							disabled={busy || text === person.signature}
-							onClick={() => save({ signature: text })}
-						>
-							Save signature
-						</button>
-					</div>
+					{person.signs && (
+						<div className="grid min-w-0 gap-2">
+							<p>Signature of {person.name}, for all their mailboxes</p>
+							<SignatureEditor
+								start={person.signature}
+								text={text}
+								set={setText}
+							/>
+							<Ending
+								text={text}
+								ends={[
+									{
+										id: boxId,
+										title: person.words.mailbox,
+										template: person.template,
+										words: person.words,
+									},
+								]}
+							/>
+							<button
+								type="button"
+								className={`${button} justify-self-start`}
+								disabled={busy || text === person.signature}
+								onClick={() => save({ signature: text })}
+							>
+								Save signature
+							</button>
+						</div>
+					)}
 					{person.self && (
 						<Link to="/app/security" hash="notices" className={secondary}>
 							All my settings

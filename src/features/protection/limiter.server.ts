@@ -14,7 +14,7 @@ const key = (rule: Rule, subject: string) =>
 		.update(`${rule}:${subject.trim().toLowerCase()}`)
 		.digest("hex");
 
-export async function currentLimits(database: Database) {
+export async function currentLimits(database: Pick<Database, "select">) {
 	const [row] = await database
 		.select({ limits: protectionSettings.limits })
 		.from(protectionSettings);
@@ -33,7 +33,7 @@ export type Count = {
  * in one statement, so requests at the same time cannot share a place.
  */
 export async function consume(
-	database: Database,
+	database: Pick<Database, "select" | "insert">,
 	rule: Rule,
 	subject: string,
 ): Promise<Count> {

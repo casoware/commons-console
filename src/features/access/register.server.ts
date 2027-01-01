@@ -8,6 +8,7 @@ import {
 	isNotNull,
 	isNull,
 	ne,
+	or,
 	type SQL,
 	type SQLWrapper,
 	sql,
@@ -31,21 +32,18 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import {
-	invitationLink,
-	type NamedMail,
-	queueMail,
-} from "../account/mail.server";
+import { queueMail } from "../account/mail.server";
 import { restoreMailbox, retireMailbox } from "../mail/retire.server";
 import { readsAny } from "../matters/access.server";
 import { startNotices } from "../notifications/choices.server";
 import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
-import { sentBy } from "../site/name.server";
 import { type Actor, active, assigned, can, verified } from "./access.server";
 import { serves } from "./access-sql.server";
-import { type Change, grantError, type Role } from "./permissions";
+import { invitation, inviteAgain } from "./invite.server";
+import { keepSuperuser, levelNow, setLevel } from "./levels.server";
+import { type Action, type Change, grantError, type Role } from "./permissions";
 import { grantDue, termDue } from "./review.server";
 import { rightName } from "./rights";
 import { askShared } from "./shared.server";
@@ -59,34 +57,20 @@ export const manage = (actor: Actor) => can(actor, "access.manage");
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 // Serialize register edits. Recheck authority after any wait for the lock.
-export async function lockRegister(tx: Tx, actor: Actor) {
-	const rights = manage(actor);
+// The superuser always has it. `also` names rights that are enough as well.
+export async function lockRegister(tx: Tx, actor: Actor, ...also: Action[]) {
+	const actions: Action[] = ["access.manage", ...also];
+	const rights = or(...actions.map((action) => can(actor, action)));
 	await tx.execute(
 		sql`select pg_advisory_xact_lock(435975, 1) where ${rights}`,
 	);
 	const [manager] = await tx
 		.select({ id: grants.id })
 		.from(grants)
-		.where(and(rights, assigned(actor), eq(grants.action, "access.manage")))
+		.where(and(rights, assigned(actor), inArray(grants.action, actions)))
 		.for("share");
 	return !!manager;
 }
-
-// Signing in with the address proves it, so the message carries no credential
-// and can be sent again.
-export const invitation =
-	(to: { name: string; email: string }): NamedMail =>
-	(name) => ({
-		to: to.email,
-		subject: `Your invitation to ${name}`,
-		text: [
-			`${to.name}, you have been invited to sign in to ${name}.`,
-			`Open ${invitationLink("/sign-in", to.email)}`,
-			`Sign in with this email address, ${to.email}. Choose a sign-in link or a code, and it arrives by email. You then set up an authenticator app on your phone.`,
-			"If you did not expect this invitation, ignore this message.",
-			sentBy(name, "an administrator invited this address"),
-		].join("\n\n"),
-	});
 
 // Grants of one subject and scope that still count, now or later. Call it under
 // the register lock.
@@ -152,7 +136,10 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				.where(verified(actor)),
 			// Somebody invited to one matter may hold no right to matters at all.
 			database
-				.select({ matters: readsAny(actor) })
+				.select({
+					matters: readsAny(actor),
+					administration: levelNow(actor.userId),
+				})
 				.from(sql`(values(1)) as rights`),
 		]);
 		return {
@@ -162,6 +149,8 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			choices,
 			actions: available.map((row) => row.action),
 			matters: party.matters,
+			// The level this person holds in their own name, whatever they act for.
+			administration: party.administration,
 		};
 	}
 	async function selectOffice(actor: Actor, choice: string | "every" | null) {
@@ -577,14 +566,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 						held.length === new Set(input.ids).size,
 						"Somebody decided on one of these rights already. Refresh and look again.",
 					);
-					ensure(
-						keep ||
-							!held.some(
-								(g) =>
-									g.action === "access.manage" && g.userId === actor.userId,
-							),
-						"Another administrator has to end your own right to manage access.",
-					);
+					if (!keep) await keepSuperuser(tx, actor, input.ids);
 					ensure(
 						!keep ||
 							!held.some((g) => (g.role === "board") !== !!input.expectedEnd),
@@ -655,21 +637,28 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				}
 				case "remind": {
 					const [invited] = await tx
-						.select({ id: user.id, name: user.name, email: user.email })
+						.select({
+							id: user.id,
+							name: user.name,
+							email: user.email,
+							emailVerified: user.emailVerified,
+						})
 						.from(user)
 						.where(
-							and(
-								rights,
-								eq(user.id, input.userId),
-								eq(user.emailVerified, false),
-								isNull(user.closedAt),
-							),
+							and(rights, eq(user.id, input.userId), isNull(user.closedAt)),
 						);
-					ensure(invited, "This person has already signed in.");
+					ensure(invited, "This account is not available.");
 					await askShared(tx, rights, invited.email, !!input.shared);
-					await mail(invitation(invited), tx);
+					await inviteAgain(tx, invited, mail);
 					subject = "user";
 					record = { id: invited.id };
+					break;
+				}
+				case "level": {
+					subject = "user";
+					await setLevel(tx, rights, input);
+					details = { level: input.administrator ? "administrator" : null };
+					record = { id: input.userId };
 					break;
 				}
 				case "grant": {
@@ -792,21 +781,11 @@ export function createRegister(database: typeof db, mail = queueMail) {
 							: input.subject === "delegate"
 								? delegations
 								: grants;
-					const ownAdministrator =
-						table === grants
-							? sql`not (${grants.action}='access.manage' and ${grants.userId}=${actor.userId})`
-							: undefined;
+					if (table === grants) await keepSuperuser(tx, actor, [input.id]);
 					[record] = await tx
 						.update(table)
 						.set({ revokedAt: sql`statement_timestamp()` })
-						.where(
-							and(
-								rights,
-								eq(table.id, input.id),
-								isNull(table.revokedAt),
-								ownAdministrator,
-							),
-						)
+						.where(and(rights, eq(table.id, input.id), isNull(table.revokedAt)))
 						.returning({ id: table.id });
 					// A successor who never began takes the end of the earlier term along.
 					// That end was set for them, and nobody would be in office otherwise.

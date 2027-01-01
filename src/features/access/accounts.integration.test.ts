@@ -11,6 +11,9 @@ import { savePassword } from "../account/account.server";
 import { confirmAddress } from "../account/address.server";
 import { type AccountMail, openMail } from "../account/mail.server";
 import { confirmFirst } from "../account/step-up";
+import { heldAmong } from "../outbound/limits.server";
+import { readSettings } from "../personal/personal.server";
+import { rules } from "../protection/model";
 import { stillClock } from "../protection/testing";
 import { type Actor, requireActor } from "./access.server";
 import {
@@ -105,6 +108,23 @@ async function administrator() {
 		.insert(s.accessGrants)
 		.values({ userId: id, role: "administrator", action: "access.manage" });
 	return actor;
+}
+/** An Administrator, made one by this superuser. */
+async function helperOf(admin: Actor) {
+	const helper = await administrator();
+	await db
+		.delete(s.accessGrants)
+		.where(eq(s.accessGrants.userId, helper.userId));
+	await db
+		.update(s.user)
+		.set({ name: "Hal Helper" })
+		.where(eq(s.user.id, helper.userId));
+	await createRegister(db).apply(admin, {
+		kind: "level",
+		userId: helper.userId,
+		administrator: true,
+	});
+	return helper;
 }
 const change = (actor: Actor, input: AccountChange) =>
 	changeAccount(db, actor, input);
@@ -314,7 +334,7 @@ describe("account administration", () => {
 			})
 			.returning();
 		await expect(close(admin, target.id)).rejects.toThrow(
-			`End or reassign these first: ${office.title} until Jan 1, 2100; Administrator. `,
+			`End or reassign these first: ${office.title} until Jan 1, 2100; Superuser. `,
 		);
 		const end = { revokedAt: new Date() };
 		await db
@@ -330,7 +350,7 @@ describe("account administration", () => {
 			"Account security",
 		);
 		const second = await administrator();
-		await expect(close(second, admin.userId)).rejects.toThrow("Administrator");
+		await expect(close(second, admin.userId)).rejects.toThrow("Superuser");
 
 		await db
 			.update(s.officeTerms)
@@ -562,6 +582,191 @@ describe("account administration", () => {
 					.where(eq(s.accessGrants.userId, former.userId)),
 			former,
 		);
+	});
+
+	it("lets an Administrator send a message to sign in with, and keeps the link from them", async () => {
+		const helper = await helperOf(admin);
+		const { id, email } = await person();
+		await byCode(email);
+		const send = (action: "link" | "reset" | "invite", userId = id) =>
+			change(helper, { action, userId });
+		for (const [action, key] of [
+			["link", "link"],
+			["reset", "reset"],
+		] as const) {
+			const sent = (await mailFor(email)).length;
+			const everywhere = async () =>
+				(
+					await db.execute<{ n: number }>(
+						sql`select count(*)::int n from pgboss.job where name='account.email' and created_on>=${started}::timestamptz`,
+					)
+				).rows[0].n;
+			const all = await everywhere();
+			// Nothing of the message comes back.
+			expect(await send(action)).toBeUndefined();
+			// One message, for the person. None for whoever asked.
+			expect(await everywhere()).toBe(all + 1);
+			expect(await mailFor(email)).toHaveLength(sent + 1);
+			const { text, fragment } = await lastMail(email);
+			expect(text).toContain("an administrator of the association sent it");
+			const secret = fragment.get(key) ?? "";
+			expect(secret.length).toBeGreaterThan(20);
+			const [event, ...more] = await recorded(`account.help.${action}`, id);
+			expect(more).toEqual([]);
+			expect(event).toMatchObject({
+				actorId: helper.userId,
+				metadata: { as: "administrator" },
+			});
+			const seen = JSON.stringify([
+				event,
+				await listAccounts(db, helper),
+				await readSettings(db, helper, { userId: id }),
+			]);
+			expect(seen).not.toContain(secret);
+			expect(seen).toContain("Hal Helper");
+			if (key === "link") {
+				const client = browser();
+				expect(
+					(await client.post("magic-link/verify", { token: secret })).status,
+				).toBeLessThan(400);
+				expect(await client.verified()).toBe(true);
+			} else {
+				const password = randomUUID();
+				await browser().post("reset-password", {
+					token: secret,
+					newPassword: password,
+				});
+				expect(
+					(await browser().post("sign-in/email", { email, password })).status,
+				).toBe(200);
+			}
+		}
+		await expect(send("invite")).rejects.toThrow("already signed in");
+
+		// Somebody who never signed in gets the invitation instead.
+		const [guest] = [await person()];
+		await db.insert(s.accessGrants).values({
+			userId: guest.id,
+			role: "accountant",
+			action: "accounting.view",
+		});
+		for (const action of ["link", "reset"] as const)
+			await expect(send(action, guest.id)).rejects.toThrow("never signed in");
+		expect(await mailFor(guest.email)).toEqual([]);
+		await send("invite", guest.id);
+		expect((await lastMail(guest.email)).text).toContain("invited to sign in");
+		expect(await recorded("account.help.invite", guest.id)).toHaveLength(1);
+
+		// As many as the person could ask for, and no more.
+		await db.delete(s.accountAttempts);
+		let accepted = 0;
+		for (let n = 0; n < 12; n++)
+			await send("link").then(
+				() => accepted++,
+				(error) => expect(String(error)).toMatch(/Too many requests/),
+			);
+		expect(accepted).toBe(rules.inbox.start);
+		expect(await recorded("account.help.link", id)).toHaveLength(1 + accepted);
+		await db.delete(s.accountAttempts);
+	});
+
+	it("sends nothing to sign in with to a mailbox that the helper can read", async () => {
+		const helper = await helperOf(admin);
+		const { id, email } = await person();
+		await db
+			.update(s.user)
+			.set({ emailVerified: true })
+			.where(eq(s.user.id, id));
+		const box = randomUUID();
+		await db.insert(s.mailboxes).values({
+			id: box,
+			kind: "shared",
+			title: `Office ${id}`,
+			address: fresh(),
+			aliases: [email.toUpperCase()],
+			actorId: admin.userId,
+		});
+		try {
+			for (const action of ["link", "reset"] as const)
+				await expect(change(helper, { action, userId: id })).rejects.toThrow(
+					"shared mailbox",
+				);
+			expect(await mailFor(email)).toEqual([]);
+			expect(await recorded("account.help.link", id)).toEqual([]);
+			await change(admin, { action: "link", userId: id });
+			expect(await mailFor(email)).toHaveLength(1);
+		} finally {
+			await db.delete(s.mailboxes).where(eq(s.mailboxes.id, box));
+		}
+	});
+
+	it("holds the message while mail is limited, like every other", async () => {
+		const helper = await helperOf(admin);
+		const { id, email } = await person();
+		await db
+			.update(s.user)
+			.set({ emailVerified: true })
+			.where(eq(s.user.id, id));
+		const [before] = await db.select().from(s.mailRestriction);
+		await db
+			.update(s.mailRestriction)
+			.set({ limited: true, addresses: [], domains: [], officeHolders: false });
+		try {
+			// What the screen asks before it offers to send.
+			expect(await heldAmong(db, helper, [email])).toEqual([email]);
+			await change(helper, { action: "reset", userId: id });
+			const { rows } = await db.execute<{ sealed: string }>(
+				sql`select data->>'sealed' sealed from pgboss.job where name='account.email' and created_on>=${started}::timestamptz order by created_on desc limit 1`,
+			);
+			expect(await openMail(rows[0].sealed)).toEqual({ held: true });
+			const held = await db
+				.select()
+				.from(s.heldMail)
+				.where(sql`${email}=any(${s.heldMail.recipients})`);
+			expect(held).toHaveLength(1);
+			expect(JSON.stringify(held)).not.toContain("reset=");
+		} finally {
+			await db
+				.delete(s.heldMail)
+				.where(sql`${email}=any(${s.heldMail.recipients})`);
+			await db.update(s.mailRestriction).set(before);
+		}
+	});
+
+	it("moves an account for an Administrator, unless it gained a level since", async () => {
+		const helper = await helperOf(admin);
+		const ask = async () => {
+			const { id, email } = await person();
+			const next = fresh();
+			await move(helper, id, next);
+			const { text, fragment } = await lastMail(next);
+			expect(text).toContain("administrator");
+			return { id, email, next, token: fragment.get("address") ?? "" };
+		};
+		const moved = await ask();
+		expect(await confirmAddress(moved.token)).toBe(true);
+		expect((await stored(moved.id)).email).toBe(moved.next);
+		expect((await lastMail(moved.email)).text).toContain(
+			"changed the email address",
+		);
+		for (const role of [
+			{ role: "administrator", action: "access.manage" },
+			{ role: "administrator", action: "accounts.view" },
+			// An office or a right, and no authenticator to protect it yet.
+			{ role: "accountant", action: "accounting.view" },
+		]) {
+			const { id, email, token } = await ask();
+			await db.insert(s.accessGrants).values({ userId: id, ...role });
+			expect(await confirmAddress(token), role.action).toBe(false);
+			expect((await stored(id)).email).toBe(email);
+		}
+		// Ended since.
+		const late = await ask();
+		await db
+			.update(s.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(eq(s.accessGrants.userId, helper.userId));
+		expect(await confirmAddress(late.token)).toBe(false);
 	});
 
 	it("does not reopen an account whose address somebody else uses now", async () => {

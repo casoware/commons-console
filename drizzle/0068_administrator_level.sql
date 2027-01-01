@@ -1,0 +1,1 @@
+ALTER TABLE "access_grant" ADD CONSTRAINT "access_accounts" CHECK ("access_grant"."action" not like 'accounts.%' or ("access_grant"."role"='administrator' and "access_grant"."mailbox_id" is null and "access_grant"."property_id" is null));

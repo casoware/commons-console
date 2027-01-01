@@ -92,7 +92,17 @@ const rights: Record<Action, readonly [Area, string]> = {
 	"custody.export": [areas[10], "Export records for a handover"],
 	"custody.manage": [areas[10], "Manage records custody"],
 	"migration.manage": [areas[10], "Import old records"],
-	"access.manage": [areas[11], "Administer offices, access and settings"],
+	"access.manage": [
+		areas[11],
+		"Manage offices, access, security and settings (superuser)",
+	],
+	"accounts.view": [areas[11], "See accounts and how people sign in"],
+	"accounts.invite": [areas[11], "Send invitations again"],
+	"accounts.reset": [areas[11], "Send sign-in links and password messages"],
+	"accounts.address": [areas[11], "Start a change of address"],
+	"accounts.sessions": [areas[11], "Sign people out everywhere"],
+	"accounts.close": [areas[11], "Close and reopen accounts"],
+	"accounts.settings": [areas[11], "Manage the personal settings of others"],
 	"account.recover": [areas[11], "Recover accounts"],
 	"operations.view": [areas[11], "See the state of the installation"],
 	"operations.manage": [areas[11], "Operate the installation"],
@@ -101,7 +111,7 @@ export const rightName = (action: string) =>
 	rights[action as Action]?.[1] ?? "Right of an earlier version";
 /** Why a screen or a change is refused, for somebody who may hold it elsewhere. */
 export const needsRight = (...actions: Action[]) =>
-	`This needs the right ${new Intl.ListFormat("en", { type: "disjunction" }).format(actions.map((action) => `“${rightName(action)}”`))}. If you hold it in another office or in your personal account, choose that under Acting as. Otherwise an administrator can give it to you under Offices and access.`;
+	`This needs the right ${new Intl.ListFormat("en", { type: "disjunction" }).format(actions.map((action) => `“${rightName(action)}”`))}. If you hold it in another office or in your personal account, choose that under Acting as. Otherwise a superuser can give it to you under Offices and access.`;
 export const rightArea = (action: string) =>
 	rights[action as Action]?.[0] ?? areas[11];
 // The documentation uses the keys, so a search also finds "accounting.post".

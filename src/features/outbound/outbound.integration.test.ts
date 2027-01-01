@@ -18,7 +18,7 @@ import {
 	notificationEmailAdapter,
 	signed,
 } from "#/lib/notification-email.server";
-import { invitation } from "../access/register.server";
+import { invitation } from "../access/invite.server";
 import {
 	type AccountMail,
 	changeMail,

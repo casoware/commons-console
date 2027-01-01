@@ -16,7 +16,7 @@ import { ExpectedEnd, readPeriod, StartsAt, StopsAt } from "./times";
 
 const label = "min-w-0 text-sm font-medium";
 export const roleNames: Record<string, string> & Record<Role, string> = {
-	administrator: "Administrator",
+	administrator: "A person, by name",
 	board: "Board member, personally",
 	owner: "Owner",
 	resident: "Resident",
@@ -48,7 +48,10 @@ export function GrantForm({
 	const ofHome = role === "owner" || role === "resident";
 	const mail = (action: Action) => action.startsWith("mailbox.");
 	const options = actions.filter(
-		(action) => allowed(role, action) && mail(action) === !!mailboxId,
+		(action) =>
+			allowed(role, action) &&
+			mail(action) === !!mailboxId &&
+			!action.startsWith("accounts."),
 	);
 	const mayMail = actions.some(
 		(action) => mail(action) && allowed(role, action),

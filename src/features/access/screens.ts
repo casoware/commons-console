@@ -20,7 +20,7 @@ const screens: Record<string, Action[][]> = {
 		["operations.view", "operations.manage", "access.manage"],
 	],
 	"/app/access": [["access.manage"]],
-	"/app/accounts": [["access.manage"]],
+	"/app/accounts": [["accounts.view", "access.manage"]],
 	"/app/website": [["site.publish"]],
 	"/app/voting": [["voting.observe", ...starting("voting")]],
 	"/app/announcements": [starting("announcements")],

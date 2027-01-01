@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { button, input, secondary } from "#/features/account/security";
 import { grantPreset, reviewPreset, savePreset } from "./access.functions";
 import { type Register, scopeName, until, usualNote } from "./holdings";
+import { administratorRights, levelNames } from "./levels";
 import {
 	type Action,
 	actions,
@@ -135,7 +137,7 @@ export function ApplyPreset({
 			<p className="mt-3 text-sm">
 				There is no preset for{" "}
 				{office.kind === "committee" ? "a committee" : "an officer"} yet. Add
-				one under Office presets.
+				one under Presets.
 			</p>
 		);
 	return (
@@ -409,7 +411,7 @@ export function Presets({
 	return (
 		<details className="rounded-xl border bg-card p-4 text-sm">
 			<summary className="cursor-pointer text-base font-semibold">
-				Office presets ({data.presets.length})
+				Presets ({data.presets.length + 1})
 			</summary>
 			<p className="mt-2 text-muted-foreground">
 				Sets of rights to start from. Change them to fit your association. A
@@ -420,6 +422,20 @@ export function Presets({
 				{message}
 			</output>
 			<ul className="mt-2 divide-y">
+				<li className="py-3">
+					<p className="min-w-0 break-words">
+						<span className="font-medium">{levelNames.administrator}</span> · A
+						person · {administratorRights.length} rights
+					</p>
+					<p className="mt-1 text-muted-foreground">
+						Help with accounts, and no right in mail, money or access. It always
+						stays as it is. Give it to a person under{" "}
+						<Link to="/app/accounts" className="underline">
+							Accounts
+						</Link>
+						: {administratorRights.map(rightName).join(", ").toLowerCase()}.
+					</p>
+				</li>
 				{data.presets.map((preset) => (
 					<li key={preset.id} className="py-3">
 						<div className="flex flex-wrap items-center justify-between gap-2">

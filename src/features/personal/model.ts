@@ -48,6 +48,17 @@ export const settingTitles: Record<Setting, string> = {
 	inbox: "Inbox",
 };
 
+// What somebody has to hold before they have a setting at all. Without it both
+// screens leave the setting out and the server refuses it.
+export const needs = {
+	// A right to reply from a shared mailbox.
+	answers: "Only somebody who answers a shared mailbox has a signature.",
+} as const;
+export type Need = keyof typeof needs;
+export const conditions: Partial<Record<Setting, Need>> = {
+	signature: "answers",
+};
+
 /** Only what changed. Everything else of the person stays as it is. */
 export const change = z
 	.strictObject(settings)
@@ -61,11 +72,11 @@ export type ParsedChange = z.output<typeof change>;
 export const kept = {
 	address: {
 		title: "Email address",
-		why: "Whoever reads the address can sign in. Use “Change address” under Accounts, which asks the new address first.",
+		why: "Whoever reads the address can sign in. “Change address” under Accounts asks the new address first.",
 	},
 	password: {
 		title: "Password",
-		why: "Only the person knows it. An emailed link or code always works instead.",
+		why: "Only the person knows it. “Help to sign in” under Accounts sends them a message with which they choose a new one.",
 	},
 	social: {
 		title: "Google and Facebook",
@@ -73,7 +84,7 @@ export const kept = {
 	},
 	authenticator: {
 		title: "Authenticator app",
-		why: "The key and the recovery codes belong to the phone of the person. If both are lost, a custodian can help.",
+		why: "The key and the recovery codes belong to the phone of the person. If both are lost, ask the superuser.",
 	},
 	devices: {
 		title: "Signed-in devices",
@@ -118,7 +129,7 @@ export const many = z.strictObject({
 		z.strictObject({
 			kind: z.literal("notice"),
 			notices: z.array(noticeKey).min(1).max(20),
-			channel: z.enum(["app", "email"]),
+			channel: z.enum(["app", "email", "both"]),
 			on: z.boolean(),
 		}),
 		z.strictObject({ kind: z.literal("signature"), signature: ownSignature }),
@@ -132,5 +143,5 @@ export type Changed =
 	| { setting: Exclude<Setting, "notices"> }
 	| ({ setting: "notices"; notice: NoticeKey; mailbox?: string } & Choice)
 	| { setting: "notices"; mailbox: string; same: true };
-export type As = "self" | "administrator" | "mailbox";
+export type As = "self" | "superuser" | "administrator" | "mailbox";
 export type InboxStart = { mailboxId: string | null; folder: Folder };

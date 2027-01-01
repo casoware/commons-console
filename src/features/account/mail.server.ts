@@ -57,6 +57,8 @@ function page(
 	return `<!doctype html><html lang="en"><body><div style="display:none;max-height:0;overflow:hidden">${escapeHtml(opening)}${padding}</div><h1>${escapeHtml(heading)}</h1>${body}${paragraphs([opening, ...notes])}<hr><p><small>${escapeHtml(footer)}</small></p></body></html>`;
 }
 const ignore = "If you did not ask for this, ignore this message.";
+const helped =
+	"Somebody at the association sent you this to help you sign in. Only you can use it. Nobody else has the link, and nobody from the association will ask you for it.";
 const later = (minutes: number) => Date.now() + minutes * 60_000;
 
 // Tokens travel in the fragment, which browsers keep out of requests, access
@@ -72,21 +74,26 @@ export const signInLink =
 		}).toString();
 		const heading = `Sign in to ${name}`;
 		const works = "The link works once and expires in 15 minutes.";
-		const footer = sentBy(name, "somebody asked to sign in with this address");
+		const help = fromAdministrator();
+		const warning = help ? helped : ignore;
+		const footer = sentBy(
+			name,
+			help ? helping : "somebody asked to sign in with this address",
+		);
 		return {
 			kind: "account.link",
 			to,
 			subject: heading,
 			text: [
 				heading,
-				`Open the link below to sign in. ${works} ${ignore}`,
+				`Open the link below to sign in. ${works} ${warning}`,
 				link.href,
 				footer,
 			].join("\n\n"),
 			html: page(
 				heading,
 				`<p><a href="${escapeHtml(link.href)}">${escapeHtml(heading)}</a></p>`,
-				[works, ignore],
+				[works, warning],
 				footer,
 			),
 			expiresAt: later(15),
@@ -157,7 +164,9 @@ export const passwordMail =
 				url: link.href,
 				footer: sentBy(
 					name,
-					"somebody asked to set the password of your account",
+					fromAdministrator()
+						? helping
+						: "somebody asked to set the password of your account",
 				),
 			}),
 			expiresAt: later(30),
@@ -182,9 +191,9 @@ export const changes = {
 	social: "A Google or Facebook sign-in was linked to your account.",
 	"social removed":
 		"A Google or Facebook sign-in was removed from your account.",
-	restored: "The server operator gave your account administrator access.",
+	restored: "The server operator made your account a superuser.",
 	"restored for another account":
-		"The server operator gave another account administrator access. You receive this because you are an administrator.",
+		"The server operator made another account a superuser. You receive this because you are a superuser.",
 } as const;
 export const changeMail =
 	(to: string, change: keyof typeof changes): NamedMail =>
@@ -198,7 +207,7 @@ export const changeMail =
 			sentBy(
 				name,
 				change === "restored for another account"
-					? "you are an administrator"
+					? "you are a superuser"
 					: "this address belongs or belonged to your account",
 			),
 		].join("\n\n"),
@@ -262,7 +271,12 @@ export async function tryMail(mail: Mail) {
 const requests = new AsyncLocalStorage<{
 	mailed: boolean;
 	failed?: MailUnavailable;
+	// Somebody with the right asked for it on behalf of the person.
+	help?: true;
 }>();
+const helping = "an administrator of the association sent it to you";
+/** True while an administrator sends somebody a message to sign in with. */
+export const fromAdministrator = () => !!requests.getStore()?.help;
 export class MailUnavailable extends PublicError {
 	constructor(message = "Email is not available now. Try again later.") {
 		super(message);
@@ -291,9 +305,10 @@ export async function requireMail(mail: Mail, hand = queueMail) {
 /** True while a request has not handed over a message. */
 export const nothingMailed = () => requests.getStore()?.mailed === false;
 /** Run a Better Auth call and throw MailUnavailable if its message was lost. */
-export async function withMail<T>(work: () => Promise<T>) {
+export async function withMail<T>(work: () => Promise<T>, help?: true) {
 	const request: NonNullable<ReturnType<typeof requests.getStore>> = {
 		mailed: false,
+		help,
 	};
 	const result = await requests.run(request, work);
 	if (request.failed) throw request.failed;

@@ -23,7 +23,12 @@ import {
 	notices,
 	turned,
 } from "../notifications/catalog";
-import type { Change, NoticeChange, Setting } from "./model";
+import {
+	type Change,
+	conditions,
+	type NoticeChange,
+	type Setting,
+} from "./model";
 import type { PersonalSettings } from "./personal.server";
 
 const RichField = lazy(() => import("#/features/site/rich-field"));
@@ -49,8 +54,8 @@ function Name({ data, value, set }: Field<"name">) {
 				onChange={(e) => set(e.target.value)}
 			/>
 			<span className={minor}>
-				Shown wherever the application says who did something, and in the
-				signature.
+				Shown wherever the application says who did something
+				{data.meets.answers && ", and in the signature"}.
 			</span>
 		</label>
 	);
@@ -382,9 +387,9 @@ export const fields: { [K in Setting]: ComponentType<Field<K>> } = {
 };
 /** Whether the screen has anything to offer for it. */
 export const shown = (key: Setting, data: PersonalSettings) => {
+	const need = conditions[key];
+	if (need && !data.meets[need]) return false;
 	switch (key) {
-		case "signature":
-			return !data.self || data.mailboxes.length > 0;
 		case "actingAs":
 			return data.offices.length > 0;
 		case "inbox":

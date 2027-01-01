@@ -1,5 +1,5 @@
 import { type SQLWrapper, sql } from "drizzle-orm";
-import { enrolled, holds } from "../access/access-sql.server";
+import { assigned, enrolled, holds } from "../access/access-sql.server";
 
 // Who works in a mailbox at this moment: by a right of their own, through an
 // office they hold or by standing in for one, and with an account they can use.
@@ -22,3 +22,12 @@ export const mayWork = (person: SQLWrapper, mailboxId: Id) =>
  */
 export const mayHold = (person: SQLWrapper, mailboxId: Id) =>
 	sql<boolean>`(${has(person, "mailbox.view", mailboxId)} or ${has(person, "mailbox.reply", mailboxId)} or ${has(person, "mailbox.send", mailboxId)})`;
+/**
+ * Answers a shared mailbox in use, so their messages end with a signature. The
+ * rule is that of `has` for any mailbox. A list asks it for every account, so it
+ * goes over the grants once.
+ */
+export const answersMail = (person: SQLWrapper) =>
+	sql<boolean>`exists(select 1 from access_grant join mailbox answered on answered.id::text=access_grant.mailbox_id
+ where access_grant.action='mailbox.reply' and access_grant.property_id is null and answered.retired_at is null
+ and (${assigned({ userId: person }, true)} or ${assigned({ userId: person, officeId: "any" }, true)}))`;

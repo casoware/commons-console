@@ -41,7 +41,8 @@ import {
 	under,
 	verified,
 } from "../access/access-sql.server";
-import { mayHold } from "../mail/people.server";
+import { helps, helpsAnybody } from "../access/levels.server";
+import { answersMail, mayHold } from "../mail/people.server";
 import { right } from "../mail/rights.server";
 import type { Words } from "../mail/signature";
 import {
@@ -56,16 +57,19 @@ import {
 } from "../notifications/catalog";
 import { wants } from "../notifications/choices.server";
 import { readName } from "../site/name.server";
-import type {
-	As,
-	Changed,
-	InboxStart,
-	Many,
-	many,
-	NoticeChange,
-	ParsedChange,
-	Setting,
-	Subject,
+import {
+	type As,
+	type Changed,
+	conditions,
+	type InboxStart,
+	type Many,
+	type many,
+	type Need,
+	type NoticeChange,
+	needs,
+	type ParsedChange,
+	type Setting,
+	type Subject,
 } from "./model";
 
 type Database = typeof db;
@@ -84,8 +88,8 @@ const person = sql`"user"."id"`;
  * that follow.
  *
  * - The person: all of their own.
- * - An administrator, by a right of their own: all of anybody else with an open
- *   account.
+ * - A superuser, by a right of their own: all of anybody else with an open
+ *   account. An Administrator: the same, but nothing of a superuser.
  * - Whoever manages a mailbox: the signature, and the notices of this mailbox,
  *   of the people who hold a right on it.
  */
@@ -100,7 +104,7 @@ function reach(a: Actor, { userId, mailboxId }: Subject) {
 	const allowed = mailboxId
 		? right(a, "manage", mailboxId)
 		: userId
-			? can(a, "access.manage")
+			? helpsAnybody(a, "settings")
 			: verified(a);
 	return {
 		as,
@@ -110,7 +114,9 @@ function reach(a: Actor, { userId, mailboxId }: Subject) {
 			open,
 			mailboxId ? mayHold(person, mailboxId) : undefined,
 			// An administrator uses the own account screen for the own account.
-			userId && !mailboxId ? ne(user.id, a.userId) : undefined,
+			userId && !mailboxId
+				? and(ne(user.id, a.userId), helps(a, "settings", person))
+				: undefined,
 		),
 	};
 }
@@ -220,6 +226,20 @@ const concerns: Record<NoticeKey, SQL> = {
 	"account.managed": sql`true`,
 };
 
+const meets: Record<Need, SQL<boolean>> = { answers: answersMail(person) };
+/** Refuses a setting that this person does not have. */
+async function checkNeeds(tx: Reader, userId: string, keys: Setting[]) {
+	for (const key of keys) {
+		const need = conditions[key];
+		if (!need) continue;
+		const [row] = await tx
+			.select({ ok: meets[need] })
+			.from(user)
+			.where(eq(user.id, userId));
+		ensure(row?.ok, needs[need]);
+	}
+}
+
 export async function readSettings(
 	database: Database,
 	a: Actor,
@@ -238,6 +258,7 @@ export async function readSettings(
 			officeId: personalSettings.officeId,
 			mailboxId: personalSettings.inboxMailboxId,
 			folder: personalSettings.inboxFolder,
+			answers: meets.answers,
 			concerns: sql<Record<NoticeKey, boolean>>`jsonb_build_object(${sql.join(
 				noticeKeys.flatMap((key) => [sql`${key}::text`, concerns[key]]),
 				sql`,`,
@@ -262,6 +283,7 @@ export async function readSettings(
 		email: row.email,
 		signedIn: row.signedIn,
 		signature: row.signature,
+		meets: { answers: row.answers } satisfies Record<Need, boolean>,
 		words: {
 			name: row.name,
 			office:
@@ -303,6 +325,11 @@ export type PersonalSettings = NonNullable<
 // What the history of an account shows, with the words for it. Everything else
 // in the audit record stays there.
 const events: Record<string, string> = {
+	"access.level": "",
+	"access.remind": "Invitation sent again",
+	"account.help.invite": "Invitation sent again",
+	"account.help.link": "A sign-in link asked for",
+	"account.help.reset": "A message to choose a new password asked for",
 	"account.settings": "",
 	"account.change.password": "Password",
 	"account.change.password_removed": "Password removed",
@@ -368,7 +395,12 @@ async function history(reader: Reader, allowed: SQL, userId: string) {
 	return rows.map(({ metadata, action, ...row }) => ({
 		...row,
 		as: (metadata.as ?? null) as As | null,
-		text: events[action],
+		text:
+			action === "access.level"
+				? metadata.level
+					? "Made an Administrator"
+					: "No longer an Administrator"
+				: events[action],
 		changes: stored(metadata).map((c): Changed => {
 			if (!("mailboxId" in c) || !c.mailboxId) return c as Changed;
 			const { mailboxId, ...rest } = c;
@@ -603,9 +635,13 @@ async function record(
 
 // The accounts to change, locked, and only those the actor may change. Two
 // people who change the same account then see each other.
-async function lock(tx: Tx, where: SQL | undefined, ids: string[]) {
+async function lock(tx: Tx, a: Actor, where: SQL | undefined, ids: string[]) {
 	const rows = await tx
-		.select({ id: user.id })
+		.select({
+			id: user.id,
+			// For the record of a change to somebody else's account.
+			level: sql<As>`case when ${can(a, "access.manage")} then 'superuser' else 'administrator' end`,
+		})
 		.from(user)
 		.where(and(where, inArray(user.id, ids)))
 		.orderBy(asc(user.id))
@@ -637,7 +673,8 @@ export async function saveSettings(
 		);
 	const { as, where } = reach(a, who);
 	return database.transaction(async (tx) => {
-		const [target] = await lock(tx, where, [who.userId ?? a.userId]);
+		const [target] = await lock(tx, a, where, [who.userId ?? a.userId]);
+		await checkNeeds(tx, target.id, keys);
 		const changes: Stored[] = [];
 		const write = async <K extends Setting>(key: K) => {
 			const value = values[key];
@@ -652,7 +689,14 @@ export async function saveSettings(
 		};
 		for (const key of keys) await write(key);
 		const by = mailboxId ? under(a, "mailbox.manage", { mailboxId }) : a;
-		return record(tx, by, as, target.id, changes, notify);
+		return record(
+			tx,
+			by,
+			as === "administrator" ? target.level : as,
+			target.id,
+			changes,
+			notify,
+		);
 	});
 }
 
@@ -677,7 +721,7 @@ export async function saveMany(
 		// The same rule as for one person. Whose account it is decides only how
 		// the change is recorded.
 		const { where } = reach(a, { userId: ids[0], mailboxId });
-		const targets = await lock(tx, where, ids);
+		const targets = await lock(tx, a, where, ids);
 		const rows = await choicesOf(tx, sql`true`, ids);
 		const starts = change.kind === "defaults" ? await defaultsOf(tx) : [];
 		const by = mailboxId ? under(a, "mailbox.manage", { mailboxId }) : a;
@@ -685,9 +729,10 @@ export async function saveMany(
 		for (const target of targets) {
 			const own = rows.filter((r) => r.userId === target.id);
 			let done: Stored[];
-			if (change.kind === "signature")
+			if (change.kind === "signature") {
+				await checkNeeds(tx, target.id, ["signature"]);
 				done = await writers.signature(tx, target, change.signature);
-			else {
+			} else {
 				let wanted: NoticeChange[];
 				if (change.kind === "defaults")
 					wanted = [
@@ -732,7 +777,7 @@ export async function saveMany(
 						? "self"
 						: mailboxId
 							? "mailbox"
-							: "administrator",
+							: target.level,
 					target.id,
 					done,
 					notify,
@@ -789,7 +834,7 @@ export async function saveDefaults(
 			.where(and(rights, assigned(a), eq(grants.action, "access.manage")))
 			.limit(1)
 			.for("share");
-		ensure(may, "Only an administrator can change this.");
+		ensure(may, "Only a superuser can change this.");
 		const now = await defaultsOf(tx);
 		const changes = choices
 			.map(({ notice, ...choice }) => ({
@@ -833,6 +878,7 @@ export async function mailboxPeople(
 			id: user.id,
 			name: user.name,
 			signature: sql<string>`coalesce(${mailPeople.signature},'')`,
+			signs: meets.answers,
 			reads: has("mailbox.view"),
 			replies: has("mailbox.reply"),
 		})
@@ -878,11 +924,18 @@ export async function readSigning(
 	a: Actor,
 	userIds: string[],
 ) {
-	const rights = can(a, "access.manage");
+	const rights = helpsAnybody(a, "settings");
 	const people = await database
 		.select({ id: user.id, name: user.name })
 		.from(user)
-		.where(and(rights, isNull(user.closedAt), inArray(user.id, userIds)))
+		.where(
+			and(
+				helps(a, "settings", person),
+				meets.answers,
+				isNull(user.closedAt),
+				inArray(user.id, userIds),
+			),
+		)
 		.orderBy(asc(user.name), asc(user.id));
 	if (!people.length) return [];
 	const ends = await signing(

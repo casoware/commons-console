@@ -50,13 +50,13 @@ it("checks active grants for live sessions and queued work across succession", a
 		const yes = async (predicate: ReturnType<typeof can>) =>
 			(await db.select({ passed: predicate }).from(schema.user).limit(1))[0]
 				.passed;
-		expect(
-			await register.apply(manager, {
+		await expect(
+			register.apply(manager, {
 				kind: "revoke",
 				subject: "grant",
 				id: adminGrant.id,
 			}),
-		).toBe(false);
+		).rejects.toThrow("last superuser");
 		expect(await register.read(owner)).toBeNull();
 		const office = {
 			kind: "office" as const,

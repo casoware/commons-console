@@ -28,10 +28,18 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { requestAddress } from "../account/address.server";
-import { changeMail, queueMail, tryMail } from "../account/mail.server";
+import {
+	changeMail,
+	nothingMailed,
+	queueMail,
+	tryMail,
+	withMail,
+} from "../account/mail.server";
 import { cancelAddressChange, cancelPending } from "../account/pending.server";
 import { confirmFirst } from "../account/step-up";
 import { hasConfirmed } from "../account/step-up.server";
+import { count } from "../account/throttle.server";
+import { answersMail } from "../mail/people.server";
 import { readable } from "../matters/access.server";
 import { discard } from "../outbound/gate.server";
 import { displayDay } from "../ownership/model";
@@ -39,7 +47,18 @@ import { parties, union } from "../ownership/names";
 import { ensure, today, zone } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import { invitations, properties } from "../properties/schema";
+import { waitText } from "../protection/model";
 import type { Actor } from "./access-sql.server";
+import { inviteAgain } from "./invite.server";
+import type { Help } from "./levels";
+import {
+	helps,
+	helpsAmong,
+	helpsAnybody,
+	levelOf,
+	mayHelp,
+	whyNot,
+} from "./levels.server";
 import { confirmedShared } from "./permissions";
 import { lockRegister, manage, type Tx } from "./register.server";
 import { askShared } from "./shared.server";
@@ -65,8 +84,27 @@ export const accountChange = z.discriminatedUnion("action", [
 	}),
 	z.strictObject({ action: z.literal("cancel address"), userId }),
 	z.strictObject({ action: z.literal("sign out"), userId }),
+	// Three messages to the address of the account, and to nobody else.
+	...(["invite", "link", "reset"] as const).map((action) =>
+		z.strictObject({
+			action: z.literal(action),
+			userId,
+			shared: confirmedShared,
+		}),
+	),
 ]);
 export type AccountChange = z.input<typeof accountChange>;
+// The right of an Administrator behind each change.
+const needs: Record<AccountChange["action"], Help> = {
+	close: "close",
+	reopen: "close",
+	address: "address",
+	"cancel address": "address",
+	"sign out": "sessions",
+	invite: "invite",
+	link: "reset",
+	reset: "reset",
+};
 
 const date = (at: Date | null, timezone: string, word = "until") =>
 	at
@@ -170,18 +208,19 @@ async function holdings(
 			row.userId,
 			`Delegate for ${row.title}${date(row.endsAt, row.timezone)}`,
 		);
-	for (const row of nominees)
-		add(row.userId, "Nominated as the first administrator");
+	for (const row of nominees) add(row.userId, "Nominated as the superuser");
 	for (const row of held)
 		add(
 			row.userId,
 			row.action === "access.manage"
-				? "Administrator"
-				: row.box
-					? `Access to the shared mailbox ${row.box}`
-					: row.street
-						? `Access to ${shortAddress(row.street)}`
-						: `Personal ${row.role} access`,
+				? "Superuser"
+				: row.action.startsWith("accounts.")
+					? "Administrator"
+					: row.box
+						? `Access to the shared mailbox ${row.box}`
+						: row.street
+							? `Access to ${shortAddress(row.street)}`
+							: `Personal ${row.role} access`,
 		);
 	// A matter's title can name a person or a debt. Only its readers see it here.
 	for (const row of matterAccess)
@@ -194,14 +233,23 @@ async function holdings(
 	return new Map([...found].map(([id, list]) => [id, [...list]]));
 }
 
+/** Several people read this address in the application: it is a mailbox of ours. */
+const teamAddress = (address: SQL | string) =>
+	sql<boolean>`exists(select 1 from mailbox team where lower(${address}::text)=lower(team.address) or lower(${address}::text)=any(select lower(x) from unnest(team.aliases) x))`;
+
 export async function listAccounts(database: Database, a: Actor) {
-	const rights = manage(a);
+	const rights = helpsAnybody(a, "view");
 	const { id } = user;
 	const me = sql`"user"."id"`;
 	const address = sql<string>`lower(coalesce(${user.closedAddress},${user.email}))`;
 	const names = (rows: SQL) => sql<string[]>`coalesce((${rows}),'{}'::text[])`;
 	const [viewer] = await database
-		.select({ zone: sql<string>`${zone}` })
+		.select({
+			zone: sql<string>`${zone}`,
+			may: mayHelp(a),
+			superusers: sql<number>`(select count(distinct g.user_id)::int from access_grant g join "user" u on u.id=g.user_id
+ where g.action='access.manage' and g.revoked_at is null and u.closed_at is null)`,
+		})
 		.from(user)
 		.where(and(eq(id, a.userId), rights));
 	if (!viewer) return null;
@@ -236,6 +284,28 @@ export async function listAccounts(database: Database, a: Actor) {
 			individuals: names(
 				sql`select array_agg(p.name order by p.name) from person p where lower(p.email)=${address} and p.kind='individual'`,
 			),
+			level: levelOf(me),
+			// Signs messages of a shared mailbox.
+			signs: answersMail(me),
+			// What the viewer may do for this account.
+			can: sql<
+				Record<Exclude<Help, "view">, boolean>
+			>`jsonb_build_object(${sql.join(
+				(
+					[
+						"invite",
+						"reset",
+						"address",
+						"sessions",
+						"close",
+						"settings",
+					] satisfies Help[]
+				).flatMap((help) => [
+					sql`${help}::text`,
+					helpsAmong(viewer.may, help, me),
+				]),
+				sql`,`,
+			)})`,
 			pending: sql<
 				string | null
 			>`(select c.email from account_address_change c where c.user_id=${me} and c.confirmed_at is null and c.cancelled_at is null and c.expires_at>statement_timestamp())`,
@@ -251,6 +321,8 @@ export async function listAccounts(database: Database, a: Actor) {
 	const held = await holdings(database, a, rights);
 	return {
 		zone: viewer.zone,
+		superuser: !!viewer.may["access.manage"],
+		superusers: viewer.superusers,
 		accounts: rows.map(({ shared, marked, contact, individuals, ...row }) => {
 			const warnings = shared.map(
 				(title) => `Also the shared mailbox ${title}`,
@@ -296,8 +368,9 @@ async function revoke(tx: Tx, id: string) {
 }
 
 /**
- * Close, reopen, move or sign out an account. Only an administrator can, and
- * never for their own account, so one who can sign in always remains.
+ * Close, reopen, move or sign out an account, or send its holder a message to
+ * sign in with. Nobody does it for their own account, so a superuser who can
+ * sign in always remains. `helps` decides what an Administrator may do for whom.
  */
 export async function changeAccount(
 	database: Database,
@@ -312,30 +385,51 @@ export async function changeAccount(
 		"Enter a complete email address and a reason of at least 5 characters.",
 	);
 	const input = parsed.data;
-	const notice = await database.transaction(async (tx) => {
-		const rights = manage(a);
-		ensure(await lockRegister(tx, a));
+	const help = needs[input.action];
+	const after = await database.transaction(async (tx) => {
+		const rights = helpsAnybody(a, help);
+		ensure(await lockRegister(tx, a, `accounts.${help}`));
 		ensure(
 			input.userId !== a.userId,
 			input.action === "close"
-				? "You cannot close your own account. Another administrator can."
+				? "You cannot close your own account. Somebody else has to."
 				: "Use Account security to change your own account.",
 		);
-		if (input.action !== "sign out" && input.action !== "cancel address")
+		if (["close", "reopen", "address"].includes(input.action))
 			ensure(await hasConfirmed(tx, a), confirmFirst);
 		// Blocks a grant, a seat or a confirmation for this account until the end.
 		const [target] = await tx
-			.select(getTableColumns(user))
+			.select({
+				...getTableColumns(user),
+				allowed: helps(a, help, sql`"user"."id"`),
+				superuser: manage(a),
+			})
 			.from(user)
 			.where(and(rights, eq(user.id, input.userId)))
 			.for("update");
 		ensure(target);
+		ensure(target.allowed, await whyNot(tx, target.id));
+		// The team reads what arrives there, whoever asks included, so a message with
+		// a link or code is not for the person alone. A superuser can allow it.
+		const personal = async (email: string) => {
+			const [row] = await tx
+				.select({ team: teamAddress(email) })
+				.from(sql`(values(1)) as address`);
+			ensure(
+				target.superuser || !row.team,
+				`${email} is a shared mailbox of the association. Everybody who reads it could sign in to this account, so only a superuser can do this.`,
+			);
+		};
 		const record = (action: string, metadata: object = {}) =>
 			appendAuditEvent(tx, {
 				action,
 				actor: createAuditActor("user", a.userId),
 				subject: createAuditSubject("user", target.id),
-				metadata: { officeId: a.officeId ?? null, ...metadata },
+				metadata: {
+					officeId: a.officeId ?? null,
+					as: target.superuser ? "superuser" : "administrator",
+					...metadata,
+				},
 			});
 		const unused = async (email: string) => {
 			const [other] = await tx
@@ -388,7 +482,7 @@ export async function changeAccount(
 					reason: input.reason,
 					sessions: ended,
 				});
-				return changeMail(target.email, "closed");
+				return () => tell(changeMail(target.email, "closed"));
 			}
 			case "reopen": {
 				const address = target.closedAddress;
@@ -407,7 +501,7 @@ export async function changeAccount(
 					})
 					.where(eq(user.id, target.id));
 				await record("account.reopen", { reason: input.reason });
-				return changeMail(address, "reopened");
+				return () => tell(changeMail(address, "reopened"));
 			}
 			case "address": {
 				ensure(!target.closedAt, "This account is closed. Reopen it first.");
@@ -416,6 +510,7 @@ export async function changeAccount(
 					"The account already uses this address.",
 				);
 				ensure(await unused(input.email), taken);
+				await personal(input.email);
 				await askShared(tx, rights, input.email, !!input.shared);
 				await requestAddress(tx, a, target, input, mail);
 				await record("account.address.request", { reason: input.reason });
@@ -430,7 +525,48 @@ export async function changeAccount(
 				await record("account.sessions.revoke", {
 					sessions: await revoke(tx, target.id),
 				});
+				return;
+			case "invite":
+			case "link":
+			case "reset": {
+				const { action } = input;
+				ensure(!target.closedAt, "This account is closed. Reopen it first.");
+				ensure(
+					action === "invite" || target.emailVerified,
+					"This person has never signed in. Send the invitation again instead.",
+				);
+				await personal(target.email);
+				await askShared(tx, rights, target.email, !!input.shared);
+				const { allowed, wait } = await count("mail", target.email, tx);
+				ensure(allowed, waitText(wait));
+				// Recorded before it leaves, so nothing is sent without a trace.
+				await record(`account.help.${action}`);
+				if (action === "invite") await inviteAgain(tx, target, mail);
+				else return () => sendSignIn(action, target.email);
+			}
 		}
 	});
-	if (notice) await tell(notice);
+	await after?.();
+}
+
+/**
+ * The sign-in page’s own messages, asked for by an administrator. Better Auth
+ * makes the secret and hands it to the message. It is not in the answer, so
+ * whoever asked never has it.
+ */
+async function sendSignIn(action: "link" | "reset", email: string) {
+	const { auth } = await import("#/lib/auth");
+	await withMail(async () => {
+		if (action === "reset")
+			await auth.api.requestPasswordReset({ body: { email } });
+		else
+			await auth.api.signInMagicLink({
+				body: { email, callbackURL: "/app" },
+				headers: new Headers(),
+			});
+		ensure(
+			!nothingMailed(),
+			"The message was not sent. Refresh and try again.",
+		);
+	}, true);
 }
