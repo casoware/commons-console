@@ -92,21 +92,10 @@ const open = async (actor: DocumentActor | null, id: string) =>
 			new Request(`https://example.test/api/documents?version=${id}`),
 		)
 	).status;
-async function publish(
-	actor: DocumentActor,
-	versionId: string,
-	audience: string,
-	officeId?: string,
-) {
-	const releaseId = await library.release(actor, {
-		action: "approve",
-		versionId,
-		audience,
-		officeId,
-		email: "",
-	});
-	await library.release(actor, { action: "publish", versionId, releaseId });
-	return releaseId;
+async function publish(actor: DocumentActor, documentId: string) {
+	const input = { audience: "member", documentIds: [documentId] };
+	const { digest } = await library.review(actor, input);
+	await library.open(actor, { ...input, digest });
 }
 // Everything a reader could learn about a document without opening it.
 async function trace(actor: DocumentActor | null, file: string) {
@@ -181,7 +170,7 @@ async function expectHidden(
 			(await library.handle(actor, upload("more.txt", append(file.documentId))))
 				.status,
 		).toBe(404);
-		await expect(publish(actor, file.versionId, "board")).rejects.toThrow();
+		await expect(publish(actor, file.documentId)).rejects.toThrow();
 	}
 }
 
@@ -244,15 +233,6 @@ describe("evidence for a record", () => {
 			listed: false,
 			total: 0,
 		});
-		expect(
-			await library.keepers(administrator, { page: 0, query: "identity" }),
-		).toMatchObject({ rows: [], total: 0 });
-		await expect(
-			library.reassign(administrator, {
-				documentIds: [file.documentId],
-				officeId: null,
-			}),
-		).rejects.toThrow("The list changed");
 
 		// The authority is personal and ends with the grant.
 		const acting = await appoint(
@@ -339,9 +319,6 @@ describe("evidence for a record", () => {
 				listed: false,
 			});
 			await expectHidden([...others, stranger, administrator], file, name);
-			expect(
-				(await library.keepers(administrator, { page: 0, query: name })).total,
-			).toBe(0);
 			// No checklist category, count or export mentions it.
 			for (const actor of others) {
 				const list = await library.list(actor, { page: 0 }, true);
@@ -371,7 +348,7 @@ describe("evidence for a record", () => {
 				.sort();
 		await save(keeper, "offer-draft.txt");
 		const shown = await save(keeper, "offer-released.txt");
-		await publish(keeper, shown.versionId, "officer");
+		await publish(keeper, shown.documentId);
 		await save(keeper, "offer-receipt.txt", evidence("journal"));
 		await save(keeper, "offer-invoice.txt", evidence("invoice"));
 		expect(await offered()).toEqual([
@@ -380,7 +357,7 @@ describe("evidence for a record", () => {
 		]);
 		const refused = [
 			{ "X-Evidence": "other" },
-			{ ...evidence("journal"), "X-Owning-Office": "shared" },
+			{ ...evidence("journal"), "X-Folder": home },
 			{ ...evidence("journal"), ...append(shown.documentId) },
 		];
 		for (const headers of refused)

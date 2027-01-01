@@ -12,6 +12,7 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
+import { properties } from "../features/properties/schema";
 import { tsvector, weightedSearchVector } from "../integrations/search/schema";
 
 export {
@@ -220,10 +221,66 @@ export {
 	stripeProjections,
 } from "../integrations/stripe/schema";
 
+// The top of the library counts as a place like any folder.
+const place = (folder: AnyPgColumn) =>
+	sql`coalesce(${folder}, '00000000-0000-0000-0000-000000000000'::uuid)`;
+// The tree of the library. Everything about who sees what is in the audience of
+// the folder and the releases of the documents. Nothing is worked out from the
+// folder above, so moving a folder or a document never changes who can open it.
+export const documentFolders = pgTable(
+	"document_folder",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		parentId: uuid("parent_id").references(
+			(): AnyPgColumn => documentFolders.id,
+		),
+		name: text("name").notNull(),
+		// The part of the address that names this folder.
+		slug: text("slug").notNull(),
+		// Who can see that the folder exists. A committee can become one more value
+		// here, with a column for its office as in document_release.
+		audience: text("audience", { enum: ["public", "member", "board"] })
+			.default("board")
+			.notNull(),
+		// The order among the folders beside it. Equal numbers go by name.
+		position: integer("position").default(0).notNull(),
+		// The category of a document that is added here.
+		category: text("category").default("other").notNull(),
+		// Empty for the folders that came with the installation.
+		createdBy: text("created_by").references(() => user.id),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		uniqueIndex("document_folder_address").on(place(t.parentId), t.slug),
+		check(
+			"document_folder_audience",
+			sql`${t.audience} in ('public','member','board')`,
+		),
+		check(
+			"document_folder_names",
+			sql`btrim(${t.name})<>'' and ${t.slug}<>'' and ${t.parentId} is distinct from ${t.id}`,
+		),
+	],
+);
+
 export const documents = pgTable(
 	"document",
 	{
 		id: uuid("id").primaryKey(),
+		// Its place in the tree. Without one it is at the top of the library.
+		folderId: uuid("folder_id").references(() => documentFolders.id),
+		// What everybody who can open it sees, whichever version that is. Each
+		// version keeps the name of its own file. Evidence has neither.
+		name: text("name"),
+		slug: text("slug"),
+		searchVector: tsvector("search_vector").generatedAlwaysAs(
+			sql`to_tsvector('simple', coalesce("name", ''))`,
+		),
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => user.id),
@@ -234,8 +291,8 @@ export const documents = pgTable(
 			.defaultNow()
 			.notNull(),
 		currentVersion: integer("current_version").notNull(),
-		// The office that keeps a library document. Without one, every office that
-		// manages documents keeps it.
+		// The office that added a library document. The board opens and changes every
+		// document. A committee with a right to do so reaches the ones it added.
 		officeId: uuid("office_id").references(() => offices.id),
 		// Evidence for one kind of record. It is not library material: the right
 		// to see the record opens it, and no library right does.
@@ -253,12 +310,17 @@ export const documents = pgTable(
 				"certificate",
 			],
 		}),
-		// From before documents belonged to offices. Only the accounts in
-		// document_access can open it until an administrator hands it over. An
-		// office recorded here is where it was uploaded, not yet its keeper.
+		// Evidence from before it followed its record. Only the accounts in
+		// document_access can open it until a superuser lets it follow.
 		held: boolean("held").default(false).notNull(),
 	},
 	(t) => [
+		uniqueIndex("document_address").on(place(t.folderId), t.slug),
+		check(
+			"document_place",
+			sql`(${t.name} is null)=(${t.slug} is null) and (${t.evidence} is null or (${t.name} is null and ${t.folderId} is null))`,
+		),
+		index("document_name_idx").using("gin", t.searchVector),
 		index("document_held_idx").on(t.evidence).where(sql`${t.held}`),
 		check(
 			"document_evidence",
@@ -268,6 +330,32 @@ export const documents = pgTable(
 		index("document_updated_idx").on(t.updatedAt, t.id),
 		index("document_creator_idx").on(t.createdBy),
 		check("document_current_version_positive", sql`${t.currentVersion} > 0`),
+	],
+);
+
+// Where something in the library was before it got another name or another place,
+// so that an old address still leads to it.
+export const documentAliases = pgTable(
+	"document_alias",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		parentId: uuid("parent_id").references(() => documentFolders.id, {
+			onDelete: "cascade",
+		}),
+		slug: text("slug").notNull(),
+		folderId: uuid("folder_id").references(() => documentFolders.id, {
+			onDelete: "cascade",
+		}),
+		documentId: uuid("document_id").references(() => documents.id),
+	},
+	(t) => [
+		uniqueIndex("document_alias_address").on(place(t.parentId), t.slug),
+		index("document_alias_folder_idx").on(t.folderId),
+		index("document_alias_document_idx").on(t.documentId),
+		check(
+			"document_alias_target",
+			sql`num_nonnulls(${t.folderId}, ${t.documentId})=1`,
+		),
 	],
 );
 
@@ -530,9 +618,23 @@ export const documentReleases = pgTable(
 			.notNull()
 			.references(() => documentVersions.id),
 		audience: text("audience", {
-			enum: ["public", "member", "board", "committee", "officer", "individual"],
+			// New releases go to the public, to members or to one household. The
+			// others are from before, and stay open until somebody withdraws them.
+			enum: [
+				"public",
+				"member",
+				"household",
+				"board",
+				"committee",
+				"officer",
+				"individual",
+			],
 		}).notNull(),
 		recipientId: text("recipient_id").references(() => user.id),
+		// The home that one document is shared with.
+		propertyId: uuid("property_id").references(
+			(): AnyPgColumn => properties.id,
+		),
 		// Limits a committee or officer release to one office. Empty means all.
 		audienceOfficeId: uuid("audience_office_id").references(() => offices.id),
 		approvedAt: timestamp("approved_at", { withTimezone: true })
@@ -562,10 +664,11 @@ export const documentReleases = pgTable(
 		),
 		index("release_version_idx").on(t.versionId, t.audience),
 		index("release_recipient_idx").on(t.recipientId),
+		index("release_property_idx").on(t.propertyId),
 		check(
 			"release_scope",
-			sql`${t.audience} in ('public','member','board','committee','officer','individual')
- and (${t.audience}='individual')=(${t.recipientId} is not null)`,
+			sql`${t.audience} in ('public','member','household','board','committee','officer','individual')
+ and (${t.audience}='individual')=(${t.recipientId} is not null) and (${t.audience}='household')=(${t.propertyId} is not null)`,
 		),
 		check(
 			"release_state",

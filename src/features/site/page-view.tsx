@@ -293,15 +293,15 @@ function Content({ row }: { row: FilledSection }) {
 						<Empty>Nothing has been released here yet.</Empty>
 					)}
 					{row.groups.map((group) => (
-						<div key={group.category} className="space-y-2">
+						<div key={group.path} className="space-y-2">
 							{row.groups.length > 1 && (
 								<h3 className="text-lg font-semibold">{group.name}</h3>
 							)}
 							<ul className="divide-y">
 								{group.items.map((item) => (
-									<li key={item.version}>
+									<li key={item.href}>
 										<a
-											href={`/api/documents?version=${item.version}`}
+											href={item.href}
 											className="group flex items-start gap-3 py-3"
 										>
 											<IconFileText
@@ -321,7 +321,9 @@ function Content({ row }: { row: FilledSection }) {
 									</li>
 								))}
 							</ul>
-							{group.more && <More href="/records">Older documents</More>}
+							{group.more && (
+								<More href={`/records/${group.path}`}>Older documents</More>
+							)}
 						</div>
 					))}
 				</div>

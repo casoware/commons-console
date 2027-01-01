@@ -67,7 +67,10 @@ import { Route as AppVendorsRouteImport } from './routes/app.vendors'
 import { Route as AppVotingRouteImport } from './routes/app.voting'
 import { Route as AppWebsiteRouteImport } from './routes/app.website'
 import { Route as FormsIdRouteImport } from './routes/forms.$id'
+import { Route as RecordsIndexRouteImport } from './routes/records.index'
+import { Route as RecordsSplatRouteImport } from './routes/records.$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as AppDocumentsSplatRouteImport } from './routes/app.documents.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -359,10 +362,25 @@ const FormsIdRoute = FormsIdRouteImport.update({
   path: '/forms/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RecordsIndexRoute = RecordsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RecordsRoute,
+} as any)
+const RecordsSplatRoute = RecordsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => RecordsRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppDocumentsSplatRoute = AppDocumentsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppDocumentsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -374,7 +392,7 @@ export interface FileRoutesByFullPath {
   '/events': typeof EventsRoute
   '/follow-up': typeof FollowUpRoute
   '/news': typeof NewsRoute
-  '/records': typeof RecordsRoute
+  '/records': typeof RecordsRouteWithChildren
   '/resale': typeof ResaleRoute
   '/sign-in': typeof SignInRoute
   '/unsubscribe': typeof UnsubscribeRoute
@@ -406,7 +424,7 @@ export interface FileRoutesByFullPath {
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
-  '/app/documents': typeof AppDocumentsRoute
+  '/app/documents': typeof AppDocumentsRouteWithChildren
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/matters': typeof AppMattersRoute
@@ -423,8 +441,11 @@ export interface FileRoutesByFullPath {
   '/app/voting': typeof AppVotingRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
+  '/records/$': typeof RecordsSplatRoute
   '/app/': typeof AppIndexRoute
+  '/records/': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/app/documents/$': typeof AppDocumentsSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -434,7 +455,6 @@ export interface FileRoutesByTo {
   '/events': typeof EventsRoute
   '/follow-up': typeof FollowUpRoute
   '/news': typeof NewsRoute
-  '/records': typeof RecordsRoute
   '/resale': typeof ResaleRoute
   '/sign-in': typeof SignInRoute
   '/unsubscribe': typeof UnsubscribeRoute
@@ -466,7 +486,7 @@ export interface FileRoutesByTo {
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
-  '/app/documents': typeof AppDocumentsRoute
+  '/app/documents': typeof AppDocumentsRouteWithChildren
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/matters': typeof AppMattersRoute
@@ -483,8 +503,11 @@ export interface FileRoutesByTo {
   '/app/voting': typeof AppVotingRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
+  '/records/$': typeof RecordsSplatRoute
   '/app': typeof AppIndexRoute
+  '/records': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/app/documents/$': typeof AppDocumentsSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -496,7 +519,7 @@ export interface FileRoutesById {
   '/events': typeof EventsRoute
   '/follow-up': typeof FollowUpRoute
   '/news': typeof NewsRoute
-  '/records': typeof RecordsRoute
+  '/records': typeof RecordsRouteWithChildren
   '/resale': typeof ResaleRoute
   '/sign-in': typeof SignInRoute
   '/unsubscribe': typeof UnsubscribeRoute
@@ -528,7 +551,7 @@ export interface FileRoutesById {
   '/app/announcements': typeof AppAnnouncementsRoute
   '/app/billing': typeof AppBillingRoute
   '/app/custody': typeof AppCustodyRoute
-  '/app/documents': typeof AppDocumentsRoute
+  '/app/documents': typeof AppDocumentsRouteWithChildren
   '/app/forms': typeof AppFormsRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/matters': typeof AppMattersRoute
@@ -545,8 +568,11 @@ export interface FileRoutesById {
   '/app/voting': typeof AppVotingRoute
   '/app/website': typeof AppWebsiteRoute
   '/forms/$id': typeof FormsIdRoute
+  '/records/$': typeof RecordsSplatRoute
   '/app/': typeof AppIndexRoute
+  '/records/': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/app/documents/$': typeof AppDocumentsSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -608,8 +634,11 @@ export interface FileRouteTypes {
     | '/app/voting'
     | '/app/website'
     | '/forms/$id'
+    | '/records/$'
     | '/app/'
+    | '/records/'
     | '/api/auth/$'
+    | '/app/documents/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -619,7 +648,6 @@ export interface FileRouteTypes {
     | '/events'
     | '/follow-up'
     | '/news'
-    | '/records'
     | '/resale'
     | '/sign-in'
     | '/unsubscribe'
@@ -668,8 +696,11 @@ export interface FileRouteTypes {
     | '/app/voting'
     | '/app/website'
     | '/forms/$id'
+    | '/records/$'
     | '/app'
+    | '/records'
     | '/api/auth/$'
+    | '/app/documents/$'
   id:
     | '__root__'
     | '/'
@@ -729,8 +760,11 @@ export interface FileRouteTypes {
     | '/app/voting'
     | '/app/website'
     | '/forms/$id'
+    | '/records/$'
     | '/app/'
+    | '/records/'
     | '/api/auth/$'
+    | '/app/documents/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -742,7 +776,7 @@ export interface RootRouteChildren {
   EventsRoute: typeof EventsRoute
   FollowUpRoute: typeof FollowUpRoute
   NewsRoute: typeof NewsRoute
-  RecordsRoute: typeof RecordsRoute
+  RecordsRoute: typeof RecordsRouteWithChildren
   ResaleRoute: typeof ResaleRoute
   SignInRoute: typeof SignInRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
@@ -1180,6 +1214,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FormsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/records/': {
+      id: '/records/'
+      path: '/'
+      fullPath: '/records/'
+      preLoaderRoute: typeof RecordsIndexRouteImport
+      parentRoute: typeof RecordsRoute
+    }
+    '/records/$': {
+      id: '/records/$'
+      path: '/$'
+      fullPath: '/records/$'
+      preLoaderRoute: typeof RecordsSplatRouteImport
+      parentRoute: typeof RecordsRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1187,8 +1235,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/documents/$': {
+      id: '/app/documents/$'
+      path: '/$'
+      fullPath: '/app/documents/$'
+      preLoaderRoute: typeof AppDocumentsSplatRouteImport
+      parentRoute: typeof AppDocumentsRoute
+    }
   }
 }
+
+interface AppDocumentsRouteChildren {
+  AppDocumentsSplatRoute: typeof AppDocumentsSplatRoute
+}
+
+const AppDocumentsRouteChildren: AppDocumentsRouteChildren = {
+  AppDocumentsSplatRoute: AppDocumentsSplatRoute,
+}
+
+const AppDocumentsRouteWithChildren = AppDocumentsRoute._addFileChildren(
+  AppDocumentsRouteChildren,
+)
 
 interface AppRouteChildren {
   AppAccessRoute: typeof AppAccessRoute
@@ -1197,7 +1264,7 @@ interface AppRouteChildren {
   AppAnnouncementsRoute: typeof AppAnnouncementsRoute
   AppBillingRoute: typeof AppBillingRoute
   AppCustodyRoute: typeof AppCustodyRoute
-  AppDocumentsRoute: typeof AppDocumentsRoute
+  AppDocumentsRoute: typeof AppDocumentsRouteWithChildren
   AppFormsRoute: typeof AppFormsRoute
   AppInboxRoute: typeof AppInboxRoute
   AppMattersRoute: typeof AppMattersRoute
@@ -1223,7 +1290,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnnouncementsRoute: AppAnnouncementsRoute,
   AppBillingRoute: AppBillingRoute,
   AppCustodyRoute: AppCustodyRoute,
-  AppDocumentsRoute: AppDocumentsRoute,
+  AppDocumentsRoute: AppDocumentsRouteWithChildren,
   AppFormsRoute: AppFormsRoute,
   AppInboxRoute: AppInboxRoute,
   AppMattersRoute: AppMattersRoute,
@@ -1244,6 +1311,19 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface RecordsRouteChildren {
+  RecordsSplatRoute: typeof RecordsSplatRoute
+  RecordsIndexRoute: typeof RecordsIndexRoute
+}
+
+const RecordsRouteChildren: RecordsRouteChildren = {
+  RecordsSplatRoute: RecordsSplatRoute,
+  RecordsIndexRoute: RecordsIndexRoute,
+}
+
+const RecordsRouteWithChildren =
+  RecordsRoute._addFileChildren(RecordsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
@@ -1253,7 +1333,7 @@ const rootRouteChildren: RootRouteChildren = {
   EventsRoute: EventsRoute,
   FollowUpRoute: FollowUpRoute,
   NewsRoute: NewsRoute,
-  RecordsRoute: RecordsRoute,
+  RecordsRoute: RecordsRouteWithChildren,
   ResaleRoute: ResaleRoute,
   SignInRoute: SignInRoute,
   UnsubscribeRoute: UnsubscribeRoute,
