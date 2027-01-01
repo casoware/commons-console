@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { type accessContext, selectOffice } from "./access.functions";
 
+/** Act for an office, for all of them or for the personal account, and go on. */
+export async function actAs(office: string | null, to = "/app") {
+	if (!(await selectOffice({ data: office }))) return false;
+	window.location.assign(to);
+	return true;
+}
+
 export function OfficeSelector({
 	access,
 }: {
@@ -24,12 +31,7 @@ export function OfficeSelector({
 				onChange={async (event) => {
 					setBusy(true);
 					try {
-						if (
-							await selectOffice({ data: event.currentTarget.value || null })
-						) {
-							window.location.assign("/app");
-							return;
-						}
+						if (await actAs(event.currentTarget.value || null)) return;
 					} catch {}
 					setBusy(false);
 					setFailed(true);

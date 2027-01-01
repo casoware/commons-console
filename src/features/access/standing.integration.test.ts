@@ -102,7 +102,20 @@ it("keeps an office and its rights past the expected end until a person ends the
 			seats: [],
 			rights: [],
 			homes: [],
+			here: false,
 		});
+		// An administrator who acts for an office is told too, and that the
+		// decision belongs to their personal account.
+		const second = await office("Secretary", []);
+		await appoint(second, chief);
+		const acting = { ...chief };
+		await sit(acting, second);
+		expect(await allowed(acting, "access.manage")).toBe(false);
+		expect(await dueDecisions(db, acting)).toMatchObject({
+			seats: [{ id: term.id }],
+			here: false,
+		});
+		await register.selectOffice(acting, null);
 
 		// A delegation has an end that somebody chose for one absence.
 		const [grant] = await db

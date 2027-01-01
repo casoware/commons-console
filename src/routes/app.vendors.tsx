@@ -16,6 +16,7 @@ import { row, type Save } from "#/features/vendors/view";
 export const Route = createFileRoute("/app/vendors")({
 	validateSearch: z.object({
 		vendor: z.uuid().optional(),
+		tab: z.literal("Payables").optional().catch(undefined),
 		payable: z.uuid().optional(),
 		message: z.uuid().optional(),
 	}),
@@ -25,7 +26,7 @@ export const Route = createFileRoute("/app/vendors")({
 });
 function VendorsPage() {
 	const { user, access } = Route.useRouteContext();
-	const { message, payable } = Route.useSearch();
+	const { message, payable, tab } = Route.useSearch();
 	return (
 		<Workspace
 			key={[user.id, access.officeId, message, payable].join("/")}
@@ -33,6 +34,7 @@ function VendorsPage() {
 			payable={payable}
 			office={access.officeId}
 			message={message}
+			start={tab}
 		/>
 	);
 }
@@ -41,14 +43,20 @@ function Workspace({
 	actor,
 	office,
 	message,
+	start,
 }: {
 	payable?: string;
 	actor: string;
 	office: string | null;
 	message?: string;
+	start?: string;
 }) {
 	const [tab, setTab] = useState(
-		payable ? "Selected payable" : message ? "Payables" : "Directory",
+		payable
+			? "Selected payable"
+			: message
+				? "Payables"
+				: (start ?? "Directory"),
 	);
 	const [privateId, setPrivate] = useState<string>();
 	const [notice, setNotice] = useState("");

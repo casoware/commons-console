@@ -162,6 +162,15 @@ export function can(actor: Actor, action: string, scope?: Scope) {
 	return sql<boolean>`(${verified(actor)} and ${permitted(actor, action, scope)})`;
 }
 
+// The same, or a right this person holds in their own name while they act for an
+// office. It only tells them what waits in their personal account. Use `can` for
+// every record and every change: those belong to one context.
+export function ownCan(actor: Actor, action: string, scope?: Scope) {
+	return actor.officeId
+		? sql<boolean>`(${can(actor, action, scope)} or (${verified(actor)} and ${permitted({ userId: actor.userId }, action, scope)}))`
+		: can(actor, action, scope);
+}
+
 // Queue handlers re-evaluate the stored actor and office at execution time.
 // Do not use this in HTTP handlers. They also need the exact verified session.
 // What a person queued for an office stops when they leave that office. Until

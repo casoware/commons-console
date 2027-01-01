@@ -1,25 +1,71 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { displayDay } from "#/features/ownership/model";
 import { shortAddress } from "#/features/properties/address";
 import { relationshipRole } from "#/features/properties/editor";
-import type { dueReviews } from "./access.functions";
+import type { DueDecisions as Due } from "./review.server";
+import { actAs } from "./selector";
 import { zonedFormat } from "./time";
 
-type Due = Awaited<ReturnType<typeof dueReviews>>;
 const row = "flex flex-wrap items-center justify-between gap-2 border-t py-3";
 const action =
 	"inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 hover:bg-muted";
 
+// Opens a screen, and switches to the personal account first when that is the
+// one with the right.
+function Open({
+	here,
+	property,
+	children,
+}: {
+	here: boolean;
+	// The property to open. Otherwise Offices and access.
+	property?: string;
+	children: string;
+}) {
+	const [failed, setFailed] = useState(false);
+	if (here)
+		return (
+			<Link
+				{...(property
+					? { to: "/app/properties", search: { property } }
+					: { to: "/app/access" })}
+				className={action}
+			>
+				{children}
+			</Link>
+		);
+	return (
+		<button
+			type="button"
+			className={action}
+			onClick={async () => {
+				setFailed(
+					!(await actAs(
+						null,
+						property ? `/app/properties?property=${property}` : "/app/access",
+					).catch(() => false)),
+				);
+			}}
+		>
+			{failed ? "Could not switch. Try again" : children}
+		</button>
+	);
+}
+
 // On the overview: terms, rights and relationships that outlasted the day
 // somebody expected them to end.
 export function DueDecisions({ due }: { due: Due }) {
-	const { seats, rights, homes } = due;
+	const { seats, rights, homes, here } = due;
 	if (!seats.length && !rights.length && !homes.length) return null;
+	const away =
+		!here && (seats.length || rights.length || homes.some((h) => !h.here));
 	return (
 		<section className="rounded-xl border-2 border-primary bg-card p-4 text-sm">
 			<h2 className="text-base font-semibold">Decisions due</h2>
 			<p className="mt-1 text-muted-foreground">
 				Nobody has lost access. It lasts until somebody decides.
+				{away && " These open in your personal account, which holds the right."}
 			</p>
 			<ul className="mt-2">
 				{seats.map((seat) => (
@@ -32,9 +78,7 @@ export function DueDecisions({ due }: { due: Due }) {
 							{seat.expectedEnd &&
 								zonedFormat(seat.zone).format(seat.expectedEnd)}
 						</span>
-						<Link to="/app/access" className={action}>
-							Extend, appoint or end
-						</Link>
+						<Open here={here}>Extend, appoint or end</Open>
 					</li>
 				))}
 				{rights.map((right) => (
@@ -43,9 +87,7 @@ export function DueDecisions({ due }: { due: Due }) {
 							<strong>{right.holder}</strong> · {right.count}{" "}
 							{right.count === 1 ? "right" : "rights"} to keep or end
 						</span>
-						<Link to="/app/access" className={action}>
-							Review
-						</Link>
+						<Open here={here}>Review</Open>
 					</li>
 				))}
 				{homes.map((home) => (
@@ -57,13 +99,9 @@ export function DueDecisions({ due }: { due: Due }) {
 							· {relationshipRole(home)} expected until{" "}
 							{displayDay(home.expectedEnd)}
 						</span>
-						<Link
-							to="/app/properties"
-							search={{ property: home.propertyId }}
-							className={action}
-						>
+						<Open here={home.here} property={home.propertyId}>
 							End or extend
-						</Link>
+						</Open>
 					</li>
 				))}
 			</ul>

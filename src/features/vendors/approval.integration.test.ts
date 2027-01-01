@@ -7,6 +7,7 @@ import * as s from "#/db/schema";
 import { type Actor, readActor } from "../access/access.server";
 import { applyPreset, previewPreset } from "../access/presets.server";
 import { associations } from "../migration/testing";
+import { waiting } from "../overview/overview.server";
 import { evidenceStore } from "./evidence.server";
 import { type Command, command } from "./input";
 import { changeVendor } from "./payables.server";
@@ -291,6 +292,13 @@ it("lets whoever manages access set a limit without the right to see vendors", (
 		expect(JSON.stringify(rest)).not.toMatch(/[1-9]|Maple|Roof/);
 		for (const officeId of seats)
 			await b.limit(officeId, 50000, false, administrator);
+		// The overview counts a bill for whoever can decide it.
+		for (const [who, bills, otherBills] of [
+			[await one.actor(), 0, 1],
+			[await two.actor(), 1, 0],
+			[administrator, 0, 0],
+		] as const)
+			expect(await waiting(db, who)).toMatchObject({ bills, otherBills });
 		await b.approve(id, await two.actor());
 		expect(await db.select().from(s.journalEntries)).toHaveLength(1);
 

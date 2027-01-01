@@ -24,7 +24,7 @@ Nothing changes before the last step. If somebody changed the access of the offi
 
 ## Decisions due
 
-A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every administrator, in their **Personal account**. Administrators also get a notification and an email, and again every 30 days until somebody decides.
+A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every administrator. Somebody who acts for an office sees it there too, and the button opens it in their personal account. Administrators also get a notification and an email, and again every 30 days until somebody decides.
 
 | Choose | What happens |
 |---|---|

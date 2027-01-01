@@ -1,19 +1,23 @@
 import { IconChevronRight } from "@tabler/icons-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { dueReviews } from "#/features/access/access.functions";
 import { DueDecisions } from "#/features/access/due";
 import { navigationFor } from "#/features/navigation";
+import { overview } from "#/features/overview/overview.functions";
+import { WaitingWork } from "#/features/overview/waiting";
 
 export const Route = createFileRoute("/app/")({
-	loader: () => dueReviews(),
+	loader: () => overview(),
 	gcTime: 0,
 	preload: false,
 	component: Overview,
 });
 function Overview() {
 	const { access, administration } = Route.useRouteContext();
-	const due = Route.useLoaderData();
+	const { due, work } = Route.useLoaderData();
 	const groups = navigationFor(access, administration);
+	// Somebody with work here starts with what waits. Their menu names the
+	// screens. A resident has a few screens and starts with those.
+	const works = groups.some((group) => group.title === "Association");
 	const offices = access.choices.filter(
 		(o) => access.every || o.id === access.officeId,
 	);
@@ -28,7 +32,14 @@ function Overview() {
 				<h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
 			</header>
 			<DueDecisions due={due} />
-			{groups.map((group) => (
+			{works && (
+				<WaitingWork
+					work={work}
+					office={!!access.officeId}
+					treasurer={access.actions.includes("accounting.view")}
+				/>
+			)}
+			{(works ? [] : groups).map((group) => (
 				<section key={group.title}>
 					<h2 className="mb-2 text-sm font-semibold">{group.title}</h2>
 					<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

@@ -32,7 +32,7 @@ A journal by fund, with budgets, bank reconciliation, reports and period close.
 ![Bank lines of a statement being decided: one with a suggested match to accept, record or set aside, two already explained including a recorded bank fee, and one set aside with its reason](../images/statement-lines.png)
 
 1. **Reconcile**: pick the register, enter the statement’s dates and balances, and add the bank’s PDF if you have it. Decide every bank line, and complete when the differences are zero. A month without transactions works the same way.
-2. **Treasurer review**: work through the open exceptions.
+2. **Treasurer review**, which Accounting opens on: work through the open exceptions.
 3. **Reports**: run the statements for a date range and fund, and download PDF or CSV.
 4. **Close and archive**: preview, review and lock the period with its board packet. A separate member summary can be approved and published to households.
 

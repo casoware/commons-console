@@ -12,7 +12,13 @@ import {
 import { defineJob } from "#/integrations/jobs/types";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { type Database, today, zone } from "../properties/access.server";
-import { type Actor, can, enrolled, inForce } from "./access-sql.server";
+import {
+	type Actor,
+	can,
+	enrolled,
+	inForce,
+	ownCan,
+} from "./access-sql.server";
 
 // Nothing here ends access. It finds what somebody has to decide about.
 export const termDue = sql<boolean>`(${terms.revokedAt} is null and ${terms.endsAt} is null and coalesce(${terms.expectedEnd}<=statement_timestamp(),false))`;
@@ -23,9 +29,12 @@ export const grantDue = sql<boolean>`(${grants.revokedAt} is null and ${grants.e
  and coalesce(${grants.role}<>'board' or ${grants.expectedEnd}<=statement_timestamp(),false) and ${grants.expectedEnd} is not null)`;
 export const linkDue = sql<boolean>`(${links.endsOn} is null and coalesce(${links.expectedEnd}<=${today},false))`;
 
-/** What waits for a decision of this person, for the overview. */
+/**
+ * What waits for a decision of this person, for the overview. Somebody who acts
+ * for an office also sees what they decide in their personal account.
+ */
 export async function dueDecisions(db: Database, a: Actor) {
-	const manage = can(a, "access.manage");
+	const manage = ownCan(a, "access.manage");
 	const seats = await db
 		.select({
 			id: terms.id,
@@ -51,6 +60,8 @@ export async function dueDecisions(db: Database, a: Actor) {
 		.groupBy(grants.officeId, grants.userId, offices.title, user.name)
 		.orderBy(sql`1`);
 	const property = { propertyId: links.propertyId };
+	const decides = (may: typeof can) =>
+		sql<boolean>`(${may(a, "properties.view", property)} and ${may(a, "properties.correct", property)})`;
 	const homes = await db
 		.select({
 			id: links.id,
@@ -59,19 +70,15 @@ export async function dueDecisions(db: Database, a: Actor) {
 			name: people.name,
 			role: links.role,
 			expectedEnd: links.expectedEnd,
+			here: decides(can),
 		})
 		.from(links)
 		.innerJoin(properties, eq(properties.id, links.propertyId))
 		.innerJoin(people, eq(people.id, links.personId))
-		.where(
-			and(
-				linkDue,
-				can(a, "properties.view", property),
-				can(a, "properties.correct", property),
-			),
-		)
+		.where(and(linkDue, decides(ownCan)))
 		.orderBy(asc(links.expectedEnd), asc(properties.streetAddress));
-	return { seats, rights, homes };
+	// Only a person can hold the right to manage access.
+	return { seats, rights, homes, here: !a.officeId };
 }
 export type DueDecisions = Awaited<ReturnType<typeof dueDecisions>>;
 

@@ -22,10 +22,23 @@ import { Reports } from "#/features/reports/view";
 
 export const Route = createFileRoute("/app/accounting")({
 	component: Accounting,
-	validateSearch: (params: Record<string, unknown>) => ({
+	validateSearch: (
+		params: Record<string, unknown>,
+	): {
+		entry?: string;
+		register?: string;
+		section?: keyof typeof sections;
+	} => ({
 		entry: typeof params.entry === "string" ? params.entry : undefined,
 		register: typeof params.register === "string" ? params.register : undefined,
-		review: params.review === 1,
+		// `review=1` is the address earlier links used.
+		section:
+			typeof params.section === "string" &&
+			Object.hasOwn(sections, params.section)
+				? (params.section as keyof typeof sections)
+				: params.review === 1
+					? ("review" as const)
+					: undefined,
 	}),
 });
 
@@ -52,14 +65,8 @@ const sections = {
 function Accounting() {
 	const { user, access } = Route.useRouteContext();
 	const search = Route.useSearch();
-	const [section, setSection] = useState<keyof typeof sections>(
-		search.entry
-			? "journal"
-			: search.register
-				? "registers"
-				: search.review
-					? "review"
-					: "account",
+	const [chosen, setSection] = useState<keyof typeof sections | undefined>(
+		search.entry ? "journal" : search.register ? "registers" : search.section,
 	);
 	const [entryId, setEntryId] = useState(search.entry ?? "");
 	const [busy, setBusy] = useState(false);
@@ -72,6 +79,9 @@ function Accounting() {
 		gcTime: 0,
 	});
 	const setup = query.data;
+	// The books open on what needs attention. Before there are accounts, on
+	// setting them up.
+	const section = chosen ?? (setup?.accounts.length ? "review" : "account");
 	const submit: Submit = async (event, operation) => {
 		event.preventDefault();
 		setError("");
