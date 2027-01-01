@@ -10,7 +10,8 @@ The register of homes and of the people and organizations connected to them, wit
 | Add and change records | `properties · correct` |
 | Invite residents | `properties · invite` |
 | Merge two records of one person | `properties · view`, and `properties · correct` or `access · manage` |
-| Approve or revoke access | `properties · approve` |
+| Decide who gets access to a home, or revoke access | `properties · view` and `approve` |
+| Decide about a change of contact details | `properties · view` and `correct`, for all properties |
 | Record a sale | `properties · view`, `correct`, `transfer` and `invite`, plus `accounting · view` |
 
 ## Add records
@@ -52,6 +53,27 @@ A merge is refused when both records have an account, or when both voted in the 
 
 On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. The **Delivery** tab lists homes without a primary recipient or an approved login. If a person has no mailing address, paper mail goes to their home and is marked **Home address**. An owner recorded as absentee needs a mailing address of their own. **Delivery issues** on a person records bounced email and returned mail.
 
+## Approve requests
+
+A person who claims an invitation waits for the board. So does a resident who asks to change their contact details. **Approvals**, in the menu under **People and homes**, lists everything you may decide, with the number beside it. The **Overview** says the same as **3 requests to approve** and opens the list in place.
+
+![Approvals: each request with who asks, the home by address, what they ask for and what the records say, with three of them chosen and Approve 3 and Refuse 3 above the list](../images/approvals.png)
+
+1. Read **What the records say**: as what and since when the roster lists the person, the other owners of the home, who sent the invitation, and how many documents are on file as evidence. For a change of contact details it shows the old and the new value.
+2. Press the name to decide one request. For several, tick them, or tick the first, hold Shift and tick the last.
+3. Press **Approve**, or **Refuse** with a reason. The person reads the reason.
+
+Each request is decided on its own. If one cannot be, the page says which and why, and the others are done. Every decision is in the audit trail with who made it.
+
+- Nobody decides their own request. It is listed under **Your own**, and another board member decides it. If nobody else may, ask the superuser to [give somebody the right](offices.md#let-an-office-approve-requests).
+- Approving gives [what a resident of that kind may see](residents.md), for that home only. Refusing gives nothing. To let the person ask again, send a new invitation.
+- A claim ends with its invitation. The day is shown when you open the request.
+- The person is told in the application, and by email unless they turned that off.
+
+**Who is told about a new request.** Everybody who may decide it gets a notice, in the application and by email, at most one per hour with all new requests in it. It names the home and whether the person is an owner or a tenant, never the person or their contact details. Each person can turn it off under **Account security**, and an Administrator can for several people at once under **Accounts**. It is called **Request about a home or its people to approve**.
+
+If you do not find **Approvals** in the menu, your office lacks the right. See [Let an office approve requests](offices.md#let-an-office-approve-requests).
+
 ## Record a sale
 
 Open the property and press **Ownership transfer**. Do this only after the sale is complete and you have checked the title. You choose the sellers, the buyers and the date, note what is still unsettled and confirm.
@@ -60,7 +82,6 @@ The transfer ends the sellers' access to that home, its recurring invoices and a
 
 ## Limits
 
-- A claimant cannot approve their own claim.
 - New owners cannot retrieve financial records from before the transfer.
 - A closing request, a payment or a contact change never moves title by itself.
 

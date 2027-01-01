@@ -88,6 +88,7 @@ A small board often gives every director the same broad rights. Know what the ap
 | Result certificate of a secret ballot | One person enters it, another confirms it |
 | Vendor bill | Whoever entered it does not approve it, unless a superuser allows that for an office or person under **Vendors → Authority** |
 | Reimbursement | Nobody decides their own |
+| Access to a home, change of contact details | Nobody decides their own |
 
 **Nothing separates posting from approving in Accounting.** Somebody who holds both rights can do both, and so can every director with a broad set. If your association wants two people there, give the rights to different offices and check that nobody holds both.
 
@@ -113,6 +114,16 @@ The examples for one officer keep posting and approving in Accounting apart. **B
 **To approve bills, an office also needs a limit.** No preset sets one. A superuser enters it under **Vendors → Authority**, and until then the bill says so.
 
 Under **Presets**, press **Edit**, **Copy**, **Delete** or **New preset**. A change does not touch an office that got the preset earlier. Apply it again to see the difference.
+
+## Let an office approve requests
+
+Claims of a home and changes of contact details wait under [Approvals](properties.md#approve-requests) for somebody with `properties · approve` and `properties · correct`, each together with `properties · view`. The presets **Board member** and **Secretary** hold them. An office you set up by hand may not.
+
+1. As **Superuser**, open **Offices and access**.
+2. In the **Officer and committee register**, press **Apply a preset** at the office, choose **Board member** and press **Review changes**. Nothing is taken away unless you tick that.
+3. Press **Apply to** with the name of the office.
+
+To add only these rights, use **Grant rights** below. At least two people need them, because nobody decides their own request. A superuser account does not hold them by itself: to stand in, grant them to that person by name.
 
 ## Grant or end single rights
 
