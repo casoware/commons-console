@@ -95,7 +95,7 @@ The automated tests use a simulated mail server. Run this once with each real ma
 
 ## Linked records
 
-Use **Linked records** in a thread or **Correspondence** on a property, person, vendor, payable, invoice, journal entry, submitted form, closing request or approved board meeting record. Choose a category and search by label or ID. Use the source record to log telephone and postal interactions, direction, contact, date and optional document evidence.
+Use **Linked records** in a thread or **Correspondence** on a property, person, vendor, payable, invoice, journal entry, submitted form, closing request, matter or approved board meeting record. A matter keeps calls and letters in its own log, so only email is linked there. Choose a category and search by label or ID. Use the source record to log telephone and postal interactions, direction, contact, date and optional document evidence.
 
 A reader needs `correspondence.view`, access to the record and, for email, current access to the specific mailbox. Recording or withdrawing an interaction additionally requires `correspondence.manage`. Linking or withdrawing a thread requires mailbox reply permission. Withdraw with a reason to retain a history. A link never copies an attachment or gives another party document access. Mail attachments stay with their message and open only with view access to its mailbox. The evidence of a logged call or letter opens with `correspondence.view` and the right to see its record. A submission requires its current reviewer, including mailbox authorization for a shared queue. A person visible through a property grant requires a current relationship on an authorized property.
 

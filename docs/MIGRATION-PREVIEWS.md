@@ -2,7 +2,7 @@
 
 Open **Migration** with association-wide migration.manage and properties.view in the same context. Only operators with both grants can see or download originals, row details and decisions. These grants cover every staged source, including financial originals. Limit them to named migration staff.
 
-The order that works: homes and people, the chart of accounts, open charges and balances, then history. Each file goes through the same steps: add it, choose the columns, rehearse, apply.
+The order that works: homes and people, the chart of accounts, open charges and balances, then history. Public records can come at any time after the homes. Each file goes through the same steps: add it, choose the columns, rehearse, apply.
 
 ## Add files
 
@@ -12,7 +12,7 @@ A table can contain up to 5,000 rows and 64 columns per sheet, 4,096 characters 
 
 ## Choose the columns
 
-Common headings are recognized, whatever their case and with spaces, hyphens or underscores. For each field, choose one of these:
+Common headings are recognized, whatever their case and with spaces, periods, hyphens or underscores. For each field, choose one of these:
 
 - a column
 - several columns combined, such as first and last name or street, city, state and ZIP
@@ -96,6 +96,29 @@ The payment is applied to the charges of its home: the invoice it names, else th
 The rehearsal shows the ledger row of each payment. It lists payments without one, and invoices that differ from the open amount of the source. For a payment that is not matched but applies to a charge, choose the account the ledger used for owner payments.
 
 Choose **Not in the ledger** only if the ledger does not hold the money. Each payment then posts to the debit and credit accounts you map. It does not reduce a charge.
+
+## Public records
+
+Files from an assessor, a recording office or a state register go through the same steps. Applying them needs `properties.correct`. They add no person, charge, access or vote. [Ownership and public records](guide/ownership.md) is the guide for the office that does this.
+
+| Type | One row is | Needed fields |
+| --- | --- | --- |
+| Assessment roll | One parcel in one year | Parcel number, owner, roll year |
+| Deeds and sales | One deed or sale | Buyer, a recording or closing date, and a parcel number, address or lot |
+| Recorded documents | One document, or one name on it | Document type, recording date |
+| State filings | One filing | Filing date, type |
+
+**Homes.** The parcel number decides, then the street address, then the lot. An assessment roll ties a parcel number to the home whose address it gives. A row that matches no home blocks the batch until somebody chooses the home, marks association land or leaves the row out. **Leave out every row that matches no home** does this for a file that covers a wider area, and the rehearsal counts those rows.
+
+**One transfer, several sources.** Two rows are the same transfer if they give the same reference, whether a file calls it an instrument number or a book and page. Without a shared reference they need the same home, a buyer in common and close dates: the same date within 7 days, or a recording up to 120 days after the closing. If the references differ but everything else agrees, the row needs a decision. Every source row is kept with its file and row number. An index of deeds decides the recording date and the names, and a list of sales the closing date, contract date and price.
+
+**The next file.** A row that says nothing new is counted as already recorded. A row that differs is added as a newer source, and the rehearsal names the fields that changed. A new roll also says which owners and values changed since the earlier year. The register of recorded documents keeps its own values and points out the differences.
+
+**What a deed did** is suggested from the words in the file, the names and the price: a sale, into a trust, between relatives or co-owners, a correction, or another transfer. Change it for a row in the rehearsal, or later on the home.
+
+**Saved mappings** keep the columns by heading, the date order and the type of list under a name you choose. Loading one on a file without one of its headings asks for that field again.
+
+**Roster changes** are their own batch, applied from **Ownership**. They need `properties.correct` and `properties.transfer` too. Each ended or new relationship keeps the deed behind it. Ending an ownership does what a completed sale does: access to that home, billing contacts and automatic payments end. Undoing the batch restores the relationships and billing contacts, but not sign-in access or automatic payments.
 
 ## Rehearse and apply
 

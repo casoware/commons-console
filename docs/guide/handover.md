@@ -33,6 +33,8 @@ Start with homes and people, then accounts, then open charges and balances. To b
 
 If a charge is older than the ownership of the person it would bill, the rehearsal asks you to decide. A payment without a payer shows on its home. You can record the payer later, in **Billing** or on the property.
 
+Files from the assessor, the recording office and the state have their own types. See [Ownership and public records](ownership.md).
+
 You can undo the latest batch in **Import history** while nothing depends on it.
 
 When all balances are in, open **Declare the opening complete** and enter each balance from your statements. They must equal the ledger. Give the date of each bank statement. An older one needs your acceptance. After that no batch can post.
