@@ -330,9 +330,7 @@
         "organizations",
         "authorization",
         "feature-flags",
-        "invoice-ninja",
         "stripe",
-        "medusa",
         "ops-admin"
       ],
       "baselineRequirements": [
@@ -723,9 +721,7 @@
         "api-platform",
         "organizations",
         "jobs",
-        "invoice-ninja",
-        "stripe",
-        "medusa"
+        "stripe"
       ],
       "baselineRequirements": [
         "postgresql",
@@ -1263,48 +1259,6 @@
       "summary": "Database-backed release and targeting controls without a required SaaS provider."
     },
     {
-      "id": "invoice-ninja",
-      "displayName": "Invoice Ninja",
-      "kind": "business-integration",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [
-        "jobs",
-        "webhooks"
-      ],
-      "integratesWith": [
-        "organizations",
-        "audit-log",
-        "notifications"
-      ],
-      "baselineRequirements": [
-        "postgresql",
-        "drizzle",
-        "node-runtime"
-      ],
-      "externalRequirements": [
-        {
-          "name": "Invoice Ninja",
-          "required": true,
-          "description": "Invoice Ninja instance and API credentials."
-        }
-      ],
-      "summary": "Durable Invoice Ninja synchronization and webhook integration.",
-      "documentationPath": "capabilities/invoice-ninja/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "invoice-ninja",
-        "sourceDirectory": "capabilities/invoice-ninja/.add-on",
-        "manifestPath": "capabilities/invoice-ninja/.add-on/info.json",
-        "distributablePath": "capabilities/invoice-ninja/add-on.json",
-        "cleanInstallFixture": "capabilities/invoice-ninja/test/clean-install.json",
-        "dependsOn": [
-          "postgres-jobs",
-          "webhooks"
-        ],
-        "conflictsWith": []
-      }
-    },
-    {
       "id": "stripe",
       "displayName": "Stripe",
       "kind": "business-integration",
@@ -1379,78 +1333,6 @@
         "conflictsWith": []
       },
       "summary": "Hosted one-time Checkout and scoped durable reconciliation."
-    },
-    {
-      "id": "medusa",
-      "displayName": "Medusa",
-      "kind": "business-integration",
-      "status": "done",
-      "defaultInstalled": false,
-      "requires": [
-        "jobs",
-        "webhooks"
-      ],
-      "integratesWith": [
-        "object-storage",
-        "organizations",
-        "search"
-      ],
-      "baselineRequirements": [
-        "postgresql",
-        "drizzle",
-        "node-runtime"
-      ],
-      "externalRequirements": [
-        {
-          "name": "Medusa",
-          "required": true,
-          "description": "Medusa commerce backend and credentials."
-        }
-      ],
-      "summary": "Medusa commerce synchronization using reliable background and webhook processing.",
-      "scripts": [
-        "medusa:unit",
-        "medusa:smoke",
-        "medusa:compat"
-      ],
-      "environmentVariables": [
-        {
-          "name": "MEDUSA_BASE_URL",
-          "description": "Optional Medusa HTTPS origin resolved only on explicit use.",
-          "required": false
-        },
-        {
-          "name": "MEDUSA_SECRET_API_KEY",
-          "description": "Private lazy server configuration; never queued.",
-          "required": false
-        },
-        {
-          "name": "MEDUSA_BRIDGE_WEBHOOK_SECRET",
-          "description": "Private lazy server configuration; never queued.",
-          "required": false
-        },
-        {
-          "name": "MEDUSA_BRIDGE_WEBHOOK_SECRET_PREVIOUS",
-          "description": "Private lazy server configuration; never queued.",
-          "required": false
-        }
-      ],
-      "migrations": [
-        "bun run db:migrate"
-      ],
-      "documentationPath": "capabilities/medusa/CAPABILITY.md",
-      "tanstackAddOn": {
-        "addOnId": "medusa",
-        "sourceDirectory": "capabilities/medusa/.add-on",
-        "manifestPath": "capabilities/medusa/.add-on/info.json",
-        "distributablePath": "capabilities/medusa/add-on.json",
-        "cleanInstallFixture": "capabilities/medusa/test/clean-install.json",
-        "dependsOn": [
-          "postgres-jobs",
-          "webhooks"
-        ],
-        "conflictsWith": []
-      }
     },
     {
       "id": "ops-admin",
