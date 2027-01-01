@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { type Column, Listing } from "#/components/listing";
 import { parseAmount } from "../accounting/journal";
 import { Destination } from "../forms/destination";
 import { FieldEditor } from "../forms/editor";
@@ -36,6 +37,15 @@ function status(row: RecordVersion) {
 	return row.reviewedAt ? "Reviewed" : "Draft";
 }
 
+const rowId = (row: RecordVersion) => row.id;
+const columns: Column<RecordVersion>[] = [
+	{ title: "Title", value: (r) => r.title, opens: true },
+	{ title: "Section", value: (r) => sections[r.section], wide: true },
+	{ title: "Audience", value: (r) => audiences[r.audience], wide: true },
+	{ title: "State", value: status },
+	{ title: "Version", value: (r) => r.revision, amount: true, wide: true },
+	{ title: "Author", value: (r) => r.author, wide: true },
+];
 export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 	const client = useQueryClient();
 	const [templateKey, setTemplateKey] = useState("");
@@ -83,10 +93,7 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 		);
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-			<header className="flex flex-wrap items-center justify-between gap-3">
-				<h2 className={heading}>
-					{forms ? "Form editor" : "Posts and alerts"}
-				</h2>
+			<div className="flex flex-wrap items-center gap-3">
 				<button
 					className={primary}
 					type="button"
@@ -97,9 +104,9 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 				>
 					{forms ? "New form" : "New post"}
 				</button>
-			</header>
+			</div>
 			{forms && (
-				<details className={panel}>
+				<details className="space-y-2 text-sm">
 					<summary className="cursor-pointer font-medium">
 						Start from a template
 					</summary>
@@ -120,99 +127,107 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 					</div>
 				</details>
 			)}
-			{rows.length === 0 && (
-				<p className={panel}>{forms ? "No forms yet." : "No posts yet."}</p>
-			)}
-			{rows.map((row) => {
-				const latest = !rows.some(
-					(r) => r.familyId === row.familyId && r.revision > row.revision,
-				);
-				return (
-					<article key={row.id} className={panel}>
-						<div className="flex flex-wrap justify-between gap-2 font-medium">
-							<span>
-								{sections[row.section]} · {audiences[row.audience]}
-							</span>
-							<span>
-								{status(row)} · Version {row.revision}
-							</span>
-						</div>
-						<h3 className="text-lg font-semibold">{row.title}</h3>
-						<p>
-							Author · {row.author}
-							{row.startsAt &&
-								` · Opens ${row.startsAt.toLocaleString("en-US")}`}
-							{row.endsAt && ` · Closes ${row.endsAt.toLocaleString("en-US")}`}
-						</p>
-						<details>
-							<summary className="cursor-pointer font-medium">
-								Preview and review
-							</summary>
-							<div className="my-3 space-y-2 rounded-lg border p-3">
-								<Body text={row.body} />
-								<FeeText {...row} />
-								{row.email && <p>{row.email}</p>}
-								{row.fields.map((f) => (
-									<div key={f.id}>
-										<strong>{f.label}</strong> · {f.type}
-										{f.required && " · Required"}
-										{f.choices.length > 0 && <p>{f.choices.join(" · ")}</p>}
-										{f.when && (
-											<p>
-												When{" "}
-												{row.fields.find((x) => x.id === f.when?.field)?.label}{" "}
-												equals {f.when.equals}
-											</p>
-										)}
-									</div>
-								))}
+			<Listing
+				label={forms ? "Forms" : "Posts"}
+				rows={rows}
+				columns={columns}
+				id={rowId}
+				empty={forms ? "No forms yet." : "No posts yet."}
+				detail={(row) => {
+					const latest = !rows.some(
+						(r) => r.familyId === row.familyId && r.revision > row.revision,
+					);
+					return (
+						<article key={row.id} className={panel}>
+							<div className="flex flex-wrap justify-between gap-2 font-medium">
+								<span>
+									{sections[row.section]} · {audiences[row.audience]}
+								</span>
+								<span>
+									{status(row)} · Version {row.revision}
+								</span>
 							</div>
-							{!row.reviewedAt && !row.withdrawnAt && (
-								<button
-									type="button"
-									disabled={busy}
-									className={button}
-									onClick={() => change({ action: "review", id: row.id })}
-								>
-									Mark reviewed
-								</button>
-							)}
-						</details>
-						<div className="flex flex-wrap gap-2">
-							{latest && (
-								<button
-									className={button}
-									disabled={busy}
-									type="button"
-									onClick={() => setEditing(row)}
-								>
-									Edit as new draft
-								</button>
-							)}
-							{row.reviewedAt && !row.publishedAt && !row.withdrawnAt && (
-								<button
-									className={primary}
-									disabled={busy}
-									type="button"
-									onClick={() => change({ action: "publish", id: row.id })}
-								>
-									Publish version {row.revision}
-								</button>
-							)}
-							{!row.withdrawnAt && (
-								<button
-									className={button}
-									disabled={busy}
-									type="button"
-									onClick={() => change({ action: "withdraw", id: row.id })}
-								>
-									Withdraw
-								</button>
-							)}
-						</div>
-					</article>
-				);
-			})}
+							<h4 className="text-lg font-semibold">{row.title}</h4>
+							<p>
+								Author · {row.author}
+								{row.startsAt &&
+									` · Opens ${row.startsAt.toLocaleString("en-US")}`}
+								{row.endsAt &&
+									` · Closes ${row.endsAt.toLocaleString("en-US")}`}
+							</p>
+							<details>
+								<summary className="cursor-pointer font-medium">
+									Preview and review
+								</summary>
+								<div className="my-3 space-y-2 rounded-lg border p-3">
+									<Body text={row.body} />
+									<FeeText {...row} />
+									{row.email && <p>{row.email}</p>}
+									{row.fields.map((f) => (
+										<div key={f.id}>
+											<strong>{f.label}</strong> · {f.type}
+											{f.required && " · Required"}
+											{f.choices.length > 0 && <p>{f.choices.join(" · ")}</p>}
+											{f.when && (
+												<p>
+													When{" "}
+													{
+														row.fields.find((x) => x.id === f.when?.field)
+															?.label
+													}{" "}
+													equals {f.when.equals}
+												</p>
+											)}
+										</div>
+									))}
+								</div>
+								{!row.reviewedAt && !row.withdrawnAt && (
+									<button
+										type="button"
+										disabled={busy}
+										className={button}
+										onClick={() => change({ action: "review", id: row.id })}
+									>
+										Mark reviewed
+									</button>
+								)}
+							</details>
+							<div className="flex flex-wrap gap-2">
+								{latest && (
+									<button
+										className={button}
+										disabled={busy}
+										type="button"
+										onClick={() => setEditing(row)}
+									>
+										Edit as new draft
+									</button>
+								)}
+								{row.reviewedAt && !row.publishedAt && !row.withdrawnAt && (
+									<button
+										className={primary}
+										disabled={busy}
+										type="button"
+										onClick={() => change({ action: "publish", id: row.id })}
+									>
+										Publish version {row.revision}
+									</button>
+								)}
+								{!row.withdrawnAt && (
+									<button
+										className={button}
+										disabled={busy}
+										type="button"
+										onClick={() => change({ action: "withdraw", id: row.id })}
+									>
+										Withdraw
+									</button>
+								)}
+							</div>
+						</article>
+					);
+				}}
+			/>
 		</section>
 	);
 }

@@ -7,14 +7,28 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import {
+	PageHeader,
+	Section,
+	SectionGroup,
+	SectionLink,
+} from "#/components/section";
+import { SplitView } from "#/components/split-view";
 import { input } from "#/features/accounting/style";
 import { type Kind, kinds } from "#/features/matters/input";
 import { loadMatter, loadMatters } from "#/features/matters/matters.functions";
 import { MatterPage, NewMatter, Rows } from "#/features/matters/view";
-import { card } from "#/features/ownership/view";
 
 export const Route = createFileRoute("/app/matters")({
-	validateSearch: z.object({ matter: z.uuid().optional() }),
+	staticData: { section: true },
+	validateSearch: z.object({
+		view: z.enum(["active", "closed"]).optional().catch(undefined),
+		kind: z
+			.enum(Object.keys(kinds) as [Kind, ...Kind[]])
+			.optional()
+			.catch(undefined),
+		matter: z.uuid().optional(),
+	}),
 	gcTime: 0,
 	preload: false,
 	component: MattersPage,
@@ -22,16 +36,15 @@ export const Route = createFileRoute("/app/matters")({
 function MattersPage() {
 	const { user, access } = Route.useRouteContext();
 	const record = useLocation({ select: (at) => at.state.record });
-	const { matter = record } = Route.useSearch();
+	const { matter: named, view = "active", kind } = Route.useSearch();
+	const matter = record ?? named;
 	const navigate = useNavigate();
 	const scope = user.id + access.officeId;
-	const [status, setStatus] = useState<"active" | "closed">("active");
-	const [kind, setKind] = useState<Kind | "">("");
 	const [search, setSearch] = useState("");
 	const list = useQuery({
-		queryKey: ["matters", scope, "list", status, kind, search],
-		queryFn: () =>
-			loadMatters({ data: { status, kind: kind || undefined, search } }),
+		// All kinds, so that the sidebar can count them.
+		queryKey: ["matters", scope, "list", view, search],
+		queryFn: () => loadMatters({ data: { status: view, search } }),
 		placeholderData: (previous) => previous,
 		retry: false,
 		gcTime: 0,
@@ -46,79 +59,99 @@ function MattersPage() {
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 	});
-	if (list.isError) return <p role="alert">Your office has no matters.</p>;
-	if (!list.data) return <p role="status">Loading matters…</p>;
-	const { rows, rights, offices } = list.data;
-	if (matter)
-		return (
-			<section className="grid min-w-0 gap-4 text-sm">
-				<Link to="/app/matters" className="justify-self-start underline">
-					All matters
-				</Link>
-				{one.isError && <p role="alert">You cannot open this matter.</p>}
-				{!one.data && !one.isError && <p role="status">Loading the matter…</p>}
-				{one.data && !one.isError && (
-					<MatterPage key={matter} matter={one.data} offices={offices} />
-				)}
-			</section>
-		);
+	const all = list.data?.rows ?? [];
+	const rows = all.filter((m) => !kind || m.kind === kind);
+	const body = list.isError ? (
+		<p role="alert">Your office has no matters.</p>
+	) : !list.data ? (
+		<p role="status">Loading matters…</p>
+	) : (
+		<div className="grid min-w-0 gap-3">
+			<input
+				type="search"
+				aria-label="Search matters"
+				placeholder="Search"
+				className={`${input} max-w-md`}
+				value={search}
+				maxLength={120}
+				onChange={(e) => setSearch(e.target.value)}
+			/>
+			<Rows rows={rows} search={{ view, kind }} current={matter} />
+		</div>
+	);
 	return (
-		<section className="grid min-w-0 gap-4 text-sm">
-			<h1 className="text-2xl font-semibold">Matters</h1>
-			{rights.manage && (
-				<details className={card}>
-					<summary className="cursor-pointer font-semibold">
-						Open a matter
-					</summary>
-					<div className="mt-3">
-						<NewMatter
-							offices={offices}
-							done={(id) =>
-								void navigate({ to: "/app/matters", search: { matter: id } })
-							}
-						/>
+		<Section
+			at={view}
+			counts={list.isPlaceholderData ? {} : { [view]: all.length }}
+			countLabel="matters"
+			flush={!!matter}
+			nav={
+				<SectionGroup title="Kind">
+					{[undefined, ...(Object.keys(kinds) as Kind[])].map((key) => (
+						<SectionLink
+							key={key ?? ""}
+							to="/app/matters"
+							search={{ view, kind: key }}
+							current={kind === key}
+							count={all.filter((m) => !key || m.kind === key).length}
+							countLabel="matters"
+						>
+							{key ? kinds[key] : "All kinds"}
+						</SectionLink>
+					))}
+				</SectionGroup>
+			}
+		>
+			{matter ? (
+				<SplitView open list={<div className="p-3 text-sm">{body}</div>}>
+					<div className="grid min-w-0 gap-4 px-4 py-5 text-sm md:px-6">
+						<Link
+							to="/app/matters"
+							search={{ view, kind }}
+							className="justify-self-start underline @3xl:hidden"
+						>
+							All matters
+						</Link>
+						{one.isError && <p role="alert">You cannot open this matter.</p>}
+						{!one.data && !one.isError && (
+							<p role="status">Loading the matter…</p>
+						)}
+						{one.data && !one.isError && (
+							<MatterPage
+								key={matter}
+								matter={one.data}
+								offices={list.data?.offices ?? []}
+							/>
+						)}
 					</div>
-				</details>
-			)}
-			<div className="grid min-w-0 gap-3 sm:grid-cols-3">
-				<label>
-					Search
-					<input
-						type="search"
-						className={input}
-						value={search}
-						maxLength={120}
-						onChange={(e) => setSearch(e.target.value)}
+				</SplitView>
+			) : (
+				<div className="grid min-w-0 gap-4 text-sm">
+					<PageHeader
+						title={view === "closed" ? "Closed matters" : "Matters"}
+						detail={kind && kinds[kind]}
 					/>
-				</label>
-				<label>
-					Kind
-					<select
-						className={input}
-						value={kind}
-						onChange={(e) => setKind(e.target.value as Kind | "")}
-					>
-						<option value="">All kinds</option>
-						{Object.entries(kinds).map(([id, label]) => (
-							<option key={id} value={id}>
-								{label}
-							</option>
-						))}
-					</select>
-				</label>
-				<label>
-					Status
-					<select
-						className={input}
-						value={status}
-						onChange={(e) => setStatus(e.target.value as typeof status)}
-					>
-						<option value="active">Open and waiting</option>
-						<option value="closed">Closed</option>
-					</select>
-				</label>
-			</div>
-			<Rows rows={rows} />
-		</section>
+					{list.data?.rights.manage && (
+						<details>
+							<summary className="cursor-pointer font-semibold">
+								Open a matter
+							</summary>
+							<div className="mt-3">
+								<NewMatter
+									offices={list.data.offices}
+									done={(id) =>
+										void navigate({
+											to: "/app/matters",
+											state: { record: id },
+										})
+									}
+								/>
+							</div>
+						</details>
+					)}
+					{body}
+				</div>
+			)}
+		</Section>
 	);
 }

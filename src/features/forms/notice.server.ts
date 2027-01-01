@@ -102,7 +102,7 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 		return { skipped: true };
 	}
 	const link = new URL(
-		row.userId ? "/app/forms" : "/follow-up",
+		row.userId ? "/app/forms?view=submissions" : "/follow-up",
 		env.APP_BASE_URL,
 	);
 	if (!row.userId) {
@@ -188,7 +188,7 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 		`A submission of “${row.title}” arrived.`,
 		`Reference ${claim.submissionId}`,
 		"Sign in to review it.",
-		new URL("/app/forms", env.APP_BASE_URL).href,
+		new URL("/app/forms?view=submissions", env.APP_BASE_URL).href,
 		sentBy(name, "you review the submissions of this form"),
 	].join("\n\n");
 	let accepted: Awaited<ReturnType<typeof deliver>> = false;

@@ -216,15 +216,29 @@ export function NewMatter({
 	);
 }
 
-export function Rows({ rows }: { rows: List["rows"] }) {
+export function Rows({
+	rows,
+	search = {},
+	current,
+}: {
+	rows: List["rows"];
+	// The list that stays beside the matter.
+	search?: { view?: "active" | "closed"; kind?: Kind };
+	current?: string;
+}) {
 	return (
 		<ul className="divide-y border-y [overflow-wrap:anywhere]">
 			{rows.map((m) => (
-				<li key={m.id} className="grid gap-1 py-3">
+				<li
+					key={m.id}
+					className={`grid gap-1 py-3 ${m.id === current ? "bg-muted px-2" : ""}`}
+				>
 					<p>
 						<Link
 							to="/app/matters"
-							search={{ matter: m.id }}
+							search={search}
+							state={{ record: m.id }}
+							aria-current={m.id === current ? "true" : undefined}
 							className="font-medium underline"
 						>
 							{m.title}

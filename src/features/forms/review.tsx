@@ -1,17 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { shortAddress } from "#/features/properties/address";
 import { recordedAddress } from "../properties/address";
-import {
-	Body,
-	button,
-	field,
-	heading,
-	panel,
-	primary,
-} from "../site/published";
+import { Body, button, field, primary } from "../site/published";
 import { Destination } from "./destination";
 import { FeeText } from "./fee-editor";
 import { listRequests, readRequest, updateRequest } from "./forms.functions";
@@ -21,25 +15,68 @@ import type { ReviewChange } from "./review-input";
 
 type Row = Awaited<ReturnType<typeof listRequests>>[number];
 type Action = (data: ReviewChange) => Promise<void>;
-export function Requests({
-	scope,
-	userId,
-	initial,
-}: {
-	scope: string;
-	userId: string;
-	initial?: string;
-}) {
-	const [selected, setSelected] = useState(initial ?? "");
-	const [busy, setBusy] = useState(false);
-	const client = useQueryClient();
-	const query = useQuery({
+export const submissionStates = {
+	submitted: "Submitted",
+	requested: "Waiting for the sender",
+	answered: "Answered",
+	approved: "Approved",
+	denied: "Denied",
+};
+export type SubmissionState = keyof typeof submissionStates;
+const states = Object.keys(submissionStates) as SubmissionState[];
+/** What this account may see, as the server lists it. */
+export const useRequests = (scope: string) =>
+	useQuery({
 		queryKey: ["requests", scope],
 		queryFn: () => listRequests(),
 		gcTime: 0,
 		retry: false,
 	});
-	const rows = query.data ?? [];
+const rowId = (row: Row) => row.id;
+const homeOf = (row: Row) => (row.home ? shortAddress(row.home) : "");
+const columns: Column<Row>[] = [
+	{
+		title: "Received",
+		value: (r) => r.createdAt.getTime(),
+		show: (r) => r.createdAt.toLocaleDateString("en-US"),
+	},
+	{ title: "Form", value: (r) => r.title, opens: true },
+	{ title: "Home", value: homeOf, wide: true },
+	{ title: "From", value: (r) => r.sender ?? "", wide: true },
+	{
+		title: "State",
+		value: (r) => states.indexOf(r.status),
+		show: (r) => submissionStates[r.status],
+	},
+	{ title: "Due", value: (r) => r.dueOn ?? "", wide: true },
+	{
+		title: "Handled by",
+		value: (r) =>
+			r.handler?.name ?? (r.canAssign && !r.hasReviewer ? "Unassigned" : ""),
+		wide: true,
+	},
+];
+export function Requests({
+	scope,
+	userId,
+	initial,
+	state,
+	mine,
+}: {
+	scope: string;
+	userId: string;
+	initial?: string;
+	// Only those in this state, or only those this person handles.
+	state?: SubmissionState;
+	mine?: boolean;
+}) {
+	const [busy, setBusy] = useState(false);
+	const client = useQueryClient();
+	const query = useRequests(scope);
+	const rows = (query.data ?? []).filter(
+		(row) =>
+			(!state || row.status === state) && (!mine || row.handler?.id === userId),
+	);
 	async function apply(data: ReviewChange) {
 		setBusy(true);
 		try {
@@ -56,138 +93,131 @@ export function Requests({
 		}
 	}
 	if (query.isError) return <p role="alert">Submissions unavailable.</p>;
-	if (!rows.length) return null;
+	if (query.isPending) return <p role="status">Loading submissions…</p>;
 	return (
-		<section className={panel}>
-			<h2 className={heading}>Submissions</h2>
-			<ul className="divide-y">
-				{rows.map((row) => (
-					<li
-						className="min-w-0 space-y-3 py-3 [overflow-wrap:anywhere]"
-						key={row.id}
-					>
+		<Listing
+			key={`${state} ${mine}`}
+			label="Submissions"
+			rows={rows}
+			columns={columns}
+			id={rowId}
+			first={initial}
+			empty="No submissions here."
+			detail={(row) => (
+				<div
+					className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]"
+					key={row.id}
+				>
+					<div>
+						<h4 className="font-semibold">
+							{row.title} · {row.createdAt.toLocaleDateString("en-US")}
+						</h4>
+						<p className="text-muted-foreground">
+							{[
+								homeOf(row),
+								row.sender,
+								submissionStates[row.status],
+								row.dueOn && `Due ${row.dueOn}`,
+								row.canAssign && !row.hasReviewer && "Unassigned",
+								row.handler &&
+									`Handled by ${row.handler.id === userId ? "you" : row.handler.name}`,
+							]
+								.filter(Boolean)
+								.join(" · ")}
+						</p>
+					</div>
+					<fieldset disabled={busy} className="min-w-0 space-y-3">
 						<button
+							className={button}
 							type="button"
-							className="grid w-full gap-2 rounded-lg p-1 text-left hover:bg-muted sm:grid-cols-[1fr_auto]"
-							aria-expanded={selected === row.id}
-							onClick={() => setSelected(selected === row.id ? "" : row.id)}
+							onClick={() =>
+								navigator.clipboard.writeText(row.id).then(
+									() => toast.success("Copied"),
+									() => toast.error("Copy failed"),
+								)
+							}
 						>
-							<span>
-								<strong>{row.title}</strong> ·{" "}
-								{row.createdAt.toLocaleDateString("en-US")}
-								<span className="block text-xs text-muted-foreground">
-									{[row.home && shortAddress(row.home), row.sender]
-										.filter(Boolean)
-										.join(" · ")}
-								</span>
-							</span>
-							<span className="capitalize">
-								{row.status}
-								{row.dueOn && ` · Due ${row.dueOn}`}
-								{row.canAssign && !row.hasReviewer && " · Unassigned"}
-								{row.handler && (
-									<span className="block text-xs normal-case text-muted-foreground">
-										Handled by{" "}
-										{row.handler.id === userId ? "you" : row.handler.name}
-									</span>
-								)}
-							</span>
+							Copy reference
 						</button>
-						{selected === row.id && (
-							<fieldset disabled={busy} className="min-w-0 space-y-3">
-								<button
-									className={button}
-									type="button"
-									onClick={() =>
-										navigator.clipboard.writeText(row.id).then(
-											() => toast.success("Copied"),
-											() => toast.error("Copy failed"),
-										)
-									}
+						{row.delivery && <p>Receipt delivery · {row.delivery}</p>}
+						{row.canAssign &&
+							row.status !== "approved" &&
+							row.status !== "denied" && (
+								<form
+									key={row.version}
+									className="flex flex-wrap items-end gap-2"
+									onSubmit={(event) => {
+										event.preventDefault();
+										const form = new FormData(event.currentTarget);
+										apply({
+											action: "assign",
+											id: row.id,
+											version: row.version,
+											route: String(form.get("route") ?? ""),
+											dueOn: String(form.get("dueOn") ?? ""),
+										});
+									}}
 								>
-									Copy reference
-								</button>
-								{row.delivery && <p>Receipt delivery · {row.delivery}</p>}
-								{row.canAssign &&
-									row.status !== "approved" &&
-									row.status !== "denied" && (
-										<form
-											key={row.version}
-											className="flex flex-wrap items-end gap-2"
-											onSubmit={(event) => {
-												event.preventDefault();
-												const form = new FormData(event.currentTarget);
-												apply({
-													action: "assign",
-													id: row.id,
-													version: row.version,
-													route: String(form.get("route") ?? ""),
-													dueOn: String(form.get("dueOn") ?? ""),
-												});
-											}}
-										>
-											<Destination assign selected={row.route ?? ""} />
-											<label>
-												Due date
-												<input
-													type="date"
-													name="dueOn"
-													className={field}
-													defaultValue={row.dueOn ?? ""}
-												/>
-											</label>
-											<button type="submit" className={button}>
-												Assign
-											</button>
-										</form>
-									)}
-								{row.canTake && (
-									<div className="flex flex-wrap gap-2">
-										{row.handler?.id !== userId && (
-											<button
-												type="button"
-												className={button}
-												onClick={() =>
-													apply({
-														action: "take",
-														id: row.id,
-														version: row.version,
-														handler: row.handler?.id ?? "",
-													})
-												}
-											>
-												{row.handler
-													? `Take over from ${row.handler.name}`
-													: "I will handle this"}
-											</button>
-										)}
-										{row.handler?.id === userId && (
-											<button
-												type="button"
-												className={button}
-												onClick={() =>
-													apply({
-														action: "release",
-														id: row.id,
-														version: row.version,
-														handler: userId,
-													})
-												}
-											>
-												Hand it back
-											</button>
-										)}
-									</div>
+									<Destination assign selected={row.route ?? ""} />
+									<label>
+										Due date
+										<input
+											type="date"
+											name="dueOn"
+											className={field}
+											defaultValue={row.dueOn ?? ""}
+										/>
+									</label>
+									<button type="submit" className={button}>
+										Assign
+									</button>
+								</form>
+							)}
+						{row.canTake && (
+							<div className="flex flex-wrap gap-2">
+								{row.handler?.id !== userId && (
+									<button
+										type="button"
+										className={button}
+										onClick={() =>
+											apply({
+												action: "take",
+												id: row.id,
+												version: row.version,
+												handler: row.handler?.id ?? "",
+											})
+										}
+									>
+										{row.handler
+											? `Take over from ${row.handler.name}`
+											: "I will handle this"}
+									</button>
 								)}
-								{row.canRead && (
-									<Submission row={row} scope={scope} apply={apply} />
+								{row.handler?.id === userId && (
+									<button
+										type="button"
+										className={button}
+										onClick={() =>
+											apply({
+												action: "release",
+												id: row.id,
+												version: row.version,
+												handler: userId,
+											})
+										}
+									>
+										Hand it back
+									</button>
 								)}
-							</fieldset>
+							</div>
 						)}
-					</li>
-				))}
-			</ul>
-		</section>
+						{row.canRead && (
+							<Submission row={row} scope={scope} apply={apply} />
+						)}
+					</fieldset>
+				</div>
+			)}
+		/>
 	);
 }
 function Submission({

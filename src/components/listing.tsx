@@ -15,6 +15,9 @@ import {
 const step =
 	"min-h-9 rounded-lg border px-3 py-1.5 font-medium hover:bg-muted disabled:opacity-50";
 
+// A date stays in one piece, even where names wrap.
+const day = /^\d{4}-\d\d-\d\d$/;
+
 /** One column: what it sorts by, and what it shows when that differs. */
 export type Column<T> = {
 	title: string;
@@ -162,7 +165,7 @@ export function Listing<T>({
 							</button>
 						) : (
 							<span
-								className={`${column.wide ? "wide" : ""} ${column.amount ? "amount tabular-nums" : ""}`}
+								className={`${column.wide ? "wide" : ""} ${column.amount ? "amount tabular-nums" : ""} ${day.test(String(content)) ? "whitespace-nowrap" : ""}`}
 							>
 								{content}
 							</span>

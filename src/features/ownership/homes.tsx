@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
 import { button, input } from "../accounting/style";
 import { finder } from "../properties/address";
 import { displayDay, transferKinds } from "./model";
@@ -8,7 +9,17 @@ import { alertTag, card, dollars, small, tag } from "./view";
 
 export type Ownership = Awaited<ReturnType<typeof readOwnership>>;
 type Home = Ownership["homes"][number];
-const filters: Record<string, [string, (h: Home) => boolean]> = {
+export const homeFilters = [
+	"all",
+	"unclear",
+	"differs",
+	"changed",
+	"entity",
+	"elsewhere",
+	"silent",
+] as const;
+type Filter = (typeof homeFilters)[number];
+const filters: Record<Filter, [string, (h: Home) => boolean]> = {
 	all: ["All homes", () => true],
 	unclear: ["Order of deeds unclear", (h) => h.state === "unclear"],
 	differs: [
@@ -72,12 +83,11 @@ const lastOf = (h: Home) =>
 				.join(" · ")
 		: "";
 
-export function Homes({ data }: { data: Ownership }) {
-	const [filter, setFilter] = useState("all");
+export function Homes({ data, show }: { data: Ownership; show: Filter }) {
 	const [term, setTerm] = useState("");
 	const found = finder(term);
 	const shown = data.homes.filter(
-		(h) => filters[filter][1](h) && found(h.street, ...h.owners, ...h.roster),
+		(h) => filters[show][1](h) && found(h.street, ...h.owners, ...h.roster),
 	);
 	return (
 		<div className="grid min-w-0 gap-4">
@@ -96,23 +106,22 @@ export function Homes({ data }: { data: Ownership }) {
 					Download CSV
 				</a>
 			</div>
-			<fieldset className="flex min-w-0 flex-wrap gap-2">
-				<legend className="sr-only">Show</legend>
-				{Object.entries(filters).map(([key, [label, test]]) => (
-					<button
-						key={key}
-						type="button"
-						aria-pressed={filter === key}
-						className={`${button} ${filter === key ? "bg-muted" : ""}`}
-						onClick={() => setFilter(key)}
-					>
-						{label}{" "}
-						<span className="tabular-nums text-muted-foreground">
-							{data.homes.filter(test).length}
-						</span>
-					</button>
-				))}
-			</fieldset>
+			<SectionMore>
+				<SectionGroup title="Show">
+					{homeFilters.map((key) => (
+						<SectionLink
+							key={key}
+							to="/app/ownership"
+							search={{ tab: "homes", show: key }}
+							current={show === key}
+							count={data.homes.filter(filters[key][1]).length}
+							countLabel="homes"
+						>
+							{filters[key][0]}
+						</SectionLink>
+					))}
+				</SectionGroup>
+			</SectionMore>
 			<div className={`${card} lg:p-2`}>
 				<table className="w-full text-sm [overflow-wrap:anywhere]">
 					<thead className="hidden lg:table-header-group">

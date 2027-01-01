@@ -1,21 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { button, heading, panel } from "../site/published";
+import { button, panel } from "../site/published";
 import { doubts, keepDays } from "./abuse";
 import { decideQuarantine, listQuarantine } from "./forms.functions";
 
-/** Submissions that look like a robot sent them. Absent when there are none. */
+export const useQuarantine = (scope: string, enabled: boolean) =>
+	useQuery({
+		queryKey: ["quarantine", scope],
+		queryFn: () => listQuarantine(),
+		enabled,
+		gcTime: 0,
+		retry: false,
+	});
+/** Submissions that look like a robot sent them. */
 export function Quarantine({ scope }: { scope: string }) {
 	const client = useQueryClient();
 	const [busy, setBusy] = useState(false);
 	const [discarding, setDiscarding] = useState("");
-	const query = useQuery({
-		queryKey: ["quarantine", scope],
-		queryFn: () => listQuarantine(),
-		gcTime: 0,
-		retry: false,
-	});
+	const query = useQuarantine(scope, true);
 	async function decide(id: string, action: "release" | "discard") {
 		setBusy(true);
 		try {
@@ -38,12 +41,10 @@ export function Quarantine({ scope }: { scope: string }) {
 	}
 	if (query.isError)
 		return <p role="alert">Submissions to check are unavailable.</p>;
-	if (!query.data?.length) return null;
+	if (query.isPending) return <p role="status">Loading…</p>;
+	if (!query.data.length) return <p>Nothing is set aside.</p>;
 	return (
-		<section className={panel} aria-labelledby="quarantine-heading">
-			<h2 id="quarantine-heading" className={heading}>
-				Submissions to check
-			</h2>
+		<section className={panel}>
 			<p className="text-sm text-muted-foreground">
 				These may come from a robot. Nobody was told about them, and the sender
 				got no receipt. They are removed after {keepDays} days.
@@ -57,9 +58,18 @@ export function Quarantine({ scope }: { scope: string }) {
 						<div>
 							<strong>{row.title}</strong> ·{" "}
 							{row.createdAt.toLocaleString("en-US")}
-							<span className="block text-xs text-muted-foreground">
-								{row.id}
-							</span>
+							<button
+								type="button"
+								className="block text-xs underline"
+								onClick={() =>
+									navigator.clipboard.writeText(row.id).then(
+										() => toast.success("Copied"),
+										() => toast.error("Copy failed"),
+									)
+								}
+							>
+								Copy reference
+							</button>
 						</div>
 						<ul className="list-disc pl-5 text-sm">
 							{row.reasons.map((reason) => (

@@ -40,7 +40,12 @@ export function WaitingWork({
 	if (w.forms)
 		rows.push([
 			"forms",
-			<Link to="/app/forms" className={line} key="forms">
+			<Link
+				to="/app/forms"
+				search={{ view: "submissions" }}
+				className={line}
+				key="forms"
+			>
 				{inside(
 					w.forms,
 					many(
