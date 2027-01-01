@@ -16,7 +16,7 @@ The calendar, agendas, minutes, annual tasks, notices and recorded votes.
 ## Hold a meeting
 
 1. Open **Meetings**, enter the time, place, audience and agenda, and schedule it.
-2. Approve the calendar entry. A changed schedule goes back to draft.
+2. Approve the calendar entry. A changed schedule goes back to draft. The date, time, type and audience are locked while a vote is open.
 3. Check people in, record disclosures, recusals and resolutions.
 4. Approve the minutes to release them with the resolutions.
 

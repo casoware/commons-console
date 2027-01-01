@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { local } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
 import { type Input, input } from "./model";
 import { currentVotes, updateVote, type votingDesk } from "./voting.functions";
@@ -67,7 +68,8 @@ export function Save({
 					const saved = await updateVote({ data });
 					if (!saved.ok) {
 						setError(
-							"Check eligibility, authority, deadline and current status. Refresh to see changes.",
+							saved.message ??
+								"Check eligibility, authority, deadline and current status. Refresh to see changes.",
 						);
 						return;
 					}
@@ -75,7 +77,7 @@ export function Save({
 					form.reset();
 					done?.();
 					await Promise.all(
-						["votes", "open-votes"].map((key) =>
+						["votes", "open-votes", "events"].map((key) =>
 							client.invalidateQueries({ queryKey: [key] }),
 						),
 					);
@@ -114,6 +116,20 @@ export function Note({
 		<label className="min-w-0 grow">
 			{label}
 			<textarea required name={name} className={field} maxLength={500} />
+		</label>
+	);
+}
+export function Received({ label }: { label: string }) {
+	return (
+		<label>
+			{label}
+			<input
+				type="datetime-local"
+				name="receivedAt"
+				required
+				defaultValue={local(new Date())}
+				className={field}
+			/>
 		</label>
 	);
 }

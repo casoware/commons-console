@@ -11,7 +11,7 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { user } from "#/db/schema";
+import { documentVersions, user } from "#/db/schema";
 import { meetings } from "../meetings/schema";
 import {
 	people,
@@ -115,9 +115,14 @@ export const proxies = pgTable(
 	{
 		id: id(),
 		seatId: seat(),
-		delegateId: uuid("delegate_id")
+		grantorId: uuid("grantor_id")
 			.notNull()
-			.references(() => votingDelegates.id),
+			.references(() => votingAuthorities.id),
+		delegateId: uuid("delegate_id").references(() => votingDelegates.id),
+		// A paper proxy names its holder, who may have no account.
+		holderName: text("holder_name"),
+		receivedAt: date("received_at"),
+		evidenceId: uuid("evidence_id").references(() => documentVersions.id),
 		acceptedAt: date("accepted_at"),
 		verifiedAt: date("verified_at"),
 		verifiedBy: who("verified_by"),
@@ -129,6 +134,10 @@ export const proxies = pgTable(
 		uniqueIndex("current_proxy")
 			.on(t.seatId)
 			.where(sql`${t.revokedAt} is null`),
+		check(
+			"proxy_holder",
+			sql`num_nonnulls(${t.delegateId},${t.holderName})>0 and (${t.holderName} is null)=(${t.receivedAt} is null)`,
+		),
 	],
 );
 export const votingCheckins = pgTable("vote_checkin", {
@@ -136,13 +145,32 @@ export const votingCheckins = pgTable("vote_checkin", {
 	authorityId: uuid("authority_id").notNull(),
 	...by(),
 });
-export const votingParticipation = pgTable("vote_participation", {
-	id: id(),
-	seatId: seat().unique(),
-	authorityId: uuid("authority_id").notNull(),
-	channel: text("channel").notNull(),
-	...by(),
-});
+// One current exercise per entitlement across every channel. A voided entry
+// keeps its choices and reason and frees the entitlement for one correct entry.
+export const votingParticipation = pgTable(
+	"vote_participation",
+	{
+		id: id(),
+		seatId: seat(),
+		authorityId: uuid("authority_id").notNull(),
+		channel: text("channel").notNull(),
+		receivedAt: date("received_at"),
+		voidedAt: date("voided_at"),
+		voidedBy: who("voided_by"),
+		voidReason: text("void_reason"),
+		...by(),
+	},
+	(t) => [
+		uniqueIndex("vote_exercise_once")
+			.on(t.seatId)
+			.where(sql`${t.voidedAt} is null`),
+		index("vote_participation_seat").on(t.seatId),
+		check(
+			"vote_entry_void",
+			sql`num_nonnulls(${t.voidedAt},${t.voidedBy},${t.voidReason}) in (0,3) and (${t.voidedAt} is null or ${t.channel}<>'online')`,
+		),
+	],
+);
 // Recorded ballots only. Secret ballots must never use this schema.
 export const recordedVotes = pgTable("recorded_vote", {
 	participationId: uuid("participation_id")

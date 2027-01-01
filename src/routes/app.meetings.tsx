@@ -26,6 +26,8 @@ export const Route = createFileRoute("/app/meetings")({
 });
 type Row = Workspace["rows"][number];
 function Schedule({ data, row }: { data: Workspace; row?: Row }) {
+	// The server refuses these changes too. A vote may open after this page loads.
+	const voting = !!row?.openVotes;
 	return (
 		<details className="space-y-3">
 			<summary className="cursor-pointer font-semibold">
@@ -35,6 +37,24 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 				Times in {timezone()}. A new revision needs fresh approval and stops
 				notices linked to the previous schedule.
 			</p>
+			{voting && (
+				<p
+					className="rounded-lg border-l-4 border-l-amber-600 bg-muted p-3"
+					role="note"
+				>
+					A vote is open for this meeting. It stays open when you change the
+					title, place, remote link, reminder, file or agenda. The calendar
+					entry is hidden from members until it is approved again. The date,
+					time, meeting type and audience cannot change until the vote is closed
+					and locked or voided.
+				</p>
+			)}
+			{row && !voting && row.preparedVotes > 0 && (
+				<p className="rounded-lg bg-muted p-3" role="note">
+					A vote is being prepared for this meeting. If you change the date,
+					time, meeting type or audience, replace its draft before it can open.
+				</p>
+			)}
 			<Save
 				grid
 				label="Save schedule"
@@ -42,12 +62,12 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 					action: "schedule",
 					existing: row ? { id: row.id, revision: row.revision } : undefined,
 					title: v.title,
-					kind: v.kind as Row["kind"],
-					audience: v.audience as Row["audience"],
+					kind: voting ? row.kind : (v.kind as Row["kind"]),
+					audience: voting ? row.audience : (v.audience as Row["audience"]),
 					location: v.location,
 					remoteUrl: v.remoteUrl,
-					startsAt: time(v.startsAt),
-					endsAt: time(v.endsAt),
+					startsAt: voting ? row.startsAt.toISOString() : time(v.startsAt),
+					endsAt: voting ? row.endsAt.toISOString() : time(v.endsAt),
 					remindAt: time(v.remindAt),
 					agenda: v.agenda,
 					evidenceId: v.evidenceId,
@@ -64,7 +84,12 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 				</label>
 				<label>
 					Meeting type
-					<select name="kind" defaultValue={row?.kind} className={field}>
+					<select
+						name="kind"
+						defaultValue={row?.kind}
+						className={`${field} disabled:opacity-60`}
+						disabled={voting}
+					>
 						{["annual", "special", "board", "committee"].map((k) => (
 							<option key={k}>{k}</option>
 						))}
@@ -74,7 +99,8 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 					Audience
 					<select
 						name="audience"
-						className={field}
+						className={`${field} disabled:opacity-60`}
+						disabled={voting}
 						defaultValue={row?.audience}
 					>
 						{["board", "committee", "officer", "members", "public"].map((k) => (
@@ -107,8 +133,9 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 						type="datetime-local"
 						name="startsAt"
 						required
+						disabled={voting}
 						defaultValue={local(row?.startsAt)}
-						className={field}
+						className={`${field} disabled:opacity-60`}
 					/>
 				</label>
 				<label>
@@ -117,8 +144,9 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 						type="datetime-local"
 						name="endsAt"
 						required
+						disabled={voting}
 						defaultValue={local(row?.endsAt)}
-						className={field}
+						className={`${field} disabled:opacity-60`}
 					/>
 				</label>
 				<label>
@@ -230,11 +258,17 @@ function Meetings() {
 									event={() => ({ action: "approve", ...version })}
 								/>
 							)}
-							{manage && active && (
+							{manage && active && !row.openVotes && (
 								<Save
 									label="Cancel meeting"
 									event={() => ({ action: "cancel", ...version })}
 								/>
+							)}
+							{manage && active && row.openVotes > 0 && (
+								<p>
+									A vote is open. Close and lock it or void it before cancelling
+									this meeting.
+								</p>
 							)}
 						</div>
 						{row.approvedAt && (
@@ -242,7 +276,8 @@ function Meetings() {
 								<h2 className={heading}>Attendance · {attendees.length}</h2>
 								{attendees.map((t) => (
 									<p key={t.id}>
-										{t.name} · {t.method} · {t.createdAt.toLocaleTimeString()}
+										{t.name} {t.property && `· ${t.property}`} · {t.method} ·{" "}
+										{t.createdAt.toLocaleTimeString()}
 									</p>
 								))}
 								{manage && active && (

@@ -4,6 +4,7 @@ import {
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
 import { requireActor } from "../access/access.server";
+import { explanation } from "../meetings/meetings.server";
 import { change } from "./ballot.server";
 import { dashboard, summary } from "./dashboard.server";
 
@@ -13,5 +14,13 @@ function actor() {
 }
 export const read = async () => dashboard(db, await actor());
 export const upcoming = async () => summary(db, await actor());
-export const submit = async (input: unknown) =>
-	change(db, await actor(), input);
+export async function submit(input: unknown) {
+	try {
+		return {
+			ok: true as const,
+			id: (await change(db, await actor(), input)) ?? null,
+		};
+	} catch (error) {
+		return { ok: false as const, message: explanation(error) };
+	}
+}

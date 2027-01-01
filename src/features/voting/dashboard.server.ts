@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
-import { user } from "#/db/schema";
+import { documentVersions as files, user } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
+import { visibleVersion } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { meetings } from "../meetings/schema";
 import type { Database } from "../properties/access.server";
@@ -10,9 +11,11 @@ import {
 	mySeat,
 	owner,
 	proxyRight,
+	recordable,
 	registration,
 	right,
 	staff,
+	upcoming,
 	visible,
 	voter,
 } from "./rights.server";
@@ -46,6 +49,8 @@ export async function dashboard(db: Database, a: Actor) {
 			rules: v.rules,
 			revision: v.revision,
 			active: inWindow,
+			upcoming,
+			recordable,
 			certifiedAt: v.certifiedAt,
 			canProxy: proxyRight(a),
 		})
@@ -64,10 +69,21 @@ export async function dashboard(db: Database, a: Actor) {
 			receipt: sql<
 				string | null
 			>`case when ${used.createdBy}=${a.userId} then ${used.id} end`,
+			// Only the registrar sees how a ballot arrived, and only for entries
+			// made on somebody's behalf. Selections are never returned.
+			entryId: sql<
+				string | null
+			>`case when ${right(a, "register")} and ${used.channel}<>'online' then ${used.id} end`,
+			entryChannel: sql<
+				string | null
+			>`case when ${right(a, "register")} and ${used.channel}<>'online' then ${used.channel} end`,
+			receivedAt: sql<
+				string | null
+			>`case when ${right(a, "register")} then to_json(${used.receivedAt})#>>'{}' end`,
 		})
 		.from(s)
 		.innerJoin(v, eq(v.id, s.contestId))
-		.leftJoin(used, eq(used.seatId, s.id))
+		.leftJoin(used, and(eq(used.seatId, s.id), isNull(used.voidedAt)))
 		.leftJoin(checked, eq(checked.seatId, s.id))
 		.where(
 			or(
@@ -107,13 +123,23 @@ export async function dashboard(db: Database, a: Actor) {
 			seatId: p.seatId,
 			acceptedAt: p.acceptedAt,
 			verifiedAt: p.verifiedAt,
-			mine: sql<boolean>`${delegates.userId}=${a.userId}`,
-			granted: sql<boolean>`${p.createdBy}=${a.userId}`,
-			name: user.name,
+			mine: sql<boolean>`coalesce(${delegates.userId}=${a.userId},false)`,
+			granted: sql<boolean>`coalesce(${owner(a)},false)`,
+			grantorId: p.grantorId,
+			grantor: auth.name,
+			evidenceId: files.id,
+			evidenceName: files.name,
+			paper: sql<boolean>`${p.holderName} is not null`,
+			name: sql<string>`coalesce(${p.holderName},${user.name})`,
 		})
 		.from(p)
-		.innerJoin(delegates, eq(p.delegateId, delegates.id))
-		.innerJoin(user, eq(delegates.userId, user.id))
+		.innerJoin(auth, eq(auth.id, p.grantorId))
+		.leftJoin(delegates, eq(p.delegateId, delegates.id))
+		.leftJoin(user, eq(delegates.userId, user.id))
+		.leftJoin(
+			files,
+			and(eq(files.id, p.evidenceId), right(a, "register"), visibleVersion(a)),
+		)
 		.innerJoin(s, eq(s.id, p.seatId))
 		.innerJoin(v, eq(v.id, s.contestId))
 		.where(
@@ -125,6 +151,21 @@ export async function dashboard(db: Database, a: Actor) {
 				),
 			),
 		);
+	const volunteers = await db
+		.select({
+			id: delegates.id,
+			contestId: delegates.contestId,
+			name: user.name,
+		})
+		.from(delegates)
+		.innerJoin(user, eq(user.id, delegates.userId))
+		.where(right(a, "register"))
+		.orderBy(user.name);
+	const documents = await db
+		.select({ id: files.id, name: files.name, version: files.version })
+		.from(files)
+		.where(and(right(a, "register"), visibleVersion(a)))
+		.orderBy(desc(files.createdAt));
 	const archive = await db
 		.select({
 			id: history.id,
@@ -176,6 +217,8 @@ export async function dashboard(db: Database, a: Actor) {
 		actors,
 		codes,
 		proxies,
+		volunteers,
+		documents,
 		archive,
 		tally,
 		live,

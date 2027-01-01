@@ -17,6 +17,8 @@ import {
 	accessGrants as grants,
 	offices,
 	officeTerms,
+	properties,
+	votes,
 } from "#/db/schema";
 import {
 	type Actor,
@@ -30,7 +32,9 @@ import { visibleVersion } from "#/features/documents/publications.server";
 import {
 	canViewHome,
 	type Database,
+	denied,
 	ensure,
+	RegisterError,
 	zone,
 } from "#/features/properties/access.server";
 import { change, topics } from "./input";
@@ -56,6 +60,22 @@ export function readable(a: Actor | null) {
  or (${m.audience}='members' and ${grants.role} in ('owner','resident') and ${grants.propertyId} is not null and ${canViewHome(a, sql`${grants.propertyId}::uuid`)}))))`,
 		),
 	);
+}
+// A reason written for the person making the change. Anything else stays generic.
+export const explanation = (error: unknown) =>
+	error instanceof RegisterError && error.message !== denied
+		? error.message
+		: undefined;
+const voteBlocks =
+	"A vote is open for this meeting. Close and lock it or void it under Voting before changing the date, time, meeting type or audience, or cancelling.";
+// Call with the meeting row locked. Opening a vote waits for the same lock.
+async function ensureNoOpenVote(tx: Database, meetingId: string) {
+	const [open] = await tx
+		.select({ id: votes.id })
+		.from(votes)
+		.where(and(eq(votes.meetingId, meetingId), eq(votes.status, "open")))
+		.limit(1);
+	ensure(!open, voteBlocks);
 }
 const staff = (a: Actor) =>
 	or(can(a, "meetings.manage"), can(a, "meetings.approve"));
@@ -127,12 +147,29 @@ export async function workspace(db: Database, a: Actor) {
 			minutes: m.minutes,
 			recordRevision: m.recordRevision,
 			minutesApprovedAt: m.minutesApprovedAt,
+			// Name the tables. Drizzle leaves them out of single-table selections.
+			openVotes: sql<number>`(select count(*)::int from vote_contest c where c.meeting_id=meeting.id and c.status='open')`,
+			preparedVotes: sql<number>`(select count(*)::int from vote_contest c where c.meeting_id=meeting.id and c.status in ('draft','review') and c.meeting_revision>=meeting.terms_revision)`,
 			...evidence(a, m.evidenceId),
 		})
 		.from(m)
 		.where(staff(a))
 		.orderBy(desc(m.startsAt));
-	const attendees = await db.select().from(attendance).where(staff(a));
+	const attendees = await db
+		.select({
+			id: attendance.id,
+			meetingId: attendance.meetingId,
+			name: attendance.name,
+			method: attendance.method,
+			createdAt: attendance.createdAt,
+			property: sql<
+				string | null
+			>`${properties.lotId} || ' · ' || ${properties.streetAddress}`,
+		})
+		.from(attendance)
+		.leftJoin(properties, eq(properties.id, attendance.propertyId))
+		.where(staff(a))
+		.orderBy(asc(attendance.createdAt));
 	const decisions = await db.select().from(resolutions).where(staff(a));
 	const disclosures = await db.select().from(conflicts).where(staff(a));
 	const items = await db
@@ -256,11 +293,32 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				remindAt: x.remindAt || null,
 			};
 			if (existing) {
+				const [before] = await tx
+					.select()
+					.from(m)
+					.where(
+						and(
+							eq(m.id, existing.id),
+							eq(m.revision, existing.revision),
+							isNull(m.cancelledAt),
+							manage,
+						),
+					)
+					.for("update");
+				ensure(before);
+				const moved =
+					before.kind !== x.kind ||
+					before.audience !== x.audience ||
+					+before.startsAt !== +x.startsAt ||
+					+before.endsAt !== +x.endsAt;
+				if (moved) await ensureNoOpenVote(tx, before.id);
+				const revision = before.revision + 1;
 				const [saved] = await tx
 					.update(m)
 					.set({
 						...values,
-						revision: existing.revision + 1,
+						revision,
+						termsRevision: moved ? revision : before.termsRevision,
 						approvedAt: null,
 						approvedBy: null,
 						editedBy: createdBy,
@@ -300,6 +358,7 @@ export async function update(db: Database, a: Actor, input: unknown) {
 			return;
 		}
 		if (x.action === "cancel") {
+			await ensureNoOpenVote(tx, meetingId);
 			await tx
 				.update(m)
 				.set({ cancelledAt: new Date(), cancelledBy: createdBy })
