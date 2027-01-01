@@ -16,6 +16,7 @@ import {
 	canQueued,
 	type JobActor,
 	publicSiteEnabled,
+	under,
 } from "#/features/access/access-sql.server";
 import { readable, validateBody } from "#/features/meetings/meetings.server";
 import { meetings } from "#/features/meetings/schema";
@@ -309,7 +310,7 @@ export async function update(db: Database, a: Actor, input: unknown) {
 			.set({
 				approvedAt: new Date(),
 				approvedBy: createdBy,
-				officeId: a.officeId ?? null,
+				officeId: under(a, "announcements.publish").officeId ?? null,
 				ruleId: direct || notice.kind === "official" ? rule.id : null,
 			})
 			.where(and(eq(n.id, x.id), currentMeeting, sql`${n.expiresAt}>now()`))

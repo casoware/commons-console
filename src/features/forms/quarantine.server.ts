@@ -1,5 +1,5 @@
 import { and, desc, eq, lt, sql } from "drizzle-orm";
-import { type Actor, can } from "#/features/access/access-sql.server";
+import { type Actor, can, under } from "#/features/access/access-sql.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -17,12 +17,14 @@ import {
 	type Queue,
 	type Tx,
 } from "./notice.server";
+import { recipients } from "./routing.server";
 import {
 	formQuarantineFiles as files,
 	formQuarantine as q,
 	submissionFiles,
 	submissions,
 } from "./schema";
+import { receives } from "./visibility.server";
 
 type File = Omit<typeof files.$inferInsert, "quarantineId">;
 
@@ -62,11 +64,8 @@ export async function quarantine(
 
 // Whoever would receive the submission may read it. Whoever assigns submissions
 // may decide about it without reading the answers.
-const reads = (
-	actor: Actor,
-) => sql<boolean>`coalesce(${can(actor, "forms.review")} and (
- (${p.reviewerId}=${actor.userId} and ${!actor.officeId}) or
- (${p.mailboxId} is not null and ${can(actor, "mailbox.view", { mailboxId: p.mailboxId })})),false)`;
+const reads = (actor: Actor) =>
+	sql<boolean>`coalesce(${receives(actor, p)},false)`;
 const decides = (actor: Actor) =>
 	sql`(${reads(actor)} or ${can(actor, "forms.assign")})`;
 
@@ -118,8 +117,12 @@ export function createQuarantine(
 			const [row] = await tx
 				.select({
 					held: q,
-					reviewerId: p.reviewerId,
-					mailboxId: p.mailboxId,
+					route: {
+						reviewerId: p.reviewerId,
+						mailboxId: p.mailboxId,
+						routeOfficeId: p.routeOfficeId,
+						routeEveryone: p.routeEveryone,
+					},
 					notify: p.notify,
 				})
 				.from(q)
@@ -130,11 +133,7 @@ export function createQuarantine(
 			const attachments = await attached(tx, id);
 			if (action === "release") {
 				const { reasons: _, ...sent } = row.held;
-				await tx.insert(submissions).values({
-					...sent,
-					reviewerId: row.reviewerId,
-					mailboxId: row.mailboxId,
-				});
+				await tx.insert(submissions).values({ ...sent, ...row.route });
 				if (attachments.length)
 					await tx.insert(submissionFiles).values(
 						attachments.map(({ quarantineId, ...file }) => ({
@@ -149,14 +148,16 @@ export function createQuarantine(
 				action: `form.${action}`,
 				subject: createAuditSubject("submission", id),
 				metadata: {
-					officeId: actor.officeId ?? null,
+					officeId:
+						under(actor, ["forms.review", "forms.assign"]).officeId ?? null,
 					revisionId: row.held.revisionId,
 				},
 			});
 			if (action === "discard")
 				return attachments.map(({ storageKey }) => ({ key: storageKey }));
 			await queue(tx, id, 1);
-			if (row.notify.length) await alert(tx, id, row.notify);
+			const told = await recipients(tx, row.route, row.notify);
+			if (told.length) await alert(tx, id, told);
 			return [];
 		});
 		await remove(removed);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, or, type SQL, sql } from "drizzle-orm";
 import {
 	payableAuthority as authority,
 	bankAccounts,
@@ -14,10 +14,16 @@ import {
 	user,
 	vendors,
 } from "#/db/schema";
-import { type Actor, assigned } from "../access/access-sql.server";
+import { type Actor, assigned, under } from "../access/access-sql.server";
 import { releaseBankLines } from "../accounting/corrections.server";
-import { postEntry, reverseEntry } from "../accounting/journal.server";
+import {
+	postApproved,
+	postEntry,
+	reverseEntry,
+} from "../accounting/journal.server";
 import { resolvePostingSetup } from "../accounting/setup.server";
+import { approvalProblem } from "./approval";
+import { standing } from "./approval.server";
 import { contractChange } from "./contracts.server";
 import { directory } from "./directory.server";
 import { duplicates, store } from "./evidence.server";
@@ -30,9 +36,11 @@ import {
 	lock,
 	rights,
 	type Tx,
+	VendorError,
 } from "./rights.server";
 
 type Bill = typeof bills.$inferSelect;
+const noFacts = { claimed: false, conflict: false, prepared: false };
 const payable = (bill: Bill) =>
 	bill.state === "approved" || bill.state === "partial";
 const get = (tx: Tx, access: SQL<boolean>, id: string) =>
@@ -78,19 +86,19 @@ async function allowedReview(
 	bill: Bill,
 	scope: SQL<boolean>,
 ) {
-	ensure(
-		bill.state === "review" && bill.claimantId !== a.userId,
-		"A different reviewer is required.",
-	);
+	ensure(bill.state === "review", "This bill is not waiting for a decision.");
 	const [limit] = await tx
-		.select({ id: authority.grantId })
+		.select({ id: authority.grantId, officeId: grants.officeId })
 		.from(authority)
 		.innerJoin(grants, eq(grants.id, authority.grantId))
 		.where(
 			and(
 				scope,
 				eq(grants.action, "accounting.approve"),
+				isNull(grants.propertyId),
+				isNull(grants.mailboxId),
 				assigned(a),
+				sql`${bill.claimantId ?? null}::text is distinct from ${a.userId}::text`,
 				eq(authority.enabled, true),
 				or(isNull(authority.maximum), sql`${authority.maximum}>=${bill.cents}`),
 				or(
@@ -100,9 +108,24 @@ async function allowedReview(
 				sql`not exists(select 1 from ${conflicts} where ${conflicts.vendorId}=${bill.vendorId} and ${conflicts.userId}=${a.userId} and ${conflicts.resolvedAt} is null)`,
 			),
 		)
+		// The smallest limit that covers the bill is the one relied on.
+		.orderBy(sql`${authority.maximum} asc nulls last`, asc(authority.grantId))
+		.limit(1)
 		.for("share");
-	ensure(limit, "Check approval authority, amount limits and conflicts.");
-	return limit.id;
+	if (!limit) {
+		const own = await standing(tx, a, scope);
+		const [facts] = await own.facts(bill.id);
+		throw new VendorError(
+			approvalProblem(
+				{ cents: bill.cents, ...(facts ?? noFacts) },
+				own.limits,
+			) ?? "Check approval authority, amount limits and conflicts.",
+		);
+	}
+	return {
+		grant: limit.id,
+		a: a.seats && limit.officeId ? { ...a, officeId: limit.officeId } : a,
+	};
 }
 async function settle(tx: Tx, scope: SQL<boolean>, bill: Bill, cents: number) {
 	const next = bill.settled + cents;
@@ -123,13 +146,13 @@ async function settle(tx: Tx, scope: SQL<boolean>, bill: Bill, cents: number) {
 }
 async function approve(
 	tx: Tx,
-	a: Actor,
+	actor: Actor,
 	bill: Bill,
 	input: Extract<Command, { action: "approve" }>,
 	scope: SQL<boolean>,
 ) {
 	const { accountingDate } = input;
-	const grant = await allowedReview(tx, a, bill, scope);
+	const { grant, a } = await allowedReview(tx, actor, bill, scope);
 	const duplicate = (await duplicates(tx, a, scope)).some(
 		(match) => match.id === bill.id && match.likely,
 	);
@@ -171,7 +194,7 @@ async function approve(
 		fundId: bill.fundId,
 		cents: bill.cents,
 	};
-	const entry = await postEntry(tx, a, {
+	const entry = await postApproved(tx, a, {
 		sourceType: "payable",
 		sourceId: bill.id,
 		kind: "source",
@@ -469,15 +492,23 @@ export async function changeVendor(
 				return directory(tx, a, input);
 		}
 		const scope =
-			input.action === "approve"
-				? access.approve
+			input.action === "approve" || input.action === "review"
+				? access.review
 				: input.action === "pay"
 					? access.pay
-					: input.action === "review"
-						? access.review
-						: input.action === "void" || input.action === "voidPayment"
-							? access.correct
-							: access.draft;
+					: input.action === "void" || input.action === "voidPayment"
+						? access.correct
+						: access.draft;
+		a = under(
+			a,
+			input.action === "approve" || input.action === "review"
+				? "accounting.approve"
+				: input.action === "pay"
+					? "payables.pay"
+					: input.action === "void" || input.action === "voidPayment"
+						? "accounting.correct"
+						: "payables.draft",
+		);
 		await lock(tx, scope);
 		if (
 			input.action === "draft" ||
@@ -572,7 +603,7 @@ export async function changeVendor(
 		else {
 			let patch: Partial<Bill>;
 			if (input.action === "review") {
-				await allowedReview(tx, a, bill, scope);
+				({ a } = await allowedReview(tx, a, bill, scope));
 				patch = { state: input.decision };
 			} else if (input.action === "submit") {
 				ensure(bill.state === "draft");

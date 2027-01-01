@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, max, or, type SQL, sql } from "drizzle-orm";
 import { association, reconciliations, stripePayouts } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access-sql.server";
+import { type Actor, can, under } from "#/features/access/access-sql.server";
 import { plusDays } from "#/features/payments/model";
 import { suggest } from "#/features/reports/model";
 import { shareFee } from "./fees";
@@ -691,6 +691,7 @@ async function enter(
 // The association row serializes every change here with postings,
 // reconciliations and period close.
 export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
+	actor = under(actor, "accounting.correct");
 	const allowed = modify(actor);
 	const [settings] = await tx
 		.select({ id: association.singleton })

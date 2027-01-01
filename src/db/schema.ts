@@ -391,9 +391,9 @@ export const sessionOffice = pgTable(
 		sessionId: text("session_id")
 			.primaryKey()
 			.references(() => session.id, { onDelete: "cascade" }),
-		officeId: uuid("office_id")
-			.notNull()
-			.references(() => offices.id),
+		// The one office this session acts for. Empty for every office the person
+		// holds. Without a row it acts for the personal account.
+		officeId: uuid("office_id").references(() => offices.id),
 	},
 	(t) => [index("session_office_idx").on(t.officeId)],
 );
@@ -578,6 +578,7 @@ export * from "../features/operations/schema";
 export * from "../features/outbound/schema";
 export * from "../features/ownership/schema";
 export * from "../features/payments/schema";
+export * from "../features/properties/merge-schema";
 export * from "../features/properties/transfer-schema";
 export * from "../features/protection/schema";
 export * from "../features/reports/schema";

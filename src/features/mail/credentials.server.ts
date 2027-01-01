@@ -14,7 +14,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import type { Actor } from "../access/access.server";
+import { type Actor, under } from "../access/access.server";
 import { SyncFault } from "./faults.server";
 import { folder, line } from "./input";
 import { check, logMail, right } from "./rights.server";
@@ -115,7 +115,14 @@ export async function configureMail(
 				...(box.state === "unconfigured" ? { autoSync: true } : {}),
 			})
 			.where(eq(mailboxes.id, mailboxId));
-		if (by) await logMail(tx, by, "configure", mailboxId, "mailbox");
+		if (by)
+			await logMail(
+				tx,
+				under(by, "mailbox.manage", { mailboxId }),
+				"configure",
+				mailboxId,
+				"mailbox",
+			);
 		else
 			await appendAuditEvent(tx, {
 				actor: createAuditActor("system"),

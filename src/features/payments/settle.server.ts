@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { bankAccounts, bankTransactions, invoices } from "#/db/schema";
-import type { Actor } from "../access/access-sql.server";
+import { type Actor, under } from "../access/access-sql.server";
 import type { LineInput } from "../accounting/journal";
 import { postEntry } from "../accounting/journal.server";
 import { openBankLine } from "../accounting/statement-book.server";
@@ -386,6 +386,7 @@ export async function matchPayout(
 	id: string,
 	bankLineId: string,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	const { today } = await lockBilling(tx, allowed);
 	const [payout] = await tx

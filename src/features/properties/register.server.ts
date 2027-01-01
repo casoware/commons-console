@@ -11,7 +11,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { documentVersions } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
+import { type Actor, can, under } from "#/features/access/access.server";
 import { linkDue } from "#/features/access/review.server";
 import {
 	attachable,
@@ -34,6 +34,7 @@ import { sortHomes } from "./address";
 import { delivery } from "./households.server";
 import { rosterInput } from "./input";
 import { inOrder, overlaps, start } from "./interval";
+import { mayMerge } from "./merge.server";
 import { keepPreferences } from "./preferences.server";
 import {
 	propertyRelationships as links,
@@ -141,6 +142,7 @@ export function createRegister(db: Database) {
 				all: can(actor, "properties.view"),
 				today: sql<string>`to_char(${today},'YYYY-MM-DD')`,
 				correct: can(actor, "properties.correct"),
+				merge: mayMerge(actor),
 			})
 			.from(sql`(values(1)) as scope`);
 		const lots = await db
@@ -250,6 +252,7 @@ export function createRegister(db: Database) {
 			history,
 			evidence,
 			manageAll: grants.all && grants.correct,
+			canMerge: grants.merge,
 			today: grants.today,
 		};
 	}
@@ -265,6 +268,7 @@ export function createRegister(db: Database) {
 		try {
 			return await db.transaction(async (tx) => {
 				const propertyId = "propertyId" in input ? input.propertyId : undefined;
+				const acting = under(actor, "properties.correct", { propertyId });
 				if (propertyId) {
 					const [lot] = await tx
 						.select({ id: properties.id })
@@ -298,7 +302,7 @@ export function createRegister(db: Database) {
 						subject: createAuditSubject(subject, id),
 						outcome: "success",
 						metadata: {
-							officeId: actor.officeId ?? null,
+							officeId: acting.officeId ?? null,
 							propertyId: propertyId ?? null,
 							...details,
 						},

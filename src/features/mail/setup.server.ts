@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { mailboxes } from "#/db/schema";
-import type { Actor } from "../access/access.server";
+import { type Actor, under } from "../access/access.server";
 import {
 	type Credentials,
 	configureMail,
@@ -130,7 +130,13 @@ export async function testSetup(
 	await requireManager(database, a, input.mailboxId);
 	const { value, error } = await complete(database, input);
 	if (!value) return { ok: false, message: error, checks: [] };
-	await logMail(database, a, "test", input.mailboxId, "mailbox");
+	await logMail(
+		database,
+		under(a, "mailbox.manage", { mailboxId: input.mailboxId }),
+		"test",
+		input.mailboxId,
+		"mailbox",
+	);
 	const receiving = async (): Promise<Check[]> => {
 		const checks: Check[] = [];
 		try {

@@ -88,7 +88,7 @@ A builder can buy and sell a home on the same day. The deeds are put in order by
 
 ### One person, several spellings
 
-Capitals, punctuation, the order of the name, a missing middle initial, and two names joined with "and" make no difference. A short first name, an initial, or one different letter does: the home asks whether the two names are the same person. They count as one until you answer, and no former owner or first day is suggested. The answer holds for this home and for later files. The home lists its answers, and you can remove one there.
+Capitals, punctuation, the order of the name, a missing middle initial, and two names joined with "and" make no difference. A short first name, an initial, or one different letter does: the home asks whether the two names are the same person. They count as one until you answer, and no former owner or first day is suggested. The answer holds for this home and for later files. The home lists its answers, and you can remove one there. If the two names are also two records on the roster, **Merge the two records** [makes them one](properties.md#merge-two-records-of-one-person).
 
 ### Former owners and first days
 

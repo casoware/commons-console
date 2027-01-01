@@ -56,7 +56,7 @@ As administrator you can manage settings and access. Every other action has to b
 1. Use **Create a position**, for example *Treasurer*. Then **Appoint a person** with an expected end, such as the day of the next election.
 2. Press **Apply a preset** at the office, choose one and review what it would add. The presets are examples: compare them with your governing documents, and change them under **Office presets**. [Offices and rights](guide/offices.md) lists them.
 3. For a single right, or a right for a person, use **Grant rights**. Times are in the time zone of your device.
-4. A person with a current office picks it under **Acting as** at the top of the screen. Personal grants and office grants are separate views.
+4. A person who holds an office acts for it, or for all of their offices at once. **Acting as** at the top of the screen switches to one office or to the personal account. Personal grants and office grants are separate views.
 
 The expected end is a reminder. Access lasts until somebody ends the term, and the overview [says when a decision is due](guide/offices.md#decisions-due). To cover an absence, use **Delegate one right temporarily**.
 

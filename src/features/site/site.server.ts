@@ -11,6 +11,7 @@ import {
 	assigned,
 	can,
 	publicSiteEnabled,
+	under,
 	verified,
 } from "#/features/access/access.server";
 import { canViewHome } from "#/features/properties/access.server";
@@ -20,7 +21,12 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
-import { resolveReviewers, resolveRoute } from "../forms/routing.server";
+import { shared } from "../forms/review-input";
+import {
+	resolveReviewers,
+	resolveRoute,
+	routeOf,
+} from "../forms/routing.server";
 import { edit } from "./input";
 import { publications as p } from "./schema";
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
@@ -82,7 +88,7 @@ export async function workspace(db: Database, actor: Actor, forms: boolean) {
 			fee: p.fee,
 			template: p.template,
 			notify: p.notify,
-			route: sql<string>`coalesce('person:'||${p.reviewerId},'mailbox:'||${p.mailboxId}::text,'')`,
+			route: routeOf(p),
 			reviewedAt: p.reviewedAt,
 			withdrawnAt: p.withdrawnAt,
 			author: user.name,
@@ -104,6 +110,7 @@ export async function update(
 	forms: boolean,
 	value: unknown,
 ) {
+	actor = under(actor, forms ? "forms.manage" : "site.publish");
 	const input = edit.parse(value);
 	return db.transaction(async (tx) => {
 		const permission = managed(actor, forms);
@@ -147,7 +154,9 @@ export async function update(
 			const destination = forms
 				? await resolveRoute(tx, actor, route ?? "", "forms.manage")
 				: {};
-			if (content.notify.length)
+			// An office and everyone are told as they are at the time.
+			if (shared(route ?? "")) content.notify = [];
+			else if (content.notify.length)
 				content.notify = await resolveReviewers(
 					tx,
 					actor,

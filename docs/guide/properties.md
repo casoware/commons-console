@@ -9,6 +9,7 @@ The register of homes and of the people and organizations connected to them, wit
 | See the register | `properties · view`, for all properties or one |
 | Add and change records | `properties · correct` |
 | Invite residents | `properties · invite` |
+| Merge two records of one person | `properties · view`, and `properties · correct` or `access · manage` |
 | Approve or revoke access | `properties · approve` |
 | Record a sale | `properties · view`, `correct`, `transfer` and `invite`, plus `accounting · view` |
 
@@ -32,6 +33,20 @@ Homes are named and sorted by street address everywhere. Search ignores case, pu
 **Ownership and public records** on a property shows its deeds and parcel once you [import them](ownership.md).
 
 With `accounting · view`, a property also shows **Balance and payments**: what the home owes, its invoices and its payments.
+
+## Merge two records of one person
+
+An owner entered twice, or a resident who is also an owner under another spelling, has two records. Merge them:
+
+1. Open the record that should stay and choose the other one under **Entered twice?**. After you answered [that two names are one person](ownership.md#one-person-several-spellings), the home offers the merge too.
+2. Read what moves: relationships to homes, contact details, the account, invoices, payments, ledger lines, documents, matters, votes and mail. Where both records have a detail, the one that stays keeps its own.
+3. Say how you know that they are one person and press **Merge the two records**.
+
+The balance of every home stays the same. Posted entries keep their amounts, dates and accounts, and only name the remaining record. Documents that were sent keep the name they were sent with.
+
+A merge is refused when both records have an account, or when both voted in the same vote. The screen gives the reason and says what to do first.
+
+**Undo this merge** brings both records back as they were. It works until something new is recorded for the person, such as a payment.
 
 ## Delivery and access
 

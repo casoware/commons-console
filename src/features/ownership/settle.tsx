@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { button, input } from "../accounting/style";
+import { MergeOffer } from "../properties/merge-view";
 import type { Tie, Transfer } from "./chain";
 import { displayDay, type TransferKind, transferKinds } from "./model";
 import { isOrganization } from "./names";
@@ -112,6 +113,7 @@ export function NameQuestion({
 				<strong className="font-medium">{name}</strong> the same{" "}
 				{both ? "organization" : "person"}? They count as one until you answer.
 			</p>
+			{may && <MergeOffer home={home} names={[name, other]} />}
 			{may && (
 				<Save
 					label="Save answer"

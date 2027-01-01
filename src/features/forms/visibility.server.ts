@@ -1,16 +1,28 @@
 import { sql } from "drizzle-orm";
-import { type Actor, can, verified } from "../access/access-sql.server";
+import {
+	type Actor,
+	can,
+	inOffice,
+	verified,
+	within,
+} from "../access/access-sql.server";
+import type { publications } from "../site/schema";
 import { digest } from "./notice.server";
 import { formNotices as notices, submissions as s } from "./schema";
 export const personal = (actor: Actor) =>
 	actor.officeId
-		? sql`(${s.userId}=${actor.userId} and ${s.originOfficeId}=${actor.officeId} and ${can(actor, "forms.submit")})`
+		? sql`(${s.userId}=${actor.userId} and ${inOffice(actor, s.originOfficeId)} and ${can(actor, "forms.submit")})`
 		: sql`(${s.userId}=${actor.userId} and ${s.originOfficeId} is null and ${verified(actor)})`;
-export const reviewer = (
+// Who receives what has this route. The table is a form, for what waits behind
+// it, or a submission, which keeps its own route.
+export const receives = (
 	actor: Actor,
-) => sql<boolean>`(${can(actor, "forms.review")} and (
- (${s.reviewerId}=${actor.userId} and ${!actor.officeId}) or
- (${s.mailboxId} is not null and ${can(actor, "mailbox.view", { mailboxId: s.mailboxId })})))`;
+	t: typeof s | typeof publications,
+) => sql<boolean>`(${can(actor, "forms.review")} and (${t.routeEveryone} or
+ (${t.reviewerId}=${actor.userId} and ${!actor.officeId}) or
+ ${within(actor, "forms.review", t.routeOfficeId)} or
+ (${t.mailboxId} is not null and ${can(actor, "mailbox.view", { mailboxId: t.mailboxId })})))`;
+export const reviewer = (actor: Actor) => receives(actor, s);
 export const visible = (actor: Actor) =>
 	sql`(${personal(actor)} or ${reviewer(actor)})`;
 export const link = (

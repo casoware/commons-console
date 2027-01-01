@@ -15,6 +15,7 @@ import {
 	type Actor,
 	canQueued,
 	type JobActor,
+	under,
 } from "#/features/access/access-sql.server";
 import { logChange, modify, unavailable } from "./finance.server";
 import { bankAccounts, bankFeed } from "./finance-schema";
@@ -106,6 +107,7 @@ export async function configureFeed(
 	input: FeedAction,
 	provider = bridge(),
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = modify(actor);
 	if (input.operation === "sync")
 		return sync(

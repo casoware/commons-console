@@ -8,6 +8,7 @@ import {
 	mailThreads as threads,
 } from "#/db/schema";
 import type { Actor, JobActor } from "../access/access.server";
+import { inOffice, under } from "../access/access-sql.server";
 import type { Item } from "../outbound/gate.server";
 import { discard } from "../outbound/gate.server";
 import { type Attachment, store } from "./attachments.server";
@@ -62,6 +63,14 @@ export async function saveDraft(
 ) {
 	const { mailboxId, replyToId } = input;
 	const rights = sendRight(a, mailboxId, !!replyToId);
+	const acting = (named?: string | null) =>
+		under(
+			a,
+			replyToId ? "mailbox.reply" : "mailbox.send",
+			{ mailboxId },
+			named,
+		);
+	a = acting();
 	const {
 		attachments,
 		forwardOfId,
@@ -116,12 +125,13 @@ export async function saveDraft(
 						eq(messages.status, "draft"),
 						eq(messages.draftVersion, input.draftVersion ?? 0),
 						sql`${messages.replyToId} is not distinct from ${replyToId ?? null}::uuid`,
-						sql`${messages.officeId} is not distinct from ${a.officeId ?? null}::uuid`,
+						inOffice(a, messages.officeId),
 					),
 				)
 				.returning();
 			check(saved);
 			message = saved;
+			a = acting(saved.officeId);
 			if (removeFiles.length) {
 				const dropped = await tx
 					.delete(mailFiles)
@@ -272,13 +282,19 @@ export async function sendDraft(
 					eq(messages.status, "draft"),
 					eq(messages.draftVersion, version),
 					eq(messages.actorId, a.userId),
-					sql`${messages.officeId} is not distinct from ${a.officeId ?? null}::uuid`,
+					inOffice(a, messages.officeId),
 					sql`case when ${messages.replyToId} is null then ${right(a, "send", messages.mailboxId)} else ${sendRight(a, messages.mailboxId, true)} end`,
 					or(onlyParticipants, right(a, "send", messages.mailboxId)),
 				),
 			)
 			.for("update");
 		check(draft);
+		a = under(
+			a,
+			draft.replyToId ? "mailbox.reply" : "mailbox.send",
+			{ mailboxId: draft.mailboxId },
+			draft.officeId,
+		);
 		const rights = sendRight(a, draft.mailboxId, !!draft.replyToId);
 		const [thread] = await tx
 			.update(threads)
@@ -461,6 +477,12 @@ export async function review(
 			)
 			.for("update");
 		check(message);
+		a = under(
+			a,
+			message.replyToId ? "mailbox.reply" : "mailbox.send",
+			{ mailboxId: message.mailboxId },
+			message.officeId,
+		);
 		const [thread] = await tx
 			.select()
 			.from(threads)

@@ -6,6 +6,7 @@ import {
 	ledgerAccounts,
 	properties,
 } from "#/db/schema";
+import { under } from "#/features/access/access-sql.server";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
 import {
 	type Poster as Actor,
@@ -46,6 +47,7 @@ export async function savePolicy(
 	actor: Actor,
 	input: Extract<Change, { action: "policy" }>,
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = authorize(actor, "correct");
 	await lockBilling(tx, allowed);
 	const current = await policy(tx, allowed);
@@ -177,6 +179,7 @@ export async function createDraft(
 	draft: Draft,
 	run?: RunSource,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	const config = await setup(tx, allowed);
 	const digest = fingerprint(draft);
@@ -255,6 +258,7 @@ export async function editDraft(
 	actor: Actor,
 	input: Extract<Change, { action: "edit" }>,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	const before = await lockDraft(tx, allowed, input.id, input.revision);
 	const { draft } = input;
@@ -295,6 +299,7 @@ export async function discardDraft(
 	actor: Actor,
 	input: Extract<Change, { action: "discard" }>,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	const row = await lockDraft(tx, allowed, input.id, input.revision);
 	const [linked] = await tx
@@ -323,6 +328,7 @@ export async function issueInvoice(
 	id: string,
 	revision?: string,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	await lockBilling(tx, allowed);
 	const [invoice] = await tx
@@ -389,6 +395,7 @@ export async function voidInvoice(
 	actor: Actor,
 	input: Extract<Change, { action: "void" }>,
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = authorize(actor, "correct");
 	await lockBilling(tx, allowed);
 	const [invoice] = await balances(tx, allowed, [input.id]);
@@ -496,6 +503,7 @@ export async function preview(
 }
 
 export async function saveRun(tx: Tx, actor: Actor, id: string, run: Run) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	const snapshot = await preview(tx, actor, run);
 	const result =
@@ -521,6 +529,7 @@ export async function issueRun(
 	id: string,
 	digest: string,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	await lockBilling(tx, allowed);
 	const [run] = await tx

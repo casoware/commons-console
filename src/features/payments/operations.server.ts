@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { bankTransactions, ledgerAccounts } from "#/db/schema";
 import { replayAllowed } from "#/integrations/stripe/contract";
-import type { Actor } from "../access/access-sql.server";
+import { type Actor, under } from "../access/access-sql.server";
 import { openBankLine } from "../accounting/statement-book.server";
 import {
 	authorize,
@@ -76,6 +76,10 @@ export async function readProcessor(actor: Actor) {
 	});
 }
 export async function paymentChange(actor: Actor, action: PaymentAction) {
+	actor = under(
+		actor,
+		action.action === "configure" ? "accounting.approve" : "accounting.post",
+	);
 	if (action.action === "match")
 		return db.transaction(async (tx) => {
 			await matchPayout(tx, actor, action.payoutId, action.bankLineId);

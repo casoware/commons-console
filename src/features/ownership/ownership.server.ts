@@ -33,7 +33,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import { libraryVersion } from "../documents/publications.server";
 import { type Database, ensure, today } from "../properties/access.server";
 import { shortAddress, sortHomes, streetKey } from "../properties/address";
@@ -522,6 +522,7 @@ export async function readHome(db: Database, a: Actor, id: string) {
 }
 
 export async function changeOwnership(db: Database, a: Actor, x: Change) {
+	a = under(a, "properties.correct");
 	return db.transaction(async (tx) => {
 		const allowed = edit(a);
 		const author = { actorId: a.userId, officeId: a.officeId ?? null };

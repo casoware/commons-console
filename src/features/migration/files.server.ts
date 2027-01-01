@@ -16,7 +16,7 @@ import {
 import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { PublicError } from "#/lib/public-error";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import { normalize } from "../properties/address";
 import { type From, intake, maxColumns, maxRows, maxSource } from "./input";
 
@@ -30,9 +30,10 @@ export function check(
 }
 export const access = (actor: Actor) =>
 	sql<boolean>`(${can(actor, "migration.manage")} and ${can(actor, "properties.view")})`;
+const acting = (actor: Actor) => under(actor, "migration.manage").officeId;
 export const author = (actor: Actor) => ({
 	actorId: actor.userId,
-	officeId: actor.officeId ?? null,
+	officeId: acting(actor) ?? null,
 });
 export const hash = (value: Buffer | string) =>
 	createHash("sha256").update(value).digest("hex");
@@ -48,7 +49,7 @@ export function audit(
 		actor: createAuditActor("user", actor.userId),
 		subject: createAuditSubject(subject, id),
 		action: `migration.${action}`,
-		metadata: { officeId: actor.officeId ?? null, ...metadata },
+		metadata: { officeId: acting(actor) ?? null, ...metadata },
 	});
 }
 export function sourceStore(root?: string) {

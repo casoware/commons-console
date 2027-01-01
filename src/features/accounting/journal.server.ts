@@ -13,7 +13,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentVersions } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access-sql.server";
+import { type Actor, can, under } from "#/features/access/access-sql.server";
 import {
 	attachable,
 	visibleVersion,
@@ -51,6 +51,7 @@ type Entry = z.infer<typeof entrySchema>;
 type Snapshot = Omit<typeof lines.$inferInsert, "entryId" | "position" | "id">;
 const unavailable = "Posting unavailable. Check your access and try again.";
 
+type PostingRight = "accounting.post" | "accounting.approve";
 type Item = {
 	input: Entry;
 	reversalOf?: string;
@@ -134,15 +135,22 @@ async function replays(tx: Tx, permitted: SQL<boolean>, inputs: Entry[]) {
 }
 
 // Posts any number of entries with the same few statements.
-async function writeEntries(tx: Tx, actor: Poster, items: Item[]) {
+async function writeEntries(
+	tx: Tx,
+	actor: Poster,
+	items: Item[],
+	right: PostingRight = "accounting.post",
+) {
 	if (!items.length) return [];
 	const kinds = new Set(
 		items.map(({ input }) =>
 			input.kind === "adjustment" || input.kind === "reversal"
 				? "accounting.correct"
-				: "accounting.post",
+				: right,
 		),
 	);
+	// The office the source acted for, when it gives this right as well.
+	actor = under(actor, [...kinds], undefined, actor.officeId);
 	const permitted = sql<boolean>`(${sql.join(
 		[...kinds].map((action) => permittedFor(actor, action)),
 		sql` and `,
@@ -297,6 +305,18 @@ const writeEntry = async (
 export async function postEntry(tx: Tx, actor: Poster, input: EntryInput) {
 	return (await postEntries(tx, actor, [input]))[0];
 }
+// Approving a bill is the decision, and its entry is what follows from it. The
+// journal rechecks the right to approve, and takes nothing but the bill.
+export async function postApproved(
+	tx: Tx,
+	actor: Actor,
+	input: EntryInput & { sourceType: "payable"; kind: "source" },
+) {
+	const entry = entrySchema.parse(input);
+	return (
+		await writeEntries(tx, actor, [{ input: entry }], "accounting.approve")
+	)[0];
+}
 // The same for many records, such as the rows of an import. Each needs a source
 // of its own.
 export async function postEntries(tx: Tx, actor: Poster, inputs: EntryInput[]) {
@@ -409,6 +429,7 @@ export async function repeatEntry(
 	actor: Actor,
 	request: z.infer<typeof repeatSchema>,
 ) {
+	actor = under(actor, "accounting.post");
 	const { entryId, accountingDate } = repeatSchema.parse(request);
 	const { entry, items, permitted } = await original(
 		tx,

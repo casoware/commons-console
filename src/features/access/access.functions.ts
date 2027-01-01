@@ -10,7 +10,8 @@ export const accessContext = createServerFn({ method: "GET" }).handler(
 	},
 );
 export const selectOffice = createServerFn({ method: "POST" })
-	.validator(z.uuid().nullable())
+	// Every office the person holds, exactly one of them, or the personal account.
+	.validator(z.union([z.uuid(), z.literal("every")]).nullable())
 	.handler(async ({ data }) => {
 		const { request } = await import("./request.server");
 		return request((service, actor) => service.selectOffice(actor, data));

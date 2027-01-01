@@ -30,7 +30,7 @@ import {
 	statementRows,
 	stripePayouts,
 } from "#/db/schema";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import { feesOf, grossOf } from "../accounting/fees.server";
 import { openBook } from "../accounting/statement-book.server";
 import {
@@ -449,6 +449,7 @@ export async function completeStatement(
 	allowed: SQL<boolean>,
 	input: Extract<Command, { action: "reconcile" }>,
 ) {
+	actor = under(actor, "accounting.correct");
 	const [existing] = await tx
 		.select()
 		.from(history)
@@ -622,6 +623,7 @@ export async function completeSettlement(
 	allowed: SQL<boolean>,
 	command: Extract<Command, { action: "settle" }>,
 ) {
+	actor = under(actor, "accounting.correct");
 	const { id, digest, basis, settlement } = command;
 	const [existing] = await tx
 		.select({ digest: history.digest })
@@ -692,6 +694,7 @@ export async function reopenStatement(
 	id: string,
 	reason: string,
 ) {
+	actor = under(actor, "accounting.correct");
 	const [row] = await tx
 		.select()
 		.from(history)

@@ -30,6 +30,7 @@ import {
 	assigned,
 	can,
 	publicSiteEnabled,
+	reaches,
 	verified,
 } from "#/features/access/access-sql.server";
 import {
@@ -155,12 +156,7 @@ const manages = (a: Actor) => can(a, "checklists.manage");
 // The next step of a matter also needs the right to open that matter.
 const works = (a: Actor) =>
 	and(
-		or(
-			manages(a),
-			a.officeId
-				? and(can(a, "checklists.work"), eq(tasks.officeId, a.officeId))
-				: undefined,
-		),
+		or(manages(a), reaches(a, "checklists.work", tasks.officeId)),
 		or(isNull(tasks.matterId), matterReadable(a, tasks.matterId)),
 	);
 export async function workspace(db: Database, a: Actor) {

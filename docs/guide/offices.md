@@ -34,13 +34,37 @@ A term past its expected end is marked **Past its expected end**. It is listed a
 
 Nothing else ends a term. An officer’s position has one holder, so you cannot appoint a second person without ending the first term. A committee can have any number. If you revoke a successor who has not started, the present holder stays.
 
+## Act for your offices
+
+**Acting as** at the top of the screen starts with **All my offices**. Somebody who is Treasurer and also holds a seat on the board then has the rights of both. An office whose term somebody ended no longer counts.
+
+- Every change records one office and the person who acted. It is the office whose right was used. If the change belongs to an office, such as a document that the Secretary keeps, it is that one.
+- Choose an office under **One office only** to act for that office and no other, for example to see exactly what the Treasurer may do.
+- **Personal account** stays separate. Your own home, your invoices and your ballot are there.
+
+Rules that need two people look at the person. Two offices held by one person never count as two.
+
+## Separate duties
+
+A small board often gives every director the same broad rights. Know what the application still separates:
+
+| Work | Rule |
+|---|---|
+| Counting and certifying a vote | No example holds either right, and a preset cannot hold both. Grant each to a different person for one vote |
+| Result certificate of a secret ballot | One person enters it, another confirms it |
+| Vendor bill | Whoever entered it does not approve it, unless an administrator allows that for an office or person under **Vendors → Authority** |
+| Reimbursement | Nobody decides their own |
+
+**Nothing separates posting from approving in Accounting.** Somebody who holds both rights can do both, and so can every director with a broad set. If your association wants two people there, give the rights to different offices and check that nobody holds both.
+
 ## Presets
 
 A preset is a named set of rights. The ones in a new installation are examples to start from. They do not say what an officer of your association may do. Compare them with your governing documents and change them first.
 
 | Preset | In short |
 |---|---|
-| President | Sees the accounts, approves invoices, documents, meetings and votes, decides forms, manages matters |
+| Board member | Everything an office may hold, except counting and certifying votes. The starting point for a small volunteer board where every director does everything |
+| President | Sees the accounts, approves bills within a limit, penalties, documents, meetings and votes, decides forms, manages matters |
 | Vice president | Sees what the president sees, approves meetings, reviews forms |
 | Secretary | Homes and ownership, documents, notices, website, meetings, forms, the register of voters and ballots |
 | Treasurer | Posts and corrects entries, sends invoices, publishes reports, enters and pays bills, prepares closing statements |
@@ -48,9 +72,11 @@ A preset is a named set of rights. The ones in a new installation are examples t
 | Manager | Homes, vendors, bills to enter, notices, meetings and forms, without posting or approving |
 | Committee member | Assigned tasks, released documents, members’ meetings and the forms to review |
 
-No preset includes counting or certifying votes. Grant those rights for one vote, with a day on which they stop, to people who are not on the ballot. One person [enters the tellers’ certificate](../VOTING.md) of a secret ballot and another confirms it, so a preset can hold only one of the two. This holds for the presets you make, too.
+No example includes counting or certifying votes. Grant those rights for one vote, with a day on which they stop, to people who are not on the ballot. One person [enters the tellers’ certificate](../VOTING.md) of a secret ballot and another confirms it, so a preset can hold only one of the two. This holds for the presets you make, too.
 
-No preset holds both the right to post and the right to approve in Accounting, or administration itself.
+The examples for one officer keep posting and approving in Accounting apart. **Board member** holds both, and no preset holds administration. Releasing a closing statement is only in **Board member**. Otherwise grant `closings · release` to whoever does it.
+
+**To approve bills, an office also needs a limit.** No preset sets one. An administrator enters it under **Vendors → Authority**, and until then the bill says so.
 
 Under **Office presets**, press **Edit**, **Copy**, **Delete** or **New preset**. A change does not touch an office that got the preset earlier. Apply it again to see the difference.
 
@@ -74,6 +100,8 @@ Open **Holds … rights** at an office to see its rights by area and the ones th
 In earlier versions every end date cut access off. The upgrade turns the ends that were still to come into expected ends, so nobody in office loses access on the old date. What had ended or was revoked stays ended.
 
 Nothing recorded why a right had an end date. All such rights therefore stay in force and are listed under **Decisions due** at once. For each office or person, choose **Keep**, **Stop on a date** or **End now**. Look for rights that were meant for one vote or one job. Delegations keep their ends.
+
+Before this version somebody with several offices acted for one of them at a time. Now all of them count at once, in sessions that are already open too. Look at the rights of people who hold more than one office. A new installation and an upgraded one both have the **Board member** example; it changes nothing until you apply it.
 
 ## Limits
 

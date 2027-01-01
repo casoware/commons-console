@@ -18,7 +18,7 @@ import {
 	receipts,
 	titleChanges as sales,
 } from "#/db/schema";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import {
 	balances,
 	fingerprint,
@@ -241,6 +241,7 @@ export async function confirmSale(
 	raw: unknown,
 	send = sendInvitation,
 ) {
+	a = under(a, "properties.transfer");
 	const input = transfer.parse(raw),
 		{ propertyId: id, effective, sellers, buyers, expires } = input;
 	const permit = mayTransfer(a, id);

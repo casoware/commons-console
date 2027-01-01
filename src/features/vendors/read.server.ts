@@ -22,6 +22,8 @@ import {
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import { today } from "../properties/access.server";
+import { approvalProblem } from "./approval";
+import { standing } from "./approval.server";
 import { contractData } from "./contracts.server";
 import { readPrivate } from "./directory.server";
 import { duplicates, visibleMail } from "./evidence.server";
@@ -75,7 +77,8 @@ export async function readVendors(
 					eq(accessGrants.action, "accounting.approve"),
 					isNull(accessGrants.revokedAt),
 				),
-			);
+			)
+			.orderBy(asc(offices.title), asc(user.name), asc(accessGrants.id));
 		const conflicts = await tx
 			.select({
 				id: vendorConflicts.id,
@@ -118,6 +121,17 @@ export async function readVendors(
 			.from(payables)
 			.where(r.bills)
 			.orderBy(desc(payables.createdAt));
+		// Said beside the bill before anyone fills in a form that will be refused.
+		const own = access.review ? await standing(tx, a, r.review) : null;
+		const facts = own ? await own.facts() : [];
+		const undecidable = facts.flatMap(({ id, ...fact }) => {
+			const cents = bills.find((bill) => bill.id === id)?.cents;
+			const why =
+				cents === undefined
+					? null
+					: approvalProblem({ cents, ...fact }, own?.limits ?? []);
+			return why ? [{ id, why }] : [];
+		});
 		const attention = access.bills ? await duplicates(tx, a, r.bills) : [];
 		const credits = await tx.select().from(payableCredits).where(r.bills);
 		const events = await tx
@@ -244,6 +258,7 @@ export async function readVendors(
 			funds: categories,
 			banks,
 			bills,
+			undecidable,
 			attention,
 			credits,
 			events,

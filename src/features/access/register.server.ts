@@ -41,7 +41,7 @@ import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
-import { inForce } from "./access-sql.server";
+import { serves } from "./access-sql.server";
 import { type Change, grantError, type Role } from "./permissions";
 import { grantDue, termDue } from "./review.server";
 import { rightName } from "./rights";
@@ -50,14 +50,7 @@ import { open } from "./spans";
 import { rightLabels } from "./standard";
 import { grantRights, missingRights } from "./standard.server";
 
-function officeMembership(actor: Actor) {
-	return sql<boolean>`exists(select 1 from office_term t where t.office_id=${offices.id}
- and ${inForce("t")}
- and (t.user_id=${actor.userId} or exists (
- select 1 from delegation d join access_grant g on d.grant_id=g.id
- where d.user_id=${actor.userId} and d.term_id=t.id and g.office_id=t.office_id
- and ${inForce("d")} and ${inForce("g")})))`;
-}
+const officeMembership = (actor: Actor) => serves(actor.userId, offices.id);
 
 export const manage = (actor: Actor) => can(actor, "access.manage");
 
@@ -158,13 +151,14 @@ export function createRegister(database: typeof db, mail = queueMail) {
 		]);
 		return {
 			officeId: actor.officeId ?? null,
+			every: !!actor.seats,
 			displayName: identity?.name ?? null,
 			choices,
 			actions: available.map((row) => row.action),
 			matters: party.matters,
 		};
 	}
-	async function selectOffice(actor: Actor, officeId: string | null) {
+	async function selectOffice(actor: Actor, choice: string | "every" | null) {
 		return database.transaction(async (tx) => {
 			const [current] = await tx
 				.select({ id: session.id })
@@ -172,17 +166,19 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				.where(and(eq(session.id, actor.sessionId), verified(actor)))
 				.for("update");
 			if (!current) return false;
-			if (officeId) {
+			if (choice) {
+				const officeId = choice === "every" ? null : choice;
 				const [selected] = await tx
 					.select({ id: offices.id })
 					.from(offices)
 					.where(
 						and(
 							verified(actor),
-							eq(offices.id, officeId),
+							officeId ? eq(offices.id, officeId) : undefined,
 							officeMembership(actor),
 						),
-					);
+					)
+					.limit(1);
 				if (!selected) return false;
 				await tx
 					.insert(sessionOffice)

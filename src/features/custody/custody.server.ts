@@ -16,19 +16,23 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
 import {
 	libraryVersion,
 	visibleVersion,
 } from "../documents/publications.server";
 import { readable } from "../matters/access.server";
-import { author, check, type Database } from "../migration/files.server";
+import { check, type Database } from "../migration/files.server";
 import { allowedBoxes, bundle, rights, sizeLimit } from "./export.server";
 import { type Change, labels, type Scope } from "./model";
 
 const scopes = Object.keys(labels) as Scope[];
 const manage = (a: Actor) => can(a, "custody.manage");
+const author = (a: Actor) => ({
+	actorId: a.userId,
+	officeId: a.officeId ?? null,
+});
 function log(tx: Tx, a: Actor, action: string, id: string) {
 	return appendAuditEvent(tx, {
 		action: `custody.${action}`,
@@ -138,6 +142,7 @@ export async function changeCustody(
 ) {
 	const files = createPrivateFiles(["custody"], root);
 	if (input.kind === "prepare") {
+		a = under(a, "custody.export");
 		const data = await db.transaction((tx) => bundle(tx, a, input, root), {
 			isolationLevel: "repeatable read",
 			accessMode: "read only",
@@ -331,7 +336,7 @@ export async function download(
 			.where(and(gate, eq(packs.digest, row.digest)))
 			.for("share", { of: packs });
 		check(current);
-		await log(tx, a, "download", id);
+		await log(tx, under(a, "custody.export"), "download", id);
 	});
 	const response = fileDelivery({
 		contentType: "application/zip",

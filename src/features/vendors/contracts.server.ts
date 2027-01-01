@@ -19,7 +19,7 @@ import {
 	vendorConflicts,
 	vendors,
 } from "#/db/schema";
-import type { Actor } from "../access/access-sql.server";
+import { type Actor, under } from "../access/access-sql.server";
 import { resolutionEligible } from "../meetings/meetings.server";
 import { today } from "../properties/access.server";
 import type { store } from "./evidence.server";
@@ -100,6 +100,7 @@ export async function contractChange(
 	storage: typeof store,
 	pending: string[],
 ) {
+	a = under(a, c.action === "award" ? "vendors.approve" : "vendors.correct");
 	const access = rights(a);
 	const right =
 		c.action === "award"

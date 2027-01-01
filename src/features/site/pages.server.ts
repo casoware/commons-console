@@ -19,6 +19,7 @@ import {
 	type Actor,
 	can,
 	publicSiteEnabled,
+	under,
 } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
@@ -487,6 +488,7 @@ async function checkPage(tx: Database, actor: Actor, content: PageContent) {
 }
 const moved = "Somebody else changed this page. Reload to see their version.";
 export async function updatePages(db: Database, actor: Actor, raw: unknown) {
+	actor = under(actor, "site.publish");
 	const input = change.parse(raw);
 	return db.transaction(async (tx) => {
 		await allowed(tx, actor);

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { input } from "../accounting/style";
+import { MergeOffer } from "../properties/merge-view";
 import { State } from "./homes";
 import { displayDay, type TransferKind, transferKinds } from "./model";
 import { readHomeTitle } from "./ownership.functions";
@@ -285,10 +286,15 @@ export function HomeTitle({
 								key={n.id}
 								className="flex flex-wrap items-center justify-between gap-2 py-2"
 							>
-								<p>
-									{n.name} and {n.other} are{" "}
-									{n.same ? "the same" : "not the same"}.
-								</p>
+								<div>
+									<p>
+										{n.name} and {n.other} are{" "}
+										{n.same ? "the same" : "not the same"}.
+									</p>
+									{n.same && rights.edit && (
+										<MergeOffer home={id} names={[n.name, n.other]} />
+									)}
+								</div>
 								{rights.edit && (
 									<Save
 										label="Ask again"

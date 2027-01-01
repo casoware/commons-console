@@ -17,6 +17,8 @@ import {
 	type Actor,
 	assigned,
 	can,
+	reaches,
+	under,
 	verified,
 } from "#/features/access/access-sql.server";
 import { contactEvidence } from "../correspondence/links.server";
@@ -96,7 +98,7 @@ const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 		record: (actor) => ({
 			from: sql`${workUpdates} join ${workItems} on ${workItems.id}=${workUpdates.taskId}`,
 			file: workUpdates.evidenceId,
-			see: sql`((${can(actor, "checklists.manage")} or (${can(actor, "checklists.work")} and ${workItems.officeId}=${actor.officeId ?? null}::uuid))
+			see: sql`((${can(actor, "checklists.manage")} or ${reaches(actor, "checklists.work", workItems.officeId)})
  and (${workItems.matterId} is null or ${readable(actor, workItems.matterId)}))`,
 		}),
 	},
@@ -131,6 +133,9 @@ export function canAddEvidence(actor: Actor, kind: EvidenceKind) {
 		sql`,`,
  )}) ${scoped ? sql`` : sql`and ${grants.propertyId} is null`})))`;
 }
+// The same person, recorded under the office that lets them add such evidence.
+export const addingEvidence = (actor: Actor, kind: EvidenceKind) =>
+	kind === "recovery" ? actor : under(actor, rules[kind].add);
 // A file its author added and has not attached yet.
 export function unattached(actor: Actor, kind: EvidenceKind, file: File) {
 	if (kind === "recovery")

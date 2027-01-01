@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	boolean,
 	check,
 	index,
 	integer,
@@ -10,7 +11,7 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { mailboxes, user } from "#/db/schema";
+import { mailboxes, offices, user } from "#/db/schema";
 import type { Fee } from "../forms/fee";
 import type { Audience, Field, Section } from "./input";
 import type { Layout, Page, PageContent } from "./pages";
@@ -31,6 +32,9 @@ export const publications = pgTable(
 		audience: text("audience").$type<Audience>().notNull(),
 		reviewerId: account("reviewer_id"),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
+		// The office that reviews it, or everyone who may review submissions.
+		routeOfficeId: uuid("route_office_id").references(() => offices.id),
+		routeEveryone: boolean("route_everyone").notNull().default(false),
 		// Accounts to tell by email when a submission arrives.
 		notify: text("notify").array().notNull().default([]),
 		template: text("template"),
@@ -50,7 +54,7 @@ export const publications = pgTable(
 	(t) => [
 		check(
 			"publication_route",
-			sql`num_nonnulls(${t.reviewerId},${t.mailboxId})<=1`,
+			sql`num_nonnulls(${t.reviewerId},${t.mailboxId},${t.routeOfficeId})+${t.routeEveryone}::int<=1`,
 		),
 		uniqueIndex("publication_revision_idx").on(t.familyId, t.revision),
 		index("publication_visible_idx")

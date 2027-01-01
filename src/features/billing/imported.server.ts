@@ -6,7 +6,7 @@ import {
 	propertyRelationships as links,
 	people,
 } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access.server";
+import { type Actor, can, under } from "#/features/access/access.server";
 import {
 	authorize,
 	balances,
@@ -26,6 +26,7 @@ export async function assignPayments(
 	actor: Actor,
 	{ ids, personId }: Extract<Change, { action: "assign" }>,
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = authorize(actor, "correct");
 	await lockBilling(tx, allowed);
 	const rows = await tx

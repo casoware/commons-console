@@ -10,7 +10,7 @@ import {
 	vendors,
 } from "#/db/schema";
 import { env } from "#/env";
-import type { Actor } from "../access/access-sql.server";
+import { type Actor, under } from "../access/access-sql.server";
 import { type Command, confidential } from "./input";
 import { audit, author, ensure, lock, rights, type Tx } from "./rights.server";
 
@@ -25,7 +25,7 @@ export async function readPrivate(tx: Tx, a: Actor, id: string) {
 		.select()
 		.from(vendorPrivate)
 		.where(and(granted, eq(vendorPrivate.vendorId, id)));
-	await audit(tx, a, "private.read", id);
+	await audit(tx, under(a, "vendors.private"), "private.read", id);
 	if (!row) return { revision: 0, tax: "", payment: "", remittance: "" };
 	const data = JSON.parse(
 		await symmetricDecrypt({
@@ -49,6 +49,7 @@ type Change = Extract<
 	}
 >;
 export async function directory(tx: Tx, a: Actor, input: Change) {
+	a = under(a, "vendors.correct");
 	const { edit, manage, changePrivate } = rights(a);
 	if (input.action === "profile" || input.action === "archive") {
 		await lock(tx, edit);

@@ -40,8 +40,9 @@ export function rights(a: Actor) {
 		manage: scoped("access.manage"),
 		bills: scoped(...records),
 		draft: scoped(...records, "payables.draft"),
+		// Returning, rejecting and approving. Approving posts the bill, and needs no
+		// second right for that.
 		review: scoped(...records, "accounting.approve"),
-		approve: scoped(...records, "accounting.approve", "accounting.post"),
 		pay: scoped(...records, "payables.pay", "accounting.post"),
 		// Undoing a posting is a correction. Neither drafting, paying nor
 		// approving allows it.

@@ -22,7 +22,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import type { EvidenceRecord } from "../documents/evidence.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import { reviewer } from "../forms/visibility.server";
@@ -331,6 +331,7 @@ export async function panel(
 }
 
 export async function change(db: Database, a: Actor, input: Command) {
+	a = under(a, "correspondence.manage");
 	return db.transaction(async (tx) => {
 		const thread = input.action === "log" ? null : input.thread;
 		const actorId = a.userId,

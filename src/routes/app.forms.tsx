@@ -40,6 +40,7 @@ function Forms() {
 			<Requests
 				key={scope}
 				scope={scope}
+				userId={user.id}
 				initial={Route.useSearch().submission}
 			/>
 			{access.actions.includes("forms.manage") && (

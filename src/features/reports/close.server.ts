@@ -12,7 +12,7 @@ import {
 import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentVersions, fiscalPeriods } from "#/db/schema";
-import { type Actor, can } from "../access/access-sql.server";
+import { type Actor, can, under } from "../access/access-sql.server";
 import {
 	authorize,
 	fingerprint,
@@ -160,6 +160,18 @@ export async function previewClose(actor: Actor, input: Period) {
 	});
 }
 export async function financialChange(actor: Actor, command: Command) {
+	actor = under(
+		actor,
+		{
+			publish: "accounting.publish",
+			withdraw: "accounting.publish",
+			approve: "accounting.approve",
+			reconcile: "accounting.correct",
+			settle: "accounting.correct",
+			close: "accounting.correct",
+			reopen: "accounting.correct",
+		}[command.action],
+	);
 	return db.transaction(async (tx) => {
 		const allowed =
 			command.action === "publish" || command.action === "withdraw"

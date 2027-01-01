@@ -1,8 +1,13 @@
 import { z } from "zod";
 export const route = z.union([
 	z.literal(""),
-	z.string().regex(/^(person|mailbox):[^\s]{1,128}$/),
+	z.literal("everyone"),
+	z.string().regex(/^(person|mailbox|office):[^\s]{1,128}$/),
 ]);
+// Several people receive what is routed this way, so they also get the email
+// without being chosen one by one.
+export const shared = (value: string) =>
+	value === "everyone" || value.startsWith("office:");
 const note = z
 	.string()
 	.trim()
@@ -23,6 +28,12 @@ export const reviewInput = z.discriminatedUnion("action", [
 		message: note,
 	}),
 	z.strictObject({ ...base, action: z.literal("resend") }),
+	// `handler` is whom the screen showed, so the first of two people gets it.
+	z.strictObject({
+		...base,
+		action: z.enum(["take", "release"]),
+		handler: z.string().max(128),
+	}),
 ]);
 export type ReviewChange = z.infer<typeof reviewInput>;
 export const followup = z.strictObject({

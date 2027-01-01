@@ -1,6 +1,11 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
-import { type Actor, can, verified } from "#/features/access/access.server";
+import {
+	type Actor,
+	can,
+	under,
+	verified,
+} from "#/features/access/access.server";
 import { askShared, SharedAddress } from "#/features/access/shared.server";
 import { grantRights, missingRights } from "#/features/access/standard.server";
 import { provision } from "#/features/association/provision.server";
@@ -70,6 +75,12 @@ export async function sendInvitation({
 	});
 }
 
+const requires = (action: string) =>
+	action === "invite"
+		? "properties.invite"
+		: action === "decide"
+			? "properties.approve"
+			: "properties.correct";
 export async function updateHousehold(
 	db: Database,
 	actor: Actor,
@@ -86,14 +97,19 @@ export async function updateHousehold(
 			async (tx): Promise<Invitation | undefined> => {
 				const createdBy = actor.userId;
 				const now = sql<Date>`statement_timestamp()`;
+				const propertyId = "propertyId" in input ? input.propertyId : null;
+				const acting =
+					input.action === "claim"
+						? actor
+						: under(actor, requires(input.action), { propertyId });
 				async function audit(subject: string, id: string) {
 					await appendAuditEvent(tx, {
 						action: `household.${"decision" in input ? input.decision : input.action}`,
 						actor: createAuditActor("user", createdBy),
 						subject: createAuditSubject(subject, id),
 						metadata: {
-							officeId: actor.officeId ?? null,
-							propertyId: "propertyId" in input ? input.propertyId : null,
+							officeId: acting.officeId ?? null,
+							propertyId,
 						},
 					});
 				}
@@ -121,12 +137,7 @@ export async function updateHousehold(
 				}
 				if ("propertyId" in input) {
 					const propertyId = input.propertyId;
-					const required =
-						input.action === "invite"
-							? "properties.invite"
-							: input.action === "decide"
-								? "properties.approve"
-								: "properties.correct";
+					const required = requires(input.action);
 					const [lot] = await tx
 						.select({
 							status: properties.status,

@@ -22,9 +22,11 @@ type Row = Awaited<ReturnType<typeof listRequests>>[number];
 type Action = (data: ReviewChange) => Promise<void>;
 export function Requests({
 	scope,
+	userId,
 	initial,
 }: {
 	scope: string;
+	userId: string;
 	initial?: string;
 }) {
 	const [selected, setSelected] = useState(initial ?? "");
@@ -42,8 +44,11 @@ export function Requests({
 		try {
 			await updateRequest({ data });
 			toast.success("Submission updated");
-		} catch {
-			toast.error("Could not update. Check the status and access.");
+		} catch (error) {
+			toast.error(
+				(error instanceof Error && error.message) ||
+					"Could not update. Check the status and access.",
+			);
 		} finally {
 			await client.invalidateQueries({ queryKey: ["requests"] });
 			setBusy(false);
@@ -77,6 +82,12 @@ export function Requests({
 								{row.status}
 								{row.dueOn && ` · Due ${row.dueOn}`}
 								{row.canAssign && !row.hasReviewer && " · Unassigned"}
+								{row.handler && (
+									<span className="block text-xs normal-case text-muted-foreground">
+										Handled by{" "}
+										{row.handler.id === userId ? "you" : row.handler.name}
+									</span>
+								)}
 							</span>
 						</button>
 						{selected === row.id && (
@@ -127,6 +138,44 @@ export function Requests({
 											</button>
 										</form>
 									)}
+								{row.canTake && (
+									<div className="flex flex-wrap gap-2">
+										{row.handler?.id !== userId && (
+											<button
+												type="button"
+												className={button}
+												onClick={() =>
+													apply({
+														action: "take",
+														id: row.id,
+														version: row.version,
+														handler: row.handler?.id ?? "",
+													})
+												}
+											>
+												{row.handler
+													? `Take over from ${row.handler.name}`
+													: "I will handle this"}
+											</button>
+										)}
+										{row.handler?.id === userId && (
+											<button
+												type="button"
+												className={button}
+												onClick={() =>
+													apply({
+														action: "release",
+														id: row.id,
+														version: row.version,
+														handler: userId,
+													})
+												}
+											>
+												Hand it back
+											</button>
+										)}
+									</div>
+								)}
 								{row.canRead && (
 									<Submission row={row} scope={scope} apply={apply} />
 								)}

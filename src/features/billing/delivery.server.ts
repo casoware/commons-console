@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { people } from "#/db/schema";
 import { env } from "#/env";
+import { under } from "#/features/access/access-sql.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { today } from "#/features/properties/access.server";
 import type { EmailMessage } from "#/integrations/email/email.server";
@@ -136,6 +137,7 @@ async function prepare(
 	input: Delivery,
 	{ reminder = false, gate, queue }: Options = {},
 ): Promise<{ status: DeliveryState | "skipped"; message?: EmailMessage }> {
+	actor = under(actor, "accounting.send");
 	const allowed = authorize(actor, "send");
 	const settings = await lockBilling(tx, allowed);
 	const [existing] = await tx
@@ -370,6 +372,7 @@ export async function sendInvoices(
 	input: Extract<Change, { action: "send" }>,
 	queue = enqueue,
 ) {
+	actor = under(actor, "accounting.send");
 	const allowed = authorize(actor, "send");
 	await lockBilling(tx, allowed);
 	const open = await undelivered(tx, allowed, input.ids);
