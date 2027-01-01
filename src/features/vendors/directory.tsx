@@ -373,12 +373,15 @@ export function Authority({ data, save }: { data: Data; save: Save }) {
 		<>
 			<h2 className="text-lg font-semibold">Approval authority</h2>
 			<p>
-				Set a limit for each accounting approval grant. Current delegates share
-				its limit. Approval also requires posting access. A claimant cannot
-				approve their own reimbursement.
+				Nobody approves a bill until a limit is set and enabled here. A limit
+				belongs to an office or a person, and delegates share it. Approving
+				posts the bill. Nobody decides their own reimbursement.
 			</p>
 			{!data.authority.length && (
-				<p>Add an accounting approval grant in Offices and access first.</p>
+				<p>
+					No office or person may approve yet. Give one the right Accounting:
+					approve under Offices and access first.
+				</p>
 			)}
 			{data.authority.map((g) => (
 				<form
@@ -403,18 +406,12 @@ export function Authority({ data, save }: { data: Data; save: Save }) {
 					<div className={split}>
 						<Amount label="Maximum" required={false} value={g.rule?.maximum} />
 						<label>
-							Can a preparer approve?
+							May one person enter and approve the same bill?
 							<select
 								className={input}
 								name="preparer"
-								defaultValue={
-									!g.rule ? "" : g.rule.allowPreparer ? "allow" : "deny"
-								}
-								required
+								defaultValue={g.rule?.allowPreparer ? "allow" : "deny"}
 							>
-								<option disabled value="">
-									Choose
-								</option>
 								<option value="deny">No</option>
 								<option value="allow">Yes</option>
 							</select>

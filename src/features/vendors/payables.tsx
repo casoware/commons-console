@@ -215,9 +215,11 @@ function Review({
 	save: Save;
 	duplicate: boolean;
 }) {
+	const why = data.undecidable.find((row) => row.id === b.id)?.why;
+	if (why) return <p className="rounded-md border p-2">{why}</p>;
 	return (
 		<>
-			{data.access.approve && (
+			{data.access.review && (
 				<details>
 					<summary className="cursor-pointer font-semibold">
 						Approve and post
