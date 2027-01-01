@@ -4,7 +4,7 @@ Endpoint validation uses shared published URL rules while preserving this capabi
 
 Status: done and reference-enabled after full combined lifecycle, browser and canonical production/CI acceptance. Clean consumers remain opt-in.
 
-Stripe is independently optional (`defaultInstalled: false`), requires Jobs and Webhooks, and targets stripe-node 23.4.0 / request API `2026-12-16.endive`. Hosted Checkout payment mode supports approved existing one-time Prices and already-bound customers. It does not implement subscriptions, refunds, manual capture, payouts, Connect, card handling or financial policy. Identity/Organizations, Audit Log and Notifications remain optional application wiring.
+Stripe is independently optional (`defaultInstalled: false`), requires Jobs and Webhooks, and targets stripe-node 23.4.0 / request API `2026-12-16.endive`. Hosted Checkout payment mode supports approved existing one-time Prices and already-bound customers. It does not implement subscriptions, refunds, manual capture, payouts, Connect, card handling or financial policy. Identity, Audit Log and Notifications remain optional application wiring.
 
 Stripe owns financial state. The application owns approved offers, explicit local bindings, authorization, fulfillment, operation/inbox history and minimal projections. Metadata, redirects and callback signatures never establish local ownership or payment success. A completed Checkout can remain unpaid. This implementation performs no fulfillment.
 
@@ -20,7 +20,7 @@ Configuration is lazy: `STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `STRIPE_MODE` (
 
 TanStack Start POST routes under `/api/integrations/stripe/{action}` restore the native session and enforce the configured origin. Actions are `requestCheckout`, `getOperation`, `getCheckout`, `requestPaymentReconciliation`, `listPayments`, and queued-only `cancelOperation`. Unknown object keys fail validation. UI at `/app/payments` shows local status, accepts local customer/registered offer references, preserves an idempotency key across repeated identical selection, polls operations and permits cancellation before dispatch. Canceling HTTP does not prove that a durable operation or financial write was undone. An authorized open Checkout getter alone exposes a validated HTTPS `checkout.stripe.com` URL; lists, operations and Jobs never contain it.
 
-The independent add-on supplies server primitives and default-denied Jobs wiring without importing Auth/Organizations or mounting human routes. Applications compose native routes/server functions after their own authentication. No general-purpose router, provider loader, universal billing abstraction or second queue is introduced.
+The independent add-on supplies server primitives and default-denied Jobs wiring without importing Auth or mounting human routes. Applications compose native routes/server functions after their own authentication. No general-purpose router, provider loader, universal billing abstraction or second queue is introduced.
 
 ## Durability, retries and privacy
 
@@ -32,7 +32,7 @@ Per-binding PostgreSQL leases/revisions and token-fenced short commits serialize
 
 Raw bytes are bounded and verified with the pinned SDK's Stripe-Signature verifier before parsing. Current/previous secrets, multiple v1 signatures and an absolute 300-second timestamp window are supported. API-v1 snapshot events cover the six Checkout/PaymentIntent events in the contract. Account/mode/context mismatches reject; authenticated unsupported version/types and unbound resources are ignored durably. Receipt identity is expected account/mode/native event ID. First body digest is retained on identity collisions, without retaining either body. Receipt and ID-only enqueue are atomic. Durable duplicates/ignored hints return 200 `{accepted:true}`, not a claim of domain completion.
 
-Only allowlisted projection/operation fields and static safe errors cross public boundaries, with no-store. Provider bodies, contacts, financial responses, URLs, secrets and headers are excluded from logs/queue payloads. Private immutable dispatch intent is retained only in the local ledger. Amounts are nonnegative safe integer minor units; unknown statuses serialize as `unknown`. Lists use scope-filtered descending `(createdAt,id)` keysets, default25/max100 and strict canonical versioned base64url cursors.
+Only allowlisted projection/operation fields and static safe errors cross public boundaries, with no-store. Provider bodies, contacts, financial responses, URLs, secrets and headers are excluded from logs/queue payloads. Private immutable dispatch intent is retained only in the local ledger. Amounts are nonnegative safe integer minor units; unknown statuses serialize as `unknown`. Lists use scope-filtered descending `(createdAt,id)` keysets with a page size of 25 (at most 100) and strict canonical versioned base64url cursors.
 
 ## Packaging, migration and removal
 
