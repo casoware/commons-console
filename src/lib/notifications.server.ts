@@ -10,7 +10,7 @@ import type { NotificationInput } from "../integrations/notifications/notificati
 import { publishNtfy } from "../integrations/notifications/ntfy.server";
 import { notifications } from "../integrations/notifications/schema";
 import { getApplicationEmail } from "./email.server";
-import { notificationEmailAdapter } from "./notification-email.server";
+import { notificationEmailAdapter, signed } from "./notification-email.server";
 import { applicationRealtime, recipientChannel } from "./realtime-hub.server";
 
 const email = notificationEmailAdapter({
@@ -22,6 +22,7 @@ const email = notificationEmailAdapter({
 			.limit(1);
 		return recipient?.email ?? null;
 	},
+	compose: (notification) => signed(db, notification),
 	email: getApplicationEmail,
 });
 // Replace this application resolver with current recipient preferences. Never queued.

@@ -12,6 +12,8 @@ export function renderPasswordEmail(input: {
 	appName: string;
 	url: string;
 	appBaseUrl: string;
+	// The last line, such as who sent the message and why.
+	footer?: string;
 }) {
 	let link: URL;
 	try {
@@ -32,9 +34,18 @@ export function renderPasswordEmail(input: {
 	}
 	const name = escapeHtml(input.appName),
 		href = escapeHtml(link.href);
+	const title = `Set your password for ${input.appName}`,
+		expiry =
+			"The link expires in 30 minutes. If you did not request it, ignore this message.";
+	// A notification shows the opening words, so the link comes after them.
 	return {
-		subject: `Set your password for ${input.appName}`,
-		text: `Set your password for ${input.appName}\n\n${link.href}\n\nThis link expires in 30 minutes. If you did not request this link, ignore this message.`,
-		html: `<!doctype html><html lang="en"><body><h1>Set your password for ${name}</h1><p><a href="${href}">Set your password for ${name}</a></p><p>This link expires in 30 minutes. If you did not request this link, ignore this message.</p></body></html>`,
+		subject: title,
+		text: [
+			title,
+			`Open the link below to choose a password. ${expiry}`,
+			link.href,
+			...(input.footer ? [input.footer] : []),
+		].join("\n\n"),
+		html: `<!doctype html><html lang="en"><body><h1>Set your password for ${name}</h1><p><a href="${href}">Set your password for ${name}</a></p><p>${expiry}</p>${input.footer ? `<hr><p><small>${escapeHtml(input.footer)}</small></p>` : ""}</body></html>`,
 	};
 }

@@ -34,14 +34,15 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { type Actor, can, elevated, under } from "../access/access-sql.server";
 import {
-	type AccountMail,
 	invitationLink,
+	type NamedMail,
 	queueMail,
 } from "../account/mail.server";
 import { allowed, choices } from "../correspondence/links.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import { type Database, ensure, today } from "../properties/access.server";
 import { finder, shortAddress } from "../properties/address";
+import { sentBy } from "../site/name.server";
 import { manageable, readable, readsAny, writable } from "./access.server";
 import {
 	type Change,
@@ -379,18 +380,20 @@ async function still(tx: Tx, a: Actor, id: string) {
 }
 // Tells a person that they were added. What the matter is about stays behind
 // the sign-in, because mail is read by others.
-const notice = (to: { name: string; email: string }, id: string) =>
-	({
+const notice =
+	(to: { name: string; email: string }, id: string): NamedMail =>
+	(name) => ({
 		kind: "account.invitation",
 		to: to.email,
-		subject: "You were added to a matter in Commons Console",
+		subject: `You were added to a matter at ${name}`,
 		text: [
-			`${to.name}, the association added you to one of its matters in Commons Console.`,
+			`${to.name}, the association added you to one of its matters.`,
 			`Open ${invitationLink(`/sign-in?redirect=${encodeURIComponent(`/app/matters?matter=${id}`)}`, to.email)}`,
 			`Sign in with this email address, ${to.email}.`,
 			"If you did not expect this message, contact the association.",
+			sentBy(name, "somebody added you to a matter"),
 		].join("\n\n"),
-	}) satisfies AccountMail;
+	});
 export async function changeMatter(
 	db: Database,
 	a: Actor,

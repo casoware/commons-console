@@ -52,7 +52,7 @@ Open **Versions** below the page and press **Put this version back**. The earlie
 
 **Menu and footer** turns pages on and off, names them and puts them in order. A page that is off has no address either. Home always comes first. The mailing address and email in the footer come from **Settings**. The email stays hidden until you turn it on.
 
-**Community name**, under **Header**, is a short name such as *Maple Hollow* for the header, the sign-in screen and the browser tab. Publish it like the rest of the menu. Left empty, they show the **Display name** from **Settings**. The footer, invoices and notices always use the **Display name**.
+**Community name**, under **Header**, is a short name such as *Maple Hollow* for the header, the sign-in screen, the browser tab and the subject and last line of email from the application. Publish it like the rest of the menu. Left empty, they show the **Display name** from **Settings**. The website footer and invoices always use the **Display name**.
 
 ## Posts and alerts
 

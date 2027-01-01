@@ -4,6 +4,7 @@ import { z } from "zod";
 import { user } from "#/db/schema";
 import { env } from "#/env";
 import type { HeldKind } from "#/features/outbound/model";
+import { mailName, sentBy } from "#/features/site/name.server";
 import { publications } from "#/features/site/schema";
 import type { Database } from "#/features/site/site.server";
 import { defineJob } from "#/integrations/jobs/types";
@@ -55,10 +56,7 @@ async function deliver(
 	address: string,
 	text: string,
 	from: { ref: string; database: Database },
-	{ subject, kind }: { subject: string; kind: HeldKind } = {
-		subject: "Commons Console submission receipt",
-		kind: "form.receipt",
-	},
+	{ subject, kind }: { subject: string; kind: HeldKind },
 ) {
 	const { getApplicationEmail } = await import("#/lib/email.server");
 	const { outcome } = await getApplicationEmail().sendEmail(
@@ -117,6 +115,7 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			.where(eq(notices.id, id));
 		link.hash = token;
 	}
+	const name = await mailName(db);
 	const text = [
 		`Reference ${claim.submissionId}`,
 		`Status · ${row.status}`,
@@ -124,10 +123,16 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			? "Sign in to review your submission."
 			: "This private link expires in 24 hours. Do not forward it.",
 		link.href,
+		sentBy(name, "you gave this address with a form"),
 	].join("\n\n");
 	let accepted: Awaited<ReturnType<typeof deliver>> = false;
 	try {
-		accepted = await send(row.email, text, { ref: id, database: db });
+		accepted = await send(
+			row.email,
+			text,
+			{ ref: id, database: db },
+			{ subject: `Your submission to ${name}`, kind: "form.receipt" },
+		);
 	} catch {}
 	if (accepted === "held") {
 		// Nobody has the private link. A release makes a new one.
@@ -172,11 +177,13 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 		await settle("skipped");
 		return { skipped: true };
 	}
+	const name = await mailName(db);
 	const text = [
 		`A submission of “${row.title}” arrived.`,
 		`Reference ${claim.submissionId}`,
 		"Sign in to review it.",
 		new URL("/app/forms", env.APP_BASE_URL).href,
+		sentBy(name, "you review the submissions of this form"),
 	].join("\n\n");
 	let accepted: Awaited<ReturnType<typeof deliver>> = false;
 	try {
@@ -184,7 +191,7 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 			reader.email,
 			text,
 			{ ref: id, database: db },
-			{ subject: "Commons Console submission to review", kind: "form.review" },
+			{ subject: `Form submission to review at ${name}`, kind: "form.review" },
 		);
 	} catch {}
 	await settle(

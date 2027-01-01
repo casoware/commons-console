@@ -4,6 +4,8 @@ import { type AddressInfo, createServer } from "node:net";
 // what a real one would act on, so a message that reaches it has been sent.
 export async function captureMail() {
 	const envelopes: string[][] = [];
+	const messages: string[] = [];
+	let lines: string[] = [];
 	const server = createServer((socket) => {
 		let recipients: string[] = [];
 		let data = false;
@@ -20,8 +22,13 @@ export async function captureMail() {
 				const line = rest.slice(0, end);
 				rest = rest.slice(end + 2);
 				if (data) {
-					if (line !== ".") continue;
+					if (line !== ".") {
+						lines.push(line.replace(/^\./, ""));
+						continue;
+					}
 					data = false;
+					messages.push(lines.join("\r\n"));
+					lines = [];
 					envelopes.push(recipients);
 					recipients = [];
 					socket.write("250 stored\r\n");
@@ -40,6 +47,7 @@ export async function captureMail() {
 	return {
 		port: (server.address() as AddressInfo).port,
 		envelopes,
+		messages,
 		close: () => new Promise((done) => server.close(done)),
 	};
 }

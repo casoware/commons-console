@@ -1,19 +1,45 @@
+import { excerpt } from "../features/site/excerpt";
+import { mailName, sentBy } from "../features/site/name.server";
 import { EmailError } from "../integrations/email/errors.server";
 import type { NotificationAdapter } from "../integrations/notifications/jobs.server";
 import { NotificationError } from "../integrations/notifications/validation";
 import type { ApplicationEmail } from "./email.server";
+/** What goes out by email: the reminder, and who sent it why. */
+export async function signed(
+	database: Parameters<typeof mailName>[0],
+	{ title, body }: { title: string; body: string },
+) {
+	const name = await mailName(database);
+	return {
+		subject: excerpt(`${title} · ${name}`, 200),
+		text: [
+			body,
+			sentBy(name, "you hold an office or a right that this concerns"),
+		].join("\n\n"),
+	};
+}
 /** Optional application-owned adapter; all SMTP and one-attempt semantics stay in Email. */
 export function notificationEmailAdapter(options: {
 	resolveEmail(
 		recipientId: string,
 		signal: AbortSignal,
 	): Promise<string | null>;
+	// Adds who sent it to what the application recorded.
+	compose?(notification: {
+		title: string;
+		body: string;
+	}): Promise<{ subject: string; text: string }>;
 	email(): ApplicationEmail;
 }): NotificationAdapter {
 	return async (notification, { signal }) => {
 		if (signal.aborted) return { outcome: "permanent", category: "rejected" };
 		let address: string | null;
+		let content: { subject: string; text: string };
 		try {
+			content = (await options.compose?.(notification)) ?? {
+				subject: notification.title,
+				text: notification.body,
+			};
 			address = await options.resolveEmail(notification.recipientId, signal);
 		} catch (error) {
 			// Resolution cannot have delivered: preserve only explicitly safe transient failures.
@@ -26,11 +52,7 @@ export function notificationEmailAdapter(options: {
 			const email = options.email();
 			if (signal.aborted) return { outcome: "permanent", category: "rejected" };
 			const result = await email.sendEmail(
-				{
-					to: [{ address }],
-					subject: notification.title,
-					text: notification.body,
-				},
+				{ to: [{ address }], ...content },
 				{ kind: "notification", ref: notification.id },
 			);
 			if (result.outcome === "held")

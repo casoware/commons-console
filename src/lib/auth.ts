@@ -468,10 +468,10 @@ export const auth = betterAuth({
 					email.success &&
 					!(result instanceof Error)
 				)
-					await requireMail({
-						...codeMail(email.data, "000000", "sign-in"),
+					await requireMail((name) => ({
+						...codeMail(email.data, "000000", "sign-in")(name),
 						expiresAt: 1,
-					});
+					}));
 				return;
 			}
 			if (ctx.path === "/sign-in/email" && !(result instanceof Error)) {

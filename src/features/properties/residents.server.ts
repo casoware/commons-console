@@ -46,20 +46,18 @@ type Invitation = {
 	setup: boolean;
 	expiresOn: string;
 };
-export async function sendInvitation({
-	email,
-	setup,
-	expiresOn,
-	welcome,
-	documents,
-}: Invitation) {
+export async function sendInvitation(
+	{ email, setup, expiresOn, welcome, documents }: Invitation,
+	hand?: typeof import("#/features/account/mail.server").deliverMail,
+) {
 	const { env } = await import("#/env");
 	const { invitationLink, queueMail } = await import(
 		"#/features/account/mail.server"
 	);
-	await queueMail({
+	const { sentBy } = await import("#/features/site/name.server");
+	await (hand ?? queueMail)((name) => ({
 		to: email,
-		subject: "Your Commons Console invitation",
+		subject: `Your invitation to ${name}`,
 		text: [
 			`Open ${invitationLink("/app/resident", email)}`,
 			setup
@@ -71,8 +69,9 @@ export async function sendInvitation({
 				(id) => new URL(`/api/documents?version=${id}`, env.APP_BASE_URL).href,
 			),
 			"If you did not expect this invitation, ignore this message.",
+			sentBy(name, "the association invited this address for a home"),
 		].join("\n\n"),
-	});
+	}));
 }
 
 const requires = (action: string) =>

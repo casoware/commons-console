@@ -532,9 +532,9 @@ function MenuEditor({ state }: { state: EditorState }) {
 					set={(name) => setValue((old) => ({ ...old, name }))}
 				/>
 				<p className="text-muted-foreground">
-					Shown in the header, at sign-in and in the browser tab. Leave it empty
-					to show the full name. Invoices, notices and the footer keep the full
-					name.
+					Shown in the header, at sign-in, in the browser tab and in email from
+					the application. Leave it empty to show the full name. Invoices and
+					the footer keep the full name.
 				</p>
 			</section>
 			<section className={panel}>

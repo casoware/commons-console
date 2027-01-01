@@ -302,7 +302,7 @@ describe("reviewed publication and bounded form intake", () => {
 			return true;
 		});
 		expect(text).not.toContain("Please confirm.");
-		const token = text.split("#").at(-1);
+		const token = text.match(/#([a-f0-9]{64})/)?.[1];
 		const external = await review.external({ token });
 		expect(external.request).toBe("Please confirm.");
 		expect(external).not.toHaveProperty("answers");

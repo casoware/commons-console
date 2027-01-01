@@ -5,14 +5,20 @@ import { join } from "node:path";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { simpleParser } from "mailparser";
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db as shared } from "#/db";
 import * as s from "#/db/schema";
 import { scratchDatabase } from "#/db/testing";
+import { env } from "#/env";
 import { notificationValues } from "#/integrations/notifications/notifications.server";
 import { closeApplicationEmail, getApplicationEmail } from "#/lib/email.server";
-import { notificationEmailAdapter } from "#/lib/notification-email.server";
+import {
+	notificationEmailAdapter,
+	signed,
+} from "#/lib/notification-email.server";
+import { invitation } from "../access/register.server";
 import {
 	type AccountMail,
 	changeMail,
@@ -50,6 +56,7 @@ import { changeMatter } from "../matters/matters.server";
 import { follow } from "../payments/collections.server";
 import { sendReminder } from "../payments/mandate.server";
 import { plusDays } from "../payments/model";
+import { sendInvitation } from "../properties/residents.server";
 import { captureMail } from "./capture.fixture";
 import { changeHeld, listHeld, type Queue } from "./held.server";
 import {
@@ -360,7 +367,9 @@ async function addToMatter(email: string) {
 	const queue: AccountMail[] = [];
 	const run = (input: unknown) =>
 		changeMatter(db, admin, matterCommand.parse(input), async (message) => {
-			queue.push(message);
+			queue.push(
+				typeof message === "function" ? message("Maple Hollow") : message,
+			);
 		});
 	const id = await run({
 		action: "open",
@@ -602,7 +611,16 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 	[
 		"invitation",
 		"account.invitation",
-		(to) => deliverMail({ to, subject: "Invitation", text: "Sign in" }),
+		(to) => deliverMail(invitation({ name: "Sam Rivera", email: to })),
+	],
+	[
+		"invitation for a home",
+		"account.invitation",
+		(to) =>
+			sendInvitation(
+				{ email: to, setup: true, expiresOn: "2099-01-01", documents: [uid()] },
+				deliverMail,
+			),
 	],
 	["notice about a matter", "account.invitation", addToMatter],
 	[
@@ -700,6 +718,7 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 		(to) =>
 			notificationEmailAdapter({
 				resolveEmail: async () => to,
+				compose: (notification) => signed(db, notification),
 				email: getApplicationEmail,
 			})(
 				{
@@ -714,6 +733,36 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 			),
 	],
 ];
+// What a person sees in their mailbox, and on a phone before they unlock it.
+async function readsWell(source: string) {
+	const { subject = "", text = "", html } = await simpleParser(source);
+	const page = html || "";
+	const shown = page
+		.replace(/<[^>]+>/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	for (const part of [subject, text, page]) {
+		expect(part).not.toContain("Commons Console");
+		expect(part).not.toContain("undefined");
+	}
+	const footer =
+		/Sent by (Maple Hollow|Maple Hollow Homeowners Association|your association), because \w.+\./;
+	expect(text).toMatch(footer);
+	if (page) expect(shown).toMatch(footer);
+	// A code or a link works for whoever reads it over a shoulder.
+	expect(subject).not.toContain(secret);
+	expect(subject).not.toMatch(/https?:/);
+	for (const preview of [text, shown]) {
+		const start = preview.slice(0, 110);
+		expect(start).not.toContain(secret);
+		if (text.includes(secret)) expect(start).not.toMatch(/https?:/);
+	}
+	// Links lead to the main public address and say how long they work.
+	for (const [link] of text.matchAll(/https?:\S+/g))
+		expect(new URL(link).origin).toBe(new URL(env.APP_BASE_URL).origin);
+	if (text.includes(secret))
+		expect(text).toMatch(/(10|15|30) minutes|24 hours/);
+}
 it.each(senders)(
 	"sends a %s only to allowed addresses",
 	async (_, kind, send) => {
@@ -727,8 +776,10 @@ it.each(senders)(
 		expect(JSON.stringify(row)).not.toContain(secret);
 		expect(row.sealed !== null).toBe(kind === "account.invitation");
 
+		const first = server.messages.length;
 		await send(allowed);
 		expect(server.envelopes).toHaveLength(1);
+		if (kind !== "mailbox") await readsWell(server.messages[first]);
 		expect(server.envelopes[0]).toContain(allowed);
 		expect(server.envelopes.flat()).not.toContain(outside);
 		expect(await waiting()).toHaveLength(1);

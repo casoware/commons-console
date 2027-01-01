@@ -24,6 +24,7 @@ import { getApplicationEmail } from "#/lib/email.server";
 import { PublicError } from "#/lib/public-error";
 import { type Actor, active, can } from "../access/access-sql.server";
 import { attachable } from "../documents/publications.server";
+import { mailName, sentBy } from "../site/name.server";
 
 type Database = typeof db;
 const hash = (value: string) =>
@@ -97,11 +98,17 @@ export async function recoveryOptions(a: Actor, database: Database = db) {
 export async function deliver(email: string, token: string) {
 	const url = new URL("/sign-in", env.APP_BASE_URL);
 	url.hash = new URLSearchParams({ recover: token }).toString();
+	const name = await mailName(db);
 	const result = await getApplicationEmail().sendEmail(
 		{
 			to: [{ address: email }],
-			subject: "Recover your Commons Console account",
-			text: `An account custodian approved your recovery request. Use this link within 30 minutes to replace your password and set up a new authenticator.\n\n${url.href}\n\nIf you did not request recovery, contact the association and do not use this link.`,
+			subject: `Recover your account at ${name}`,
+			text: [
+				"An account custodian approved your recovery request. Use the link below within 30 minutes to replace your password and set up a new authenticator.",
+				url.href,
+				"If you did not request recovery, contact the association and do not use this link.",
+				sentBy(name, "a custodian approved the recovery of your account"),
+			].join("\n\n"),
 		},
 		{ kind: "account.recovery", ref: email.toLowerCase() },
 	);

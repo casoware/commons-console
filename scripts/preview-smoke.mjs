@@ -153,7 +153,7 @@ async function verifyRestart(up) {
 		const { messages } = await response.json();
 		const receipts = messages.filter(
 			(item) =>
-				item.Subject === "Commons Console submission receipt" &&
+				item.Subject.startsWith("Your submission to ") &&
 				item.To.some((to) => to.Address === "preview-smoke@example.test"),
 		);
 		if (receipts.length === 1) return;

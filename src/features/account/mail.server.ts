@@ -12,8 +12,8 @@ import { getLogger } from "#/integrations/observability/runtime.server";
 import { PublicError } from "#/lib/public-error";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
 import { heldText } from "../outbound/model";
+import { mailName, sentBy } from "../site/name.server";
 
-const appName = "Commons Console";
 const content = z.strictObject({
 	// Invitations are written by the features that invite. Everything else is
 	// written below and says what it is.
@@ -37,11 +37,24 @@ const content = z.strictObject({
 	accountOnly: z.boolean().optional(),
 });
 export type AccountMail = z.input<typeof content>;
+/** A message that still needs the name of the community. The senders fill it in. */
+export type NamedMail = (name: string) => AccountMail;
+type Mail = AccountMail | NamedMail;
 
 const escapeHtml = (value: string) =>
 	value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-function page(heading: string, body: string, notes: string[]) {
-	return `<!doctype html><html lang="en"><body><h1>${heading}</h1>${body}${notes.map((note) => `<p>${escapeHtml(note)}</p>`).join("")}</body></html>`;
+// A phone shows the first words of a message on its lock screen. They come from
+// the opening lines, and the padding keeps a code further down out of them.
+const padding = "&#8199;&#65279;&#847;".repeat(100);
+function page(
+	heading: string,
+	body: string,
+	[opening, ...notes]: string[],
+	footer: string,
+) {
+	const paragraphs = (lines: string[]) =>
+		lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("");
+	return `<!doctype html><html lang="en"><body><div style="display:none;max-height:0;overflow:hidden">${escapeHtml(opening)}${padding}</div><h1>${escapeHtml(heading)}</h1>${body}${paragraphs([opening, ...notes])}<hr><p><small>${escapeHtml(footer)}</small></p></body></html>`;
 }
 const ignore = "If you did not ask for this, ignore this message.";
 const later = (minutes: number) => Date.now() + minutes * 60_000;
@@ -49,76 +62,107 @@ const later = (minutes: number) => Date.now() + minutes * 60_000;
 // Tokens travel in the fragment, which browsers keep out of requests, access
 // logs and referrers. The page asks for a click, so mail scanners that open
 // links do not use them up.
-export function signInLink(
-	to: string,
-	token: string,
-	destination: string,
-): AccountMail {
-	const link = new URL("/sign-in", env.APP_BASE_URL);
-	link.hash = new URLSearchParams({
-		link: token,
-		to: safeInternalRedirect(destination),
-	}).toString();
-	const notes = ["The link works once and expires in 15 minutes.", ignore];
-	return {
-		kind: "account.link",
-		to,
-		subject: `Sign in to ${appName}`,
-		text: [`Sign in to ${appName}`, link.href, ...notes].join("\n\n"),
-		html: page(
-			`Sign in to ${appName}`,
-			`<p><a href="${escapeHtml(link.href)}">Sign in to ${appName}</a></p>`,
-			notes,
-		),
-		expiresAt: later(15),
-		accountOnly: true,
+export const signInLink =
+	(to: string, token: string, destination: string): NamedMail =>
+	(name) => {
+		const link = new URL("/sign-in", env.APP_BASE_URL);
+		link.hash = new URLSearchParams({
+			link: token,
+			to: safeInternalRedirect(destination),
+		}).toString();
+		const heading = `Sign in to ${name}`;
+		const works = "The link works once and expires in 15 minutes.";
+		const footer = sentBy(name, "somebody asked to sign in with this address");
+		return {
+			kind: "account.link",
+			to,
+			subject: heading,
+			text: [
+				heading,
+				`Open the link below to sign in. ${works} ${ignore}`,
+				link.href,
+				footer,
+			].join("\n\n"),
+			html: page(
+				heading,
+				`<p><a href="${escapeHtml(link.href)}">${escapeHtml(heading)}</a></p>`,
+				[works, ignore],
+				footer,
+			),
+			expiresAt: later(15),
+			accountOnly: true,
+		};
 	};
-}
 const purposes = {
-	"sign-in": "Your sign-in code",
-	factor: "Your code to finish signing in",
-	confirm: "Your confirmation code",
-	address: "Confirm your new email address",
+	"sign-in": {
+		title: "Your sign-in code",
+		because: "somebody asked to sign in with this address",
+	},
+	factor: {
+		title: "Your code to finish signing in",
+		because: "somebody is signing in to your account",
+	},
+	confirm: {
+		title: "Your confirmation code",
+		because: "somebody is using your account",
+	},
+	address: {
+		title: "Confirm your new email address",
+		because: "somebody gave this address for their account",
+	},
 };
-export function codeMail(
-	to: string,
-	code: string,
-	purpose: keyof typeof purposes,
-): AccountMail {
-	const notes = [
-		`Enter it in ${appName} within 10 minutes. It works once. Nobody from the association will ask you for it.`,
-		purpose === "factor" || purpose === "confirm"
-			? "If you did not ask for this, somebody may be using your account. Change your password and sign out other devices under Account security."
-			: ignore,
-	];
-	return {
-		kind: "account.code",
-		to,
-		subject: `${purposes[purpose]} for ${appName}`,
-		text: [`${purposes[purpose]}: ${code}`, ...notes].join("\n\n"),
-		html: page(
-			purposes[purpose],
-			`<p style="font-size:2em;letter-spacing:.2em"><strong>${escapeHtml(code)}</strong></p>`,
-			notes,
-		),
-		expiresAt: later(10),
-		...(purpose === "sign-in" ? { accountOnly: true } : {}),
+export const codeMail =
+	(to: string, code: string, purpose: keyof typeof purposes): NamedMail =>
+	(name) => {
+		const { title, because } = purposes[purpose];
+		const works =
+			"It works once, within 10 minutes. Nobody from the association will ask you for it.";
+		const warning =
+			purpose === "factor" || purpose === "confirm"
+				? "If you did not ask for this, somebody may be using your account. Change your password and sign out other devices under Account security."
+				: ignore;
+		const footer = sentBy(name, because);
+		return {
+			kind: "account.code",
+			to,
+			subject: `${title} for ${name}`,
+			text: [
+				`${title} for ${name}`,
+				`Enter the code below on the page that asked for it. ${works}`,
+				`Code: ${code}`,
+				warning,
+				footer,
+			].join("\n\n"),
+			html: page(
+				title,
+				`<p style="font-size:2em;letter-spacing:.2em"><strong>${escapeHtml(code)}</strong></p>`,
+				[`Enter it on the page that asked for it. ${works}`, warning],
+				footer,
+			),
+			expiresAt: later(10),
+			...(purpose === "sign-in" ? { accountOnly: true } : {}),
+		};
 	};
-}
-export function passwordMail(to: string, token: string): AccountMail {
-	const link = new URL("/sign-in", env.APP_BASE_URL);
-	link.hash = new URLSearchParams({ reset: token }).toString();
-	return {
-		kind: "account.password",
-		to,
-		...renderPasswordEmail({
-			appName,
-			appBaseUrl: env.APP_BASE_URL,
-			url: link.href,
-		}),
-		expiresAt: later(30),
+export const passwordMail =
+	(to: string, token: string): NamedMail =>
+	(name) => {
+		const link = new URL("/sign-in", env.APP_BASE_URL);
+		link.hash = new URLSearchParams({ reset: token }).toString();
+		return {
+			kind: "account.password",
+			to,
+			...renderPasswordEmail({
+				appName: name,
+				appBaseUrl: env.APP_BASE_URL,
+				url: link.href,
+				footer: sentBy(
+					name,
+					"somebody asked to set the password of your account",
+				),
+			}),
+			expiresAt: later(30),
+		};
 	};
-}
 export const changes = {
 	address:
 		"The email address of your account was changed. This address no longer signs in.",
@@ -142,33 +186,42 @@ export const changes = {
 	"restored for another account":
 		"The server operator gave another account administrator access. You receive this because you are an administrator.",
 } as const;
-export function changeMail(
-	to: string,
-	change: keyof typeof changes,
-): AccountMail {
-	return {
+export const changeMail =
+	(to: string, change: keyof typeof changes): NamedMail =>
+	(name) => ({
 		kind: "account.change",
 		to,
-		subject: `Your ${appName} sign-in changed`,
-		text: `${changes[change]}\n\nIf you did not expect this, contact the association now.`,
-	};
-}
-export function addressMail(to: string, token: string): AccountMail {
-	const link = new URL("/sign-in", env.APP_BASE_URL);
-	link.hash = new URLSearchParams({ address: token }).toString();
-	return {
-		kind: "account.address",
-		to,
-		subject: `Confirm this address for ${appName}`,
+		subject: `Your sign-in to ${name} changed`,
 		text: [
-			`An administrator of the association asked to use this address, ${to}, for an account in ${appName}.`,
-			`Confirm it: ${link.href}`,
-			"The link works once and expires in 24 hours. Until then nothing changes.",
-			"If you did not expect this, ignore this message. Whoever confirms can sign in to that account.",
+			changes[change],
+			"If you did not expect this, contact the association now.",
+			sentBy(
+				name,
+				change === "restored for another account"
+					? "you are an administrator"
+					: "this address belongs or belonged to your account",
+			),
 		].join("\n\n"),
-		expiresAt: later(24 * 60),
+	});
+export const addressMail =
+	(to: string, token: string): NamedMail =>
+	(name) => {
+		const link = new URL("/sign-in", env.APP_BASE_URL);
+		link.hash = new URLSearchParams({ address: token }).toString();
+		return {
+			kind: "account.address",
+			to,
+			subject: `Confirm this address for ${name}`,
+			text: [
+				`An administrator of the association asked to use this address, ${to}, for an account at ${name}.`,
+				"Open the link below to confirm it. The link works once and expires in 24 hours. Until then nothing changes.",
+				link.href,
+				"If you did not expect this, ignore this message. Whoever confirms can sign in to that account.",
+				sentBy(name, "an administrator entered this address for an account"),
+			].join("\n\n"),
+			expiresAt: later(24 * 60),
+		};
 	};
-}
 // No credential inside. Typing the address on the sign-in screen sends a
 // fresh link or code, so an invitation never expires on its own.
 export function invitationLink(path: string, email: string) {
@@ -184,16 +237,19 @@ const seal = (mail: AccountMail) =>
 		data: JSON.stringify(content.parse(mail)),
 	});
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const named = async (mail: Mail, tx?: Tx) =>
+	typeof mail === "function" ? mail(await mailName(tx ?? db)) : mail;
 /** Fails at once when nothing could deliver the message or the queue is down. */
-export async function queueMail(mail: AccountMail, tx?: Tx) {
+export async function queueMail(written: Mail, tx?: Tx) {
 	resolveEmailConfig();
+	const mail = await named(written, tx);
 	const payload = { sealed: await seal(mail) };
 	const jobs = await import("#/integrations/jobs/client.server");
 	if (tx) await jobs.sendJobInTransaction(tx, "account.email", payload);
 	else await jobs.sendJob("account.email", payload);
 }
 /** For a notice about a change that is already made. A failure is only logged. */
-export async function tryMail(mail: AccountMail) {
+export async function tryMail(mail: Mail) {
 	try {
 		await queueMail(mail);
 	} catch {
@@ -219,7 +275,7 @@ export class MailHeld extends MailUnavailable {
 	}
 }
 /** Hand over a message that somebody will wait for. withMail reports a failure. */
-export async function requireMail(mail: AccountMail, hand = queueMail) {
+export async function requireMail(mail: Mail, hand = queueMail) {
 	const request = requests.getStore();
 	if (request) request.mailed = true;
 	try {
@@ -244,7 +300,8 @@ export async function withMail<T>(work: () => Promise<T>) {
 	return result;
 }
 
-export async function deliverMail(mail: AccountMail) {
+export async function deliverMail(written: Mail) {
+	const mail = await named(written);
 	const { getApplicationEmail } = await import("#/lib/email.server");
 	const { to, subject, text, html } = mail;
 	const kind = mail.kind ?? "account.invitation";
@@ -266,7 +323,10 @@ export async function deliverMail(mail: AccountMail) {
 	if (result.outcome === "held") throw new MailHeld();
 	if (result.outcome !== "accepted") throw new Error("Delivery unconfirmed");
 }
-export async function openMail(sealed: string, send = deliverMail) {
+export async function openMail(
+	sealed: string,
+	send: (mail: AccountMail) => Promise<void> = deliverMail,
+) {
 	const mail = content.parse(
 		JSON.parse(
 			await symmetricDecrypt({ key: env.BETTER_AUTH_SECRET, data: sealed }),

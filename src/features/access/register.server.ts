@@ -32,14 +32,15 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import {
-	type AccountMail,
 	invitationLink,
+	type NamedMail,
 	queueMail,
 } from "../account/mail.server";
 import { readsAny } from "../matters/access.server";
 import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
+import { sentBy } from "../site/name.server";
 import { type Actor, active, assigned, can, verified } from "./access.server";
 import { serves } from "./access-sql.server";
 import { type Change, grantError, type Role } from "./permissions";
@@ -71,16 +72,19 @@ export async function lockRegister(tx: Tx, actor: Actor) {
 
 // Signing in with the address proves it, so the message carries no credential
 // and can be sent again.
-const invitation = (to: { name: string; email: string }): AccountMail => ({
-	to: to.email,
-	subject: "Your Commons Console invitation",
-	text: [
-		`${to.name}, you have been invited to use Commons Console.`,
-		`Open ${invitationLink("/sign-in", to.email)}`,
-		`Sign in with this email address, ${to.email}. Choose a sign-in link or a code, and it arrives by email. You then set up an authenticator app on your phone.`,
-		"If you did not expect this invitation, ignore this message.",
-	].join("\n\n"),
-});
+export const invitation =
+	(to: { name: string; email: string }): NamedMail =>
+	(name) => ({
+		to: to.email,
+		subject: `Your invitation to ${name}`,
+		text: [
+			`${to.name}, you have been invited to sign in to ${name}.`,
+			`Open ${invitationLink("/sign-in", to.email)}`,
+			`Sign in with this email address, ${to.email}. Choose a sign-in link or a code, and it arrives by email. You then set up an authenticator app on your phone.`,
+			"If you did not expect this invitation, ignore this message.",
+			sentBy(name, "an administrator invited this address"),
+		].join("\n\n"),
+	});
 
 // Grants of one subject and scope that still count, now or later. Call it under
 // the register lock.

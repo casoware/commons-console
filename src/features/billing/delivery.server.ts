@@ -14,6 +14,7 @@ import { type Item, withheld } from "../outbound/gate.server";
 import { willHold } from "../outbound/model";
 import { heldMail } from "../outbound/schema";
 import { actorOf, pending } from "../payments/authorization.server";
+import { mailName, sentBy } from "../site/name.server";
 import {
 	authorize,
 	balances,
@@ -239,13 +240,21 @@ async function prepare(
 		await logChange(tx, actor, "delivery", input.id, input.method, {
 			targetId: input.targetId,
 		});
+	const name = await mailName(tx);
 	return {
 		status: state,
 		message:
 			state === "uncertain"
 				? {
-						subject,
-						text: `${body}\n\nApproved residents can check their current balance at ${new URL("/app/resident#billing", env.APP_BASE_URL)}`,
+						subject: `${subject} · ${name}`,
+						text: [
+							body,
+							`Approved residents can check their current balance at ${new URL("/app/resident#billing", env.APP_BASE_URL)}`,
+							sentBy(
+								name,
+								`you are the billing contact on this ${input.target}`,
+							),
+						].join("\n\n"),
 						to: [{ address: destination }],
 					}
 				: undefined,

@@ -144,7 +144,7 @@ describe("administrator restore and invitations", () => {
 		});
 		const sent: AccountMail[] = [];
 		const register = createRegister(db, async (mail) => {
-			sent.push(mail);
+			sent.push(typeof mail === "function" ? mail("Maple Hollow") : mail);
 		});
 		const endsAt = new Date(Date.now() + 86400_000).toISOString();
 		const accountant = {

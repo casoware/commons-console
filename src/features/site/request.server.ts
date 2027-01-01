@@ -9,11 +9,11 @@ import { admit } from "#/features/protection/guard.server";
 import { refusalText, report } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createSiteImages } from "./images.server";
+import { readName } from "./name.server";
 import type { Page } from "./pages";
 import {
 	preview,
 	readEditor,
-	readName,
 	readPage,
 	readShell,
 	updatePages,

@@ -32,6 +32,7 @@ import { categories } from "../documents/input";
 import { listLibrary } from "../documents/publications.server";
 import { calendar } from "../meetings/meetings.server";
 import { excerpt } from "./excerpt";
+import { communityName, fullName, newest } from "./name.server";
 import {
 	type Button,
 	change,
@@ -53,9 +54,6 @@ function ensure(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new SiteRefusal(message);
 }
 const editor = (actor: Actor) => can(actor, "site.publish");
-const newest = (alias: string) =>
-	sql.raw(`${alias}.published_at is not null and not exists(select 1 from site_revision newer
- where newer.page=${alias}.page and newer.revision>${alias}.revision and newer.published_at is not null)`);
 // A page the published menu turned off.
 const off = (page: SQLWrapper) => sql`exists(select 1 from site_revision menu
  where menu.page='layout' and ${newest("menu")}
@@ -127,14 +125,6 @@ async function frame(db: Database) {
 type Identity = Awaited<ReturnType<typeof frame>>;
 type Posts = Awaited<ReturnType<typeof published>>["entries"];
 type Notices = Awaited<ReturnType<typeof feed>>;
-
-// The name documents carry, and the shorter one an editor may give headers.
-const fullName = (identity: { name: string | null; legal: string | null }) =>
-	identity.name || identity.legal;
-const communityName = (
-	layout: Layout,
-	identity: { name: string | null; legal: string | null },
-) => layout.name || fullName(identity);
 
 function shellOf(
 	identity: Identity,
@@ -367,24 +357,6 @@ async function readLayout(db: Database) {
 		.where(and(eq(r.page, "layout"), visitorPage));
 	// A version saved before a setting existed takes its default.
 	return row ? { ...defaultLayout, ...(row.content as Layout) } : defaultLayout;
-}
-// The name in headers and tab titles. Sign-in shows it too, so it is read
-// whether or not the public site is open.
-export async function readName(db: Database) {
-	const [identity] = await db
-		.select({
-			name: association.displayName,
-			legal: association.legalName,
-		})
-		.from(association)
-		.where(isNotNull(association.acceptedAt));
-	if (!identity) return "";
-	const [row] = await db
-		.select({ content: r.content })
-		.from(r)
-		.where(and(eq(r.page, "layout"), newest("site_revision")));
-	const layout = { ...defaultLayout, ...(row?.content as Layout | undefined) };
-	return communityName(layout, identity) ?? "";
 }
 // The header, menu, alerts and footer every public page shares, or null while
 // the public site is closed.

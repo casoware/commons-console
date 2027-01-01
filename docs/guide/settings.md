@@ -2,7 +2,7 @@
 
 Only an administrator can open **Settings**. [First setup](../first-setup.md#4-enter-the-association-settings) covers the association's identity, correspondence and billing defaults. This page is about who can receive mail and about limits for visitors. Who can sign in is under [Accounts](#accounts).
 
-The header, the sign-in screen and the browser tab can use a shorter **Community name**. It is set under [Website, Menu and footer](website-forms.md#menu-and-footer). Invoices and notices keep the **Display name** from **Settings**.
+The header, the sign-in screen, the browser tab and email from the application can use a shorter **Community name**. It is set under [Website, Menu and footer](website-forms.md#menu-and-footer). Invoices and their PDF files keep the **Display name** from **Settings**.
 
 ## Mail while you prepare
 

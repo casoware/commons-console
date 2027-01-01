@@ -13,6 +13,7 @@ import {
 } from "../billing/context.server";
 import { requireBilling } from "../billing/model";
 import { today } from "../properties/access.server";
+import { mailName, sentBy } from "../site/name.server";
 import {
 	merchantConfig,
 	officer,
@@ -29,15 +30,17 @@ export const sendReminder = async (
 	address: string,
 	text: string,
 	ref: string,
-) =>
-	getApplicationEmail().sendEmail(
+) => {
+	const name = await mailName(db);
+	return getApplicationEmail().sendEmail(
 		{
 			to: [{ address }],
-			subject: "Upcoming automatic payment",
-			text,
+			subject: `Upcoming automatic payment · ${name}`,
+			text: [text, sentBy(name, "you set up automatic payments")].join("\n\n"),
 		},
 		{ kind: "billing.payment", ref },
 	);
+};
 export async function runMandate(
 	id: string,
 	dispatch = debitDispatch,

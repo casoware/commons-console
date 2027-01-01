@@ -16,11 +16,11 @@ import { templateFields, templates } from "../forms/templates";
 import { update as meet } from "../meetings/meetings.server";
 import { borrowAccountColumns, borrowColumns } from "../migration/testing";
 import { createSiteImages, plainJpeg } from "./images.server";
+import { readName } from "./name.server";
 import { defaultLayout, defaultPages, pageList, type Section } from "./pages";
 import {
 	preview,
 	readEditor,
-	readName,
 	readPage,
 	readShell,
 	updatePages,

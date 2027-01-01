@@ -17,6 +17,7 @@ import {
 	people as p,
 } from "#/features/properties/schema";
 import { heldText } from "../outbound/model";
+import { mailName, sentBy } from "../site/name.server";
 import {
 	channel,
 	digest,
@@ -180,11 +181,20 @@ async function claim(database: Database) {
 			return mark("held", "No permitted delivery channel or usable address");
 		}
 		const token = news ? randomBytes(32).toString("base64url") : null;
-		const body =
-			notice.body +
-			(token
-				? `\n\nUnsubscribe from optional news: ${new URL("/unsubscribe", env.APP_BASE_URL)}#${token}`
-				: "");
+		const body = [
+			notice.body,
+			sentBy(
+				await mailName(tx),
+				news
+					? "you asked for news by email"
+					: "you agreed to receive notices by email",
+			),
+			...(token
+				? [
+						`Unsubscribe from optional news: ${new URL("/unsubscribe", env.APP_BASE_URL)}#${token}`,
+					]
+				: []),
+		].join("\n\n");
 		await tx
 			.update(d)
 			.set({

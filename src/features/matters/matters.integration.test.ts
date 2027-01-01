@@ -40,8 +40,10 @@ async function prepare({ db, pool, operator, addRoster, resident }: Kit) {
 	const board = await operator(staff);
 	const mail: string[] = [];
 	const save = (a: typeof board, input: Command) =>
-		changeMatter(db, a, command.parse(input), async ({ to }) => {
-			mail.push(to);
+		changeMatter(db, a, command.parse(input), async (message) => {
+			mail.push(
+				(typeof message === "function" ? message("Maple Hollow") : message).to,
+			);
 		});
 	const list = (a: typeof board, input = {}) =>
 		listMatters(db, a, query.parse(input));
