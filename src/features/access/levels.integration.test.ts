@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { association, associations } from "#/features/migration/testing";
+import { associations } from "#/features/migration/testing";
 import { createAssociation } from "../association/association.server";
 import { changeHeld } from "../outbound/held.server";
 import {
@@ -30,6 +30,7 @@ import { applyPreset, changePreset } from "./presets.server";
 import { createRegister } from "./register.server";
 
 const associated = associations();
+const earlier = associations("_administrator_level");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const quiet = async () => {};
 
@@ -606,7 +607,7 @@ it("closes and reopens, signs out and records each as the help of an Administrat
 it(
 	"leaves everybody with exactly the rights they had when it upgrades",
 	() =>
-		association(async (kit) => {
+		earlier(async (kit) => {
 			const { db, operator } = kit;
 			await operator(["access.manage"]);
 			await operator(["access.manage", "documents.publish"]);
@@ -663,6 +664,6 @@ it(
 						.values({ ...values, action: "accounts.reset" })
 						.execute(),
 				).rejects.toThrow();
-		}, "_administrator_level"),
+		}),
 	30000,
 );

@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { association, associations } from "../migration/testing";
+import { associations } from "../migration/testing";
 import { type Actor, can } from "./access.server";
 import type { Scope } from "./access-sql.server";
 import type { Action } from "./permissions";
@@ -12,7 +12,8 @@ import { dueDecisions, remindReviews } from "./review.server";
 import { actForOffice } from "./testing";
 
 const associated = associations();
-type Kit = Parameters<Parameters<typeof association>[0]>[0];
+const earlier = associations("_standing_access");
+type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const day = 86400000;
 const at = (days: number) => new Date(Date.now() + days * day);
 const iso = (days: number) => at(days).toISOString();
@@ -400,7 +401,7 @@ it("reminds the people who can decide once a month and changes no access", () =>
 	}));
 
 it("keeps everyone in place through the upgrade and re-opens nothing", () =>
-	association(async (kit) => {
+	earlier(async (kit) => {
 		const { db, pool, operator, resident, upgrade, a } = kit;
 		await pool.query("update association set timezone='America/Chicago'");
 		const board = await operator([]),
@@ -584,10 +585,10 @@ it("keeps everyone in place through the upgrade and re-opens nothing", () =>
 			rightsToReview: 1,
 			relationships: 1,
 		});
-	}, "_standing_access"));
+	}));
 
 it("drops the tables of removed features only when they are empty", () =>
-	association(async ({ db, pool, upgrade, census }) => {
+	earlier(async ({ db, pool, upgrade, census }) => {
 		await pool.query(
 			"insert into organization(id,name,slug,created_at) values ('1','Sample','sample',now())",
 		);
@@ -607,4 +608,4 @@ it("drops the tables of removed features only when they are empty", () =>
 			"select count(*)::int as n from information_schema.tables where table_schema='public' and table_name ~ '^(apikey|organization|member|invitation|feature_flag|invoice_ninja|medusa|file_ui)'",
 		);
 		expect(rows).toEqual([{ n: 0 }]);
-	}, "_standing_access"));
+	}));

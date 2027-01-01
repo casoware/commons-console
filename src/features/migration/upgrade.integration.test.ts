@@ -4,10 +4,12 @@ import { randomUUID as uid } from "node:crypto";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { importedPayments, ownImported } from "../billing/read.server";
-import { association } from "./testing";
+import { associations } from "./testing";
+
+const earlier = associations("_import_money");
 
 it("shows a resident only their own and nameless payments of earlier imports", async () => {
-	await association(async ({ db, pool, a, resident, upgrade }) => {
+	await earlier(async ({ db, pool, a, resident, upgrade }) => {
 		const oak = uid(),
 			elm = uid();
 		await db.insert(schema.properties).values(
@@ -112,5 +114,5 @@ it("shows a resident only their own and nameless payments of earlier imports", a
 		const all = await importedPayments(db, undefined);
 		expect(all).toHaveLength(10);
 		expect(all.find((p) => p.amount === 300)?.payerName).toBe("Gus Hazel");
-	}, "_import_money");
+	});
 }, 60000);

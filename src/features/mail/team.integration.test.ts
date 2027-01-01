@@ -9,7 +9,7 @@ import {
 	recipientChannel,
 } from "#/lib/realtime-hub.server";
 import { type Actor, readActor } from "../access/access.server";
-import { association, associations } from "../migration/testing";
+import { associations } from "../migration/testing";
 import type { NoticeKey } from "../notifications/catalog";
 import { changeHeld } from "../outbound/held.server";
 import { change } from "../personal/model";
@@ -25,6 +25,7 @@ import { composeMail } from "./outgoing.server";
 import { forgetAfter, visit } from "./presence.server";
 
 const associated = associations();
+const earlier = associations("_team_inbox");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const signal = new AbortController().signal;
 const outside = "sam.visitor@example.test";
@@ -762,7 +763,7 @@ it("does not lose a message when a notice cannot be made", () =>
 	}));
 
 it("brings drafts and held replies through the upgrade", () =>
-	association(async ({ db, pool, upgrade }) => {
+	earlier(async ({ db, pool, upgrade }) => {
 		const box = randomUUID();
 		await pool.query(
 			"insert into mailbox(id,title,kind,address,signature) values ($1,'Board','Board','board@example.test',E'Maple Hollow\\nBoard')",
@@ -800,4 +801,4 @@ it("brings drafts and held replies through the upgrade", () =>
 			expect(of(id).threadVersion).toBe(of(id).thread.messageVersion);
 		expect(of(sent).thread.lastMessageAt.toISOString()).toContain("2026-05-01");
 		expect(of(sent)).toMatchObject({ signature: null, formatted: false });
-	}, "_team_inbox"));
+	}));

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { association, associations } from "#/features/migration/testing";
+import { associations } from "#/features/migration/testing";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 import type { Actor } from "../access/access-sql.server";
@@ -38,6 +38,7 @@ import {
 } from "./personal.server";
 
 const associated = associations();
+const earlier = associations("_managed_settings");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const off = { app: false, email: false };
 
@@ -855,7 +856,7 @@ it("asks the choice of each person before it reminds of a decision", () =>
 it(
 	"keeps what people had turned off when it upgrades",
 	() =>
-		association(async (kit) => {
+		earlier(async (kit) => {
 			const { db, operator } = kit;
 			const [muted, loud] = [await operator([]), await operator([])];
 			await db
@@ -882,6 +883,6 @@ it(
 			);
 			expect(rows).toHaveLength(2);
 			expect(builtIn("mail.new")).toEqual({ app: true, email: true });
-		}, "_managed_settings"),
+		}),
 	30000,
 );

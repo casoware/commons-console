@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { association, associations } from "../migration/testing";
+import { associations } from "../migration/testing";
 import { readActor } from "./access.server";
 import { type Actor, can } from "./access-sql.server";
 import { type Context, contextName } from "./contexts";
@@ -11,6 +11,7 @@ import { administratorRights } from "./levels";
 import { createRegister } from "./register.server";
 
 const associated = associations();
+const earlier = associations("_contexts_and_mail_searches");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 
 // Somebody with a home, a right of their own and two offices.
@@ -261,7 +262,7 @@ it("starts a session as the person chose, or as what they are", () =>
 	}));
 
 it("moves a session that acted for one office to all of them", () =>
-	association(async ({ db, operator, upgrade }) => {
+	earlier(async ({ db, operator, upgrade }) => {
 		const one = await operator([]),
 			all = await operator([]),
 			personal = await operator([]);
@@ -299,7 +300,7 @@ it("moves a session that acted for one office to all of them", () =>
 				.from(s.session)
 				.where(eq(s.session.id, personal.sessionId)),
 		).toEqual([{ home: false }]);
-	}, "_contexts_and_mail_searches"));
+	}));
 
 it("keeps a search for the person who saved it", () =>
 	associated(async ({ db, operator }) => {

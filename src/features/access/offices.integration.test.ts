@@ -3,13 +3,14 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { postEntry } from "../accounting/journal.server";
-import { associations, association as upgraded } from "../migration/testing";
+import { associations } from "../migration/testing";
 import { readActor } from "./access.server";
 import { type Actor, can, canQueued, under } from "./access-sql.server";
 import { createRegister } from "./register.server";
 import { actForOffice } from "./testing";
 
 const association = associations();
+const earlier = associations("0063_small_board");
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
 type Person = { userId: string; sessionId: string };
 const ago = sql`now()-interval '1 day'`;
@@ -254,7 +255,7 @@ it("names one office for every action, and always the same one", () =>
 	}));
 
 it("keeps the routes, the open sessions and an edited example through the upgrade", () =>
-	upgraded(async ({ db, pool, a, operator, upgrade }) => {
+	earlier(async ({ db, pool, a, operator, upgrade }) => {
 		const officer = await operator([]);
 		const [office] = await db
 			.insert(s.offices)
@@ -315,4 +316,4 @@ it("keeps the routes, the open sessions and an edited example through the upgrad
 		expect(
 			presets.filter((row) => /board member/i.test(row.name)),
 		).toHaveLength(1);
-	}, "0063_small_board"));
+	}));

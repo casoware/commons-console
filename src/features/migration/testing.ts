@@ -42,15 +42,36 @@ export async function borrowColumns(pool: pg.Pool, table: PgTable) {
 			await pool.query(`alter table "${name}" drop column "${column.name}"`);
 	};
 }
+// The schema as it was before the migration with this ending.
+async function migrateUntil(pool: pg.Pool, before: string) {
+	const folder = await mkdtemp(join(tmpdir(), "migrations-"));
+	try {
+		await cp("drizzle", folder, { recursive: true });
+		const path = join(folder, "meta/_journal.json");
+		const journal = JSON.parse(await readFile(path, "utf8"));
+		const target = journal.entries.findIndex((entry: { tag: string }) =>
+			entry.tag.endsWith(before),
+		);
+		if (target < 1) throw new Error(`No migration ${before}`);
+		journal.entries = journal.entries.slice(0, target);
+		await writeFile(path, JSON.stringify(journal));
+		await migrate(drizzle(pool), { migrationsFolder: folder });
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+}
 // Running every migration takes longer than most tests, so a file does it once
 // and each test gets a copy of the result. Call this at the top of the file: the
-// hooks belong to the file that calls it.
-export function associations() {
+// hooks belong to the file that calls it. An upgrade test names the ending of a
+// migration, and its copies stand before that one.
+export function associations(before?: string) {
 	const template = scratchDatabase("sources");
 	beforeAll(async () => {
 		await template.create();
 		try {
-			await migrate(drizzle(template.pool), { migrationsFolder: "drizzle" });
+			if (before) await migrateUntil(template.pool, before);
+			else
+				await migrate(drizzle(template.pool), { migrationsFolder: "drizzle" });
 		} finally {
 			await template.close();
 		}
@@ -62,16 +83,11 @@ export function associations() {
 		await spare.drop();
 	}, 30000);
 	afterAll(template.drop);
-	return (work: Work) => association(work, undefined, template.name);
+	return (work: Work) => association(work, before, template.name);
 }
 
 type Work = (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>;
-export async function association(
-	work: Work,
-	// Starts before the schema migration with this ending, for upgrade tests.
-	before?: string,
-	template?: string,
-) {
+async function association(work: Work, before?: string, template?: string) {
 	const scratch = scratchDatabase("sources");
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
@@ -99,17 +115,7 @@ async function prepare(
 		await migrate(db, { migrationsFolder: "drizzle" });
 	};
 	if (before) {
-		const folder = join(root, "drizzle");
-		await cp("drizzle", folder, { recursive: true });
-		const path = join(folder, "meta/_journal.json");
-		const journal = JSON.parse(await readFile(path, "utf8"));
-		const target = journal.entries.findIndex((entry: { tag: string }) =>
-			entry.tag.endsWith(before),
-		);
-		if (target < 1) throw new Error(`No migration ${before}`);
-		journal.entries = journal.entries.slice(0, target);
-		await writeFile(path, JSON.stringify(journal));
-		await migrate(db, { migrationsFolder: folder });
+		if (!template) await migrateUntil(pool, before);
 		const borrowed = [
 			await borrowAccountColumns(pool),
 			await borrowColumns(pool, schema.session),

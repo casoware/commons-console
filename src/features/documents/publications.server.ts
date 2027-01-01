@@ -4,10 +4,12 @@ import {
 	eq,
 	inArray,
 	isNull,
+	type SQL,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import {
 	documentAccess as access,
 	documents,
@@ -67,21 +69,64 @@ const listed = (actor: JobActor) =>
 // holds documents.view for a home, which is something else.
 const library = sql<boolean>`${documents.evidence} is null`;
 type Keeping = "documents.correct" | "documents.publish";
-const through = (actor: Actor, actions: string[], roles: string[]) =>
+const keeping: Keeping[] = ["documents.correct", "documents.publish"];
+const keepers = ["officer", "board", "administrator"];
+// A right that is not limited to a home or a mailbox. One look at the grants for
+// all of them: the database plans each look anew in every query of the library.
+type Held = { actions: string[]; roles?: string[] };
+const gives = (...held: Held[]) =>
+	sql<boolean>`(${sql.join(
+		held.map(
+			({ actions, roles }) =>
+				sql`(${grants.action} in (${list(actions)})${roles ? sql` and ${grants.role} in (${list(roles)})` : sql``})`,
+		),
+		sql` or `,
+	)})`;
+const through = (actor: Actor, ...held: Held[]) =>
 	sql`exists(select 1 from ${grants} where ${assigned(actor)} and ${grants.propertyId} is null and ${grants.mailboxId} is null
- and ${grants.action} in (${list(actions)}) and ${grants.role} in (${list(roles)}))`;
+ and ${gives(...held)})`;
 const list = (values: string[]) =>
 	sql.join(
 		values.map((value) => sql`${value}`),
 		sql`,`,
 	);
 // The board opens every document and sees every folder.
-export const boardReads = (actor: Actor) =>
-	sql<boolean>`(${verified(actor)} and (${through(actor, ["documents.view"], ["officer", "board"])}
- or ${through(actor, ["documents.correct", "documents.publish"], ["officer", "board", "administrator"])}))`;
+const reading: Held[] = [
+	{ actions: ["documents.view"], roles: ["officer", "board"] },
+	{ actions: keeping, roles: keepers },
+];
+const boardReads = (actor: Actor) =>
+	sql<boolean>`(${verified(actor)} and ${through(actor, ...reading)})`;
 /** The board may do this to every folder and document. */
 export const boardMay = (actor: Actor, action: Keeping) =>
-	sql<boolean>`(${verified(actor)} and ${through(actor, [action], ["officer", "board", "administrator"])})`;
+	sql<boolean>`(${verified(actor)} and ${through(actor, { actions: [action], roles: keepers })})`;
+/** What this person holds in the library, read from their grants at once. */
+export async function heldBy(db: Database | Tx, actor: Reader) {
+	const any = (...held: Held[]) =>
+		sql<boolean>`coalesce(bool_or(${gives(...held)}),false)`;
+	const [held] = await db
+		.select({
+			// Opens every document and sees every folder.
+			board: any(...reading),
+			add: any({ actions: ["documents.correct"] }),
+			folders: any({ actions: ["documents.correct"], roles: keepers }),
+			publish: any({ actions: ["documents.publish"], roles: keepers }),
+			export: any({ actions: ["documents.export"] }),
+			superuser: any({ actions: ["access.manage"] }),
+		})
+		.from(grants)
+		.where(
+			actor
+				? and(
+						verified(actor),
+						assigned(actor),
+						isNull(grants.propertyId),
+						isNull(grants.mailboxId),
+					)
+				: sql`false`,
+		);
+	return held;
+}
 // A committee with such a right reaches the documents it added and no others.
 // Use this where the document itself is in the query.
 const added = (actor: Actor, ...actions: Keeping[]) =>
@@ -90,51 +135,55 @@ const added = (actor: Actor, ...actions: Keeping[]) =>
  and ${within(actor, actions, documents.officeId)})`
 		: sql<boolean>`false`;
 const may = (actor: Actor, action: Keeping) =>
-	sql<boolean>`(${library} and (${boardMay(actor, action)} or (${can(actor, action)} and ${added(actor, action)})))`;
+	sql<boolean>`(${library} and ${can(actor, action)} and (${through(actor, { actions: [action], roles: keepers })} or ${added(actor, action)}))`;
 export const editable = (actor: Actor) => may(actor, "documents.correct");
 export const publishable = (actor: Actor) => may(actor, "documents.publish");
 
 // Every version of a library document, drafts included. The author's account
 // has no part in this: a successor gains it with the office and a predecessor
 // loses it.
-export function managedVersion(actor: Reader) {
-	if (!actor) return sql<boolean>`false`;
+export const managedVersion = (actor: Reader) =>
 	// One list of documents for the whole query, so the database works it out
 	// once instead of once for each row.
-	return sql<boolean>`(${versions.documentId} in (select ${documents.id} from ${documents} where ${library}
- and (${boardReads(actor)} or ((${can(actor, "documents.correct")} or ${can(actor, "documents.publish")}) and ${added(actor, "documents.correct", "documents.publish")}))))`;
+	actor
+		? sql<boolean>`(${versions.documentId} in (select ${documents.id} from ${documents} where ${keeps(actor)}))`
+		: sql<boolean>`false`;
+function keeps(actor: Reader) {
+	if (!actor) return sql<boolean>`false`;
+	const own = actor.officeId
+		? sql` or (${through(actor, { actions: keeping })} and ${added(actor, ...keeping)})`
+		: sql``;
+	return sql<boolean>`(${library} and ${verified(actor)} and (${through(actor, ...reading)}${own}))`;
 }
 
-// Somebody with an approved home, signed in as that person.
+// Somebody with an approved home, signed in as that person. Access to the home
+// asks about the session, so a query does not have to ask once more.
 const own = (actor: Actor) =>
 	sql`from ${grants} where ${assigned(actor)} and ${grants.action}='documents.view' and ${grants.mailboxId} is null
  and ${grants.role} in ('resident','owner') and ${grants.propertyId} is not null and ${canViewHome(actor, sql`${grants.propertyId}::uuid`)}`;
 const member = (actor: Reader) =>
 	actor && !actor.officeId
-		? sql<boolean>`(${verified(actor)} and exists(select 1 ${own(actor)}))`
+		? sql<boolean>`exists(select 1 ${own(actor)})`
 		: sql<boolean>`false`;
 // The audience in this column includes the reader. The board is part of every
 // audience. Members are part of the public, also while the website is closed to
 // visitors.
 export const reaches = (actor: Reader, column: SQLWrapper) =>
-	sql<boolean>`(${actor ? boardReads(actor) : sql`false`} or (${column}='public' and (${publicSiteEnabled()} or ${member(actor)}))
- or (${column}='member' and ${member(actor)}))`;
+	sql<boolean>`(${actor ? boardReads(actor) : sql`false`} or ${reachesOthers(actor, column)})`;
+const reachesOthers = (actor: Reader, column: SQLWrapper) =>
+	sql<boolean>`((${column}='public' and ${publicSiteEnabled()}) or (${column} in ('public','member') and ${member(actor)}))`;
 
 // Who a release reaches. What the person holds does not depend on the release,
 // so each part below is one question the database answers once for the query.
-// Officer and committee grants belong to an office, all others to a person.
-const open = (
-	actor: Reader,
-) => sql`((${releases.audience} in ('public','member') and ${reaches(actor, releases.audience)})
- or ${earlier(actor)})`;
+// Officer and committee grants belong to an office, all others to a person. The
+// board is not asked about here, nor what was once released to the board alone.
+// It has every document by `managedVersion`, which goes with this everywhere.
+const open = (actor: Reader) =>
+	sql`(${reachesOthers(actor, releases.audience)} or ${earlier(actor)})`;
 function earlier(actor: Reader) {
-	if (!actor) return sql`false`;
-	const holds = sql`from ${grants} where ${assigned(actor)} and ${grants.action}='documents.view' and ${grants.mailboxId} is null`;
-	const named = actor.officeId
-		? sql`(${releases.audience} in ('committee','officer') and (${releases.audienceOfficeId} is null or ${within(actor, "documents.view", releases.audienceOfficeId)})
- and ${releases.audience} in (select ${grants.role} ${holds} and ${grants.propertyId} is null))`
-		: sql`(${releases.audience}='board' and exists(select 1 ${holds} and ${grants.role}='board' and ${grants.propertyId} is null))`;
-	return sql`(${verified(actor)} and ${named})`;
+	if (!actor?.officeId) return sql`false`;
+	return sql`(${verified(actor)} and ${releases.audience} in ('committee','officer') and (${releases.audienceOfficeId} is null or ${within(actor, "documents.view", releases.audienceOfficeId)})
+ and ${releases.audience} in (select ${grants.role} from ${grants} where ${assigned(actor)} and ${grants.action}='documents.view' and ${grants.mailboxId} is null and ${grants.propertyId} is null))`;
 }
 /** The home of this release has other owners since. */
 export const soldSince = sql<boolean>`exists(select 1 from title_change sale where sale.property_id=${releases.propertyId} and sale.created_at>${releases.publishedAt})`;
@@ -150,20 +199,59 @@ function personal(actor: Reader) {
 const audience = (actor: Reader) => sql`(${open(actor)} or ${personal(actor)})`;
 
 const effective = sql<boolean>`((${versions.effectiveOn} is null or ${versions.effectiveOn}<=${today}) and (${versions.expiresOn} is null or ${versions.expiresOn}>${today}))`;
-const live = (actor: Reader, reach: (actor: Reader) => SQLWrapper = audience) =>
-	sql`${releases.publishedAt} is not null and ${releases.withdrawnAt} is null and ${reach(actor)}`;
+const live = sql`${releases.publishedAt} is not null and ${releases.withdrawnAt} is null`;
 const releasedVersion = (
 	actor: Reader,
 	reach: (actor: Reader) => SQLWrapper = audience,
 ) =>
-	sql<boolean>`(${effective} and ${versions.id} in (select ${releases.versionId} from ${releases} where ${live(actor, reach)})
+	sql<boolean>`(${effective} and ${versions.id} in (select ${releases.versionId} from ${releases} where ${live} and ${reach(actor)})
  and ${versions.documentId} in (select ${documents.id} from ${documents} where ${library}))`;
-/** What is in the tree of this reader. */
-export const treeVersion = (actor: Reader) =>
-	sql<boolean>`(${managedVersion(actor)} or ${releasedVersion(actor, open)})`;
-/** What is shared with a home of this reader, or with them alone. */
-export const sharedVersion = (actor: Reader) =>
-	releasedVersion(actor, personal);
+/**
+ * The library documents that somebody reads, each with what it is called for
+ * them: `name` in the tree, and `shared` where a version went to a home of
+ * theirs or to them alone. Asks each part of the rule once for both.
+ */
+export function readable<Fields extends Record<string, PgColumn | SQL>>(
+	db: Database | Tx,
+	actor: Reader,
+	fields: Fields,
+) {
+	const kept = db
+		.select({ id: documents.id })
+		.from(documents)
+		.where(keeps(actor))
+		.as("kept");
+	const out = db
+		.select({
+			id: versions.id,
+			open: sql<boolean>`bool_or(${open(actor)})`.as("open"),
+			personal: sql<boolean>`bool_or(${personal(actor)})`.as("personal"),
+		})
+		.from(releases)
+		.innerJoin(versions, eq(versions.id, releases.versionId))
+		.where(and(live, effective))
+		.groupBy(versions.id)
+		.as("out");
+	const called = (way: SQL) =>
+		sql<string | null>`min(${nameOf}) filter (where ${way})`;
+	return db
+		.select({
+			...fields,
+			name: called(sql`${kept.id} is not null or ${out.open}`),
+			shared: called(sql`${out.personal}`),
+		})
+		.from(documents)
+		.innerJoin(versions, eq(versions.documentId, documents.id))
+		.leftJoin(kept, eq(kept.id, documents.id))
+		.leftJoin(out, eq(out.id, versions.id))
+		.where(
+			and(
+				library,
+				sql`(${kept.id} is not null or ${out.open} or ${out.personal})`,
+			),
+		)
+		.groupBy(documents.id);
+}
 // Library material only. Lists, search, counts, the checklist and the index
 // export use this, so evidence never shows up there.
 export const libraryVersion = (actor: Reader) =>
@@ -393,6 +481,11 @@ export async function listLibrary(
 		.limit(size + 1)
 		.offset(search ? 0 : input.page * size);
 	const page = searchPage(selected, size);
+	// On a first page that is not full, all there are.
+	const all =
+		!search?.cursor && !input.page && selected.length <= size
+			? [{ count: selected.length }]
+			: null;
 	const [history, totals, checklist] = await Promise.all([
 		selected.length
 			? db
@@ -446,17 +539,18 @@ export async function listLibrary(
 								releases.versionId,
 								selected.slice(0, size).map((r) => r.id),
 							),
-							sql`(${managed} or (${live(actor)} and ${effective}))`,
+							sql`(${managed} or (${live} and ${audience(actor)} and ${effective}))`,
 						),
 					)
 					.orderBy(desc(releases.approvedAt))
 			: [],
-		db
-			.select({ count: sql<number>`count(*)::int` })
-			.from(versions)
-			.innerJoin(available, eq(available.id, versions.id))
-			.innerJoin(documents, eq(documents.id, versions.documentId))
-			.where(filters),
+		all ??
+			db
+				.select({ count: sql<number>`count(*)::int` })
+				.from(versions)
+				.innerJoin(available, eq(available.id, versions.id))
+				.innerJoin(documents, eq(documents.id, versions.documentId))
+				.where(filters),
 		actor && listing
 			? db
 					.selectDistinct({ category: versions.category })

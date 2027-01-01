@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { association } from "../migration/testing";
+import { associations } from "../migration/testing";
 import { browse } from "./browse.server";
 
 type Row = {
@@ -13,6 +13,7 @@ type Row = {
 		expiresOn?: string;
 	}[];
 };
+const association = associations("_document_folders");
 const rows: Row[] = [
 	{
 		category: "minutes",
@@ -135,4 +136,4 @@ it("puts earlier documents into a tree and opens nothing new", () =>
 		expect(JSON.stringify(visitor)).not.toMatch(
 			/draft|budget|lawsuit|insurance|polic|loose/i,
 		);
-	}, "_document_folders"));
+	}));

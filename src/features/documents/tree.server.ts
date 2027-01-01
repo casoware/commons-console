@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { alias } from "drizzle-orm/pg-core";
 import {
 	documents,
 	documentFolders as folders,
@@ -18,84 +19,65 @@ import { numbered, slugOf } from "./names";
 import {
 	audienceOf,
 	boardMay,
-	boardReads,
 	editable,
 	ensure,
+	heldBy,
 	holdRight,
-	nameOf,
 	reaches,
-	sharedVersion,
-	treeVersion,
+	readable,
 } from "./publications.server";
 
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Reader = Actor | null;
 
-// A function, because the modules with these rules refer to each other.
-const shown = () => ({
-	id: documents.id,
-	folderId: documents.folderId,
-	name: sql<string>`min(${nameOf})`,
-	slug: documents.slug,
-	audience: sql<Item["audience"]>`min(${audienceOf})`,
-});
-const items = (db: Database | Tx, where: SQL, board = false) =>
-	db
-		.select({
-			...shown(),
-			// Only the board learns how many homes a document is shared with.
-			homes: board
-				? sql<number>`(select count(distinct one.property_id)::int from document_release one join document_version v on v.id=one.version_id
- where v.document_id=${documents.id} and one.audience='household' and one.published_at is not null and one.withdrawn_at is null)`
-				: sql<number>`0`,
-		})
-		.from(documents)
-		.innerJoin(versions, eq(versions.documentId, documents.id))
-		.where(where)
-		.groupBy(documents.id);
-const named = (row: Omit<Item, "slug"> & { slug: string | null }): Item => ({
-	...row,
-	slug: row.slug ?? slugOf(row.name),
-});
-
 /** Folders and documents as this reader sees them, and no more of them. */
 export async function readTree(db: Database | Tx, actor: Reader) {
-	const [who] = await db
-		.select({ board: actor ? boardReads(actor) : sql<boolean>`false` })
-		.from(sql`(values(1)) as scope`);
-	const board = who.board;
-	const fields = {
-		id: folders.id,
-		parentId: folders.parentId,
-		name: folders.name,
-		slug: folders.slug,
-		audience: folders.audience,
-		position: folders.position,
-		category: folders.category,
-	};
-	const open: Folder[] = await db
-		.select(fields)
+	const held = await heldBy(db, actor);
+	const { board } = held;
+	const seen = alias(folders, "seen");
+	// Of a folder that is closed to this reader comes only how it hangs together
+	// with the others, to find the next one above.
+	const places = await db
+		.select({
+			id: folders.id,
+			parentId: folders.parentId,
+			seen: {
+				id: seen.id,
+				parentId: seen.parentId,
+				name: seen.name,
+				slug: seen.slug,
+				audience: seen.audience,
+				position: seen.position,
+				category: seen.category,
+			},
+		})
 		.from(folders)
-		.where(reaches(actor, folders.audience));
-	// Only how the others hang together, to find the next folder above.
-	const rest = board
-		? []
-		: await db
-				.select({ id: folders.id, parentId: folders.parentId })
-				.from(folders)
-				.where(sql`not ${reaches(actor, folders.audience)}`);
-	const rows = await items(db, treeVersion(actor), board);
-	const tree = arrange(open, rest, rows.map(named), board);
-	const shared = actor
-		? arrange(
-				[],
-				rest,
-				(await items(db, sharedVersion(actor))).map(named),
-				false,
-			).documents
-		: [];
-	return { ...tree, board, shared };
+		.leftJoin(
+			seen,
+			and(eq(seen.id, folders.id), reaches(actor, seen.audience)),
+		);
+	const open: Folder[] = places.flatMap((place) => place.seen ?? []);
+	const rest = places.filter((place) => !place.seen);
+	const rows = await readable(db, actor, {
+		id: documents.id,
+		folderId: documents.folderId,
+		slug: documents.slug,
+		audience: audienceOf,
+		// Only the board learns how many homes a document is shared with.
+		homes: board
+			? sql<number>`(select count(distinct one.property_id)::int from document_release one join document_version v on v.id=one.version_id
+ where v.document_id=${documents.id} and one.audience='household' and one.published_at is not null and one.withdrawn_at is null)`
+			: sql<number>`0`,
+	});
+	const called = (by: "name" | "shared"): Item[] =>
+		rows.flatMap((row) => {
+			const name = row[by];
+			return name ? [{ ...row, name, slug: row.slug ?? slugOf(name) }] : [];
+		});
+	const tree = arrange(open, rest, called("name"), board);
+	const shared = arrange([], rest, called("shared"), false).documents;
+	return { ...tree, held, board, shared };
 }
 export type Tree = Awaited<ReturnType<typeof readTree>>;
 

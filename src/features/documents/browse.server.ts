@@ -10,9 +10,9 @@ import { type Actor, can } from "#/features/access/access-sql.server";
 import { browseInput } from "./input";
 import { fileAddress } from "./names";
 import {
-	boardMay,
 	countDue,
 	type LibraryRow,
+	libraryVersion,
 	listLibrary,
 	managedVersion,
 } from "./publications.server";
@@ -24,23 +24,9 @@ const matches = 100;
 type Reader = Actor | null;
 
 // What this person may do in the library. The server asks again each time.
-async function rightsOf(db: Database, actor: Reader) {
-	if (!actor)
-		return {
-			add: false,
-			folders: false,
-			publish: false,
-			export: false,
-			evidence: [],
-		};
-	const [rights] = await db
-		.select({
-			add: can(actor, "documents.correct"),
-			folders: boardMay(actor, "documents.correct"),
-			publish: boardMay(actor, "documents.publish"),
-			export: can(actor, "documents.export"),
-		})
-		.from(sql`(values(1)) as scope`);
+async function rightsOf(db: Database, actor: Reader, held: Tree["held"]) {
+	const { superuser, board: _, ...rights } = held;
+	if (!actor || !superuser) return { ...rights, evidence: [] };
 	// Files from before evidence followed its record. Counted, never named.
 	const evidence = await db
 		.select({ kind: documents.evidence, count: sql<number>`count(*)::int` })
@@ -108,10 +94,8 @@ async function changesOf(db: Database, actor: Actor, documentId: string) {
 /** One page of the library for this reader: the tree, a list and a document. */
 export async function browse(db: Database, actor: Reader, raw: unknown) {
 	const input = browseInput.parse(raw);
-	const [tree, rights] = await Promise.all([
-		readTree(db, actor),
-		rightsOf(db, actor),
-	]);
+	const { held, ...tree } = await readTree(db, actor);
+	const rights = await rightsOf(db, actor, held);
 	const { view, q, page } = input;
 	const places =
 		view === "shared" ? { ...tree, tree: [], documents: tree.shared } : tree;
@@ -306,18 +290,20 @@ export async function versionAt(
 	const shared = tree.shared.find((item) => item.path === path);
 	const documentId = at?.documentId ?? shared?.id;
 	if (!documentId) return null;
-	const { rows } = await listLibrary(
-		db,
-		actor,
-		{ page: 0, documentId },
-		false,
-		{
-			size: version ? 1000 : 1,
-		},
-	);
-	return (
-		rows.find((row) => !version || row.version === version)?.versionId ?? null
-	);
+	// The newest this reader has, or the one that was asked for.
+	const [row] = await db
+		.select({ id: documentVersions.id })
+		.from(documentVersions)
+		.where(
+			and(
+				eq(documentVersions.documentId, documentId),
+				version ? eq(documentVersions.version, version) : undefined,
+				libraryVersion(actor),
+			),
+		)
+		.orderBy(desc(documentVersions.version))
+		.limit(1);
+	return row?.id ?? null;
 }
 /** Public documents by folder, in the order of the tree, for the website. */
 export async function publicShelves(db: Database) {

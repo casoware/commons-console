@@ -12,9 +12,10 @@ import { grids, MigrationError } from "./files.server";
 import { type Options, options } from "./history-model";
 import { maxColumns } from "./input";
 import type { PublicPlan, RowChoice } from "./public-model";
-import { associations, association as upgraded } from "./testing";
+import { associations } from "./testing";
 
 const association = associations();
+const earlier = associations("_ownership_gaps");
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
 
 // Each home reproduces one way in which real files once led to a wrong or
@@ -570,7 +571,7 @@ it("reads wide files and says why it refuses one", async () => {
 it(
 	"carries stated kinds and references over from the version before",
 	() =>
-		upgraded(async ({ db, a, upgrade }) => {
+		earlier(async ({ db, a, upgrade }) => {
 			const ids = Array.from({ length: 6 }, () => crypto.randomUUID());
 			const [source, run, home, transfer, declaration, amendment] = ids;
 			const sql = (text: string, values: unknown[] = []) =>
@@ -615,6 +616,6 @@ it(
 				.from(schema.instruments)
 				.orderBy(asc(schema.instruments.title));
 			expect(kept).toEqual([{ related: null }, { related: null }]);
-		}, "_ownership_gaps"),
+		}),
 	30000,
 );
