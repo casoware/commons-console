@@ -110,32 +110,27 @@ export async function observeApi(
 	request: Request,
 	handler: () => Promise<Response>,
 ) {
-	return withLogContext(
-		{ component: "api", operation: operationId },
-		() =>
-			withSpan(operationId, async (span) => {
-				const start = performance.now();
-				const response = await handler();
-				const attributes = {
-					"api.operation_id": operationId,
-					"http.request.method": httpMethod(request),
-					"http.response.status_code": response.status,
-				};
-				span.setAttributes(attributes);
-				if (response.status >= 500)
-					span.setStatus({ code: SpanStatusCode.ERROR });
-				getMeter().createCounter("api.request.count").add(1, attributes);
-				getMeter()
-					.createHistogram("api.request.duration", { unit: "s" })
-					.record((performance.now() - start) / 1_000, attributes);
-				if ([401, 403].includes(response.status))
-					getMeter().createCounter("api.auth.failure.count").add(1, attributes);
-				getLogger().info(
-					{ status: response.status },
-					"API operation completed",
-				);
-				return response;
-			}),
+	return withLogContext({ component: "api", operation: operationId }, () =>
+		withSpan(operationId, async (span) => {
+			const start = performance.now();
+			const response = await handler();
+			const attributes = {
+				"api.operation_id": operationId,
+				"http.request.method": httpMethod(request),
+				"http.response.status_code": response.status,
+			};
+			span.setAttributes(attributes);
+			if (response.status >= 500)
+				span.setStatus({ code: SpanStatusCode.ERROR });
+			getMeter().createCounter("api.request.count").add(1, attributes);
+			getMeter()
+				.createHistogram("api.request.duration", { unit: "s" })
+				.record((performance.now() - start) / 1_000, attributes);
+			if ([401, 403].includes(response.status))
+				getMeter().createCounter("api.auth.failure.count").add(1, attributes);
+			getLogger().info({ status: response.status }, "API operation completed");
+			return response;
+		}),
 	);
 }
 
