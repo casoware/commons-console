@@ -31,6 +31,8 @@ export const publications = pgTable(
 		audience: text("audience").$type<Audience>().notNull(),
 		reviewerId: account("reviewer_id"),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
+		// Accounts to tell by email when a submission arrives.
+		notify: text("notify").array().notNull().default([]),
 		template: text("template"),
 		fee: jsonb("fee").$type<Fee>(),
 		fields: jsonb("fields").$type<Field[]>().notNull(),

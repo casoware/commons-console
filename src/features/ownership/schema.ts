@@ -8,8 +8,10 @@ import {
 	index,
 	integer,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
+	unique,
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
@@ -101,8 +103,10 @@ export const titleTransfers = pgTable(
 			.references(() => properties.id),
 		// Set by a person after the import. It outranks the sources.
 		kind: text("kind", {
-			enum: ["sale", "trust", "family", "correction", "other"],
+			enum: ["sale", "trust", "family", "correction", "other", "none"],
 		}),
+		// Its place among the deeds of one day, set by a person.
+		position: integer("position"),
 		revision: integer("revision").notNull().default(1),
 	},
 	(t) => [
@@ -121,6 +125,7 @@ export const titleSources = pgTable(
 			.references(() => titleTransfers.id),
 		basis: text("basis", { enum: ["index", "sales"] }).notNull(),
 		recordedOn: date("recorded_on"),
+		deedOn: date("deed_on"),
 		closedOn: date("closed_on"),
 		contractOn: date("contract_on"),
 		cents: bigint("cents", { mode: "number" }),
@@ -130,8 +135,11 @@ export const titleSources = pgTable(
 		grantees: text("grantees").array().notNull(),
 		mailing: text("mailing_address"),
 		kind: text("kind", {
-			enum: ["sale", "trust", "family", "correction", "other"],
+			enum: ["sale", "trust", "family", "correction", "other", "none"],
 		}).notNull(),
+		// The file gives the kind. Otherwise it is a guess, and a guess never
+		// replaces what another file states.
+		stated: boolean("stated").notNull().default(false),
 		// The operator chose the kind, rather than the suggestion.
 		chosen: boolean("chosen").notNull().default(false),
 		newHome: boolean("new_home").notNull().default(false),
@@ -143,7 +151,31 @@ export const titleSources = pgTable(
 		index("title_source_file").on(t.sourceId),
 		check(
 			"title_source_dated",
-			sql`num_nonnulls(${t.recordedOn},${t.closedOn})>0`,
+			sql`num_nonnulls(${t.recordedOn},${t.deedOn},${t.closedOn})>0`,
+		),
+	],
+);
+// What a person said about two names in the records: one person or two. Without
+// a home it is another name of an organization, and holds for every home.
+export const ownershipNames = pgTable(
+	"ownership_name",
+	{
+		id: id(),
+		...author(),
+		propertyId: uuid("property_id").references(() => properties.id),
+		name: text("name").notNull(),
+		other: text("other").notNull(),
+		// Both spellings in one form, in alphabetical order.
+		key: text("name_key").notNull(),
+		same: boolean("same").notNull(),
+		runId: run(),
+	},
+	(t) => [
+		unique("ownership_name_once").on(t.propertyId, t.key).nullsNotDistinct(),
+		index("ownership_name_run").on(t.runId),
+		check(
+			"ownership_name_alias",
+			sql`${t.same} or ${t.propertyId} is not null`,
 		),
 	],
 );
@@ -232,7 +264,7 @@ export const instruments = pgTable(
 		grantees: text("grantees").array().notNull(),
 		propertyId: uuid("property_id").references(() => properties.id),
 		parcelId: uuid("parcel_id").references(() => parcels.id),
-		// A satisfaction names its lien, and an amendment what it amends.
+		// Empty since a document can refer to several others. See instrumentLinks.
 		relatedId: uuid("related_id").references((): AnyPgColumn => instruments.id),
 		// The library document that is the image of this one. Its own readers
 		// decide who can open it.
@@ -247,6 +279,27 @@ export const instruments = pgTable(
 		index("instrument_document").on(t.documentId),
 		index("instrument_run").on(t.runId),
 		index("instrument_book").on(t.bookKey),
+	],
+);
+
+// A satisfaction names its lien, and an amendment the declaration and the
+// amendments before it.
+export const instrumentLinks = pgTable(
+	"recorded_instrument_link",
+	{
+		instrumentId: uuid("instrument_id")
+			.notNull()
+			.references(() => instruments.id),
+		refersTo: uuid("refers_to_id")
+			.notNull()
+			.references(() => instruments.id),
+		runId: run(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.instrumentId, t.refersTo] }),
+		index("instrument_link_target").on(t.refersTo),
+		index("instrument_link_run").on(t.runId),
+		check("instrument_link_other", sql`${t.instrumentId}<>${t.refersTo}`),
 	],
 );
 

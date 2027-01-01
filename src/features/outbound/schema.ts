@@ -36,6 +36,20 @@ export const mailRestriction = pgTable(
 	(t) => [check("mail_restriction_singleton", sql`${t.singleton}`)],
 );
 
+// Addresses that several people read: a group or a role mailbox. Mail to one
+// reaches whoever reads it that day, so none stands for one person.
+export const sharedAddresses = pgTable(
+	"shared_address",
+	{
+		address: text("address").primaryKey(),
+		createdAt: instant("created_at").notNull().defaultNow(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => user.id),
+	},
+	(t) => [check("shared_address_lower", sql`${t.address}=lower(${t.address})`)],
+);
+
 // A message that was not sent because of the restriction. The text of a message
 // stays in the record of its own feature. Only an invitation, which has no such
 // record and carries no credential, is kept here, encrypted.

@@ -8,6 +8,7 @@ import {
 	pgTable,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
 import {
@@ -131,6 +132,35 @@ export const formNotices = pgTable(
 		expiresAt: instant("expires_at"),
 	},
 	(t) => [index("form_notice_submission_idx").on(t.submissionId, t.createdAt)],
+);
+
+// Tells one reviewer that a submission arrived. The right to review it is
+// checked again when the message goes out.
+export const formAlerts = pgTable(
+	"form_alert",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		submissionId: submitted(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id),
+		state: text("state", {
+			enum: [
+				"pending",
+				"sending",
+				"accepted",
+				"uncertain",
+				"skipped",
+				"restricted",
+				"discarded",
+			],
+		})
+			.notNull()
+			.default("pending"),
+		createdAt: instant("created_at").notNull().defaultNow(),
+		attemptedAt: instant("attempted_at"),
+	},
+	(t) => [uniqueIndex("form_alert_once").on(t.submissionId, t.userId)],
 );
 
 export const submissionInvoices = pgTable("submission_invoice", {
