@@ -8,6 +8,7 @@ import {
 	saveSettings,
 } from "#/features/association/association.functions";
 import { channels, logoLimit, settings } from "#/features/association/settings";
+import { MailLimits } from "#/features/outbound/settings";
 
 export const Route = createFileRoute("/app/settings")({
 	component: SettingsPage,
@@ -307,6 +308,7 @@ function SettingsPage() {
 					</button>
 				</div>
 			</form>
+			<MailLimits />
 		</section>
 	);
 }

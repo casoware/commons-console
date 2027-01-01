@@ -285,7 +285,8 @@ export async function changeCollections(
 	database = db,
 ) {
 	if (input.action === "follow") {
-		let sent = 0;
+		let sent = 0,
+			held = 0;
 		for (const id of new Set(input.ids))
 			if (
 				await follow(
@@ -294,12 +295,20 @@ export async function changeCollections(
 					input.method,
 					input.sentOn,
 					false,
-					deliver,
+					async (...send) => {
+						const state = await deliver(...send);
+						if (state === "restricted") held++;
+						return state;
+					},
 					database,
 				).catch(() => false)
 			)
 				sent++;
-		return `${sent} recorded or accepted · ${input.ids.length - sent} excluded or need review`;
+		return [
+			`${sent} recorded or accepted`,
+			...(held ? [`${held} held, because mail is limited`] : []),
+			`${input.ids.length - sent - held} excluded or need review`,
+		].join(" · ");
 	}
 	return database.transaction(async (tx) => {
 		const allowed = sql<boolean>`${authorize(actor, "approve")} and ${authorize(actor, "correct")}`;

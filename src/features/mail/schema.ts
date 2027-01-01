@@ -154,6 +154,8 @@ export const mailMessages = pgTable(
 				"uncertain",
 				"partial",
 				"held",
+				// Not sent while mail is limited to allowed addresses.
+				"restricted",
 				"cancelled",
 			],
 		}).notNull(),

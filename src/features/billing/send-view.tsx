@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { input, primary } from "#/features/accounting/style";
+import { willHold } from "../outbound/model";
 import { type Books, link, Pdf, type Screen, value } from "./controls";
 
 // Sends the given issued invoices that have no delivery yet. The server checks
@@ -18,6 +19,7 @@ export function SendInvoices({
 }) {
 	if (!books.access.send || !rows.length) return null;
 	const email = rows.filter((row) => row.method === "email");
+	const held = email.filter((row) => row.withheld).length;
 	const paper = rows.filter((row) => row.method === "postal");
 	const mailable = paper.filter((row) => row.mailable);
 	const invoice = (id: string) => books.invoices.find((row) => row.id === id);
@@ -46,6 +48,7 @@ export function SendInvoices({
 						<input type="checkbox" required /> Email {email.length}{" "}
 						{email.length === 1 ? "recipient" : "recipients"} now
 					</label>
+					{!!held && <p role="status">{willHold(held, email.length)}</p>}
 					<button type="submit" className={primary}>
 						Send {email.length} by email
 					</button>
@@ -134,7 +137,7 @@ export function DeliveryProgress({
 	runId?: string;
 }) {
 	const cache = useQueryClient();
-	const counts = { queued: 0, sent: 0, mailed: 0, uncertain: 0 };
+	const counts = { queued: 0, held: 0, sent: 0, mailed: 0, uncertain: 0 };
 	const latest = new Map<string, Books["deliveries"][number]>();
 	for (const row of books.deliveries)
 		if (row.invoiceId && !latest.has(row.invoiceId))
@@ -144,6 +147,7 @@ export function DeliveryProgress({
 		if (runId && invoice.runId !== runId) continue;
 		const state = latest.get(invoice.id)?.state;
 		if (state === "queued") counts.queued++;
+		else if (state === "restricted") counts.held++;
 		else if (state === "accepted") counts.sent++;
 		else if (state === "recorded") counts.mailed++;
 		else if (state === "uncertain") counts.uncertain++;
@@ -159,6 +163,7 @@ export function DeliveryProgress({
 	}, [cache, waiting]);
 	const parts = [
 		counts.queued && `${counts.queued} waiting to send`,
+		counts.held && `${counts.held} held, because mail is limited`,
 		runId && counts.sent && `${counts.sent} emailed`,
 		runId && counts.mailed && `${counts.mailed} mailed`,
 		counts.uncertain && `${counts.uncertain} to check for arrival`,

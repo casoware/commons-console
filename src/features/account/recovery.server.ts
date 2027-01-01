@@ -92,14 +92,17 @@ export async function recoveryOptions(a: Actor, database: Database = db) {
 		);
 	return { targets, evidence, activeRequests };
 }
-async function deliver(email: string, token: string) {
+export async function deliver(email: string, token: string) {
 	const url = new URL("/sign-in", env.APP_BASE_URL);
 	url.hash = new URLSearchParams({ recover: token }).toString();
-	const result = await getApplicationEmail().sendEmail({
-		to: [{ address: email }],
-		subject: "Recover your Commons Console account",
-		text: `An account custodian approved your recovery request. Use this link within 30 minutes to replace your password and set up a new authenticator.\n\n${url.href}\n\nIf you did not request recovery, contact the association and do not use this link.`,
-	});
+	const result = await getApplicationEmail().sendEmail(
+		{
+			to: [{ address: email }],
+			subject: "Recover your Commons Console account",
+			text: `An account custodian approved your recovery request. Use this link within 30 minutes to replace your password and set up a new authenticator.\n\n${url.href}\n\nIf you did not request recovery, contact the association and do not use this link.`,
+		},
+		{ kind: "account.recovery", ref: email.toLowerCase() },
+	);
 	check(result.outcome === "accepted");
 }
 export async function cancelRecovery(

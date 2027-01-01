@@ -9,6 +9,8 @@ import {
 	account,
 	accountAttempts,
 	auditEvents,
+	heldMail,
+	mailRestriction,
 	session,
 	user,
 	verification,
@@ -689,11 +691,18 @@ describe("account lifecycle", () => {
 		vi.stubEnv("SMTP_HOST", "127.0.0.1");
 		for (const answer of await requests()) expect(answer).toMatch(/^200 /);
 
-		// The operator's command waits for the mail server, which refuses here.
+		// The operator's command waits for the mail server, which refuses here. It
+		// gets that far only for an address that mail is not limited for.
+		const setup = () =>
+			withMail(() => auth.api.requestPasswordReset({ body: { email } }));
+		const [limits] = await db.select().from(mailRestriction);
+		await db.update(mailRestriction).set({ limited: true, addresses: [] });
+		await expect(setup()).rejects.toThrow("Held. Mail is limited");
+		await db.update(mailRestriction).set({ addresses: [email] });
 		closeApplicationEmail();
-		await expect(
-			withMail(() => auth.api.requestPasswordReset({ body: { email } })),
-		).rejects.toThrow(unavailable.message);
+		await expect(setup()).rejects.toThrow(unavailable.message);
+		await db.update(mailRestriction).set(limits);
+		await db.delete(heldMail).where(eq(heldMail.ref, email));
 	}, 60000);
 
 	it("leaves no secret in the log or the audit record", async () => {

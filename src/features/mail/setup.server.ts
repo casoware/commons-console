@@ -17,7 +17,7 @@ import {
 } from "./imap.server";
 import { connections, type Setup } from "./input";
 import { check, type Database, logMail, right } from "./rights.server";
-import { openSmtp } from "./smtp.server";
+import { verifySmtp as signInToSmtp } from "./smtp.server";
 
 async function requireManager(database: Database, a: Actor, box: string) {
 	const [row] = await database
@@ -87,15 +87,6 @@ type Probes = {
 	connect?: Connect;
 	verifySmtp?: (login: Credentials["smtp"]) => Promise<unknown>;
 };
-async function signInToSmtp(login: Credentials["smtp"]) {
-	const transport = openSmtp(login);
-	try {
-		// Connects, secures the connection and signs in. Sends no message.
-		await transport.verify();
-	} finally {
-		transport.close();
-	}
-}
 async function checkFolder(
 	client: MailClient,
 	name: string,

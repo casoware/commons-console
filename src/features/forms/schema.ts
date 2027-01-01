@@ -112,7 +112,16 @@ export const formNotices = pgTable(
 		submissionId: submitted(),
 		version: integer("version").notNull(),
 		state: text("state", {
-			enum: ["pending", "sending", "accepted", "uncertain", "superseded"],
+			enum: [
+				"pending",
+				"sending",
+				"accepted",
+				"uncertain",
+				"superseded",
+				// Not sent while mail is limited to allowed addresses.
+				"restricted",
+				"discarded",
+			],
 		})
 			.notNull()
 			.default("pending"),

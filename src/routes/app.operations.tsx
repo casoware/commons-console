@@ -6,6 +6,7 @@ import { problemText } from "#/features/mail/health";
 import { local, time, timezone } from "#/features/meetings/controls";
 import { areas } from "#/features/operations/model";
 import { overview, record } from "#/features/operations/status.functions";
+import { HeldList } from "#/features/outbound/held-list";
 import { button, field, heading, panel } from "#/features/site/published";
 export const Route = createFileRoute("/app/operations")({
 	component: Operations,
@@ -14,6 +15,16 @@ function date(value: Date | string | null | undefined) {
 	return value ? new Date(value).toLocaleString("en-US") : "Never";
 }
 function Operations() {
+	const { access } = Route.useRouteContext();
+	return (
+		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+			<h1 className="text-3xl font-semibold tracking-tight">Operations</h1>
+			{access.actions.includes("access.manage") && <HeldList />}
+			{access.actions.some((k) => k.startsWith("operations.")) && <Health />}
+		</section>
+	);
+}
+function Health() {
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
 		queryKey: ["operations", user.id, access.officeId],
@@ -68,8 +79,7 @@ function Operations() {
 		}
 	}
 	return (
-		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-			<h1 className="text-3xl font-semibold tracking-tight">Operations</h1>
+		<>
 			<section className={panel}>
 				<h2 className={heading}>Backup and restore</h2>
 				{(["backup", "restore"] as const).map((kind) => {
@@ -290,6 +300,6 @@ function Operations() {
 					</form>
 				)}
 			</section>
-		</section>
+		</>
 	);
 }

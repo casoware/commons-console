@@ -1,0 +1,118 @@
+import { and, eq, sql } from "drizzle-orm";
+import {
+	appendAuditEvent,
+	createAuditActor,
+	createAuditSubject,
+} from "#/integrations/audit-log/audit.server";
+import {
+	type Actor,
+	can,
+	elevated,
+	verified,
+} from "../access/access-sql.server";
+import type { Database } from "../properties/access.server";
+import { covered, restricted, withheldAmong } from "./gate.server";
+import { administers } from "./held.server";
+import { confirmation, limits } from "./model";
+import { heldMail as held, mailRestriction as setting } from "./schema";
+
+// Offices learn that mail is limited. Somebody with only a home does not.
+const staff = (a: Actor) => and(verified(a), elevated(a.userId));
+
+export async function limitStatus(database: Database, a: Actor) {
+	const [row] = await database
+		.select({ limited: restricted, manage: can(a, "access.manage") })
+		.from(sql`(values(1)) as installation`)
+		.where(staff(a));
+	return row ?? { limited: false, manage: false };
+}
+/** For a confirmation: which of these would be held. */
+export async function heldAmong(
+	database: Database,
+	a: Actor,
+	addresses: string[],
+) {
+	return (await limitStatus(database, a)).limited
+		? withheldAmong(database, addresses)
+		: [];
+}
+
+export async function readLimits(database: Database, a: Actor) {
+	const [row] = await database
+		.select({
+			revision: setting.revision,
+			limited: setting.limited,
+			addresses: setting.addresses,
+			domains: setting.domains,
+			officeHolders: setting.officeHolders,
+			held: sql<number>`(select count(*)::int from ${held} where ${held.state}='held')`,
+		})
+		.from(setting)
+		.where(administers(a));
+	if (!row) return null;
+	const [reach] = await database
+		.select({
+			known: sql<number>`count(*)::int`,
+			allowed: sql<number>`count(*) filter(where ${covered(sql`known.address`)})::int`,
+		})
+		.from(
+			sql`(select lower(email) as address from person where email<>'' union select lower(email) from "user") known`,
+		)
+		.where(administers(a));
+	return { ...row, reach };
+}
+
+export async function saveLimits(database: Database, a: Actor, raw: unknown) {
+	const parsed = limits.safeParse(raw);
+	if (!parsed.success)
+		return {
+			ok: false,
+			message:
+				"Check the lists. Enter whole addresses, and domains such as example.org.",
+		};
+	const { confirmation: typed, revision, ...values } = parsed.data;
+	return database.transaction(async (tx) => {
+		const current = and(administers(a), eq(setting.revision, revision));
+		const [before] = await tx
+			.select({ limited: setting.limited })
+			.from(setting)
+			.where(current)
+			.for("update");
+		if (!before)
+			return {
+				ok: false,
+				message:
+					"Settings changed or your access ended. Reload before editing again.",
+			};
+		if (
+			before.limited &&
+			!values.limited &&
+			typed?.trim().toLowerCase() !== confirmation
+		)
+			return { ok: false, message: `Type “${confirmation}” to confirm.` };
+		await tx
+			.update(setting)
+			.set({
+				...values,
+				revision: revision + 1,
+				changedAt: new Date(),
+				changedBy: a.userId,
+			})
+			.where(current);
+		// Counts only. The audit record holds no address.
+		await appendAuditEvent(tx, {
+			actor: createAuditActor("user", a.userId),
+			action: "mail.limits.update",
+			subject: createAuditSubject("mail_restriction", "settings"),
+			metadata: {
+				officeId: a.officeId ?? null,
+				before: before.limited,
+				limited: values.limited,
+				addresses: values.addresses.length,
+				domains: values.domains.length,
+				officeHolders: values.officeHolders,
+			},
+		});
+		return { ok: true, message: "Saved." };
+	});
+}

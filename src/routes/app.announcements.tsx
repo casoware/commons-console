@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
+import { statusText, willHold } from "#/features/outbound/model";
 import { Body, field, heading, panel } from "#/features/site/published";
 
 export const Route = createFileRoute("/app/announcements")({
@@ -195,6 +196,7 @@ function Announcements() {
 			)}
 			{data.drafts.map((row) => {
 				const deliveries = data.deliveries.filter((d) => d.noticeId === row.id);
+				const reach = data.reach.find((r) => r.id === row.id);
 				return (
 					<article className={panel} key={row.id}>
 						<p>
@@ -226,7 +228,15 @@ function Announcements() {
 									<Save
 										label="Approve release"
 										notice={() => ({ action: "approve", id: row.id })}
-									/>
+									>
+										{reach && (
+											<p>
+												Email to up to {reach.people}{" "}
+												{reach.people === 1 ? "person" : "people"}.{" "}
+												{willHold(reach.held, reach.people)}
+											</p>
+										)}
+									</Save>
 								)}
 								<Save
 									label="Withdraw"
@@ -243,7 +253,7 @@ function Announcements() {
 									<div key={d.id} className="space-y-1 border-t py-2">
 										<p>
 											<strong>
-												{d.name ?? "Contact"} · {d.status}
+												{d.name ?? "Contact"} · {statusText(d.status)}
 											</strong>{" "}
 											· {d.reason} · Attempts {d.attempts} ·{" "}
 											{d.updatedAt.toLocaleString()}

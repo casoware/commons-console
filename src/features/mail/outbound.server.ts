@@ -8,6 +8,8 @@ import {
 	mailThreads as threads,
 } from "#/db/schema";
 import type { Actor, JobActor } from "../access/access.server";
+import type { Item } from "../outbound/gate.server";
+import { discard } from "../outbound/gate.server";
 import { type Attachment, store } from "./attachments.server";
 import { type Credentials, transportFor } from "./credentials.server";
 import type { Draft } from "./input";
@@ -24,11 +26,12 @@ import {
 	type Tx,
 } from "./rights.server";
 import { fileNow } from "./sent-copies.server";
-import { openSmtp } from "./smtp.server";
+import { sendSmtp } from "./smtp.server";
 
 type Message = typeof messages.$inferSelect;
 export type Delivery = {
-	outcome: "sent" | "failed" | "partial" | "uncertain";
+	// Restricted: not sent, because mail is limited to allowed addresses.
+	outcome: "sent" | "failed" | "partial" | "uncertain" | "restricted";
 	accepted: number;
 };
 const needsCopy = () => ({
@@ -309,25 +312,16 @@ export async function deliver(
 	c: Credentials,
 	message: Outgoing,
 	parts: Attachment[],
+	item: Item,
+	open?: Parameters<typeof sendSmtp>[4],
 ): Promise<Delivery> {
-	const transport = openSmtp(c.smtp);
-	try {
-		const result = await transport.sendMail(
-			await composeMail(c, message, parts),
-		);
-		return {
-			outcome: result.rejected.length ? "partial" : "sent",
-			accepted: result.accepted.length,
-		};
-	} catch (error) {
-		const code = (error as { responseCode?: number }).responseCode;
-		return {
-			outcome: code && code >= 400 ? "failed" : "uncertain",
-			accepted: 0,
-		};
-	} finally {
-		transport.close();
-	}
+	return sendSmtp(
+		c.smtp,
+		await composeMail(c, message, parts),
+		message.subject,
+		item,
+		open,
+	);
 }
 
 // A claim is consumed once, even if SMTP accepted the message but no response
@@ -406,7 +400,11 @@ export async function processDelivery(
 		check(outgoing);
 		signal.throwIfAborted();
 		handedOff = true;
-		result = await send(c, outgoing.mail, parts);
+		result = await send(c, outgoing.mail, parts, {
+			kind: "mailbox",
+			ref: id,
+			database,
+		});
 	} catch {
 		if (handedOff) result = { outcome: "uncertain", accepted: 0 };
 	}
@@ -450,7 +448,13 @@ export async function review(
 			.where(
 				and(
 					eq(messages.id, id),
-					inArray(messages.status, ["failed", "held", "partial", "uncertain"]),
+					inArray(messages.status, [
+						"failed",
+						"held",
+						"partial",
+						"uncertain",
+						"restricted",
+					]),
 					right(a, "view", messages.mailboxId),
 					sql`case when ${messages.replyToId} is null then ${right(a, "send", messages.mailboxId)} else ${right(a, "reply", messages.mailboxId)} end`,
 				),
@@ -469,6 +473,7 @@ export async function review(
 			.for("share");
 		check(thread);
 		check(disposition !== "retry" || message.status !== "partial");
+		check(disposition !== "sent" || message.status !== "restricted");
 		const patch =
 			disposition === "retry"
 				? {
@@ -492,6 +497,14 @@ export async function review(
 			.update(messages)
 			.set({ ...patch, status })
 			.where(eq(messages.id, id));
+		// Taken back by its sender, so there is nothing left to release.
+		if (message.status === "restricted")
+			await discard(
+				tx,
+				"mailbox",
+				sql`select ${attempts.id}::text from ${attempts} where ${attempts.messageId}=${id}`,
+				a.userId,
+			);
 		await logMail(tx, a, `review.${disposition}`, id);
 	});
 }

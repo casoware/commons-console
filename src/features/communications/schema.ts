@@ -86,6 +86,8 @@ export const noticeDeliveries = pgTable(
 				"queued",
 				"sending",
 				"held",
+				// Not sent while mail is limited to allowed addresses.
+				"restricted",
 				"skipped",
 				"postal",
 				"mailed",

@@ -16,6 +16,7 @@ import {
 	contactIssues as issues,
 	people as p,
 } from "#/features/properties/schema";
+import { heldText } from "../outbound/model";
 import {
 	channel,
 	digest,
@@ -213,13 +214,18 @@ async function claim(database: Database) {
 export async function dispatch(database: typeof db, sender = deliver) {
 	const item = await claim(database);
 	if (!item || !("message" in item)) return item?.status;
-	let status: "failed" | "sent" | "uncertain" = "failed";
+	let status: "failed" | "sent" | "uncertain" | "restricted" = "failed";
 	try {
 		const credentials = await transportFor(database, item.mailbox);
 		status = "uncertain";
-		const result = await sender(credentials, item.message, []);
+		const result = await sender(credentials, item.message, [], {
+			kind: "announcement",
+			ref: item.id,
+			database,
+		});
 		if (result.outcome === "sent" && result.accepted === 1) status = "sent";
-		else if (result.outcome === "failed") status = "failed";
+		else if (result.outcome === "failed" || result.outcome === "restricted")
+			status = result.outcome;
 	} catch {
 		// Transport details are sensitive. Only record the safe outcome.
 	}
@@ -227,12 +233,12 @@ export async function dispatch(database: typeof db, sender = deliver) {
 		.update(d)
 		.set({
 			status,
-			reason:
-				status === "sent"
-					? "Accepted by mail server"
-					: status === "failed"
-						? "Delivery failed"
-						: "Verify with mailbox before taking action",
+			reason: {
+				sent: "Accepted by mail server",
+				failed: "Delivery failed",
+				uncertain: "Verify with mailbox before taking action",
+				restricted: heldText,
+			}[status],
 			updatedAt: new Date(),
 		})
 		.where(and(eq(d.id, item.id), eq(d.status, "sending")));

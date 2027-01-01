@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
+import { HeldNotice } from "../outbound/limited";
 import type { getBilling } from "./billing.functions";
 import { type Delivery, deliveryMethods, deliveryStates } from "./model";
 
@@ -180,12 +181,13 @@ export function DeliveryControls({
 				))}
 				{books.access.send && (
 					<>
-						{email && latest !== "queued" && (
+						{email && latest !== "queued" && latest !== "restricted" && (
 							<form
 								className="space-y-2"
 								onSubmit={(event) => record(event, "email")}
 							>
 								<p>Email to {email}</p>
+								<HeldNotice addresses={[email]} />
 								{uncertain && (
 									<label className="flex items-center gap-2">
 										<input type="checkbox" required name="reviewed" /> I

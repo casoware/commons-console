@@ -70,6 +70,13 @@ try {
 		await new Promise((resolve) => setTimeout(resolve, 500));
 	}
 	assert.ok(ready);
+	// A new installation sends mail to nobody else until somebody allows it.
+	const { db } = await import("../src/db");
+	const { mailRestriction } = await import("../src/db/schema");
+	const { sql } = await import("drizzle-orm");
+	await db
+		.update(mailRestriction)
+		.set({ addresses: sql`array_append(${mailRestriction.addresses},${address})` });
 	const provision = spawnSync(
 		"docker",
 		["exec", "-i", name, "node", ".output/provision-account.mjs"],
@@ -121,9 +128,12 @@ try {
 	// Delete only the uniquely-created fixture identity (sessions cascade); no schema changes.
 	try {
 		const { db } = await import("../src/db");
-		const { user } = await import("../src/db/schema");
-		const { eq } = await import("drizzle-orm");
+		const { mailRestriction, user } = await import("../src/db/schema");
+		const { eq, sql } = await import("drizzle-orm");
 		await db.delete(user).where(eq(user.email, address));
+		await db
+			.update(mailRestriction)
+			.set({ addresses: sql`array_remove(${mailRestriction.addresses},${address})` });
 		await db.$client.end();
 	} catch {
 		failed = true;

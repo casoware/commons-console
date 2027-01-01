@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { roundCents } from "../accounting/journal";
+import { limitedState } from "../outbound/model";
 
 const id = z.uuid(),
 	date = z.iso.date().refine((d) => !d.startsWith("0000")),
@@ -244,6 +245,7 @@ export const deliveryStates = {
 	recorded: "Mailed",
 	uncertain: "Check whether it arrived",
 	rejected: "Not sent",
+	restricted: limitedState,
 } as const;
 export type DeliveryState = keyof typeof deliveryStates;
 export const deliveryMethods = { email: "Email", postal: "Paper" } as const;

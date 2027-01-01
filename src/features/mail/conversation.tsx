@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { button, input, secondary } from "#/features/account/security";
 import { Correspondence } from "#/features/correspondence/panel";
+import { HeldNotice } from "#/features/outbound/limited";
+import { statusText } from "#/features/outbound/model";
 import type { Editing } from "./compose";
 import { addresses } from "./input";
 import {
@@ -149,15 +151,20 @@ export function Conversation({
 				const mine = m.actorId === userId && m.officeId === officeId;
 				const permission = m.replyToId ? box.view && box.reply : box.send;
 				const stale = thread.version !== m.threadVersion;
-				const review = ["held", "failed", "partial", "uncertain"].includes(
-					m.status,
-				);
+				const limited = m.status === "restricted";
+				const review =
+					limited ||
+					["held", "failed", "partial", "uncertain"].includes(m.status);
 				return (
 					<article className={panel} key={m.id}>
 						<div>
 							<div className={row}>
 								<strong>
-									{m.bounce ? "Bounce" : draft ? "Draft preview" : m.status}
+									{m.bounce
+										? "Bounce"
+										: draft
+											? "Draft preview"
+											: statusText(m.status)}
 								</strong>
 								<span className={minor}>
 									{stamp(m.receivedAt)} {m.author ? `· ${m.author}` : ""}
@@ -217,8 +224,8 @@ export function Conversation({
 							.filter((h) => h.messageId === m.id)
 							.map((h) => (
 								<p className={minor} key={h.id}>
-									{stamp(h.createdAt)} · {h.author} · {h.outcome} · {h.accepted}{" "}
-									accepted
+									{stamp(h.createdAt)} · {h.author} · {statusText(h.outcome)} ·{" "}
+									{h.accepted} accepted
 								</p>
 							))}
 						{box.view && (m.status === "received" || m.status === "sent") && (
@@ -256,6 +263,7 @@ export function Conversation({
 						)}
 						{draft && permission && mine && (
 							<>
+								<HeldNotice addresses={[...m.recipients, ...m.cc, ...m.bcc]} />
 								{stale && (
 									<p role="alert">
 										Conversation changed. Read the latest messages and edit this
@@ -293,13 +301,14 @@ export function Conversation({
 									Review delivery
 								</summary>
 								<p className="my-2">
-									Check the provider’s delivery record before retrying. Some
-									recipients may have received this message. For partial
-									delivery, create a separate message to missing recipients.
+									{limited
+										? "Nobody received this message. An administrator can release it under Operations, or you can take it back."
+										: "Check the provider’s delivery record before retrying. Some recipients may have received this message. For partial delivery, create a separate message to missing recipients."}
 								</p>
 								<div className={row}>
 									{(["sent", "cancel", "retry"] as const).map((disposition) =>
-										disposition === "retry" && m.status === "partial" ? null : (
+										(disposition === "retry" && m.status === "partial") ||
+										(disposition === "sent" && limited) ? null : (
 											<button
 												key={disposition}
 												type="button"

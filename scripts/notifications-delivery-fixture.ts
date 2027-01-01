@@ -3,7 +3,7 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db";
-import { user } from "../src/db/schema";
+import { mailRestriction, user } from "../src/db/schema";
 import { createJobsBoss } from "../src/integrations/jobs/boss.server";
 import { getJobsClient, stopJobsClient } from "../src/integrations/jobs/client.server";
 import { createNotificationInTransaction } from "../src/integrations/notifications/transaction.server";
@@ -21,6 +21,8 @@ try {
   await Promise.all([ready(`${mailpitUrl}/api/v1/messages`),ready(`${ntfyUrl}/v1/health`)]);
   process.env.PGBOSS_SCHEMA=schema; process.env.PGBOSS_DATABASE_URL=process.env.DATABASE_URL; process.env.PGBOSS_USE_LISTEN_NOTIFY="false";
   const migration = createJobsBoss("migration"); await migration.start(); await migration.stop();
+  // A new installation sends mail to nobody else until somebody allows it.
+  await db.update(mailRestriction).set({addresses:sql`array_append(${mailRestriction.addresses},${`current-${suffix}@example.test`})`});
   await db.insert(user).values({id:recipientId,name:"Delivery fixture",email:`initial-${suffix}@example.test`});
   const queued = await db.transaction(tx=>createNotificationInTransaction(tx,{recipientId,type:"fixture.delivery",title:"Current delivery",body:"Initially queued body"},["email","ntfy"]));
   // Resolve current recipient/content AFTER enqueue, never from a copied Jobs payload.
@@ -37,6 +39,7 @@ try {
 } finally {
   if(worker?.exitCode===null){worker.kill("SIGTERM");await new Promise<void>(resolve=>{const timer=setTimeout(()=>{worker?.kill("SIGKILL");resolve();},15000);worker?.once("exit",()=>{clearTimeout(timer);resolve();});});}
   await stopJobsClient(); await db.delete(notifications).where(eq(notifications.recipientId,recipientId));await db.delete(user).where(eq(user.id,recipientId));
+  await db.update(mailRestriction).set({addresses:sql`array_remove(${mailRestriction.addresses},${`current-${suffix}@example.test`})`});
   assert.ok(/^notif_delivery_[a-f0-9]+$/.test(schema));await db.execute(sql.raw(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`));await db.$client.end();
   for(const name of containers)try{docker("rm","-f",name);}catch{}
 }

@@ -24,6 +24,14 @@ Check `/api/health` through the proxy. To invite a named user, prepare a private
 console_compose exec -T app node .output/provision-account.mjs < "${ACCOUNT_FILE:?Set ACCOUNT_FILE to the private JSON file}"
 ```
 
+### Mail limits
+
+A new installation starts restricted. It delivers mail only to its administrators and to the addresses, domains or current office holders that an administrator allows in **Settings**. All other mail is held and listed in **Operations**. This covers the account mail server and every shared mailbox, including scheduled jobs. Commands follow it too. `provision-account.mjs` creates an ordinary account, then reports that its setup email was held until the address is allowed. The `email-smoke` check is the exception. It sends one fixed test message to the address in `EMAIL_SMOKE_TO`.
+
+An administrator turns the restriction off in **Settings** to go live. Held messages are not sent by this step. See [Settings](guide/settings.md#go-live).
+
+The upgrade that adds the restriction decides once, from the delivery history. An installation stays unrestricted if it has a confirmed delivery to anybody who was never an administrator, or if such an account has confirmed its address, which takes an emailed link or code. Otherwise it becomes restricted. Check **Settings** after this upgrade. If the restriction cannot be read, nothing is sent.
+
 ## Startup and updates
 
 At startup the app acquires a PostgreSQL session advisory lock, applies committed Drizzle migrations, upgrades pg-boss and checks its schema. It releases the lock, starts the job handlers, then listens for HTTP requests. The health endpoint checks database connectivity. Inspect `console_compose logs app` if startup fails. Repair schema drift before restarting. The Node process drains the worker alongside HTTP requests during shutdown.
@@ -75,7 +83,7 @@ Verify health, account access, record counts and downloads of known attachments,
 
 ## Operations and recovery ownership
 
-Grant `operations.view` to a named administrator or board member to inspect **Operations**. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
+Grant `operations.view` to a named administrator or board member to inspect **Operations**. Without it an administrator sees only **Held mail** there. Grant `operations.manage` for reporting and assigning responsibility. A recovery contact assignment records who owns the process. To authorize another account's recovery, the custodian separately needs the personal `account.recover` grant, verified sign-in and access to the evidence file.
 
 The application records the latest completion and failure of each background handler and its cumulative failures. A completed handler can skip an unconfigured provider. Integration status uses actual stored sync observations or configuration state, without contacting providers. Scheduled mail sync becomes stale after 15 minutes. The bank feed becomes stale if the last successful sync or covered data is older than 48 hours. No connection or disabled scheduling remains visible.
 

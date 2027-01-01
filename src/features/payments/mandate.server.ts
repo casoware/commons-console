@@ -25,12 +25,19 @@ import { dayDistance } from "./model";
 import { attempts, mandateNotices, mandates } from "./schema";
 import { refreshPayment } from "./settle.server";
 
-const sendReminder = async (address: string, text: string) =>
-	getApplicationEmail().sendEmail({
-		to: [{ address }],
-		subject: "Upcoming automatic payment",
-		text,
-	});
+export const sendReminder = async (
+	address: string,
+	text: string,
+	ref: string,
+) =>
+	getApplicationEmail().sendEmail(
+		{
+			to: [{ address }],
+			subject: "Upcoming automatic payment",
+			text,
+		},
+		{ kind: "billing.payment", ref },
+	);
 export async function runMandate(
 	id: string,
 	dispatch = debitDispatch,
@@ -167,10 +174,16 @@ export async function runMandate(
 		const result = await send(
 			work.email,
 			`${work.number} · ${formatAmount(work.notice.amount)} will be charged on ${work.notice.dueOn}. Cancel in Balances and payments before the due date.`,
+			work.notice.id,
 		);
+		// Without a sent notice the payment is not taken on the due date.
+		const held = result.outcome === "held";
 		await db
 			.update(mandateNotices)
-			.set({ state: result.outcome, sentOn: work.day })
+			.set({
+				state: held ? "restricted" : result.outcome,
+				sentOn: held ? null : work.day,
+			})
 			.where(and(work.allowed, eq(mandateNotices.id, work.notice.id)));
 		return;
 	}

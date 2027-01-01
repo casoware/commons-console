@@ -167,6 +167,8 @@ async function verifyAccount() {
 	const email = "preview-smoke@example.test";
 	const inbox = `http://127.0.0.1:${env.MAILPIT_UI_PORT}`;
 	await waitForMailpit(inbox);
+	// A new installation sends mail to nobody else until somebody allows it.
+	sql(`UPDATE mail_restriction SET addresses = ARRAY['${email}'];`);
 	compose(
 		["exec", "-T", "app", "node", ".output/provision-account.mjs"],
 		JSON.stringify({ name: "Test account", email }),

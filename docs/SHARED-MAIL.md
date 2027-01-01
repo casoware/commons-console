@@ -73,13 +73,15 @@ Invoice, form and account mail leaves through the account mail server. Returns o
 
 Select a mailbox to compose. Check the saved preview, sender, recipients and attachments before sending. A reply reaches the original participants. Adding anyone else, including in Bcc, also requires the right to send new mail. Other recipients do not see Bcc addresses. Everyone with view access to the mailbox does. **Forward** starts a new message with the original text and the attachments you keep. Save an edited draft again after the conversation changes. Private notes are separate from the outgoing body.
 
+While [mail is limited](guide/settings.md#mail-while-you-prepare), a message with any recipient who is not allowed, including in Cc or Bcc, is held for all of them. It reads **Held, mail is limited** and nobody received it. An administrator can release it in **Operations**. The sender can return it to drafts or cancel it under **Review delivery**. Receiving and synchronizing mail works as usual.
+
 Check **Review delivery** after an interruption. A missing acknowledgement can mean the provider already accepted the message. Inspect the provider record before confirming delivery, cancelling or returning a message to drafts. Partial delivery requires a separate message to any missing recipients. Held messages can indicate expired access, a changed conversation or missing configuration. Delivery jobs never retry an uncertain submission automatically.
 
 Use **Follow-up due** to see reminders. During turnover, open **Mailbox settings and handoff** to review unresolved assignments and their next dates. Transfer them to a current reader or return them to the unassigned queue. Update office terms and revoke any separate grants in **Offices and access**. Authorize coverage explicitly during a vacancy. Automatic sync needs no action. A queued message is checked against its sender's current access when it is delivered.
 
 ## Verify against your provider
 
-The automated tests use a simulated mail server. Run this once with each real mailbox, and again after changing providers. Use an outside account that you control.
+The automated tests use a simulated mail server. Run this once with each real mailbox, and again after changing providers. Use an outside account that you control. While mail is limited, allow its address in **Settings** first. Step 7 also needs the address that does not exist.
 
 1. Press **Test connection**. All four lines must say OK. Check the message count against the provider.
 2. Save, press **Sync now** and compare the latest messages in Inbox and Sent with the provider. For a large mailbox, wait until the status no longer says that older mail is being imported.

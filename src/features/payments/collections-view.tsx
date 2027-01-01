@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { HeldNotice } from "#/features/outbound/limited";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { amount, card, grid, type Screen, value } from "../billing/controls";
@@ -262,6 +263,14 @@ export function Collections({ books }: Screen) {
 							: "Select eligible overdue invoices"}
 					</button>
 					<p>{chosen.length} selected</p>
+					<HeldNotice
+						separate
+						addresses={books.invoices.flatMap((row) =>
+							chosen.includes(row.id)
+								? (row.snapshot.recipient.email ?? [])
+								: [],
+						)}
+					/>
 					<button
 						type="button"
 						className={button}

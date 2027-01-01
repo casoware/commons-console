@@ -80,7 +80,7 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 					: view === "unread"
 						? unread
 						: view === "sent" || view === "drafts" || view === "review"
-							? sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${view === "review" ? sql`m.status in ('failed','held','partial','uncertain')` : sql`m.status=${view === "sent" ? "sent" : "draft"}`})`
+							? sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${view === "review" ? sql`m.status in ('failed','held','partial','uncertain','restricted')` : sql`m.status=${view === "sent" ? "sent" : "draft"}`})`
 							: eq(threads.state, view);
 	const rows = await database
 		.select({

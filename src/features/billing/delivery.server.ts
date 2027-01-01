@@ -5,12 +5,13 @@ import { people } from "#/db/schema";
 import { env } from "#/env";
 import { formatAmount } from "#/features/accounting/journal";
 import { today } from "#/features/properties/access.server";
-import {
-	EmailError,
-	type EmailMessage,
-} from "#/integrations/email/email.server";
+import type { EmailMessage } from "#/integrations/email/email.server";
+import { EmailError } from "#/integrations/email/errors.server";
 import { getApplicationEmail } from "#/lib/email.server";
 import type { Poster as Actor } from "../accounting/poster.server";
+import { type Item, withheld } from "../outbound/gate.server";
+import { willHold } from "../outbound/model";
+import { heldMail } from "../outbound/schema";
 import { actorOf, pending } from "../payments/authorization.server";
 import {
 	authorize,
@@ -173,6 +174,12 @@ async function prepare(
 			latest?.state !== "queued",
 			"An email for this record is already waiting to be sent.",
 		);
+		// One at a time, also for automatic reminders. Releasing a pile of them
+		// would send the same balance again and again.
+		requireBilling(
+			latest?.state !== "restricted",
+			"An email for this record is held, because mail is limited. An administrator can release or discard it under Operations.",
+		);
 	}
 	const { person, propertyId, subject, body } =
 		input.target === "invoice"
@@ -243,8 +250,9 @@ async function prepare(
 	};
 }
 
-type Send = (message: EmailMessage) => Promise<{ outcome: string }>;
-const smtp: Send = (message) => getApplicationEmail().sendEmail(message);
+type Send = (message: EmailMessage, item: Item) => Promise<{ outcome: string }>;
+const smtp: Send = (message, item) =>
+	getApplicationEmail().sendEmail(message, item);
 
 // The mail server never took the message. Anything less clear stays uncertain.
 function refused(error: unknown) {
@@ -279,7 +287,22 @@ export async function deliver(
 	if (!attempt.message) return attempt.status;
 	let status: "accepted" | "rejected" | "uncertain" = "uncertain";
 	try {
-		const result = await send(attempt.message);
+		const result = await send(attempt.message, {
+			kind: options.reminder
+				? "billing.reminder"
+				: input.target === "invoice"
+					? "billing.invoice"
+					: "billing.receipt",
+			ref: input.id,
+			database,
+		});
+		if (result.outcome === "held") {
+			await database
+				.update(billingDeliveries)
+				.set({ state: "restricted" })
+				.where(eq(billingDeliveries.id, input.id));
+			return "restricted";
+		}
 		if (result.outcome === "accepted" || result.outcome === "rejected")
 			status = result.outcome;
 	} catch (error) {
@@ -309,6 +332,7 @@ export function undelivered(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 			method: sql<
 				Delivery["method"]
 			>`case when ${invoices.snapshot}->>'delivery'<>'postal' and ${emailable} then 'email' else 'postal' end`,
+			withheld: withheld(sql`${invoices.snapshot}#>>'{recipient,email}'`),
 			emailable,
 			mailable: reachable(
 				"postal",
@@ -353,6 +377,8 @@ export async function sendInvoices(
 		(row) =>
 			row.method === input.method && (row.method === "email" || row.mailable),
 	);
+	const held =
+		input.method === "email" ? chosen.filter((row) => row.withheld).length : 0;
 	for (const row of chosen) {
 		const id = randomUUID();
 		await prepare(
@@ -375,6 +401,7 @@ export async function sendInvoices(
 		input.method === "email"
 			? `${chosen.length} waiting to send by email`
 			: `${chosen.length} recorded as mailed`,
+		...(held ? [willHold(held)] : []),
 		...(rest
 			? [
 					input.method === "email"
@@ -396,18 +423,25 @@ export async function sendQueued(id: string, send = smtp, database = db) {
 		.where(
 			and(eq(billingDeliveries.id, id), eq(billingDeliveries.state, "queued")),
 		);
-	if (!row?.invoiceId) return;
+	const targetId = row?.invoiceId ?? row?.receiptId;
+	if (!targetId) return;
+	// A released reminder goes out as a reminder.
+	const [reminder] = await database
+		.select({ id: heldMail.id })
+		.from(heldMail)
+		.where(and(eq(heldMail.ref, id), eq(heldMail.kind, "billing.reminder")))
+		.limit(1);
 	try {
 		return await deliver(
 			actorOf(row),
 			{
 				id,
-				target: "invoice",
-				targetId: row.invoiceId,
+				target: row.invoiceId ? "invoice" : "receipt",
+				targetId,
 				method: "email",
 				reviewed: false,
 			},
-			{ send, database, queue: "claim" },
+			{ send, database, queue: "claim", reminder: !!reminder },
 		);
 	} catch (error) {
 		// Authority, contact details or the invoice changed while it waited.

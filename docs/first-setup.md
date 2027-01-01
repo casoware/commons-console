@@ -45,6 +45,10 @@ Open **Settings**.
 
 Leave amounts and dates blank until the association has confirmed them. Saving sends nothing and charges nobody.
 
+### Who can receive mail
+
+A new installation sends mail only to its administrators. Before you invite anybody else, enter their addresses under **Preview: mail is limited**, or allow everyone who holds an office. All other mail is held in **Operations**, so you can load the real roster without writing to an owner by accident. Turn the limit off when the association goes live. [Settings](guide/settings.md) explains how.
+
 ## 5. Grant access
 
 As administrator you can manage settings and access. Every other action has to be granted, to you too. Open **Offices and access**.
@@ -93,7 +97,7 @@ The website, public forms, public meetings and **Public records** stay closed to
 
 1. [Add properties and people](guide/properties.md), or [bring them in from old records](guide/handover.md#bring-in-old-records).
 2. Record who owns and who lives in each home.
-3. On a property, press **Invite resident** for a person with an email address, and set when the invitation expires.
+3. On a property, press **Invite resident** for a person with an email address, and set when the invitation expires. While [mail is limited](guide/settings.md#mail-while-you-prepare), the invitation waits in **Operations** unless the address is allowed.
 4. The resident opens the email, signs in with a link or code sent to the same address and presses **Claim invitation** in **My homes**.
 5. Somebody with approval rights, other than the claimant, presses **Approve access**.
 

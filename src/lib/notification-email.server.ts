@@ -1,14 +1,14 @@
-import type { createEmail } from "../integrations/email/email.server";
 import { EmailError } from "../integrations/email/errors.server";
 import type { NotificationAdapter } from "../integrations/notifications/jobs.server";
 import { NotificationError } from "../integrations/notifications/validation";
+import type { ApplicationEmail } from "./email.server";
 /** Optional application-owned adapter; all SMTP and one-attempt semantics stay in Email. */
 export function notificationEmailAdapter(options: {
 	resolveEmail(
 		recipientId: string,
 		signal: AbortSignal,
 	): Promise<string | null>;
-	email(): Pick<ReturnType<typeof createEmail>, "sendEmail">;
+	email(): ApplicationEmail;
 }): NotificationAdapter {
 	return async (notification, { signal }) => {
 		if (signal.aborted) return { outcome: "permanent", category: "rejected" };
@@ -25,11 +25,16 @@ export function notificationEmailAdapter(options: {
 		try {
 			const email = options.email();
 			if (signal.aborted) return { outcome: "permanent", category: "rejected" };
-			const result = await email.sendEmail({
-				to: [{ address }],
-				subject: notification.title,
-				text: notification.body,
-			});
+			const result = await email.sendEmail(
+				{
+					to: [{ address }],
+					subject: notification.title,
+					text: notification.body,
+				},
+				{ kind: "notification", ref: notification.id },
+			);
+			if (result.outcome === "held")
+				return { outcome: "permanent", category: "disabled" };
 			return {
 				outcome:
 					result.outcome === "accepted"
