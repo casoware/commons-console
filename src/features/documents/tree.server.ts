@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
-	documentAliases as aliases,
 	documents,
 	documentFolders as folders,
 	documentReleases as releases,
@@ -33,17 +32,18 @@ export type Database = NodePgDatabase<typeof import("#/db/schema")>;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Reader = Actor | null;
 
-const shown = {
+// A function, because the modules with these rules refer to each other.
+const shown = () => ({
 	id: documents.id,
 	folderId: documents.folderId,
 	name: sql<string>`min(${nameOf})`,
 	slug: documents.slug,
 	audience: sql<Item["audience"]>`min(${audienceOf})`,
-};
+});
 const items = (db: Database | Tx, where: SQL, board = false) =>
 	db
 		.select({
-			...shown,
+			...shown(),
 			// Only the board learns how many homes a document is shared with.
 			homes: board
 				? sql<number>`(select count(distinct one.property_id)::int from document_release one join document_version v on v.id=one.version_id
@@ -101,66 +101,64 @@ export type Tree = Awaited<ReturnType<typeof readTree>>;
 
 /**
  * What an address leads to. First as the reader sees the tree, then by the real
- * folders and by earlier names and places. Without access the answer is the same
- * as for an address that never led anywhere.
+ * folders, as the board sees it. `open` is what the reader had open there, so
+ * that it stays open when it gets another name or place. Without access the
+ * answer is the same as for an address that never led anywhere.
  */
 export async function findPlace(
 	db: Database | Tx,
 	tree: Arrangement,
 	path: string,
+	open?: string,
 ): Promise<{ folderId: string | null; documentId?: string } | null> {
 	const parts = path.split("/").filter(Boolean);
 	const address = parts.join("/");
 	if (!address) return { folderId: null };
-	const folder = tree.tree.find((place) => place.path === address);
-	if (folder) return { folderId: folder.id };
-	const document = tree.documents.find((item) => item.path === address);
-	if (document) return { folderId: document.place, documentId: document.id };
-	if (parts.length > 50) return null;
+	const placed = (
+		folder: (place: Arrangement["tree"][number]) => boolean,
+		document: (item: Arrangement["documents"][number]) => boolean,
+	) => {
+		const at = tree.tree.find(folder);
+		if (at) return { folderId: at.id };
+		const item = tree.documents.find(document);
+		return item ? { folderId: item.place, documentId: item.id } : null;
+	};
+	const known =
+		placed(
+			(place) => place.path === address,
+			(item) => item.path === address,
+		) ??
+		(open
+			? placed(
+					(place) => place.id === open,
+					(item) => item.id === open,
+				)
+			: null);
+	if (known || parts.length > 50) return known;
 	let at: string | null = null;
 	for (const [index, slug] of parts.entries()) {
-		const inside = (
-			column: typeof folders.parentId | typeof aliases.parentId,
-		) => (at ? eq(column, at) : isNull(column));
-		const last = index === parts.length - 1;
 		const [next] = await db
 			.select({ id: folders.id })
 			.from(folders)
-			.where(and(inside(folders.parentId), eq(folders.slug, slug)));
+			.where(and(beside(folders.parentId, at), eq(folders.slug, slug)));
 		if (next) {
 			at = next.id;
 			continue;
 		}
-		const [item]: { id: string }[] = last
-			? await db
-					.select({ id: documents.id })
-					.from(documents)
-					.where(
-						and(
-							at ? eq(documents.folderId, at) : isNull(documents.folderId),
-							eq(documents.slug, slug),
-						),
-					)
-			: [];
-		const [before]: { folderId: string | null; documentId: string | null }[] =
-			item
-				? []
-				: await db
-						.select({
-							folderId: aliases.folderId,
-							documentId: aliases.documentId,
-						})
-						.from(aliases)
-						.where(and(inside(aliases.parentId), eq(aliases.slug, slug)));
-		const id = item?.id ?? before?.documentId;
-		if (id) {
-			const found = last && tree.documents.find((row) => row.id === id);
-			return found ? { folderId: found.place, documentId: id } : null;
-		}
-		if (!before?.folderId) return null;
-		at = before.folderId;
+		if (index < parts.length - 1) return null;
+		const [item] = await db
+			.select({ id: documents.id })
+			.from(documents)
+			.where(and(beside(documents.folderId, at), eq(documents.slug, slug)));
+		return placed(
+			() => false,
+			({ id }) => id === item?.id,
+		);
 	}
-	return tree.tree.some((place) => place.id === at) ? { folderId: at } : null;
+	return placed(
+		(place) => place.id === at,
+		() => false,
+	);
 }
 
 const beside = (
@@ -215,27 +213,6 @@ export async function sameName(
 		);
 	return row?.id;
 }
-
-// Something had this address before. The address of today goes first.
-async function remember(
-	tx: Tx,
-	parentId: string | null,
-	slug: string | null,
-	target: { folderId: string } | { documentId: string },
-) {
-	if (!slug) return;
-	await forget(tx, parentId, slug);
-	await tx.insert(aliases).values({ parentId, slug, ...target });
-}
-const forget = (tx: Tx, parentId: string | null, slug: string) =>
-	tx
-		.delete(aliases)
-		.where(
-			and(
-				parentId ? eq(aliases.parentId, parentId) : isNull(aliases.parentId),
-				eq(aliases.slug, slug),
-			),
-		);
 
 /** One change of the tree at a time, so that no folder ends up inside itself. */
 export const lockTree = (tx: Tx) =>
@@ -353,15 +330,6 @@ export async function changeTree(db: Database, actor: Actor, raw: unknown) {
 			const slug = slugOf(name);
 			ensure(!(await taken(tx, to, slug, [row.id])), inUse(name));
 			const moved = row.parentId !== to;
-			if (moved || row.slug !== slug) {
-				await remember(
-					tx,
-					row.parentId,
-					row.slug,
-					kind === "document" ? { documentId: row.id } : { folderId: row.id },
-				);
-				await forget(tx, to, slug);
-			}
 			if (kind === "document")
 				await tx
 					.update(documents)
@@ -412,7 +380,6 @@ export async function changeTree(db: Database, actor: Actor, raw: unknown) {
  where ${boardMay(actor, "documents.correct")} returning id`,
 				);
 				ensure(rows[0], allowed);
-				await forget(tx, input.parentId, slug);
 				await log("document-folder", rows[0].id, "create", {
 					parentId: input.parentId,
 				});

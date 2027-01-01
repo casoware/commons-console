@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RecordLink } from "#/features/record-link";
 import { formatAmount } from "../accounting/journal";
 import { getPropertyMoney, saveBilling } from "./billing.functions";
 import { card, link } from "./controls";
@@ -65,9 +66,9 @@ export function PropertyMoney({ id }: { id: string }) {
 					<ul className="divide-y">
 						{shown.map((row) => (
 							<li key={row.id} className="flex flex-wrap gap-x-2 py-2">
-								<a className={link} href={`/app/billing?invoice=${row.id}`}>
+								<RecordLink className={link} kind="invoice" id={row.id}>
 									{row.number}
-								</a>
+								</RecordLink>
 								<span className="min-w-0 grow">
 									{row.date} · {row.payer}
 								</span>

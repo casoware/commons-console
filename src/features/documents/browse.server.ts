@@ -1,7 +1,14 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { auditEvents, documentFolders, documents, user } from "#/db/schema";
+import {
+	auditEvents,
+	documentFolders,
+	documents,
+	documentVersions,
+	user,
+} from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
 import { browseInput } from "./input";
+import { fileAddress } from "./names";
 import {
 	boardMay,
 	countDue,
@@ -108,7 +115,7 @@ export async function browse(db: Database, actor: Reader, raw: unknown) {
 	const { view, q, page } = input;
 	const places =
 		view === "shared" ? { ...tree, tree: [], documents: tree.shared } : tree;
-	const at = await findPlace(db, places, input.path);
+	const at = await findPlace(db, places, input.path, input.open);
 	// Where a row is. One that is only shared with a home is in no folder.
 	const addressed = (row: LibraryRow) => {
 		const one = ({ id }: { id: string }) => id === row.documentId;
@@ -191,7 +198,7 @@ export async function browse(db: Database, actor: Reader, raw: unknown) {
 		due: dueCount,
 		// Null when the address leads to nothing this reader may know of.
 		at: at && { folderId: at.folderId },
-		// Where it is now, for an address from before.
+		// Where this reader has it, which can differ from what was asked.
 		path:
 			open?.path ??
 			tree.tree.find((place) => place.id === at?.folderId)?.path ??
@@ -252,6 +259,39 @@ export async function exportIndex(db: Database, actor: Actor) {
 	}));
 }
 
+/**
+ * The addresses of these files of the library, for somebody who may open them.
+ * A file that the tree of this reader does not have goes by its version.
+ */
+export async function fileLinks(
+	db: Database,
+	actor: Reader,
+	versions: (string | null)[],
+) {
+	const ids = versions.filter((id) => id !== null);
+	const [tree, rows] = ids.length
+		? await Promise.all([
+				readTree(db, actor),
+				db
+					.select({
+						id: documentVersions.id,
+						documentId: documentVersions.documentId,
+						version: documentVersions.version,
+					})
+					.from(documentVersions)
+					.where(inArray(documentVersions.id, ids)),
+			])
+		: [];
+	return (id: string) => {
+		const row = rows?.find((one) => one.id === id);
+		const item = [...(tree?.documents ?? []), ...(tree?.shared ?? [])].find(
+			(one) => one.id === row?.documentId,
+		);
+		return item && row
+			? fileAddress(item.path, row.version)
+			: `/api/documents?version=${id}`;
+	};
+}
 /** The version behind an address of a file, for somebody who may open it. */
 export async function versionAt(
 	db: Database,

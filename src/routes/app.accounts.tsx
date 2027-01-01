@@ -1,9 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	useNavigate,
+	useRouter,
+} from "@tanstack/react-router";
 import { type FormEvent, useMemo, useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section } from "#/components/section";
+import { Filter, PageHeader, Section } from "#/components/section";
 import {
 	readAccounts,
 	updateAccess,
@@ -26,15 +31,8 @@ import { Bulk } from "#/features/personal/bulk";
 import { kept, keptElsewhere } from "#/features/personal/model";
 import { PersonalSettings } from "#/features/personal/settings";
 
-const views = [
-	"open",
-	"invited",
-	"closed",
-	"all",
-	"superusers",
-	"administrators",
-	"attention",
-] as const;
+const views = ["open", "invited", "closed", "all"] as const;
+const levels = ["superusers", "administrators", "attention"] as const;
 export const Route = createFileRoute("/app/accounts")({
 	loader: () => readAccounts(),
 	gcTime: 0,
@@ -43,21 +41,25 @@ export const Route = createFileRoute("/app/accounts")({
 	staticData: { section: true },
 	validateSearch: z.object({
 		view: z.enum(views).optional().catch(undefined),
+		only: z.enum(levels).optional().catch(undefined),
 	}),
 });
 const label = "block min-w-0 text-sm font-medium";
 const failed = "Could not save. Refresh and try again.";
 type View = (typeof views)[number];
+type Level = (typeof levels)[number];
 const titles: Record<View, string> = {
 	open: "Open accounts",
 	invited: "Invited, never signed in",
 	closed: "Closed accounts",
 	all: "All accounts",
+};
+const named: Record<Level, string> = {
 	superusers: "Superuser",
 	administrators: "Administrators",
 	attention: "Address to check",
 };
-const shown: Record<View, (a: AccountRow) => boolean> = {
+const shown: Record<View | Level, (a: AccountRow) => boolean> = {
 	open: (a) => !a.closedAt,
 	invited: (a) => !a.verified && !a.closedAt,
 	closed: (a) => !!a.closedAt,
@@ -77,7 +79,7 @@ type Message = "invite" | "link" | "reset";
 const id = (a: AccountRow) => a.id;
 
 function AccountsPage() {
-	const { view = "open" } = Route.useSearch();
+	const { view = "open", only } = Route.useSearch();
 	const accounts = Route.useLoaderData()?.accounts ?? [];
 	return (
 		<Section
@@ -87,11 +89,12 @@ function AccountsPage() {
 			)}
 			countLabel="accounts"
 		>
-			<Accounts view={view} />
+			<Accounts view={view} only={only} />
 		</Section>
 	);
 }
-function Accounts({ view }: { view: View }) {
+function Accounts({ view, only }: { view: View; only?: Level }) {
+	const navigate = useNavigate();
 	const data = Route.useLoaderData();
 	const router = useRouter();
 	const [search, setSearch] = useState("");
@@ -151,8 +154,13 @@ function Accounts({ view }: { view: View }) {
 		const text = [a.name, a.address, ...a.people, ...a.holds]
 			.join(" ")
 			.toLowerCase();
-		return shown[view](a) && words.every((word) => text.includes(word));
+		return (
+			shown[view](a) &&
+			(!only || shown[only](a)) &&
+			words.every((word) => text.includes(word))
+		);
 	});
+	const listed = data.accounts.filter(shown[view]);
 	const save = (change: AccountChange, done: string) =>
 		run(
 			() => confirmed(() => updateAccount({ data: change })),
@@ -252,7 +260,7 @@ function Accounts({ view }: { view: View }) {
 					Administrators.{" "}
 					<Link
 						to="/app/accounts"
-						search={{ view: "superusers" }}
+						search={{ view: "open", only: "superusers" }}
 						className="underline"
 					>
 						Show them
@@ -265,8 +273,8 @@ function Accounts({ view }: { view: View }) {
 			>
 				{message}
 			</output>
-			<div className="max-w-md">
-				<label className={label}>
+			<div className="flex flex-wrap items-end gap-3">
+				<label className={`${label} max-w-md flex-1 basis-48`}>
 					Find a name, address or office
 					<input
 						type="search"
@@ -275,6 +283,24 @@ function Accounts({ view }: { view: View }) {
 						onChange={(e) => setSearch(e.target.value)}
 					/>
 				</label>
+				<Filter
+					label="Show"
+					value={only ?? ""}
+					choices={[
+						{ id: "" as const, label: "All", count: listed.length },
+						...levels.map((key) => ({
+							id: key,
+							label: named[key],
+							count: listed.filter(shown[key]).length,
+						})),
+					]}
+					onChange={(key) =>
+						void navigate({
+							to: "/app/accounts",
+							search: { view, only: key || undefined },
+						})
+					}
+				/>
 			</div>
 			{offered.length > 0 && (
 				<label className="block text-sm">
@@ -552,7 +578,11 @@ function LostFactor({ superuser }: { superuser: boolean }) {
 	return superuser ? (
 		<>
 			start the recovery under{" "}
-			<Link to="/app/security" hash="recovery" className="underline">
+			<Link
+				to="/app/security"
+				search={{ view: "sign-in" }}
+				className="underline"
+			>
 				Account security
 			</Link>
 			. It is there for whoever holds the right “{rightName("account.recover")}”

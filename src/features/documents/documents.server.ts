@@ -288,7 +288,8 @@ export function createDocuments(
 		signal: AbortSignal,
 	) {
 		const query = new URL(request.url).searchParams;
-		// By its address in the library, or by the ID that older links carry.
+		// By its address in the library, or by the ID of a version: evidence
+		// has no address, and a record keeps the version it was given.
 		const path = query.get("file");
 		const number = query.get("v");
 		if (number !== null && !/^[1-9]\d{0,8}$/.test(number))

@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
+import { Filter } from "#/components/section";
 import { button, input } from "../accounting/style";
 import { finder } from "../properties/address";
 import { displayDay, transferKinds } from "./model";
@@ -18,8 +18,8 @@ export const homeFilters = [
 	"elsewhere",
 	"silent",
 ] as const;
-type Filter = (typeof homeFilters)[number];
-const filters: Record<Filter, [string, (h: Home) => boolean]> = {
+type Shown = (typeof homeFilters)[number];
+const filters: Record<Shown, [string, (h: Home) => boolean]> = {
 	all: ["All homes", () => true],
 	unclear: ["Order of deeds unclear", (h) => h.state === "unclear"],
 	differs: [
@@ -83,7 +83,8 @@ const lastOf = (h: Home) =>
 				.join(" · ")
 		: "";
 
-export function Homes({ data, show }: { data: Ownership; show: Filter }) {
+export function Homes({ data, show }: { data: Ownership; show: Shown }) {
+	const navigate = useNavigate();
 	const [term, setTerm] = useState("");
 	const found = finder(term);
 	const shown = data.homes.filter(
@@ -102,26 +103,25 @@ export function Homes({ data, show }: { data: Ownership; show: Filter }) {
 						onChange={(e) => setTerm(e.target.value)}
 					/>
 				</label>
+				<Filter
+					label="Show"
+					value={show}
+					choices={homeFilters.map((key) => ({
+						id: key,
+						label: filters[key][0],
+						count: data.homes.filter(filters[key][1]).length,
+					}))}
+					onChange={(key) =>
+						void navigate({
+							to: "/app/ownership",
+							search: { tab: "homes", show: key },
+						})
+					}
+				/>
 				<a className={button} href="/api/ownership" download>
 					Download CSV
 				</a>
 			</div>
-			<SectionMore>
-				<SectionGroup title="Show">
-					{homeFilters.map((key) => (
-						<SectionLink
-							key={key}
-							to="/app/ownership"
-							search={{ tab: "homes", show: key }}
-							current={show === key}
-							count={data.homes.filter(filters[key][1]).length}
-							countLabel="homes"
-						>
-							{filters[key][0]}
-						</SectionLink>
-					))}
-				</SectionGroup>
-			</SectionMore>
 			<div className={`${card} lg:p-2`}>
 				<table className="w-full text-sm [overflow-wrap:anywhere]">
 					<thead className="hidden lg:table-header-group">
@@ -143,7 +143,8 @@ export function Homes({ data, show }: { data: Ownership; show: Filter }) {
 								<td className="lg:whitespace-nowrap lg:p-3">
 									<Link
 										to="/app/properties"
-										search={{ property: h.id }}
+										search={{ view: "properties" }}
+										state={{ record: h.id }}
 										className="font-medium underline"
 									>
 										{h.street}

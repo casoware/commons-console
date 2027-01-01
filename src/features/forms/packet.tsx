@@ -7,7 +7,7 @@ export function Packet({
 	packet: {
 		id: string;
 		asOf: string;
-		documents: { id: string; name: string }[];
+		documents: { id: string; name: string; href: string }[];
 	};
 	token?: string | null;
 }) {
@@ -42,11 +42,7 @@ export function Packet({
 				</p>
 			)}
 			{packet.documents.map((d) => (
-				<a
-					key={d.id}
-					href={`/api/documents?version=${d.id}`}
-					className="underline"
-				>
+				<a key={d.id} href={d.href} className="underline">
 					{d.name}
 				</a>
 			))}

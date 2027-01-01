@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { PageHeader, Section, useOldAnchors } from "#/components/section";
+import { PageHeader, Section } from "#/components/section";
 import {
 	changeAccount,
 	getAccountSettings,
@@ -29,13 +29,6 @@ const views = [
 	"history",
 ] as const;
 type View = (typeof views)[number];
-// What a link named before each part had an address. Emails still do.
-const anchors = {
-	recovery: "sign-in",
-	signature: "name",
-	notices: "notices",
-	history: "history",
-};
 // What of the personal settings stands where.
 const personal: Record<View, (Setting | "history")[]> = {
 	"sign-in": ["actingAs"],
@@ -102,7 +95,6 @@ type Panel =
 
 function Security() {
 	const { view = "sign-in" } = Route.useSearch();
-	useOldAnchors("/app/security", view, anchors);
 	return (
 		<Section at={view}>
 			<Account view={view} />

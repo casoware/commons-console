@@ -262,9 +262,9 @@ async function fill(
 						location: item.location,
 						remoteUrl: row.when === "upcoming" ? item.remoteUrl : null,
 						agenda: item.agenda,
-						file: item.fileName && {
+						file: item.fileHref && {
 							name: item.fileName,
-							version: item.evidenceId,
+							href: item.fileHref,
 						},
 						minutes: item.minutes,
 						decisions: item.minutes ? item.decisions : [],

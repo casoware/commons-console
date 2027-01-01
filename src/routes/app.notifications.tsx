@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { PageHeader, Section } from "#/components/section";
+import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
 import { threadLink } from "../features/mail/address";
 import {
 	listNotifications,
@@ -39,7 +39,7 @@ function NotificationsPage() {
 		onSuccess: () => client.invalidateQueries({ queryKey: ["notifications"] }),
 	});
 	return (
-		<Section at={view}>
+		<Section>
 			<div className="space-y-6">
 				<PageHeader
 					title="Notifications"
@@ -53,6 +53,18 @@ function NotificationsPage() {
 						</Link>
 					}
 				/>
+				<Tabs label="Notifications">
+					{(["all", "unread"] as const).map((key) => (
+						<TabLink
+							key={key}
+							to="/app/notifications"
+							search={{ view: key }}
+							current={view === key}
+						>
+							{key === "all" ? "All" : "Unread"}
+						</TabLink>
+					))}
+				</Tabs>
 				{query.isPending ? (
 					<p>Loading notifications…</p>
 				) : query.isError ? (

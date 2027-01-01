@@ -22,7 +22,7 @@ export const inboxSearch = z.object({
 	q: words(120),
 	page: z.int().min(2).max(100000).optional().catch(undefined),
 	view: z.literal("settings").optional().catch(undefined),
-	// Older links and notices name a conversation like this.
+	// The link in an email names a conversation like this.
 	threadId: z.uuid().optional().catch(undefined),
 });
 export type InboxSearch = z.infer<typeof inboxSearch>;

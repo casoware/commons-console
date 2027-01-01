@@ -3,7 +3,7 @@ import { limitText } from "../protection/model";
 import type { LibrarySearch } from "./address";
 import { browsePublicLibrary } from "./documents.functions";
 
-/** What a visitor asked for. An address from before leads to the one of today. */
+/** What a visitor asked for. An address as the board has it leads to the public one. */
 export async function publicPage(
 	path: string,
 	{ q, page }: Omit<LibrarySearch, "view">,

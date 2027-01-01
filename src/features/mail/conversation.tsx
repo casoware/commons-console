@@ -712,7 +712,7 @@ function MessageCard({
 						<Link
 							className={secondary}
 							to="/app/vendors"
-							search={{ message: m.id }}
+							state={{ from: m.id }}
 						>
 							Draft payable from message
 						</Link>

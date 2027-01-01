@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
-import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
+import { Filter } from "#/components/section";
+import { RecordLink } from "#/features/record-link";
 import type { Setup } from "../accounting/finance";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -114,14 +115,14 @@ function links(workspace: Workspace, row: Row) {
 				</button>
 			)}
 			{row.invoice && (
-				<a className={link} href={"/app/billing?invoice=" + row.invoice}>
+				<RecordLink className={link} kind="invoice" id={row.invoice}>
 					Invoice
-				</a>
+				</RecordLink>
 			)}
 			{row.payable && (
-				<a className={link} href={"/app/vendors?payable=" + row.payable}>
+				<RecordLink className={link} kind="payable" id={row.payable}>
 					Payable
-				</a>
+				</RecordLink>
 			)}
 			{row.statement && workspace.data.access.export && (
 				<a className={link} href={"/api/statements?id=" + row.statement}>
@@ -147,19 +148,19 @@ function links(workspace: Workspace, row: Row) {
 				</button>
 			)}
 			{row.action === "processor" && (
-				<a className={link} href="/app/billing?view=processor">
+				<Link className={link} to="/app/billing" search={{ view: "processor" }}>
 					Processor
-				</a>
+				</Link>
 			)}
 			{row.action === "billing" && !row.invoice && (
-				<a className={link} href="/app/billing?view=payments">
+				<Link className={link} to="/app/billing" search={{ view: "payments" }}>
 					Billing
-				</a>
+				</Link>
 			)}
 			{row.action === "vendors" && !row.payable && (
-				<a className={link} href="/app/vendors">
+				<Link className={link} to="/app/vendors">
 					Vendors
-				</a>
+				</Link>
 			)}
 		</span>
 	);
@@ -202,15 +203,16 @@ function Table({
 	report,
 	category,
 	archive,
-	sidebar,
+	addressed,
 }: {
 	workspace: Workspace;
 	report: Report;
 	category: ReportName;
 	archive?: string;
-	// The sidebar offers the kinds of findings, each at its own address.
-	sidebar?: boolean;
+	// The kind of finding that is shown is in the address.
+	addressed?: boolean;
 }) {
+	const navigate = useNavigate();
 	const [chosen, setFilter] = useState("");
 	const rows = report.reports[category];
 	const groups = [...new Set(rows.map((r) => r.label))];
@@ -233,27 +235,24 @@ function Table({
 			<p>
 				{report.filters.from} – {report.filters.to} · accrual basis · USD
 			</p>
-			{sidebar && rows.length > 0 && (
-				<SectionMore>
-					<SectionGroup title="Findings">
-						{["", ...groups].map((label) => (
-							<SectionLink
-								key={label}
-								to="/app/accounting"
-								search={{ section: "review", show: label || undefined }}
-								current={filter === label}
-								count={
-									label
-										? rows.filter((r) => r.label === label).length
-										: rows.length
-								}
-								countLabel="findings"
-							>
-								{label || "All"}
-							</SectionLink>
-						))}
-					</SectionGroup>
-				</SectionMore>
+			{addressed && rows.length > 0 && (
+				<Filter
+					label="Findings"
+					value={filter}
+					choices={["", ...groups].map((label) => ({
+						id: label,
+						label: label || "All",
+						count: label
+							? rows.filter((r) => r.label === label).length
+							: rows.length,
+					}))}
+					onChange={(label) =>
+						void navigate({
+							to: "/app/accounting",
+							search: { section: "review", show: label || undefined },
+						})
+					}
+				/>
 			)}
 			{category === "exceptions" && workspace.tab !== "review" && (
 				<div className="flex flex-wrap gap-2 print:hidden">
@@ -433,7 +432,7 @@ function Viewer(workspace: Workspace) {
 							category={selected}
 							report={query.data.result}
 							key={selected}
-							sidebar={tab === "review" && query === report}
+							addressed={tab === "review" && query === report}
 						/>
 					</div>
 				) : (

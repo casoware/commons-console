@@ -333,32 +333,6 @@ export const documents = pgTable(
 	],
 );
 
-// Where something in the library was before it got another name or another place,
-// so that an old address still leads to it.
-export const documentAliases = pgTable(
-	"document_alias",
-	{
-		id: uuid("id").primaryKey().defaultRandom(),
-		parentId: uuid("parent_id").references(() => documentFolders.id, {
-			onDelete: "cascade",
-		}),
-		slug: text("slug").notNull(),
-		folderId: uuid("folder_id").references(() => documentFolders.id, {
-			onDelete: "cascade",
-		}),
-		documentId: uuid("document_id").references(() => documents.id),
-	},
-	(t) => [
-		uniqueIndex("document_alias_address").on(place(t.parentId), t.slug),
-		index("document_alias_folder_idx").on(t.folderId),
-		index("document_alias_document_idx").on(t.documentId),
-		check(
-			"document_alias_target",
-			sql`num_nonnulls(${t.folderId}, ${t.documentId})=1`,
-		),
-	],
-);
-
 // Earlier releases recorded the uploader's personal access here. Nothing adds
 // to it now. It matters only for documents still marked as held.
 export const documentAccess = pgTable(

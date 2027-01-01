@@ -3,6 +3,7 @@ import { type Column, Listing } from "#/components/listing";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { sortHomes } from "#/features/properties/address";
+import { RecordLink } from "#/features/record-link";
 import {
 	Account,
 	amount,
@@ -789,19 +790,17 @@ export function Deposits({ books, save }: Screen) {
 								</p>
 							)}
 							<p className="flex flex-wrap gap-3">
-								<a
-									className={link}
-									href={`/app/accounting?entry=${batch.entryId}`}
-								>
+								<RecordLink className={link} kind="entry" id={batch.entryId}>
 									Journal entry
-								</a>
+								</RecordLink>
 								{batch.reversalId && (
-									<a
+									<RecordLink
 										className={link}
-										href={`/app/accounting?entry=${batch.reversalId}`}
+										kind="entry"
+										id={batch.reversalId}
 									>
 										Reversal
-									</a>
+									</RecordLink>
 								)}
 							</p>
 							{held.map((r) => (

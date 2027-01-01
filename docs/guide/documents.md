@@ -70,7 +70,7 @@ The approved people of that home find it under **Documents**, **Shared with my h
 
 Members see the Public and Members folders. Visitors see the Public folders under **Public records** and the public documents on the website. Folders with nothing for them do not appear, and no number tells that there is more.
 
-An address names the folders and the document, such as `/records/policies/collection-policy.pdf`. After you move or rename something, the old address leads to the new one for everybody who can still open it.
+An address names the folders and the document, such as `/records/policies/collection-policy.pdf`. After you move or rename something, only its new address works, so check links you put elsewhere.
 
 ## Dates, reminders and lists
 

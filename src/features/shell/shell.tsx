@@ -14,9 +14,10 @@ import {
 	useEffect,
 	useMemo,
 	useRef,
+	useState,
 	useSyncExternalStore,
 } from "react";
-import { Count, PlacesContext, Section } from "#/components/section";
+import { PlaceContext, Section } from "#/components/section";
 import { ThemeSelector } from "#/components/theme-selector";
 import { authClient } from "#/lib/auth-client";
 import { ContextSelector } from "../access/selector";
@@ -24,80 +25,15 @@ import { account, type Group, placeOf } from "../navigation";
 import { LimitMark, LimitQuestion } from "../outbound/limited";
 import { menuCounts } from "../overview/overview.functions";
 import { Jump } from "./jump";
+import { Menu, type Said } from "./menu";
+import { remembered } from "./remembered";
 
 type Access = Parameters<typeof ContextSelector>[0]["access"];
 
-const key = "menu-narrow";
-const listeners = new Set<() => void>();
-const subscribe = (changed: () => void) => {
-	listeners.add(changed);
-	window.addEventListener("storage", changed);
-	return () => {
-		listeners.delete(changed);
-		window.removeEventListener("storage", changed);
-	};
-};
-function narrowed() {
-	try {
-		return localStorage.getItem(key) === "yes";
-	} catch {
-		return false;
-	}
-}
-function narrow(on: boolean) {
-	try {
-		localStorage.setItem(key, on ? "yes" : "no");
-	} catch {}
-	for (const changed of listeners) changed();
-}
+const narrow = remembered("menu-narrow");
 async function signOut() {
 	await authClient.signOut();
 	window.location.replace("/");
-}
-
-/** The sections, each with what waits in all of its screens together. */
-function Menu({
-	groups,
-	current,
-	counts,
-	icons,
-}: {
-	groups: Group[];
-	current?: Group;
-	counts: Record<string, number>;
-	// Only the icons. The names are in tooltips and for screen readers.
-	icons?: boolean;
-}) {
-	return (
-		<nav aria-label="Workspace" className="grid gap-0.5">
-			{groups.map((group) => {
-				const { title, icon: Mark, items } = group;
-				const n = items.reduce((sum, { to }) => sum + (counts[to] ?? 0), 0);
-				return (
-					<Link
-						key={title}
-						to={items[0].to}
-						activeOptions={{ exact: true, includeSearch: false }}
-						aria-current={group === current ? "page" : undefined}
-						title={icons ? [title, n || ""].join(" ").trim() : undefined}
-						className={`workspace-link relative ${icons ? "justify-center px-0" : ""}`}
-					>
-						<Mark size={18} className="shrink-0" aria-hidden />
-						<span className={icons ? "sr-only" : "min-w-0"}>{title}</span>
-						{icons ? (
-							n > 0 && (
-								<span className="absolute top-1 right-1 size-2 rounded-full bg-primary">
-									<span className="sr-only">{n} waiting</span>
-								</span>
-							)
-						) : (
-							<Count n={n} />
-						)}
-					</Link>
-				);
-			})}
-		</nav>
-	);
 }
 
 /**
@@ -119,11 +55,12 @@ export function Shell({
 	bare: boolean;
 	children: ReactNode;
 }) {
-	const { path, href } = useLocation({
-		select: (at) => ({ path: at.pathname.replace(/\/$/, ""), href: at.href }),
-		structuralSharing: true,
-	});
-	const icons = useSyncExternalStore(subscribe, narrowed, () => false);
+	const { pathname, href, search } = useLocation();
+	const path = pathname.replace(/\/$/, "");
+	const icons =
+		useSyncExternalStore(narrow.subscribe, narrow.read, () => "") === "yes";
+	// What the open screen says of its pages.
+	const [said, tell] = useState("{}");
 	const drawer = useRef<HTMLDialogElement>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new page closes it
 	useEffect(() => drawer.current?.close(), [href]);
@@ -133,24 +70,24 @@ export function Shell({
 		refetchInterval: 60000,
 		retry: false,
 	});
-	const counts = data?.places ?? {};
 	const notices = data?.notices ?? 0;
-	// The account is not in the menu. The top bar leads there.
-	const here = placeOf([...groups, account], path);
-	const places = useMemo(
+	const here = placeOf([...groups, account], path)?.item;
+	const count = (here && data?.places[here.to]) ?? 0;
+	const place = useMemo(
 		() => ({
-			title: here?.group.title ?? "",
-			places: (here?.group.items ?? []).map(({ to, label, parts }) => ({
-				to,
-				label,
-				parts,
-				current: to === here?.item.to,
-				count: data?.places[to] ?? 0,
-			})),
+			place: here && { ...here, count },
 			notice: <LimitQuestion account={user.id} />,
+			tell,
 		}),
-		[here, data, user.id],
+		[here, count, user.id],
 	);
+	const menu = {
+		groups,
+		item: here,
+		search,
+		said: useMemo((): Said => JSON.parse(said), [said]),
+		counts: { ...data?.places, "/app/notifications": notices },
+	};
 	return (
 		<div className="app min-h-dvh text-foreground">
 			<a
@@ -242,33 +179,28 @@ export function Shell({
 						<IconX size={20} aria-hidden />
 					</button>
 				</div>
-				<Menu groups={groups} current={here?.group} counts={counts} />
-				<div className="mt-3 grid gap-0.5 border-t pt-3">
-					<Link to="/app/security" className="workspace-link">
-						{user.name}
-					</Link>
-					<button type="button" className="workspace-link" onClick={signOut}>
-						Sign out
-					</button>
-				</div>
+				<Menu {...menu} />
+				<button
+					type="button"
+					className="workspace-link mt-0.5"
+					onClick={signOut}
+				>
+					<IconLogout size={18} aria-hidden />
+					Sign out
+				</button>
 			</dialog>
 			<div className="flex min-w-0">
 				<div
-					className={`sticky top-(--bar) flex h-[calc(100dvh-var(--bar))] shrink-0 flex-col overflow-y-auto border-r bg-sidebar p-2 max-md:hidden print:hidden ${icons ? "w-14" : "w-52"}`}
+					className={`sticky top-(--bar) flex h-[calc(100dvh-var(--bar))] shrink-0 flex-col overflow-y-auto border-r bg-sidebar p-2 max-md:hidden print:hidden ${icons ? "w-14" : "w-60"}`}
 				>
-					<Menu
-						groups={groups}
-						current={here?.group}
-						counts={counts}
-						icons={icons}
-					/>
+					<Menu {...menu} icons={icons} />
 					<button
 						type="button"
 						className="icon-button mt-auto"
 						aria-pressed={icons}
 						aria-label="Show icons only"
 						title={icons ? "Show names" : "Show icons only"}
-						onClick={() => narrow(!icons)}
+						onClick={() => narrow.write(icons ? "no" : "yes")}
 					>
 						{icons ? (
 							<IconLayoutSidebarLeftExpand size={18} aria-hidden />
@@ -277,9 +209,9 @@ export function Shell({
 						)}
 					</button>
 				</div>
-				<PlacesContext value={places}>
+				<PlaceContext value={place}>
 					{bare ? children : <Section>{children}</Section>}
-				</PlacesContext>
+				</PlaceContext>
 			</div>
 		</div>
 	);

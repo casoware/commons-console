@@ -1,12 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
+	Filter,
 	PageHeader,
 	Section,
-	SectionGroup,
-	SectionLink,
+	TabLink,
+	Tabs,
 	useOpenRecord,
 } from "#/components/section";
 import { button } from "#/features/accounting/style";
@@ -36,11 +41,8 @@ export const Route = createFileRoute("/app/vendors")({
 		view: z.enum(views).optional().catch(undefined),
 		// Payables and reimbursements in one state.
 		state: z.enum(payableStates).optional().catch(undefined),
-		vendor: z.uuid().optional(),
-		// Older links open the payables with this.
-		tab: z.literal("Payables").optional().catch(undefined),
-		payable: z.uuid().optional(),
-		message: z.uuid().optional(),
+		// Vendors that nobody uses any more.
+		retired: z.literal(true).optional().catch(undefined),
 	}),
 	gcTime: 0,
 	preload: false,
@@ -52,19 +54,23 @@ function VendorsPage() {
 }
 function Workspace() {
 	const { user, access } = Route.useRouteContext();
-	const { view, state, vendor, tab, message, ...search } = Route.useSearch();
-	const payable = useOpenRecord(search.payable);
+	const { view, state, retired = false } = Route.useSearch();
+	const navigate = useNavigate();
+	const record = useOpenRecord();
+	// The message that a new bill is recorded from.
+	const message = useLocation({ select: (place) => place.state.from });
 	const has = (right: (typeof access.actions)[number]) =>
 		access.actions.includes(right);
 	// Whoever only manages access has the screens that set limits.
 	const at: View =
 		view ??
-		(tab || payable || message
+		(record || message
 			? "payables"
 			: has("vendors.view")
 				? "directory"
 				: "authority");
 	const mail = at === "payables" || at === "reimbursements";
+	const payable = mail ? record : undefined;
 	const [privateId, setPrivate] = useState<string>();
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -129,38 +135,18 @@ function Workspace() {
 		(b) => (b.kind === "reimbursement") === (open === "reimbursements"),
 	);
 	const count = (kind: boolean) =>
-		data?.bills.filter((b) => (b.kind === "reimbursement") === kind).length;
+		data?.bills.filter(
+			(b) => b.state === "review" && (b.kind === "reimbursement") === kind,
+		).length;
 	return (
 		<Section
 			at={open}
 			counts={{
-				directory: data?.list.filter((v) => v.active).length,
-				retired: data?.list.filter((v) => !v.active).length,
 				payables: count(false),
 				reimbursements: count(true),
 				conflicts: data?.conflicts.length,
 			}}
-			countLabel="records"
-			nav={
-				mail &&
-				data?.access.bills && (
-					<SectionGroup title="State">
-						{[undefined, ...payableStates].map((key) => (
-							<SectionLink
-								key={key ?? ""}
-								to="/app/vendors"
-								search={{ view: open, state: key }}
-								current={state === key}
-								count={bills.filter((b) => !key || b.state === key).length}
-								countLabel="records"
-								className="capitalize"
-							>
-								{key ?? "All"}
-							</SectionLink>
-						))}
-					</SectionGroup>
-				)
-			}
+			countLabel="to decide"
 		>
 			{query.isError ? (
 				<p role="alert">{query.error.message}</p>
@@ -168,18 +154,7 @@ function Workspace() {
 				<p role="status">Loading vendors…</p>
 			) : (
 				<section className="grid min-w-0 gap-4 text-sm">
-					<PageHeader
-						title={
-							open === "directory"
-								? "Vendors"
-								: open === "retired"
-									? "Retired vendors"
-									: undefined
-						}
-						detail={
-							mail && state && <span className="capitalize">{state}</span>
-						}
-					>
+					<PageHeader title={open === "directory" ? "Vendors" : undefined}>
 						<button
 							type="button"
 							className={button}
@@ -200,18 +175,33 @@ function Workspace() {
 						{data.access.view && open === "contracts" && (
 							<Contracts data={data} save={save} />
 						)}
-						{data.access.view &&
-							(open === "directory" || open === "retired") && (
+						{data.access.view && open === "directory" && (
+							<>
+								<Tabs label="Vendors">
+									{[false, true].map((old) => (
+										<TabLink
+											key={String(old)}
+											to="/app/vendors"
+											search={{ view: open, retired: old || undefined }}
+											current={retired === old}
+											count={data.list.filter((v) => v.active !== old).length}
+											countLabel="vendors"
+										>
+											{old ? "Retired" : "Active"}
+										</TabLink>
+									))}
+								</Tabs>
 								<Directory
-									key={open}
+									key={String(retired)}
 									data={data}
 									save={save}
-									active={open === "directory"}
-									vendor={vendor}
+									active={!retired}
+									vendor={record}
 									privateId={privateId}
 									select={setPrivate}
 								/>
-							)}
+							</>
+						)}
 						{mail && data.access.bills && (
 							<>
 								{payable && !selected && <p>Payable unavailable.</p>}
@@ -223,6 +213,27 @@ function Workspace() {
 									reimburse={open === "reimbursements"}
 									message={message}
 									first={payable}
+									filter={
+										<Filter
+											label="State"
+											className="capitalize"
+											value={state ?? ""}
+											choices={[
+												{ id: "" as const, label: "All", count: bills.length },
+												...payableStates.map((key) => ({
+													id: key,
+													label: key,
+													count: bills.filter((b) => b.state === key).length,
+												})),
+											]}
+											onChange={(key) =>
+												void navigate({
+													to: "/app/vendors",
+													search: { view: open, state: key || undefined },
+												})
+											}
+										/>
+									}
 								/>
 							</>
 						)}

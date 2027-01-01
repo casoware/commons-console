@@ -25,13 +25,18 @@ declare module "@tanstack/react-router" {
 	interface HistoryState {
 		/** The record that a screen opens with, where it has no readable address. */
 		record?: string;
+		/** What the record is for: the message of a new bill, the person to merge. */
+		from?: string;
 	}
 }
 
 export type Destination = {
 	to: string;
 	label: string;
+	// Its pages. They are under it in the menu.
 	parts?: ScreenPart[];
+	// More to jump to, which the screen has in a sidebar of its own.
+	jumps?: Part[];
 };
 type ScreenPart = Part & {
 	// The rights that open it, one of every group. The screen asks for the rest.
@@ -57,16 +62,18 @@ const needing = (
 	entries: Record<string, string>,
 	group?: string,
 ) => parts(entries, group).map((part) => ({ ...part, needs }));
-// What each screen consists of. The sidebar lists it and the jump finds it.
+// The screen says who can open it, once it has asked.
+const asks = (part: ScreenPart) => ({ ...part, asks: true });
+// The inbox has its mailboxes and folders in a sidebar of its own.
+const inbox: Part[] = [
+	{ label: "Unassigned conversations", search: { folder: "unassigned" } },
+	{ label: "My conversations", search: { folder: "mine" } },
+];
+// The pages of each screen. The menu lists them and the jump finds them.
 const inside: Record<string, ScreenPart[]> = {
-	// The sidebar of the inbox has its mailboxes and folders itself.
-	"/app/inbox": [
-		{ label: "Unassigned conversations", search: { folder: "unassigned" } },
-		{ label: "My conversations", search: { folder: "mine" } },
-	],
 	"/app/properties": [
 		...parts({ properties: "Properties", people: "People" }),
-		...needing([["properties.correct"]], { delivery: "Delivery" }),
+		...needing([["properties.correct"]], { delivery: "Delivery" }).map(asks),
 	],
 	"/app/ownership": parts(
 		{
@@ -134,27 +141,18 @@ const inside: Record<string, ScreenPart[]> = {
 		...needing([["accounting.correct"]], { settings: "Settings" }),
 	],
 	"/app/vendors": [
-		...needing(
-			[["vendors.view"]],
-			{ directory: "Active", retired: "Retired" },
-			"Directory",
-		),
-		...needing(
-			[["vendors.view"]],
-			{ contracts: "Contracts" },
-			"Work and bills",
-		),
-		...needing(
-			[["vendors.view"], ["accounting.view"], ["payables.view"]],
-			{ payables: "Payables", reimbursements: "Reimbursements" },
-			"Work and bills",
-		),
-		...needing(
-			[["access.manage", "vendors.correct"]],
-			{ conflicts: "Conflicts" },
-			"Approval",
-		),
-		...needing([["access.manage"]], { authority: "Authority" }, "Approval"),
+		...needing([["vendors.view"]], {
+			directory: "Directory",
+			contracts: "Contracts",
+		}),
+		...needing([["vendors.view"], ["accounting.view"], ["payables.view"]], {
+			payables: "Payables",
+			reimbursements: "Reimbursements",
+		}),
+		...needing([["access.manage", "vendors.correct"]], {
+			conflicts: "Conflicts",
+		}),
+		...needing([["access.manage"]], { authority: "Authority" }),
 	],
 	"/app/meetings": [
 		...parts({
@@ -162,11 +160,9 @@ const inside: Record<string, ScreenPart[]> = {
 			earlier: "Earlier",
 			notices: "Notices",
 		}),
-		...needing(
-			[["checklists.work", "checklists.manage"]],
-			{ tasks: "My offices", checklist: "All" },
-			"Checklist",
-		),
+		...needing([["checklists.work", "checklists.manage"]], {
+			checklist: "Checklist",
+		}),
 	],
 	"/app/voting": [
 		...parts({ open: "Open" }),
@@ -176,8 +172,9 @@ const inside: Record<string, ScreenPart[]> = {
 		...parts({ closed: "Closed" }),
 	],
 	"/app/matters": parts({ active: "Open and waiting", closed: "Closed" }),
-	"/app/custody": [
-		...parts({ packages: "Packages", prepare: "Prepare a package" }),
+	"/app/export": [
+		...parts({ packages: "Packages" }),
+		...parts({ prepare: "Prepare a package" }).map(asks),
 		...needing([["custody.manage"]], { retention: "Retention and holds" }),
 	],
 	"/app/website": parts({
@@ -204,9 +201,6 @@ const inside: Record<string, ScreenPart[]> = {
 		invited: "Invited",
 		closed: "Closed",
 		all: "All",
-		superusers: "Superuser",
-		administrators: "Administrators",
-		attention: "Address to check",
 	}),
 	"/app/operations": [
 		...needing([["access.manage"]], { held: "Held mail" }),
@@ -231,7 +225,6 @@ const inside: Record<string, ScreenPart[]> = {
 		shared: "Shared addresses",
 		requests: "Request limits",
 	}),
-	"/app/notifications": parts({ all: "All", unread: "Unread" }),
 	"/app/security": parts({
 		"sign-in": "Sign-in",
 		devices: "Devices",
@@ -242,7 +235,7 @@ const inside: Record<string, ScreenPart[]> = {
 	}),
 };
 // Everything the board works with, in the order of the menu. A group is a
-// section: its screens are in the sidebar beside the page.
+// section of the menu: its screens are under it, and their pages under them.
 const work: Group[] = [
 	{
 		title: "Inbox",
@@ -281,13 +274,14 @@ const work: Group[] = [
 		],
 	},
 	{
-		title: "Records",
+		title: "Documents",
 		icon: IconFiles,
-		items: [
-			{ to: "/app/documents", label: "Documents" },
-			{ to: "/app/matters", label: "Matters" },
-			{ to: "/app/custody", label: "Records custody" },
-		],
+		items: [{ to: "/app/documents", label: "Documents" }],
+	},
+	{
+		title: "Matters",
+		icon: IconScale,
+		items: [{ to: "/app/matters", label: "Matters" }],
 	},
 	{
 		title: "Website and announcements",
@@ -305,6 +299,7 @@ const work: Group[] = [
 			{ to: "/app/accounts", label: "Accounts" },
 			{ to: "/app/operations", label: "Operations" },
 			{ to: "/app/migration", label: "Migration" },
+			{ to: "/app/export", label: "Export" },
 			{ to: "/app/settings", label: "Settings" },
 		],
 	},
@@ -338,6 +333,7 @@ export function navigationFor(
 ): Group[] {
 	const held = (item: Destination): Destination => ({
 		...item,
+		jumps: item.to === "/app/inbox" ? inbox : undefined,
 		parts: inside[item.to]?.filter(
 			({ needs }) =>
 				!needs?.some(
@@ -371,16 +367,22 @@ export function navigationFor(
 			.filter((group) => group.items.length),
 	];
 }
-/** Everybody has these, whatever their rights. The top bar opens them. */
+/**
+ * The page of each screen that the count of the screen is about, as the server
+ * counts it.
+ */
+export const waitsAt: Record<string, string> = {
+	"/app/forms": "submissions",
+	"/app/accounting": "statements",
+	"/app/meetings": "checklist",
+	"/app/operations": "held",
+};
+/** Everybody has these, whatever their rights. The top bar opens them too. */
 export const account: Group = {
 	title: "Account",
 	icon: IconUser,
 	items: [
-		{
-			to: "/app/notifications",
-			label: "Notifications",
-			parts: inside["/app/notifications"],
-		},
+		{ to: "/app/notifications", label: "Notifications" },
 		{
 			to: "/app/security",
 			label: "Account security",
@@ -398,20 +400,21 @@ export const placeOf = (groups: Group[], path: string) => {
 			)
 				return { group, item };
 };
-/** What somebody can jump to in a section. A part says where it belongs. */
+/** What somebody can jump to in a section. A page says where it belongs. */
 export const jumpsIn = (group: Group) =>
 	group.items.flatMap(
 		({
 			to,
 			label,
 			parts = [],
+			jumps = [],
 		}): {
 			to: string;
 			label: string;
 			search?: Record<string, string>;
 		}[] => [
 			{ to, label },
-			...parts.map((part) => ({
+			...[...parts, ...jumps].map((part) => ({
 				to,
 				label: `${label} · ${part.group ? `${part.group} · ` : ""}${part.label}`,
 				search: part.search,

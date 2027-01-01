@@ -84,11 +84,8 @@ function Meeting({ row }: { row: Data["events"][number] }) {
 			)}
 			<h3 className="font-semibold">Agenda</h3>
 			<Body text={row.agenda} />
-			{row.fileName && (
-				<a
-					className="underline"
-					href={`/api/documents?version=${row.evidenceId}`}
-				>
+			{row.fileHref && (
+				<a className="underline" href={row.fileHref}>
 					{row.fileName}
 				</a>
 			)}

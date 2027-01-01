@@ -5,7 +5,11 @@ import {
 	IconPlus,
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -43,10 +47,6 @@ export const Route = createFileRoute("/app/properties")({
 			.enum(["properties", "people", "delivery"])
 			.optional()
 			.catch(undefined),
-		person: z.uuid().optional(),
-		property: z.uuid().optional(),
-		// Another record of that person, to merge.
-		merge: z.uuid().optional(),
 	}),
 	component: Properties,
 });
@@ -75,16 +75,12 @@ function displayDate(value: string) {
 	});
 }
 // The open record is in the history entry, so that the back button returns to
-// the list. Links from elsewhere name it in the address.
+// the list.
 function Properties() {
 	const { user, access } = Route.useRouteContext();
-	const { view, person, property } = Route.useSearch();
-	const record = useOpenRecord();
+	const { view: tab = "properties" } = Route.useSearch();
+	const id = useOpenRecord();
 	const navigate = useNavigate();
-	const tab = view ?? (person ? "people" : "properties");
-	const id =
-		record ??
-		(tab === "people" ? person : tab === "properties" ? property : undefined);
 	const propertyId = tab === "properties" ? id : undefined;
 	const query = useQuery({
 		queryKey: ["property-register", user.id, access.officeId, propertyId],
@@ -103,7 +99,7 @@ function Properties() {
 		<Section
 			at={tab}
 			flush={!!id && !!data}
-			without={data && !data.manageAll ? ["delivery"] : []}
+			without={data && (data.manageAll ? [] : ["delivery"])}
 		>
 			{query.isError ? (
 				<div role="alert" className={panel}>
@@ -160,7 +156,8 @@ function RegisterPage({
 	setSearch: (value: string) => void;
 }) {
 	const client = useQueryClient();
-	const initial = Route.useSearch();
+	// Another record of that person, to merge.
+	const other = useLocation({ select: (place) => place.state.from });
 	const [editor, setEditor] = useState<{
 		action: Action;
 		relationship?: Relationship;
@@ -572,7 +569,7 @@ function RegisterPage({
 										key={`merge-${party.id}`}
 										party={party}
 										parties={data.parties}
-										initial={party.id === initial.person ? initial.merge : ""}
+										initial={other}
 										panel={panel}
 										heading={heading}
 										done={() =>

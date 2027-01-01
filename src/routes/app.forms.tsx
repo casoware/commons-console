@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import {
+	Filter,
 	PageHeader,
 	Section,
-	SectionGroup,
-	SectionLink,
 	useOpenRecord,
 } from "#/components/section";
 import { Quarantine, useQuarantine } from "#/features/forms/quarantine";
@@ -31,7 +30,6 @@ export const Route = createFileRoute("/app/forms")({
 			.optional()
 			.catch(undefined),
 		state: z.enum(states).optional().catch(undefined),
-		submission: z.uuid().optional(),
 	}),
 	component: Forms,
 });
@@ -39,8 +37,9 @@ function Forms() {
 	const { user, access } = Route.useRouteContext();
 	const search = Route.useSearch();
 	const { state } = search;
-	const submission = useOpenRecord(search.submission);
-	const view = search.view ?? (submission ? "submissions" : "open");
+	const submission = useOpenRecord();
+	const navigate = useNavigate();
+	const { view = "open" } = search;
 	const scope = access.officeId ?? user.id;
 	const has = (right: (typeof access.actions)[number]) =>
 		access.actions.includes(right);
@@ -52,34 +51,33 @@ function Forms() {
 		<Section
 			at={view}
 			counts={{
-				submissions: requests.length,
 				mine: held.filter((row) => row.canTake).length,
 				aside,
 			}}
 			countLabel="submissions"
-			nav={
-				requests.length > 0 && (
-					<SectionGroup title="Submissions by state">
-						{states.map((key) => (
-							<SectionLink
-								key={key}
-								to="/app/forms"
-								search={{ view: "submissions", state: key }}
-								current={view === "submissions" && state === key}
-								count={requests.filter((row) => row.status === key).length}
-								countLabel="submissions"
-							>
-								{submissionStates[key]}
-							</SectionLink>
-						))}
-					</SectionGroup>
-				)
-			}
 		>
 			<div className="min-w-0 space-y-4 text-sm">
-				<PageHeader
-					detail={view === "submissions" && state && submissionStates[state]}
-				/>
+				<PageHeader />
+				{view === "submissions" && requests.length > 0 && (
+					<Filter
+						label="State"
+						value={state ?? ""}
+						choices={[
+							{ id: "" as const, label: "All", count: requests.length },
+							...states.map((key) => ({
+								id: key,
+								label: submissionStates[key],
+								count: requests.filter((row) => row.status === key).length,
+							})),
+						]}
+						onChange={(key) =>
+							void navigate({
+								to: "/app/forms",
+								search: { view, state: key || undefined },
+							})
+						}
+					/>
+				)}
 				{view === "open" && <OpenForms scope={scope} />}
 				{view === "aside" && reviews && (
 					<Quarantine key={`quarantine-${scope}`} scope={scope} />

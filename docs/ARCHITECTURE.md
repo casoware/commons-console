@@ -210,7 +210,7 @@ Releases to the board, all officers, one committee or one person come from befor
 
 ### Addresses
 
-`/app/documents/<path>` and `/records/<path>` name folders and documents by their slugs. Each rename or move keeps the earlier address in `document_alias`, which leads to the present one. A path that leads to something the reader may not open gives the same answer as one that never existed. `GET /api/documents?file=<path>&v=<version>` delivers a file, and links with `?version=<id>` still work.
+`/app/documents/<path>` and `/records/<path>` name folders and documents by their slugs. After a rename or a move only the new address works. A path that leads to something the reader may not open gives the same answer as one that never existed. `GET /api/documents?file=<path>&v=<version>` delivers a file. Records name the exact version they were given with `?version=<id>`, because evidence has no address in the library.
 
 Every change writes an audit event with the person and the office: `document-folder.*` for the tree, `document.move`, `document.rename` and `document.details`, and one `document.publish` or `document.withdraw` for each release. File names and contents are never logged.
 

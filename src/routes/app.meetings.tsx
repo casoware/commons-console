@@ -2,7 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section, useOldAnchors } from "#/components/section";
+import {
+	PageHeader,
+	Section,
+	TabLink,
+	Tabs,
+	useOpenRecord,
+} from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
 import {
 	Assignment,
@@ -25,12 +31,13 @@ import { Body, field, heading } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
 import { PublishedResults } from "#/features/voting/results";
 
-const views = ["upcoming", "earlier", "notices", "tasks", "checklist"] as const;
+const views = ["upcoming", "earlier", "notices", "checklist"] as const;
 export const Route = createFileRoute("/app/meetings")({
 	staticData: { section: true },
 	validateSearch: z.object({
 		view: z.enum(views).optional().catch(undefined),
-		resolution: z.uuid().optional(),
+		// The whole checklist, for whoever manages it.
+		all: z.literal(true).optional().catch(undefined),
 	}),
 	component: Meetings,
 });
@@ -205,7 +212,8 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	);
 }
 function Meetings() {
-	const { resolution, ...search } = Route.useSearch();
+	const search = Route.useSearch();
+	const resolution = useOpenRecord();
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
 		queryKey: ["events", user.id, access.officeId],
@@ -221,7 +229,7 @@ function Meetings() {
 	const decided = data?.decisions.find((d) => d.id === resolution)?.meetingId;
 	const named = data?.rows.find((row) => row.id === decided);
 	const view = search.view ?? (named && over(named) ? "earlier" : "upcoming");
-	useOldAnchors("/app/meetings", view, { checklist: "checklist" });
+	const { all = false } = search;
 	const earlier = view === "earlier";
 	const meetings = view === "upcoming" || earlier;
 	const rows = (data?.rows ?? []).filter((row) => over(row) === earlier);
@@ -231,14 +239,8 @@ function Meetings() {
 	return (
 		<Section
 			at={view}
-			counts={
-				data && {
-					notices: data.notices.length,
-					tasks: open(ownTasks(data)),
-					checklist: open(data.items),
-				}
-			}
-			countLabel={view === "notices" ? "notices" : "open"}
+			counts={data && { notices: data.notices.length }}
+			countLabel="notices"
 		>
 			{query.isError ? (
 				<p role="alert">Meetings unavailable.</p>
@@ -252,11 +254,9 @@ function Meetings() {
 								? "Meetings"
 								: earlier
 									? "Earlier meetings"
-									: view === "tasks"
-										? "Tasks of my offices"
-										: view === "checklist"
-											? "Annual checklist and follow-ups"
-											: undefined
+									: view === "checklist"
+										? "Annual checklist and follow-ups"
+										: undefined
 						}
 					/>
 					{view === "upcoming" && (
@@ -311,17 +311,29 @@ function Meetings() {
 							{!data.notices.length && <p>No notices.</p>}
 						</>
 					)}
-					{(assign || has("checklists.work")) && !meetings && (
+					{(assign || has("checklists.work")) && view === "checklist" && (
 						<>
-							{view === "checklist" && assign && <StartCycle />}
-							{view !== "notices" && (
-								<Checklist
-									key={view}
-									data={data}
-									manage={assign}
-									items={view === "tasks" ? ownTasks(data) : data.items}
-								/>
-							)}
+							<Tabs label="Checklist">
+								{[false, true].map((every) => (
+									<TabLink
+										key={String(every)}
+										to="/app/meetings"
+										search={{ view, all: every || undefined }}
+										current={all === every}
+										count={open(every ? data.items : ownTasks(data))}
+										countLabel="open"
+									>
+										{every ? "All tasks" : "Tasks of my offices"}
+									</TabLink>
+								))}
+							</Tabs>
+							{all && assign && <StartCycle />}
+							<Checklist
+								key={String(all)}
+								data={data}
+								manage={assign}
+								items={all ? data.items : ownTasks(data)}
+							/>
 						</>
 					)}
 				</section>
@@ -352,11 +364,8 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 				{row.endsAt.toLocaleString()} · {row.location} {row.remoteUrl}
 			</p>
 			<Body text={row.agenda} />
-			{row.fileName && (
-				<a
-					className="underline"
-					href={`/api/documents?version=${row.evidenceId}`}
-				>
+			{row.fileHref && (
+				<a className="underline" href={row.fileHref}>
 					{row.fileName}
 				</a>
 			)}

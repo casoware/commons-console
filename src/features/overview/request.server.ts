@@ -9,6 +9,7 @@ import { type Actor, requireActor } from "../access/access.server";
 import { currentContext } from "../access/contexts.server";
 import { dueDecisions } from "../access/review.server";
 import { residentBilling } from "../billing/read.server";
+import { fileLinks } from "../documents/browse.server";
 import { listLibrary } from "../documents/publications.server";
 import { calendar } from "../meetings/meetings.server";
 import { resident } from "../properties/households.server";
@@ -24,6 +25,12 @@ async function home(actor: Actor) {
 		listLibrary(db, actor, { page: 0 }),
 	]);
 	const next = meetings.find((meeting) => !meeting.past);
+	const newest = library.rows.slice(0, 6);
+	const link = await fileLinks(
+		db,
+		actor,
+		newest.map((row) => row.versionId),
+	);
 	return {
 		today: people.today,
 		invitations: people.invitations.length,
@@ -53,14 +60,13 @@ async function home(actor: Actor) {
 					zone: next.zone,
 				}
 			: null,
-		documents: library.rows
-			.slice(0, 6)
-			.map(({ versionId, name, category, createdAt }) => ({
-				versionId,
-				name,
-				category,
-				createdAt,
-			})),
+		documents: newest.map(({ versionId, name, category, createdAt }) => ({
+			versionId,
+			href: link(versionId),
+			name,
+			category,
+			createdAt,
+		})),
 	};
 }
 

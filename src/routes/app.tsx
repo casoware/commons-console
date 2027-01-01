@@ -60,7 +60,6 @@ function Refused({
 	context?: Context;
 	level: Level | null;
 }) {
-	const href = useLocation({ select: (at) => at.href });
 	const [failed, setFailed] = useState(false);
 	if (!context) return <p role="alert">{reason}</p>;
 	const name = contextName(context, level);
@@ -75,7 +74,11 @@ function Refused({
 				type="button"
 				className={button}
 				onClick={async () =>
-					setFailed(!(await actAs(context, href).catch(() => false)))
+					setFailed(
+						!(await actAs(context, async () => window.location.reload()).catch(
+							() => false,
+						)),
+					)
 				}
 			>
 				Continue as {name}

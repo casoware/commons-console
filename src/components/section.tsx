@@ -1,12 +1,7 @@
 // The parts that a section of the signed-in application is built from. See
 // "Screens of the signed-in application" in docs/ARCHITECTURE.md.
 import { type Icon, IconChevronDown } from "@tabler/icons-react";
-import {
-	createLink,
-	useHydrated,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createLink, useHydrated, useLocation } from "@tanstack/react-router";
 import {
 	type ComponentProps,
 	createContext,
@@ -14,36 +9,44 @@ import {
 	use,
 	useEffect,
 	useId,
-	useMemo,
-	useRef,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
 
-/** A part of a screen that has an address of its own. */
+/** A page of a screen, with an address of its own. */
 export type Part = {
-	// Its name in the address, which is also how the page knows it.
+	// Its name in the address, which is also how the screen knows it.
 	search: Record<string, string>;
 	label: string;
-	// The heading it stands under in the sidebar.
+	// The heading it stands under in the menu.
 	group?: string;
+	// Whether only the data tells who can open it. The screen says so.
+	asks?: boolean;
 };
-/** What the address of a part names. */
+/** What the address of a page names. */
 export const partId = (part: Part) => Object.values(part.search)[0];
-/** A screen in the menu, with how much waits there. */
+/** The open screen, with how much waits there. */
 export type Place = {
 	to: string;
 	label: string;
-	current: boolean;
 	count: number;
 	parts?: Part[];
 };
-// The shell names the screens of the section that the page belongs to.
-export const PlacesContext = createContext<{
-	title: string;
-	places: Place[];
+/** What a screen tells the menu about its pages. */
+export type Told = {
+	// The page that is open, as its address names it.
+	at?: string;
+	counts?: Partial<Record<string, number>>;
+	// What the counts mean, for people who cannot see them beside the name.
+	countLabel?: string;
+	// Pages this person cannot open, once the data is there to tell.
+	without?: string[];
+};
+// The shell names the open screen and listens to what it says.
+export const PlaceContext = createContext<{
+	place?: Place;
 	notice?: ReactNode;
-}>({ title: "", places: [] });
+	tell?: (said: string) => void;
+}>({});
 
 export function Count({ n, label = "waiting" }: { n: number; label?: string }) {
 	if (!n) return null;
@@ -154,102 +157,24 @@ export function SectionGroup({
 	);
 }
 
-type Offer = {
-	// The part that is open, as its address names it.
-	at?: string;
-	counts?: Partial<Record<string, number>>;
-	// What the counts mean, for people who cannot see them beside the name.
-	countLabel?: string;
-	// Parts this person cannot open, where only the data tells.
-	without?: string[];
-};
-/** The parts of the open screen that the menu lists, each an address. */
-function Parts({
-	place,
-	at,
-	counts = {},
-	countLabel,
-	without = [],
-}: Offer & { place: Place }) {
-	const parts = (place.parts ?? []).filter(
-		(part) => !without.includes(partId(part)),
-	);
-	const groups = [...new Set(parts.map(({ group }) => group))];
-	return groups.map((group) => (
-		<SectionGroup key={group ?? ""} title={group}>
-			{parts
-				.filter((part) => part.group === group)
-				.map((part) => (
-					<SectionLink
-						key={partId(part)}
-						to={place.to}
-						search={part.search as never}
-						current={partId(part) === at}
-						count={counts[partId(part)]}
-						countLabel={countLabel}
-					>
-						{part.label}
-					</SectionLink>
-				))}
-		</SectionGroup>
-	));
-}
-// The open section: its name for the heading, and room at the end of its
-// sidebar.
-const HereContext = createContext<{ here?: string; slot?: HTMLElement | null }>(
-	{},
-);
-/**
- * Adds entries to the sidebar from inside the page, where the records they
- * count are at hand.
- */
-export function SectionMore({ children }: { children: ReactNode }) {
-	const { slot } = use(HereContext);
-	return slot && createPortal(children, slot);
-}
+// The name of the open page, for the heading.
+const HereContext = createContext<string | undefined>(undefined);
 /** How much waits on the open screen, as the menu counts it. */
-export const useWaiting = () =>
-	use(PlacesContext).places.find(({ current }) => current)?.count ?? 0;
+export const useWaiting = () => use(PlaceContext).place?.count ?? 0;
 /**
- * The record that is open, from the history entry, or `named` from the
- * address. The server knows no history entry, so after a reload the page is
- * drawn without it first.
+ * The record that is open, from the history entry. The server knows no history
+ * entry, so after a reload the page is drawn without it first.
  */
-export function useOpenRecord(named?: string) {
+export function useOpenRecord() {
 	const record = useLocation({ select: (at) => at.state.record });
-	return (useHydrated() ? record : undefined) ?? named;
+	return useHydrated() ? record : undefined;
 }
 /**
- * Opens the part that holds what an older link names after the #. The server
- * never sees that piece of an address, so the page moves on by itself.
- */
-export function useOldAnchors(
-	to: string,
-	at: string,
-	anchors: Record<string, string>,
-) {
-	const hash = useLocation({ select: (now) => now.hash });
-	const navigate = useNavigate();
-	const moved = useRef("");
-	const view = Object.hasOwn(anchors, hash) ? anchors[hash] : at;
-	useEffect(() => {
-		// Only once, so that the sidebar still leads elsewhere.
-		if (view !== at && moved.current !== hash)
-			void navigate({
-				to,
-				search: { view } as never,
-				hash,
-				replace: true,
-			});
-		moved.current = hash;
-	}, [navigate, to, view, at, hash]);
-}
-
-/**
- * One section: its sidebar and the main area. The other screens of the group
- * and the parts of this one are there already, `at` the open one. `nav` is
- * what the page adds, such as folders or saved filters. On a small screen the sidebar is a bar above the
- * content that names where you are and opens the choices.
+ * One screen: the main area, and what the menu shall know about its pages.
+ * `nav` gives it a sidebar of its own. Only a screen with many items of its
+ * own has one, such as mailboxes or a tree of folders. On a small screen that
+ * sidebar is a bar above the content that names where you are and opens the
+ * choices.
  */
 export function Section({
 	nav,
@@ -257,8 +182,11 @@ export function Section({
 	flush,
 	wide,
 	children,
-	...offer
-}: Offer & {
+	at,
+	counts,
+	countLabel,
+	without,
+}: Told & {
 	nav?: ReactNode;
 	// What the page shows now, for the bar on a small screen.
 	here?: string;
@@ -268,53 +196,30 @@ export function Section({
 	wide?: boolean;
 	children: ReactNode;
 }) {
-	const { title, places, notice } = use(PlacesContext);
-	const href = useLocation({ select: (at) => at.href });
+	const { place, notice, tell } = use(PlaceContext);
+	const href = useLocation({ select: (now) => now.href });
 	// Going somewhere closes it.
 	const [openAt, setOpenAt] = useState<string>();
-	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	const open = openAt === href;
 	const id = useId();
-	const current = places.find((place) => place.current);
-	const parts = current?.parts?.length ? current : undefined;
-	// An address can name a part that the menu does not offer this person.
+	// As text, so that the same content is the same.
+	const said = JSON.stringify({
+		to: place?.to,
+		at,
+		counts,
+		countLabel,
+		without,
+	});
+	useEffect(() => tell?.(said), [tell, said]);
+	const parts = place?.parts ?? [];
+	const part = parts.find((one) => partId(one) === at);
+	// An address can name a page that the menu does not offer this person.
 	const shut =
-		!!offer.at &&
-		!!parts &&
-		(offer.without?.includes(offer.at) ||
-			!parts.parts?.some((part) => partId(part) === offer.at));
-	const here =
-		named ??
-		parts?.parts?.find((part) => !!offer.at && partId(part) === offer.at)
-			?.label;
-	const within = useMemo(() => ({ here, slot }), [here, slot]);
-	const own = !!nav || !!parts;
-	const beside = places.length > 1 || own;
-	const list = (
-		<>
-			{places.length > 1 &&
-				places.map((place) => (
-					<SectionLink
-						key={place.to}
-						to={place.to}
-						current={place.current}
-						count={place.count}
-					>
-						{place.label}
-					</SectionLink>
-				))}
-			{own && (
-				<div className={places.length > 1 ? "mt-3 border-t pt-3" : ""}>
-					{parts && <Parts place={parts} {...offer} />}
-					{nav}
-					<div ref={setSlot} className="mt-4 empty:hidden" />
-				</div>
-			)}
-		</>
-	);
+		!!at && parts.length > 0 && (!part || !!without?.includes(partId(part)));
+	const here = named ?? part?.label;
 	return (
 		<div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-			{beside && (
+			{nav && (
 				<aside
 					className={`border-b bg-sidebar/50 print:hidden lg:sticky lg:top-(--bar) lg:h-[calc(100dvh-var(--bar))] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0 ${wide ? "lg:w-64" : "lg:w-52"}`}
 				>
@@ -326,9 +231,7 @@ export function Section({
 						onClick={() => setOpenAt(open ? undefined : href)}
 					>
 						<span className="min-w-0 truncate">
-							{[...new Set([current?.label ?? title, here])]
-								.filter(Boolean)
-								.join(" · ")}
+							{[...new Set([place?.label, here])].filter(Boolean).join(" · ")}
 						</span>
 						<IconChevronDown
 							size={16}
@@ -346,7 +249,7 @@ export function Section({
 								setOpenAt(undefined);
 						}}
 					>
-						<nav aria-label={title}>{list}</nav>
+						<nav aria-label={place?.label}>{nav}</nav>
 					</div>
 				</aside>
 			)}
@@ -361,9 +264,9 @@ export function Section({
 					</div>
 				)}
 				{shut ? (
-					<p role="alert">Your rights do not open this part.</p>
+					<p role="alert">Your rights do not open this page.</p>
 				) : (
-					<HereContext value={within}>{children}</HereContext>
+					<HereContext value={here}>{children}</HereContext>
 				)}
 			</main>
 		</div>
@@ -372,7 +275,7 @@ export function Section({
 
 /**
  * The heading of a page with the actions that belong to all of it. Without a
- * title it names the open part of the section.
+ * title it names the open page of the screen.
  */
 export function PageHeader({
 	title,
@@ -383,7 +286,7 @@ export function PageHeader({
 	detail?: ReactNode;
 	children?: ReactNode;
 }) {
-	const { here } = use(HereContext);
+	const here = use(HereContext);
 	return (
 		<header className="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<div className="mr-auto min-w-0">
@@ -417,3 +320,74 @@ export function Toolbar({
 		</div>
 	);
 }
+
+/** Narrows what a page lists, with how many there are of each. */
+export function Filter<T extends string>({
+	label,
+	choices,
+	value,
+	onChange,
+	className = "",
+}: {
+	label: string;
+	choices: { id: T; label: string; count?: number }[];
+	value: NoInfer<T>;
+	onChange: (id: T) => void;
+	className?: string;
+}) {
+	return (
+		<label className="flex max-w-full items-center gap-2 text-sm">
+			<span className="shrink-0">{label}</span>
+			<select
+				className={`field min-h-9 min-w-0 ${className}`}
+				value={value}
+				onChange={(event) => onChange(event.target.value as T)}
+			>
+				{choices.map(({ id, label: name, count }) => (
+					<option key={id} value={id}>
+						{name}
+						{count === undefined ? "" : ` · ${count}`}
+					</option>
+				))}
+			</select>
+		</label>
+	);
+}
+/** A few views of one record or list, side by side. Takes `TabLink`s. */
+export function Tabs({
+	label,
+	children,
+}: {
+	label: string;
+	children: ReactNode;
+}) {
+	return (
+		<nav
+			aria-label={label}
+			className="flex flex-wrap gap-x-5 border-b text-sm print:hidden"
+		>
+			{children}
+		</nav>
+	);
+}
+/** A view with an address of its own. */
+export const TabLink = createLink(
+	({
+		icon: _,
+		count,
+		countLabel,
+		current,
+		children,
+		"aria-current": page,
+		...props
+	}: ItemProps & ComponentProps<"a">) => (
+		<a
+			{...props}
+			aria-current={(current ?? !!page) ? "page" : undefined}
+			className="-mb-px flex min-h-9 items-center border-b-2 border-transparent hover:border-current aria-[current]:border-primary aria-[current]:font-semibold"
+		>
+			{children}
+			<Count n={count ?? 0} label={countLabel} />
+		</a>
+	),
+);

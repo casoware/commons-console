@@ -65,10 +65,7 @@ export function HomeOverview({ data, scope }: { data: Data; scope: string }) {
 					<ul className="divide-y">
 						{documents.map((file) => (
 							<li key={file.versionId}>
-								<a
-									href={`/api/documents?version=${file.versionId}`}
-									className={line}
-								>
+								<a href={file.href} className={line}>
 									<span className="min-w-0 flex-1 break-words">
 										{file.name}
 									</span>

@@ -310,7 +310,8 @@ function Review({
 				<h2 className="font-semibold">
 					<Link
 						to="/app/properties"
-						search={{ property: home.id }}
+						search={{ view: "properties" }}
+						state={{ record: home.id }}
 						className="underline"
 					>
 						{home.street}

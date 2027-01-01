@@ -11,7 +11,7 @@ import {
 } from "#/features/custody/custody.functions";
 import { change, labels, type Scope } from "#/features/custody/model";
 
-export const Route = createFileRoute("/app/custody")({
+export const Route = createFileRoute("/app/export")({
 	staticData: { section: true },
 	validateSearch: z.object({
 		view: z
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/app/custody")({
 			.optional()
 			.catch(undefined),
 	}),
-	component: Custody,
+	component: Export,
 	gcTime: 0,
 	preload: false,
 });
@@ -42,7 +42,7 @@ const columns: Column<Pack>[] = [
 	{ title: "Files", value: (p) => p.files, amount: true, wide: true },
 	{ title: "State", value: (p) => (p.disposedAt ? "Disposed" : "Kept") },
 ];
-function Custody() {
+function Export() {
 	const { view = "packages" } = Route.useSearch();
 	const { user, access } = Route.useRouteContext();
 	const [busy, setBusy] = useState(false);
@@ -76,7 +76,7 @@ function Custody() {
 			at={view}
 			counts={{ packages: data?.list.length }}
 			countLabel="packages"
-			without={data && !data.options.length ? ["prepare"] : []}
+			without={data && (data.options.length ? [] : ["prepare"])}
 		>
 			{isError ? (
 				<p role="alert">Records unavailable.</p>
@@ -84,7 +84,7 @@ function Custody() {
 				<p role="status">Loading records…</p>
 			) : (
 				<fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm">
-					<PageHeader />
+					<PageHeader title={view === "packages" ? "Export" : undefined} />
 					{notice && (
 						<p
 							role="status"

@@ -498,6 +498,13 @@
       "when": 1798833653131,
       "tag": "0070_document_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798837887022,
+      "tag": "0071_drop_document_alias",
+      "breakpoints": true
     }
   ]
 }

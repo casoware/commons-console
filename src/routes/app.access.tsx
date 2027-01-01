@@ -6,7 +6,7 @@ import {
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section, useOldAnchors } from "#/components/section";
+import { PageHeader, Section } from "#/components/section";
 import { readAccess, updateAccess } from "#/features/access/access.functions";
 import { GrantForm, roleNames } from "#/features/access/grant-form";
 import {
@@ -106,7 +106,6 @@ function AccessPage() {
 	const due = data ? decisionsDue(data).count : 0;
 	// What waits comes first. Otherwise who holds which office.
 	const { view = due ? "decisions" : "offices" } = Route.useSearch();
-	useOldAnchors("/app/access", view, { appoint: "offices" });
 	return (
 		<Section at={view} counts={{ decisions: due }} countLabel="decisions due">
 			<Access view={view} />

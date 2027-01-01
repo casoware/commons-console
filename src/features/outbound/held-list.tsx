@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
+import { Filter } from "#/components/section";
 import { button, field } from "#/features/site/published";
 import { type HeldAction, type HeldKind, kinds, neverSent } from "./model";
 import { changeHeld, listHeld } from "./outbound.functions";
 
 export function HeldList({ kind }: { kind?: HeldKind }) {
+	const navigate = useNavigate();
 	const [q, setQ] = useState("");
 	const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
 	const [busy, setBusy] = useState(false);
@@ -70,29 +72,7 @@ export function HeldList({ kind }: { kind?: HeldKind }) {
 	}
 	const total = data.kinds.reduce((sum, row) => sum + row.count, 0);
 	return (
-		<section className="min-w-0 space-y-3 text-sm" id="held-mail">
-			{total > 0 && (
-				<SectionMore>
-					<SectionGroup title="Type">
-						{[undefined, ...data.kinds.map((row) => row.kind)].map((key) => (
-							<SectionLink
-								key={key ?? ""}
-								to="/app/operations"
-								search={{ view: "held", kind: key }}
-								current={kind === key}
-								count={
-									key
-										? data.kinds.find((row) => row.kind === key)?.count
-										: total
-								}
-								countLabel="messages"
-							>
-								{key ? kinds[key].label : "All types"}
-							</SectionLink>
-						))}
-					</SectionGroup>
-				</SectionMore>
-			)}
+		<section className="min-w-0 space-y-3 text-sm">
 			{message && <p role="status">{message}</p>}
 			{!total ? (
 				<p>No messages are held.</p>
@@ -103,16 +83,36 @@ export function HeldList({ kind }: { kind?: HeldKind }) {
 						message goes out only if its sender may still send it and the
 						recipients did not change.
 					</p>
-					<label className="block max-w-md">
-						Recipient or subject
-						<input
-							className={field}
-							type="search"
-							maxLength={120}
-							value={q}
-							onChange={(event) => filter(() => setQ(event.target.value))}
+					<div className="flex flex-wrap items-end gap-3">
+						<label className="block min-w-0 max-w-md flex-1 basis-48">
+							Recipient or subject
+							<input
+								className={field}
+								type="search"
+								maxLength={120}
+								value={q}
+								onChange={(event) => filter(() => setQ(event.target.value))}
+							/>
+						</label>
+						<Filter
+							label="Type"
+							value={kind ?? ""}
+							choices={[
+								{ id: "" as const, label: "All types", count: total },
+								...data.kinds.map((row) => ({
+									id: row.kind,
+									label: kinds[row.kind].label,
+									count: row.count,
+								})),
+							]}
+							onChange={(key) =>
+								void navigate({
+									to: "/app/operations",
+									search: { view: "held", kind: key || undefined },
+								})
+							}
 						/>
-					</label>
+					</div>
 					<fieldset disabled={busy} className="min-w-0 space-y-3">
 						<div className="flex flex-wrap items-center gap-2">
 							<label className="mr-auto">

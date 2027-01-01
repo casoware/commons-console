@@ -133,10 +133,7 @@ function Events({ row }: { row: FilledSection & { kind: "events" } }) {
 									<div className="space-y-3 py-2">
 										<Body text={item.agenda} />
 										{item.file && (
-											<a
-												className={link}
-												href={`/api/documents?version=${item.file.version}`}
-											>
+											<a className={link} href={item.file.href}>
 												{item.file.name}
 											</a>
 										)}

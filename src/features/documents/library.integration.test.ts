@@ -502,15 +502,18 @@ it("ends a share with the approval or the sale, and never renews it alone", () =
 		);
 	}));
 
-it("leads an old address to the document for those who may open it", () =>
+it("keeps what is open when it gets another address, for those who may open it", () =>
 	run(async (kit) => {
 		const { library, director, owner, add, change, folder, set, get } = kit;
 		const rules = await folder("House rules");
 		const pool = await add("Pool.pdf", { "X-Folder": rules });
 		await set("public", { folderId: rules, inside: true });
 		const old = "house-rules/pool.pdf";
-		const where = async (actor: DocumentActor | null, path: string) =>
-			(await library.browse(actor, { path })).path;
+		const where = async (
+			actor: DocumentActor | null,
+			path: string,
+			open?: string,
+		) => (await library.browse(actor, { path, open })).path;
 		expect(await where(null, old)).toBe(old);
 		const vault = await folder("Vault");
 		await change({ action: "rename", id: rules, name: "Rules" });
@@ -526,24 +529,26 @@ it("leads an old address to the document for those who may open it", () =>
 			name: "Swimming.pdf",
 		});
 		// The board sees where it is. Nobody else learns of the folder above.
-		expect(await where(director, old)).toBe("vault/rules/swimming.pdf");
+		const open = pool.documentId;
+		expect(await where(director, old, open)).toBe("vault/rules/swimming.pdf");
 		for (const actor of [null, owner]) {
-			expect(await where(actor, old)).toBe("rules/swimming.pdf");
-			expect(await where(actor, "house-rules")).toBe("rules");
-			expect(await get(actor, `file=${old}`)).toBe(200);
+			expect(await where(actor, old, open)).toBe("rules/swimming.pdf");
+			expect(await where(actor, "house-rules", rules)).toBe("rules");
+			// The address as the board has it works for them as well.
+			expect(await where(actor, "vault/rules/swimming.pdf")).toBe(
+				"rules/swimming.pdf",
+			);
+			// The one from before leads nowhere.
+			expect(await where(actor, old)).toBe("");
+			expect(await get(actor, `file=${old}`)).toBe(actor ? 404 : 401);
 			expect(
 				JSON.stringify(await library.browse(actor, { path: "vault" })),
 			).not.toMatch(/vault/i);
+			expect(await where(actor, "nothing", vault)).toBe("");
 		}
-		// Something new at the old address goes first.
-		const again = await folder("House rules");
-		const other = await add("Pool.pdf", { "X-Folder": again });
-		expect((await library.browse(director, { path: old })).open?.id).toBe(
-			other.documentId,
-		);
-		expect(await where(null, old)).toBe("");
 		await set("board", { documentIds: [pool.documentId] });
-		const gone = await library.browse(null, { path: "rules/swimming.pdf" });
+		const path = "rules/swimming.pdf";
+		const gone = await library.browse(null, { path, open });
 		const never = await library.browse(null, { path: "rules/nothing.pdf" });
 		expect(gone).toEqual(never);
 		expect(gone.at).toBeNull();

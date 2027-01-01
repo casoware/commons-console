@@ -57,9 +57,16 @@ export function useLibrary(
 	const [window, open] = useState<Window>();
 	const [dragging, drag] = useState<Load>();
 	const input = browseOf(path, search);
+	// What is open stays open when it gets another name or place.
+	const last = useRef<{ path?: string; id?: string }>({});
 	const query = useQuery({
 		queryKey: ["documents", scope, input],
-		queryFn: () => browseLibrary({ data: input }),
+		queryFn: () => {
+			const { path, id } = last.current;
+			return browseLibrary({
+				data: { ...input, open: path === input.path ? id : undefined },
+			});
+		},
 		placeholderData: keepPreviousData,
 		gcTime: 0,
 		retry: false,
@@ -67,7 +74,13 @@ export function useLibrary(
 	const data = query.data;
 	const refresh = () => client.invalidateQueries({ queryKey: ["documents"] });
 	const uploads = useUploads(refresh);
-	// An earlier address, or one that the change of a name left behind.
+	if (data?.at && !query.isPlaceholderData)
+		last.current = {
+			path: data.path,
+			id: data.open?.id ?? data.at.folderId ?? undefined,
+		};
+	// An address as the board has it, or one that the change of a name left
+	// behind.
 	const shown = !query.isPlaceholderData && data?.at ? data.path : undefined;
 	useEffect(() => {
 		if (shown !== undefined && shown !== (path ?? ""))

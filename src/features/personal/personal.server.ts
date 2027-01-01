@@ -603,7 +603,7 @@ async function record(
 			recipientId: userId,
 			type: "account.managed",
 			title: "Somebody set up your account for you",
-			body: `${by} changed your settings. Your account history says what changed, and you can change it back.\n\nOpen it: ${env.APP_BASE_URL.replace(/\/$/, "")}/app/security#history`,
+			body: `${by} changed your settings. Your account history says what changed, and you can change it back.\n\nOpen it: ${env.APP_BASE_URL.replace(/\/$/, "")}/app/security?view=history`,
 			metadata: { by: a.userId },
 		},
 		row.email ? ["email"] : [],

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { apart } from "#/features/access/labels";
+import { RecordLink } from "#/features/record-link";
 import { button, input, primary } from "../accounting/style";
 import { EvidenceField } from "../documents/evidence-field";
 import {
@@ -10,20 +11,6 @@ import {
 } from "./correspondence.functions";
 import { type Anchor, type Command, type Target, types } from "./input";
 
-const paths = {
-	thread: "inbox?threadId",
-	submission: "forms?submission",
-	person: "properties?person",
-	property: "properties?property",
-	entry: "accounting?entry",
-	invoice: "billing?invoice",
-	payable: "vendors?payable",
-	vendor: "vendors?vendor",
-	resolution: "meetings?resolution",
-	matter: "matters?matter",
-};
-export const recordUrl = (kind: Anchor["kind"], id: string) =>
-	`/app/${paths[kind]}=${id}`;
 const stacked = "grid min-w-0 gap-2";
 export function Correspondence({
 	bare,
@@ -133,23 +120,24 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 		<fieldset disabled={busy} className="mt-2 grid min-w-0 gap-3">
 			{notice && <p role="status">{notice}</p>}
 			{data.sources.map((item) => (
-				<a
+				<RecordLink
 					key={item.id}
-					href={recordUrl(item.kind, item.id)}
+					kind={item.kind}
+					id={item.id}
 					className="underline"
 				>
 					{types[item.kind]} · {item.label}
-				</a>
+				</RecordLink>
 			))}
 			{!data.linked.length && !data.contacts.length && (
 				<p>No visible correspondence.</p>
 			)}
 			{data.linked.map((r) => (
 				<div key={r.id} className="border-l-2 pl-2">
-					<a className="underline" href={recordUrl(r.kind, r.target)}>
+					<RecordLink className="underline" kind={r.kind} id={r.target}>
 						{r.kind === "thread" ? "Email" : types[r.kind]} ·{" "}
 						{r.label || "No subject"}
-					</a>
+					</RecordLink>
 					<p className="text-xs text-muted-foreground">
 						Linked by {r.name} · {r.day.slice(0, 10)}
 					</p>

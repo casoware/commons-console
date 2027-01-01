@@ -1,18 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	Link,
-	useHydrated,
-	useLocation,
-} from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
 import {
 	PageHeader,
 	Section,
-	SectionGroup,
-	SectionLink,
+	TabLink,
+	Tabs,
 	useOpenRecord,
 } from "#/components/section";
 import { finder } from "#/features/properties/address";
@@ -132,9 +127,7 @@ function Voting() {
 	const { access, user } = Route.useRouteContext();
 	const client = useQueryClient();
 	const search = Route.useSearch();
-	// The open contest is in the history entry. Older links name it after the #.
-	const hash = useLocation({ select: (at) => at.hash });
-	const named = useOpenRecord(useHydrated() ? hash : undefined);
+	const named = useOpenRecord();
 	const query = useQuery({
 		queryKey: ["votes", user.id, access.officeId],
 		queryFn: () => votingDesk(),
@@ -171,23 +164,6 @@ function Voting() {
 			at={view}
 			counts={Object.fromEntries(views.map((name) => [name, count(name)]))}
 			countLabel="contests"
-			nav={
-				row && (
-					<SectionGroup title={row.question.title}>
-						{offered.map((name) => (
-							<SectionLink
-								key={name}
-								to="/app/voting"
-								search={{ view, part: name }}
-								state={{ record: row.id }}
-								current={part === name}
-							>
-								{parts[name]}
-							</SectionLink>
-						))}
-					</SectionGroup>
-				)
-			}
 		>
 			{query.isError ? (
 				<p role="alert">Voting unavailable. Refresh before trying again.</p>
@@ -208,7 +184,31 @@ function Voting() {
 							<p>Approve a meeting visible on your calendar first.</p>
 						))}
 					{row && part ? (
-						<Ballot data={data} row={row} key={row.id} has={has} part={part} />
+						<>
+							<h2 className={heading}>{row.question.title}</h2>
+							{offered.length > 1 && (
+								<Tabs label="Contest">
+									{offered.map((name) => (
+										<TabLink
+											key={name}
+											to="/app/voting"
+											search={{ view, part: name }}
+											state={{ record: row.id }}
+											current={part === name}
+										>
+											{parts[name]}
+										</TabLink>
+									))}
+								</Tabs>
+							)}
+							<Ballot
+								data={data}
+								row={row}
+								key={row.id}
+								has={has}
+								part={part}
+							/>
+						</>
 					) : listed.length ? (
 						<ul className="divide-y border-y">
 							{listed.map((row) => (

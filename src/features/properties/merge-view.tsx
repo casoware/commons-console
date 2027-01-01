@@ -289,7 +289,8 @@ export function MergeOffer({
 			The roster has a record of each.{" "}
 			<Link
 				to="/app/properties"
-				search={{ person: data.one.id, merge: data.two.id }}
+				search={{ view: "people" }}
+				state={{ record: data.one.id, from: data.two.id }}
 				className={link}
 			>
 				Merge the two records

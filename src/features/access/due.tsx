@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Frame } from "#/components/frame";
 import { displayDay } from "#/features/ownership/model";
@@ -12,6 +12,10 @@ const row = "flex flex-wrap items-center justify-between gap-2 border-t py-3";
 const action =
 	"inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 hover:bg-muted";
 
+const home = {
+	to: "/app/properties",
+	search: { view: "properties" },
+} as const;
 // Opens a screen, and switches to the rights of their own first when those have
 // what it needs.
 function Open({
@@ -25,11 +29,12 @@ function Open({
 	children: string;
 }) {
 	const [failed, setFailed] = useState(false);
+	const navigate = useNavigate();
 	if (here)
 		return (
 			<Link
 				{...(property
-					? { to: "/app/properties", search: { property } }
+					? { ...home, state: { record: property } }
 					: { to: "/app/access" })}
 				className={action}
 			>
@@ -42,10 +47,15 @@ function Open({
 			className={action}
 			onClick={async () => {
 				setFailed(
-					!(await actAs(
-						"administrator",
-						property ? `/app/properties?property=${property}` : "/app/access",
-					).catch(() => false)),
+					!(await actAs("administrator", async () => {
+						await navigate(
+							property
+								? { ...home, state: { record: property } }
+								: { to: "/app/access" },
+						);
+						// Everything else shows what the other rights allow.
+						window.location.reload();
+					}).catch(() => false)),
 				);
 			}}
 		>

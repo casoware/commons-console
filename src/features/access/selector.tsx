@@ -3,9 +3,13 @@ import { type accessContext, selectContext } from "./access.functions";
 import { type Context, contextName, contexts } from "./contexts";
 
 /** Work as something else, and go on there. */
-export async function actAs(context: Context, to = "/app") {
+export async function actAs(
+	context: Context,
+	to: string | (() => Promise<void>) = "/app",
+) {
 	if (!(await selectContext({ data: context }))) return false;
-	window.location.assign(to);
+	if (typeof to === "string") window.location.assign(to);
+	else await to();
 	return true;
 }
 

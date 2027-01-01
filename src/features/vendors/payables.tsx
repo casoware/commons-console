@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
-import { Correspondence, recordUrl } from "#/features/correspondence/panel";
+import { Correspondence } from "#/features/correspondence/panel";
+import { RecordLink } from "#/features/record-link";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { threadLink } from "../mail/address";
@@ -200,9 +201,9 @@ function Voided({ data, entryId }: { data: Data; entryId: string }) {
 			Voided {formatAmount(entry.cents)} on {entry.accountingDate} by{" "}
 			{entry.actor}
 			{entry.office && ` · ${entry.office}`} · {entry.reason} ·{" "}
-			<a className="underline" href={recordUrl("entry", entryId)}>
+			<RecordLink className="underline" kind="entry" id={entryId}>
 				Reversal
-			</a>
+			</RecordLink>
 		</p>
 	);
 }
@@ -351,9 +352,9 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					className={m.likely ? "rounded-md border p-2 font-medium" : hint}
 				>
 					{m.likely ? "Likely duplicate" : "Similar record"} ·{" "}
-					<a className="underline" href={recordUrl("payable", m.other)}>
+					<RecordLink className="underline" kind="payable" id={m.other}>
 						{other(m.other) ?? "Another record"}
-					</a>{" "}
+					</RecordLink>{" "}
 					has {m.why}.
 				</p>
 			))}
@@ -382,9 +383,9 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 				))}
 			{b.entryId && (
 				<p className={hint}>
-					<a className="underline" href={recordUrl("entry", b.entryId)}>
+					<RecordLink className="underline" kind="entry" id={b.entryId}>
 						Journal entry
-					</a>{" "}
+					</RecordLink>{" "}
 					·{" "}
 					<button
 						type="button"
@@ -413,9 +414,9 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 							· Posted {accountingDate}
 						</p>
 						<p className={hint}>
-							<a className="underline" href={recordUrl("entry", p.entryId)}>
+							<RecordLink className="underline" kind="entry" id={p.entryId}>
 								Journal entry
-							</a>
+							</RecordLink>
 						</p>
 						{p.voidEntryId ? (
 							<Voided data={data} entryId={p.voidEntryId} />
@@ -531,10 +532,13 @@ export function Payables({
 	reimburse,
 	message,
 	first,
+	filter,
 }: {
 	data: Data;
 	save: Save;
 	rows: Bill[];
+	// Beside the search.
+	filter: ReactNode;
 	reimburse: boolean;
 	message?: string;
 	first?: string;
@@ -560,15 +564,18 @@ export function Payables({
 					/>
 				</details>
 			)}
-			<label className="max-w-md">
-				Payee or reference
-				<input
-					type="search"
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					className={input}
-				/>
-			</label>
+			<div className="flex flex-wrap items-end gap-3">
+				<label className="max-w-md min-w-0 flex-1 basis-48">
+					Payee or reference
+					<input
+						type="search"
+						value={name}
+						onChange={(e) => setName(e.target.value)}
+						className={input}
+					/>
+				</label>
+				{filter}
+			</div>
 			<Listing
 				label={reimburse ? "Reimbursements" : "Vendor bills and expenses"}
 				rows={found}

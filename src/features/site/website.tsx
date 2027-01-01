@@ -1,13 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker, useRouter } from "@tanstack/react-router";
+import { useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import {
-	PageHeader,
-	Section,
-	SectionGroup,
-	SectionLink,
-} from "#/components/section";
+import { Filter, PageHeader, Section } from "#/components/section";
 import { PageView } from "./page-view";
 import {
 	type Change,
@@ -83,36 +78,28 @@ export function Website({
 		// A refresh in the background must not replace what somebody is writing.
 		refetchOnWindowFocus: false,
 	});
+	const navigate = useNavigate();
 	const state = query.data;
 	return (
-		<Section
-			at={view}
-			nav={
-				view === "pages" &&
-				state && (
-					<SectionGroup title="Page">
-						{pageList.map((key) => (
-							<SectionLink
-								key={key}
-								to="/app/website"
-								search={{ view: "pages", page: key }}
-								current={key === page}
-							>
-								{names[key]}
-								{versions(state, key).draft && (
-									<span className="font-normal text-muted-foreground">
-										{" "}
-										· draft
-									</span>
-								)}
-							</SectionLink>
-						))}
-					</SectionGroup>
-				)
-			}
-		>
+		<Section at={view}>
 			<section className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
-				<PageHeader title={view === "pages" ? names[page] : undefined}>
+				<PageHeader>
+					{view === "pages" && state && (
+						<Filter
+							label="Page"
+							value={page}
+							choices={pageList.map((key) => ({
+								id: key,
+								label: `${names[key]}${versions(state, key).draft ? " · draft" : ""}`,
+							}))}
+							onChange={(key) =>
+								void navigate({
+									to: "/app/website",
+									search: { view: "pages", page: key },
+								})
+							}
+						/>
+					)}
 					<a className={button} href="/">
 						Open the website
 					</a>

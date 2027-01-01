@@ -3,12 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import {
-	PageHeader,
-	Section,
-	useOldAnchors,
-	useWaiting,
-} from "#/components/section";
+import { PageHeader, Section, useWaiting } from "#/components/section";
 import { feedStates } from "#/features/accounting/simplefin";
 import { problemText } from "#/features/mail/health";
 import { local, time, timezone } from "#/features/meetings/controls";
@@ -42,7 +37,6 @@ function Operations() {
 	const holds = access.actions.includes("access.manage");
 	const view = search.view ?? (holds ? "held" : "backup");
 	const held = useWaiting();
-	useOldAnchors("/app/operations", view, { "held-mail": "held" });
 	return (
 		<Section at={view} counts={{ held }} countLabel="messages">
 			<section className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">

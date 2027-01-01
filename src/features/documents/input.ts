@@ -159,6 +159,8 @@ export type View = (typeof views)[number];
 // What a page of the library shows. The path names folders and maybe a document.
 export const browseInput = z.strictObject({
 	path: z.string().max(4000).default(""),
+	// What was open at this address, in case it has another one now.
+	open: z.uuid().optional(),
 	view: z.enum(views).optional(),
 	q: z.string().trim().min(2).max(256).optional(),
 	page: z.int().min(1).max(100000).default(1),

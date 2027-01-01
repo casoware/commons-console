@@ -49,12 +49,12 @@ function InboxPage() {
 	const search = Route.useSearch();
 	const at = useLocation({ select: (place) => place.state });
 	const navigate = useNavigate();
-	const old = search.threadId;
-	// An older address names the conversation. This one does not show it.
+	// The link in an email names the conversation. The address does not keep it.
+	const mailed = search.threadId;
 	useEffect(() => {
-		if (old) void navigate({ ...threadLink(old), replace: true });
-	}, [old, navigate]);
-	const thread = at.thread ?? old;
+		if (mailed) void navigate({ ...threadLink(mailed), replace: true });
+	}, [mailed, navigate]);
+	const thread = at.thread ?? mailed;
 	const filter = { ...resolveInbox(search, boxes, start), threadId: thread };
 	const desk = useInbox(`${user.id} ${access.officeId}`, filter);
 	const { query, data, detail, refetch, update } = desk;

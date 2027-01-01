@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { RecordLink } from "#/features/record-link";
 import { button, input, primary } from "../accounting/style";
-import { Correspondence, recordUrl } from "../correspondence/panel";
+import { Correspondence } from "../correspondence/panel";
 import { EvidenceField } from "../documents/evidence-field";
 import { HeldNotice } from "../outbound/limited";
 import { willHold } from "../outbound/model";
@@ -522,9 +523,9 @@ function Subject({ subject: s }: { subject: Matter["subjects"][number] }) {
 	return access.actions.includes(
 		s.kind === "vendor" ? "vendors.view" : "properties.view",
 	) ? (
-		<a href={recordUrl(s.kind, s.record)} className="underline">
+		<RecordLink kind={s.kind} id={s.record} className="underline">
 			{label}
-		</a>
+		</RecordLink>
 	) : (
 		<span>{label}</span>
 	);

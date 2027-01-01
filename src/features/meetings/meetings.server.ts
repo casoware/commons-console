@@ -46,6 +46,7 @@ import {
 	zone,
 } from "#/features/properties/access.server";
 import { isPublic } from "#/lib/public-error";
+import { fileLinks } from "../documents/browse.server";
 import { readable as matterReadable } from "../matters/access.server";
 import { shortAddress } from "../properties/address";
 import { meetingResults } from "../voting/outcome.server";
@@ -153,8 +154,15 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 		a,
 		rows.map((row) => row.id),
 	);
-	return (await withFiles(db, rows, libraryVersion(a))).map((row) => ({
+	const named = await withFiles(db, rows, libraryVersion(a));
+	const link = await fileLinks(
+		db,
+		a,
+		named.map((row) => row.evidenceId),
+	);
+	return named.map((row) => ({
 		...row,
+		fileHref: row.evidenceId && link(row.evidenceId),
 		results: results.filter((result) => result.meetingId === row.id),
 	}));
 }
@@ -200,7 +208,16 @@ export async function workspace(db: Database, a: Actor) {
 		.from(m)
 		.where(staff(a))
 		.orderBy(desc(m.startsAt));
-	const rows = await withFiles(db, scheduled, libraryVersion(a));
+	const named = await withFiles(db, scheduled, libraryVersion(a));
+	const link = await fileLinks(
+		db,
+		a,
+		named.map((row) => row.evidenceId),
+	);
+	const rows = named.map((row) => ({
+		...row,
+		fileHref: row.evidenceId && link(row.evidenceId),
+	}));
 	const attendees = await db
 		.select({
 			id: attendance.id,

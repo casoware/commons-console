@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
+import { RecordLink } from "#/features/record-link";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { shortAddress } from "../properties/address";
@@ -21,12 +22,13 @@ export function Unowned({ homes }: { homes: Data["unowned"] }) {
 			<ul className="mt-2 divide-y">
 				{homes.map((home) => (
 					<li key={home.id} className="py-2">
-						<a
+						<RecordLink
 							className="text-primary underline"
-							href={`/app/properties?property=${home.id}`}
+							kind="property"
+							id={home.id}
 						>
 							{home.street}
-						</a>{" "}
+						</RecordLink>{" "}
 						<span className={small}>Lot ID {home.lot}</span>
 					</li>
 				))}

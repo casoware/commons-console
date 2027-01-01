@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { apart } from "#/features/access/labels";
+import { RecordLink } from "#/features/record-link";
 import { formatAmount } from "../accounting/journal";
 import { shortAddress } from "../properties/address";
 import { button, field, primary } from "../site/published";
@@ -187,9 +188,9 @@ export function ProcessingPanel({
 				</form>
 			)}
 			{desk.invoice && (
-				<a href={`/app/billing?invoice=${desk.invoice}`} className="underline">
+				<RecordLink kind="invoice" id={desk.invoice} className="underline">
 					Open invoice
-				</a>
+				</RecordLink>
 			)}
 			{desk.issue && amount && fee && (
 				<form className={grid} onSubmit={submit}>

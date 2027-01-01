@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
+	Filter,
 	PageHeader,
 	Section,
-	SectionGroup,
-	SectionLink,
 	useOpenRecord,
 } from "#/components/section";
 import { SplitView } from "#/components/split-view";
@@ -23,6 +22,7 @@ export const Route = createFileRoute("/app/matters")({
 			.enum(Object.keys(kinds) as [Kind, ...Kind[]])
 			.optional()
 			.catch(undefined),
+		// The link in an email names the matter. The address does not keep it.
 		matter: z.uuid().optional(),
 	}),
 	gcTime: 0,
@@ -32,12 +32,20 @@ export const Route = createFileRoute("/app/matters")({
 function MattersPage() {
 	const { user, access } = Route.useRouteContext();
 	const { matter: named, view = "active", kind } = Route.useSearch();
-	const matter = useOpenRecord(named);
+	const matter = useOpenRecord() ?? named;
 	const navigate = useNavigate();
+	useEffect(() => {
+		if (named)
+			void navigate({
+				to: "/app/matters",
+				state: { record: named },
+				replace: true,
+			});
+	}, [named, navigate]);
 	const scope = user.id + access.officeId;
 	const [search, setSearch] = useState("");
 	const list = useQuery({
-		// All kinds, so that the sidebar can count them.
+		// All kinds, so that the filter can count them.
 		queryKey: ["matters", scope, "list", view, search],
 		queryFn: () => loadMatters({ data: { status: view, search } }),
 		placeholderData: (previous) => previous,
@@ -62,15 +70,36 @@ function MattersPage() {
 		<p role="status">Loading matters…</p>
 	) : (
 		<div className="grid min-w-0 gap-3">
-			<input
-				type="search"
-				aria-label="Search matters"
-				placeholder="Search"
-				className={`${input} max-w-md`}
-				value={search}
-				maxLength={120}
-				onChange={(e) => setSearch(e.target.value)}
-			/>
+			<div className="flex min-w-0 flex-wrap items-center gap-2">
+				<input
+					type="search"
+					aria-label="Search matters"
+					placeholder="Search"
+					className={`${input} max-w-md min-w-0 flex-1 basis-48`}
+					value={search}
+					maxLength={120}
+					onChange={(e) => setSearch(e.target.value)}
+				/>
+				<Filter
+					label="Kind"
+					value={kind ?? ""}
+					choices={[
+						{ id: "" as const, label: "All", count: all.length },
+						...(Object.keys(kinds) as Kind[]).map((key) => ({
+							id: key,
+							label: kinds[key],
+							count: all.filter((m) => m.kind === key).length,
+						})),
+					]}
+					onChange={(key) =>
+						void navigate({
+							to: "/app/matters",
+							search: { view, kind: key || undefined },
+							state: { record: matter },
+						})
+					}
+				/>
+			</div>
 			<Rows rows={rows} search={{ view, kind }} current={matter} />
 		</div>
 	);
@@ -80,22 +109,6 @@ function MattersPage() {
 			counts={list.isPlaceholderData ? {} : { [view]: all.length }}
 			countLabel="matters"
 			flush={!!matter}
-			nav={
-				<SectionGroup title="Kind">
-					{[undefined, ...(Object.keys(kinds) as Kind[])].map((key) => (
-						<SectionLink
-							key={key ?? ""}
-							to="/app/matters"
-							search={{ view, kind: key }}
-							current={kind === key}
-							count={all.filter((m) => !key || m.kind === key).length}
-							countLabel="matters"
-						>
-							{key ? kinds[key] : "All kinds"}
-						</SectionLink>
-					))}
-				</SectionGroup>
-			}
 		>
 			{matter ? (
 				<SplitView open list={<div className="p-3 text-sm">{body}</div>}>
@@ -124,7 +137,6 @@ function MattersPage() {
 				<div className="grid min-w-0 gap-4 text-sm">
 					<PageHeader
 						title={view === "closed" ? "Closed matters" : "Matters"}
-						detail={kind && kinds[kind]}
 					/>
 					{list.data?.rights.manage && (
 						<details>

@@ -9,6 +9,7 @@ import {
 } from "#/db/schema";
 import { type Actor, can, under } from "../access/access-sql.server";
 import { fingerprint, lockBilling, logChange } from "../billing/context.server";
+import { fileLinks } from "../documents/browse.server";
 import { namedHomes } from "../properties/address";
 import type { Database } from "../site/site.server";
 import { check, feeState, invoiceFee, mayRelease } from "./fees.server";
@@ -385,10 +386,16 @@ export async function delivered(db: Database, view: SQL) {
 		sql`exists(select 1 from ${s} where ${view})`,
 		item.snapshot.documents.map((d) => d.id),
 	);
+	// Only public documents, so the addresses are the public ones.
+	const link = await fileLinks(
+		db,
+		null,
+		docs.map(({ id }) => id),
+	);
 	return {
 		id: item.id,
 		asOf: item.asOf,
-		documents: docs.map(({ id, name }) => ({ id, name })),
+		documents: docs.map(({ id, name }) => ({ id, name, href: link(id) })),
 	};
 }
 export async function downloadStatement(

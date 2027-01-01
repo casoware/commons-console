@@ -33,23 +33,10 @@ export const Route = createFileRoute("/app/accounting")({
 	validateSearch: (
 		params: Record<string, unknown>,
 	): {
-		entry?: string;
-		register?: string;
 		section?: Name;
 		show?: string;
 	} => ({
-		entry: typeof params.entry === "string" ? params.entry : undefined,
-		register: typeof params.register === "string" ? params.register : undefined,
-		// Earlier links named only the entry or the bank, or `review=1`.
-		section:
-			names.find((name) => name === params.section) ??
-			(params.entry
-				? "journal"
-				: params.register
-					? "registers"
-					: params.review === 1
-						? "review"
-						: undefined),
+		section: names.find((name) => name === params.section),
 		// What is picked within a section: a report, a state of the bank lines.
 		show:
 			typeof params.show === "string" ? params.show.slice(0, 80) : undefined,
@@ -82,7 +69,7 @@ function Accounting() {
 	const search = Route.useSearch();
 	const navigate = useNavigate();
 	const record = useOpenRecord();
-	const entryId = record ?? search.entry ?? "";
+	const entryId = record ?? "";
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
@@ -189,7 +176,8 @@ function Accounting() {
 							section === "budgets" ||
 							section === "statements") && (
 							<FinanceView
-								initialBank={search.register}
+								key={record}
+								initialBank={record}
 								setup={setup}
 								userId={user.id}
 								tab={section}

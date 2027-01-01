@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
-import { PageHeader, Section, useOldAnchors } from "#/components/section";
+import { PageHeader, Section } from "#/components/section";
 import { button, input } from "#/features/account/security";
 import {
 	acceptAdministration,
@@ -21,13 +21,6 @@ import { RequestLimits } from "#/features/protection/settings";
 // The first three are one form, which saves them together.
 const together = ["identity", "correspondence", "defaults"] as const;
 const views = [...together, "notices", "mail", "shared", "requests"] as const;
-// What a link named before each part had an address.
-const anchors = {
-	"notice-defaults": "notices",
-	"mail-limits": "mail",
-	"shared-addresses": "shared",
-	"request-limits": "requests",
-};
 export const Route = createFileRoute("/app/settings")({
 	component: SettingsPage,
 	staticData: { section: true },
@@ -57,7 +50,6 @@ async function encodeLogo(file: File) {
 }
 function SettingsPage() {
 	const { view = "identity" } = Route.useSearch();
-	useOldAnchors("/app/settings", view, anchors);
 	return (
 		<Section at={view}>
 			<Settings view={view} />

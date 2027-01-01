@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { PageHeader, Section } from "#/components/section";
+import { PageHeader, Section, useOpenRecord } from "#/components/section";
 import {
 	getBilling,
 	saveBilling,
@@ -23,18 +23,8 @@ import { Processor } from "#/features/payments/processor-view";
 export const Route = createFileRoute("/app/billing")({
 	component: Billing,
 	staticData: { section: true },
-	validateSearch: (
-		params: Record<string, unknown>,
-	): { view?: View; invoice?: string } => ({
-		view:
-			names.find((name) => name === params.view) ??
-			// The addresses earlier links used.
-			(params.processor === 1
-				? "processor"
-				: params.payments === 1
-					? "payments"
-					: undefined),
-		invoice: typeof params.invoice === "string" ? params.invoice : undefined,
+	validateSearch: (params: Record<string, unknown>): { view?: View } => ({
+		view: names.find((name) => name === params.view),
 	}),
 });
 const views = {
@@ -50,10 +40,10 @@ const views = {
 type View = keyof typeof views;
 const names = Object.keys(views) as View[];
 function Billing() {
-	const { view = "invoices", invoice } = Route.useSearch();
+	const { view = "invoices" } = Route.useSearch();
 	return (
 		<Section at={view}>
-			<Books view={view} invoice={invoice} />
+			<Books view={view} invoice={useOpenRecord()} />
 		</Section>
 	);
 }

@@ -15,7 +15,7 @@ const screens: Record<string, Action[][]> = {
 	"/app/vendors": [["vendors.view", "access.manage"]],
 	"/app/inbox": [["mailbox.view", ...starting("mailbox")]],
 	"/app/migration": [["migration.manage"], ["properties.view"]],
-	"/app/custody": [starting("custody")],
+	"/app/export": [starting("custody")],
 	"/app/operations": [
 		["operations.view", "operations.manage", "access.manage"],
 	],

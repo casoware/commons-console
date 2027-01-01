@@ -1,6 +1,7 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
-import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
+import { Filter } from "#/components/section";
 import type { BankLine } from "#/features/reports/model";
 import { type Comparison, explain } from "./bank-balance";
 import { FeedControls } from "./feed-view";
@@ -49,6 +50,7 @@ const keys = Object.keys(filters) as (keyof typeof filters)[];
 
 const rowId = (row: Row) => row.id;
 export function Statements(props: Props & { show?: string }) {
+	const navigate = useNavigate();
 	const { data, bank, save } = props;
 	const filter = keys.find((key) => key === props.show) ?? "todo";
 	const [picked, setPicked] = useState<string[]>([]);
@@ -123,22 +125,6 @@ export function Statements(props: Props & { show?: string }) {
 	]);
 	return (
 		<>
-			<SectionMore>
-				<SectionGroup title="Bank lines">
-					{keys.map((key) => (
-						<SectionLink
-							key={key}
-							to="/app/accounting"
-							search={{ section: "statements", show: key }}
-							current={filter === key}
-							count={groups[key].length}
-							countLabel="lines"
-						>
-							{filters[key]}
-						</SectionLink>
-					))}
-				</SectionGroup>
-			</SectionMore>
 			{data.balances[bank.id] && (
 				<BankBalance comparison={data.balances[bank.id]} />
 			)}
@@ -146,12 +132,23 @@ export function Statements(props: Props & { show?: string }) {
 				rows={data.exceptions.filter((row) => row.bankId === bank.id)}
 				save={save}
 			/>
-			<h2
-				className="font-semibold"
-				title="A bank line never posts by itself. Match it to the register, record it or set it aside."
-			>
-				{filters[filter]} · {visible.length}
-			</h2>
+			<div title="A bank line never posts by itself. Match it to the register, record it or set it aside.">
+				<Filter
+					label="Bank lines"
+					value={filter}
+					choices={keys.map((key) => ({
+						id: key,
+						label: filters[key],
+						count: groups[key].length,
+					}))}
+					onChange={(key) =>
+						void navigate({
+							to: "/app/accounting",
+							search: { section: "statements", show: key },
+						})
+					}
+				/>
+			</div>
 			{chosen.length > 0 && (
 				<div className="max-w-xl space-y-1">
 					<p role="status">{chosen.length} chosen</p>
