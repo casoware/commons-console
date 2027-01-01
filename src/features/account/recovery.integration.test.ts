@@ -67,9 +67,14 @@ it("binds one recovery to the original factor, approved evidence, current named 
 			createdBy: custodian.userId,
 			currentVersion: 1,
 		});
-		await db
-			.insert(s.documentAccess)
-			.values({ userId: custodian.userId, documentId });
+		const [files] = await db
+			.insert(s.accessGrants)
+			.values({
+				userId: custodian.userId,
+				role: "administrator",
+				action: "documents.correct",
+			})
+			.returning();
 		await db.insert(s.documentVersions).values({
 			id: evidenceId,
 			documentId,
@@ -144,6 +149,15 @@ it("binds one recovery to the original factor, approved evidence, current named 
 			.set({ endsAt: null })
 			.where(eq(s.accessGrants.id, grant.id));
 		await approve();
+		const readable = (revokedAt: Date | null) =>
+			db
+				.update(s.accessGrants)
+				.set({ revokedAt })
+				.where(eq(s.accessGrants.id, files.id));
+		await readable(new Date());
+		expect((await recoveryOptions(custodian, db))?.evidence).toEqual([]);
+		await expect(completeRecovery(token, password, db)).rejects.toThrow();
+		await readable(null);
 		const previous = token;
 		await approve();
 		await expect(completeRecovery(previous, password, db)).rejects.toThrow();

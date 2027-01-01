@@ -47,12 +47,32 @@ export const releaseInput = z.discriminatedUnion("action", [
 		versionId: z.uuid(),
 		audience: z.enum(audiences),
 		email: z.union([z.email().max(254), z.literal("")]),
+		// One committee or officer. Without it the release goes to all of them.
+		officeId: z.uuid().optional(),
 	}),
 	z.strictObject({
 		action: z.enum(["publish", "withdraw"]),
 		versionId: z.uuid(),
 		releaseId: z.uuid(),
 	}),
+]);
+const officeId = z.uuid().nullable();
+export const keeperInput = z.strictObject({
+	page: z.int().min(0).max(1000000),
+	query: z.string().trim().max(256).optional(),
+	office: z.union([z.uuid(), z.enum(["shared", "unattended"])]).optional(),
+});
+export type KeeperInput = z.infer<typeof keeperInput>;
+export const reassignInput = z.strictObject({
+	documentIds: z.array(z.uuid()).min(1).max(100),
+	officeId,
+});
+// The owning office travels in a header. "shared" means every office that
+// manages documents.
+export const shared = "shared";
+export const ownerInput = z.union([
+	z.uuid(),
+	z.literal(shared).transform(() => null),
 ]);
 export const listInput = z.strictObject({
 	page: z.int().min(0).max(1000000),

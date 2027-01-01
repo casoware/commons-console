@@ -20,26 +20,24 @@ import {
 	exportDocuments,
 	listDocuments,
 	listPublicDocuments,
+	readOptions,
 } from "./documents.functions";
 import {
-	audiences,
 	categories,
 	details,
 	type LibraryInput,
 	type releaseInput,
+	shared,
 } from "./input";
+import { Keepers } from "./keepers";
+import { button, card, field, primary } from "./styles";
+import { type Audience, audienceNames, readers, sharedKeeper } from "./words";
 
 const Pdf = lazy(() => import("./pdf"));
-const button =
-	"inline-flex items-center justify-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50";
-const primary =
-	"inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50";
-const field =
-	"block w-full min-w-0 rounded-lg border bg-background p-2 text-sm text-foreground";
-const card = "space-y-3 rounded-xl border bg-card p-4 text-sm";
 const date = (value: Date | string) =>
 	new Date(value).toLocaleDateString("en-US");
 type Row = Awaited<ReturnType<typeof listDocuments>>["rows"][number];
+type Options = Awaited<ReturnType<typeof readOptions>>;
 const url = (row: Row) => `/api/documents?version=${row.versionId}`;
 
 function Preview({ row, close }: { row: Row; close: () => void }) {
@@ -107,25 +105,49 @@ function Preview({ row, close }: { row: Row; close: () => void }) {
 	);
 }
 
-function Publication({ row }: { row: Row }) {
+// Say in words who can open this version now.
+function reach(row: Row) {
+	const open = row.history.filter((r) => r.publishedAt && !r.withdrawnAt);
+	const keeper = row.keeper ?? "offices that manage documents";
+	if (!open.length) return `Private draft. Only ${keeper} can open it.`;
+	const names = open.map(readers).join("; ");
+	return row.inEffect
+		? `Can be opened by: ${names}`
+		: `Released to ${names}, but outside its dates. Only ${keeper} can open it now.`;
+}
+
+function Publication({ row, options }: { row: Row; options?: Options }) {
 	const client = useQueryClient();
 	const [busy, setBusy] = useState(false);
-	const [audience, setAudience] =
-		useState<(typeof audiences)[number]>("individual");
+	const [target, setTarget] = useState<string>("individual");
 	async function change(data: z.infer<typeof releaseInput>) {
 		setBusy(true);
 		try {
-			if (!(await changeRelease({ data }))) throw new Error();
+			const result = await changeRelease({ data });
+			if (!result.ok) {
+				toast.error(result.message);
+				return;
+			}
 			await client.invalidateQueries({ queryKey: ["documents"] });
 			toast.success("Publication history updated.");
 		} catch {
-			toast.error(
-				"Change unavailable. Check your access, audience and release status.",
-			);
+			toast.error("The change was not saved. Refresh and try again.");
 		} finally {
 			setBusy(false);
 		}
 	}
+	const choices = (kind: "officer" | "committee") => (
+		<optgroup label={kind === "officer" ? "Officers" : "Committees"}>
+			<option value={kind}>{audienceNames[kind]}</option>
+			{options?.offices
+				.filter((office) => office.kind === kind)
+				.map((office) => (
+					<option key={office.id} value={`${kind} ${office.id}`}>
+						{office.title}
+					</option>
+				))}
+		</optgroup>
+	);
 	return (
 		<div className="space-y-2">
 			{row.history.map((r) => (
@@ -134,15 +156,17 @@ function Publication({ row }: { row: Row }) {
 					className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2"
 				>
 					<div>
-						<strong className="capitalize">{r.audience}</strong> {r.recipient} ·{" "}
+						<strong>{readers(r)}</strong> ·{" "}
 						{r.withdrawnAt
 							? `Withdrawn ${date(r.withdrawnAt)}`
 							: r.publishedAt
 								? `Published ${date(r.publishedAt)}`
-								: "Awaiting publication"}
+								: "Approved, not published yet"}
 						{r.approver && (
 							<p className="text-muted-foreground">
 								Approved by {r.approver} · {date(r.approvedAt)}
+								{r.publisher && ` · Published by ${r.publisher}`}
+								{r.withdrawer && ` · Withdrawn by ${r.withdrawer}`}
 							</p>
 						)}
 					</div>
@@ -153,6 +177,7 @@ function Publication({ row }: { row: Row }) {
 									type="button"
 									className={primary}
 									disabled={busy}
+									aria-label={`Publish to ${readers(r)}`}
 									onClick={() =>
 										change({
 											action: "publish",
@@ -161,13 +186,14 @@ function Publication({ row }: { row: Row }) {
 										})
 									}
 								>
-									Publish to {r.audience}
+									Publish
 								</button>
 							)}
 							<button
 								type="button"
 								className={button}
 								disabled={busy}
+								aria-label={`Withdraw from ${readers(r)}`}
 								onClick={() =>
 									change({
 										action: "withdraw",
@@ -194,30 +220,36 @@ function Publication({ row }: { row: Row }) {
 							const email = String(
 								new FormData(event.currentTarget).get("email") ?? "",
 							).trim();
+							const [audience, officeId] = target.split(" ");
 							change({
 								action: "approve",
 								versionId: row.versionId,
-								audience,
+								audience: audience as Audience,
 								email,
+								officeId,
 							});
 						}}
 					>
 						<label>
-							Audience
+							Who can open it
 							<select
 								name="audience"
 								className={field}
-								value={audience}
-								onChange={(e) => setAudience(e.target.value as typeof audience)}
+								value={target}
+								onChange={(e) => setTarget(e.target.value)}
 							>
-								{audiences.map((a) => (
-									<option key={a} value={a}>
-										{a}
-									</option>
-								))}
+								{(["individual", "public", "member", "board"] as const).map(
+									(a) => (
+										<option key={a} value={a}>
+											{audienceNames[a]}
+										</option>
+									),
+								)}
+								{choices("officer")}
+								{choices("committee")}
 							</select>
 						</label>
-						{audience === "individual" && (
+						{target === "individual" && (
 							<label>
 								Verified account email
 								<input className={field} type="email" name="email" required />
@@ -233,11 +265,18 @@ function Publication({ row }: { row: Row }) {
 	);
 }
 
+const refusals: Record<number, string> = {
+	403: "The office you act in cannot add documents. Choose another one under Acting as, or ask the administrator.",
+	404: "You can no longer add a version to this document. Check the office you act in.",
+	413: "That file is larger than 16 MiB.",
+};
 function Upload({
 	documentId,
+	options,
 	after,
 }: {
 	documentId?: string;
+	options: Options;
 	after: () => Promise<void>;
 }) {
 	const [busy, setBusy] = useState(false);
@@ -257,6 +296,8 @@ function Upload({
 			return;
 		}
 		values.delete("document");
+		const owner = String(values.get("owner") ?? "");
+		values.delete("owner");
 		const info = Object.fromEntries(values);
 		if (!details.safeParse(info).success) {
 			setMessage(
@@ -275,19 +316,26 @@ function Upload({
 					headers: {
 						"X-File-Name": encodeURIComponent(file.name),
 						"X-File-Details": encodeURIComponent(JSON.stringify(info)),
-						...(documentId ? { "X-Document-Id": documentId } : {}),
+						...(documentId
+							? { "X-Document-Id": documentId }
+							: { "X-Owning-Office": owner }),
 					},
 				});
-				if (!response.ok) throw new Error();
+				if (!response.ok) throw new Error(refusals[response.status]);
 				saved++;
 			}
 			form.reset();
 			setMessage(
-				documentId ? "Version saved." : `${saved} uploaded privately.`,
+				documentId
+					? "Version saved."
+					: `${saved} uploaded. Only ${options.offices.find((o) => o.id === owner)?.title ?? "offices that manage documents"} can open them until they are released.`,
 			);
-		} catch {
+		} catch (error) {
+			const known =
+				error instanceof Error &&
+				Object.values(refusals).includes(error.message);
 			setMessage(
-				`${saved} of ${files.length} confirmed. Refresh before retrying the remaining files.`,
+				`${known && error instanceof Error ? `${error.message} ` : ""}${saved} of ${files.length} confirmed.${known ? "" : " Refresh before retrying the remaining files."}`,
 			);
 		} finally {
 			setBusy(false);
@@ -329,6 +377,29 @@ function Upload({
 						Folder
 						<input className={field} name="folder" maxLength={120} />
 					</label>
+					{!documentId && (
+						<label
+							className="sm:col-span-2"
+							title="Only this office can open drafts, add versions, publish and withdraw. An administrator can move the document later."
+						>
+							Kept by
+							<select
+								name="owner"
+								defaultValue={options.officeId ?? shared}
+								className={field}
+							>
+								{options.offices
+									.filter((office) => office.keeps)
+									.map((office) => (
+										<option key={office.id} value={office.id}>
+											{office.title}
+											{office.id === options.officeId && " (your office)"}
+										</option>
+									))}
+								<option value={shared}>{sharedKeeper}</option>
+							</select>
+						</label>
+					)}
 				</div>
 				<details>
 					<summary className="cursor-pointer">
@@ -382,6 +453,13 @@ export function Library({
 		retry: false,
 	});
 	const data = query.data;
+	const { data: options } = useQuery({
+		queryKey: ["documents", "options", userId, officeId],
+		queryFn: () => readOptions(),
+		enabled: !!userId,
+		gcTime: 0,
+		retry: false,
+	});
 	function search(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const values = new FormData(event.currentTarget);
@@ -436,16 +514,19 @@ export function Library({
 						? "Documents"
 						: "Public records"}
 			</h1>
-			{ready && userId && (!documentId || data?.rows[0]?.canAppend) && (
-				<Upload
-					documentId={documentId}
-					key={documentId ?? "new"}
-					after={async () => {
-						setFilter({ page: 0, documentId });
-						await client.invalidateQueries({ queryKey: ["documents"] });
-					}}
-				/>
-			)}
+			{ready &&
+				options?.upload &&
+				(!documentId || data?.rows[0]?.canAppend) && (
+					<Upload
+						documentId={documentId}
+						options={options}
+						key={documentId ?? "new"}
+						after={async () => {
+							setFilter({ page: 0, documentId });
+							await client.invalidateQueries({ queryKey: ["documents"] });
+						}}
+					/>
+				)}
 			{ready && !documentId && (
 				<>
 					<form onSubmit={search} className={card}>
@@ -485,6 +566,7 @@ export function Library({
 							</label>
 						)}
 					</form>
+					{options?.assign && <Keepers offices={options.offices} />}
 					{userId && data && (
 						<details className={card}>
 							<summary className="cursor-pointer font-medium">
@@ -543,8 +625,14 @@ export function Library({
 												{row.remindOn &&
 													`Reminder ${row.reminderDue ? "due · " : ""}${row.remindOn}`}
 											</p>
-											{row.canAppend && !row.history.length && (
-												<p>Private draft</p>
+											{row.managed && (
+												<>
+													<p>{reach(row)}</p>
+													<p className="text-muted-foreground">
+														Kept by {row.keeper ?? sharedKeeper.toLowerCase()}
+														{row.author && ` · Added by ${row.author}`}
+													</p>
+												</>
 											)}
 										</div>
 										<div className="flex flex-wrap gap-2">
@@ -579,7 +667,7 @@ export function Library({
 											</a>
 										</div>
 									</div>
-									<Publication row={row} />
+									<Publication row={row} options={options} />
 								</li>
 							))}
 						</ul>

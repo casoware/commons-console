@@ -131,9 +131,14 @@ describe("home access", () => {
 			byteCount: 1,
 			sha256: "0".repeat(64),
 		});
-		await db
-			.insert(schema.documentAccess)
-			.values({ documentId, userId: createdBy });
+		const [files] = await db
+			.insert(schema.accessGrants)
+			.values({
+				role: "board",
+				userId: createdBy,
+				action: "documents.correct",
+			})
+			.returning({ id: schema.accessGrants.id });
 		const ownership = await link(a, trust, "owner", "", id);
 		const appointment = await link(a, agent, "representative", trust);
 		await link(a, co);
@@ -166,6 +171,15 @@ describe("home access", () => {
 		expect((await register.read(manager, a)).history[0].documentVersionId).toBe(
 			id,
 		);
+		// Evidence follows the right to open the file, not the person who added it.
+		await db
+			.update(schema.accessGrants)
+			.set({ userId: reader.userId })
+			.where(eq(schema.accessGrants.id, files.id));
+		expect((await register.read(reader, a)).history[0].documentName).toBe(
+			"Restricted.pdf",
+		);
+		expect((await register.read(manager, a)).history).toEqual([]);
 		expect(
 			(
 				await register.save(manager, {

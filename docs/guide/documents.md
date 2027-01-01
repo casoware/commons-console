@@ -4,25 +4,39 @@ A library that keeps every version and shows each one only to the people it was 
 
 ## Who can do what
 
+Documents belong to an office, not to the person who uploaded them. Pick the office under **Acting as** first.
+
 | Task | Who |
 |---|---|
-| Upload files | Anybody signed in. New files are private to the uploader. |
-| Add a version | The person who uploaded the document |
-| Approve and publish | The person who uploaded it, with `documents · publish` |
+| Upload files, add a version | An office with `documents · correct` |
+| Approve, publish and withdraw | An office with `documents · publish` |
+| Open drafts and earlier versions | An office with either of these rights |
 | Read a release | The audience it was released to. Board, committee and officer releases need `documents · view`. |
 | Export the page index | `documents · export` |
+| Move a document to another office | An administrator with `access · manage` |
+
+An office works with the documents it keeps and the shared ones. Board members and administrators with a personal grant work with the shared ones.
+
+When a term ends, the former holder can no longer open drafts or add versions. The successor continues where they stopped.
 
 ## Publish a document
 
 ![The document library: each file with its versions, preview and download, and the audience it was approved and published to](../images/documents.png)
 
-1. Open **Documents**, choose the files, a category and an optional folder and dates, then press **Upload**.
-2. To revise a file, open **Versions** and add a new version. Uploading the same name on the main list makes a second document.
-3. Use **Approve version** and choose the audience: public, member, board, committee, officer or one individual.
-4. Press **Publish to** that audience. Approval and publication are two steps.
-5. **Withdraw** takes a release back.
+1. Open **Documents**, choose the files, a category and an optional folder and dates.
+2. Under **Kept by**, leave your own office, pick another one, or choose **Every office that manages documents**. Only that office can open the files until you release them. Press **Upload**.
+3. To revise a file, open **Versions** and add a new version. Uploading the same name on the main list makes a second document.
+4. Use **Approve version** and choose who can open it: the public, members, the board, all officers, one officer, all committees, one committee or one person.
+5. Press **Publish**. Approval and publication are two steps.
+6. **Withdraw** takes a release back.
 
-A new draft leaves the published version in place.
+Each document says in words who can open it, which office keeps it and who added it. A new draft leaves the published version in place.
+
+## Move documents to another office
+
+As administrator, acting as yourself, open **Which office keeps each document**. Documents that nobody in office can manage now come first. Select them, choose the office and press **Move**. The list shows names only. The audit log records every move.
+
+Do this when an office is retired or loses its document rights.
 
 ## Find things
 
@@ -31,7 +45,7 @@ Search by name, folder or category. **Published records checklist** shows which 
 ## Limits
 
 - 16 MiB per file.
-- The screens offer no way to hand a document to another account. Only the uploader can revise or publish it, also after they leave office.
+- One office cannot open, publish or withdraw another office's documents. Share the document when you upload it, or ask an administrator to move it.
 - Public releases show on **Public records** only while [visitor access](../first-setup.md#6-open-the-public-site) is on.
 - Member releases need an [approved home](../first-setup.md#7-add-homes-and-invite-residents).
 - Publishing a file does not open the mail, property or journal record it came from.

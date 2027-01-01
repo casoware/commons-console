@@ -12,8 +12,9 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "#/db";
-import { association, documentAccess, documentVersions } from "#/db/schema";
+import { association, documentVersions } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
+import { visibleVersion } from "#/features/documents/publications.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -145,9 +146,7 @@ async function writeEntry(
 		options.original ?? (await resolveLines(tx, permitted, input));
 	const evidence = input.evidenceVersionId;
 	const evidenceAllowed = evidence
-		? sql`exists(select 1 from ${documentVersions} join ${documentAccess}
- on ${documentVersions.documentId}=${documentAccess.documentId}
- where ${documentAccess.userId}=${actor.userId} and ${documentVersions.id}=${evidence})`
+		? sql`exists(select 1 from ${documentVersions} where ${documentVersions.id}=${evidence} and ${"sessionId" in actor ? visibleVersion(actor) : sql`false`})`
 		: sql`true`;
 
 	const {
@@ -394,7 +393,7 @@ export async function readJournal(actor: Actor) {
 					documentVersions,
 					and(
 						eq(entries.evidenceVersionId, documentVersions.id),
-						sql`exists(select from ${documentAccess} where ${documentAccess.documentId}=${documentVersions.documentId} and ${documentAccess.userId}=${actor.userId})`,
+						visibleVersion(actor),
 					),
 				)
 				.where(view)
@@ -421,11 +420,7 @@ export async function readJournal(actor: Actor) {
 					version: documentVersions.version,
 				})
 				.from(documentVersions)
-				.innerJoin(
-					documentAccess,
-					eq(documentVersions.documentId, documentAccess.documentId),
-				)
-				.where(and(view, eq(documentAccess.userId, actor.userId)))
+				.where(and(view, visibleVersion(actor)))
 				.orderBy(desc(documentVersions.createdAt));
 			return {
 				permissions,

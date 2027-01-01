@@ -1,13 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
-import { listInput, releaseInput } from "./input";
+import { keeperInput, listInput, reassignInput, releaseInput } from "./input";
 
 async function context() {
 	const { getRequestHeaders, setResponseHeader } = await import(
 		"@tanstack/react-start/server"
 	);
 	setResponseHeader("Cache-Control", "private, no-store");
-	const { documentActor, library } = await import("./request.server");
-	return { actor: await documentActor(getRequestHeaders()), library };
+	const { documentActor, explain, library } = await import("./request.server");
+	return { actor: await documentActor(getRequestHeaders()), explain, library };
 }
 export const listDocuments = createServerFn({ method: "POST" })
 	.validator(listInput)
@@ -37,15 +37,34 @@ export const exportDocuments = createServerFn({ method: "POST" })
 		} catch {}
 		throw new Error("Export unavailable");
 	});
-export const changeRelease = createServerFn({ method: "POST" })
-	.validator(releaseInput)
+export const readOptions = createServerFn({ method: "POST" }).handler(
+	async () => {
+		try {
+			const { actor, library } = await context();
+			if (actor) return await library.options(actor);
+		} catch {}
+		throw new Error("Documents unavailable");
+	},
+);
+export const listDocumentKeepers = createServerFn({ method: "POST" })
+	.validator(keeperInput)
 	.handler(async ({ data }) => {
 		try {
 			const { actor, library } = await context();
-			if (actor) {
-				await library.release(actor, data);
-				return true;
-			}
+			if (actor) return await library.keepers(actor, data);
 		} catch {}
-		return false;
+		throw new Error("Documents unavailable");
+	});
+const signedOut = { ok: false as const, message: "Sign in again." };
+export const changeRelease = createServerFn({ method: "POST" })
+	.validator(releaseInput)
+	.handler(async ({ data }) => {
+		const { actor, explain, library } = await context();
+		return actor ? explain(() => library.release(actor, data)) : signedOut;
+	});
+export const reassignDocuments = createServerFn({ method: "POST" })
+	.validator(reassignInput)
+	.handler(async ({ data }) => {
+		const { actor, explain, library } = await context();
+		return actor ? explain(() => library.reassign(actor, data)) : signedOut;
 	});

@@ -1,22 +1,27 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { bareContentType, fileDelivery } from "@formless63/file-delivery";
-import { and, eq, exists, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
+import { documents, documentVersions } from "#/db/schema";
 import {
-	documentAccess,
-	documents,
-	documentVersions,
-	session,
-} from "#/db/schema";
-import {
+	can,
 	type Actor as DocumentActor,
-	verified,
 } from "#/features/access/access.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
-import { details, type LibraryInput } from "./input";
-import { listLibrary, release, visibleVersion } from "./publications.server";
+import { details, type LibraryInput, ownerInput } from "./input";
+import {
+	canKeep,
+	documentOptions,
+	editable,
+	holdRight,
+	listKeepers,
+	listLibrary,
+	reassign,
+	release,
+	visibleVersion,
+} from "./publications.server";
 
 export type { DocumentActor };
 
@@ -76,22 +81,6 @@ export function createDocuments(
 	db: Database,
 	files = createPrivateFiles(["documents"]),
 ) {
-	// Recheck the exact session and grant in SQL even after the HTTP session
-	// check. Uploads may outlive a session or a document permission.
-	const current = (actor: DocumentActor) =>
-		db
-			.select({ id: session.id })
-			.from(session)
-			.where(and(eq(session.id, actor.sessionId), verified(actor)));
-	const visible = (actor: DocumentActor) =>
-		and(eq(documentAccess.userId, actor.userId), exists(current(actor)));
-	const writable = (actor: DocumentActor, id: string) =>
-		and(
-			visible(actor),
-			eq(documentAccess.documentId, id),
-			eq(documentAccess.canAppend, true),
-		);
-
 	function list(
 		actor: DocumentActor | null,
 		input: LibraryInput,
@@ -107,6 +96,13 @@ export function createDocuments(
 		const target = request.headers.get("X-Document-Id");
 		if (target !== null && !z.uuid().safeParse(target).success)
 			throw new DocumentError(400);
+		const owner = request.headers.get("X-Owning-Office");
+		const chosen = ownerInput.safeParse(owner);
+		if (owner !== null && (target || !chosen.success))
+			throw new DocumentError(400);
+		// Without a choice, the office that uploads a document keeps it.
+		const officeId =
+			owner !== null && chosen.success ? chosen.data : (actor.officeId ?? null);
 		let metadata: z.output<typeof details> | undefined;
 		const raw = request.headers.get("X-File-Details");
 		if (raw !== null) {
@@ -123,13 +119,22 @@ export function createDocuments(
 		if (!request.body || contentType.length > 255) throw new DocumentError(400);
 		if (Number(request.headers.get("Content-Length")) > maxBytes)
 			throw new DocumentError(413);
-		const [allowed] = target
-			? await db
-					.select({ id: documentAccess.documentId })
-					.from(documentAccess)
-					.where(writable(actor, target))
-			: await current(actor);
-		if (!allowed) throw new DocumentError(404);
+		// Refuse before reading the body. The transaction checks again, because an
+		// upload may outlive a session, a term or a grant.
+		if (target) {
+			const [allowed] = await db
+				.select({ id: documents.id })
+				.from(documents)
+				.where(and(eq(documents.id, target), editable(actor)));
+			if (!allowed) throw new DocumentError(404);
+		} else {
+			const [allowed] = await db
+				.select({ ok: sql<boolean>`${can(actor, "documents.correct")}` })
+				.from(sql`(values(1)) as scope`);
+			if (!allowed?.ok) throw new DocumentError(403);
+		}
+		if (owner !== null && officeId && !(await canKeep(db, officeId)))
+			throw new DocumentError(400);
 		const source = Readable.fromWeb(
 			request.body as Parameters<typeof Readable.fromWeb>[0],
 		);
@@ -145,35 +150,28 @@ export function createDocuments(
 				signal.throwIfAborted();
 				const id = target ?? randomUUID();
 				let version = 1;
+				const right = await holdRight(tx, actor, "documents.correct");
 				if (target) {
-					const [grant] = await tx
-						.select({ id: documentAccess.documentId })
-						.from(documentAccess)
-						.where(writable(actor, id))
-						.for("update");
-					if (!grant) throw new DocumentError(404);
 					const [updated] = await tx
 						.update(documents)
 						.set({
 							currentVersion: sql`${documents.currentVersion}+1`,
 							updatedAt: sql`clock_timestamp()`,
 						})
-						.where(eq(documents.id, id))
+						.where(and(eq(documents.id, id), editable(actor)))
 						.returning({ version: documents.currentVersion });
+					if (!right || !updated) throw new DocumentError(404);
 					version = updated.version;
 				} else {
-					const [active] = await tx
-						.select({ id: session.id })
-						.from(session)
-						.where(and(eq(session.id, actor.sessionId), exists(current(actor))))
-						.for("share");
-					if (!active) throw new DocumentError(404);
-					await tx
-						.insert(documents)
-						.values({ id, createdBy: actor.userId, currentVersion: version });
-					await tx
-						.insert(documentAccess)
-						.values({ documentId: id, userId: actor.userId, canAppend: true });
+					if (!right) throw new DocumentError(403);
+					if (owner !== null && officeId && !(await canKeep(tx, officeId)))
+						throw new DocumentError(400);
+					await tx.insert(documents).values({
+						id,
+						createdBy: actor.userId,
+						currentVersion: version,
+						officeId,
+					});
 				}
 				const versionId = randomUUID();
 				await tx.insert(documentVersions).values({
@@ -182,6 +180,7 @@ export function createDocuments(
 					documentId: id,
 					version,
 					createdBy: actor.userId,
+					officeId: actor.officeId ?? null,
 					storageKey,
 					name,
 					contentType,
@@ -262,5 +261,9 @@ export function createDocuments(
 		list,
 		handle,
 		release: (actor: DocumentActor, raw: unknown) => release(db, actor, raw),
+		options: (actor: DocumentActor) => documentOptions(db, actor),
+		keepers: (actor: DocumentActor, raw: unknown) =>
+			listKeepers(db, actor, raw),
+		reassign: (actor: DocumentActor, raw: unknown) => reassign(db, actor, raw),
 	};
 }

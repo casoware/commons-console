@@ -13,7 +13,6 @@ import { db } from "#/db";
 import {
 	association,
 	bankAccounts,
-	documentAccess,
 	documentVersions,
 	funds,
 	journalEntries,
@@ -27,6 +26,7 @@ import {
 	ownsProfile,
 	today,
 } from "#/features/properties/access.server";
+import { visibleVersion } from "../documents/publications.server";
 import { pending } from "../payments/authorization.server";
 import { balances, policy, roster } from "./context.server";
 import { undelivered } from "./delivery.server";
@@ -181,11 +181,7 @@ export async function readBilling(actor: Actor) {
 						version: documentVersions.version,
 					})
 					.from(documentVersions)
-					.innerJoin(
-						documentAccess,
-						eq(documentAccess.documentId, documentVersions.documentId),
-					)
-					.where(and(view, eq(documentAccess.userId, actor.userId))),
+					.where(and(view, visibleVersion(actor))),
 				runs: await tx
 					.select()
 					.from(assessmentRuns)

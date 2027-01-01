@@ -104,9 +104,11 @@ it("requires current grants at both ends of correspondence and hides inaccessibl
 			version: 1,
 			contentType: "application/pdf",
 		});
-		await db
-			.insert(s.documentAccess)
-			.values({ userId: createdBy, documentId: doc });
+		await db.insert(s.accessGrants).values({
+			userId: createdBy,
+			role: "administrator",
+			action: "documents.correct",
+		});
 		for (const { userId } of [a, reader])
 			await db.insert(s.accessGrants).values({
 				userId,

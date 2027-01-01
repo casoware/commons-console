@@ -75,9 +75,9 @@ Use **Properties** to invite residents. A recipient follows the setup email if n
 
 ## Document library
 
-After sign-in, open **Documents** and select one or more files up to 16 MiB each. Choose a category and optional folder, dates and reminder. Files start private. Open **Versions** to add a revision. Reusing a filename on the main list creates a separate document.
+After sign-in, open **Documents** and select one or more files up to 16 MiB each. Choose a category and optional folder, dates and reminder. Only the office under **Kept by** can open them until they are released. Uploading needs the `documents.correct` right in the office you act in. Open **Versions** to add a revision. Reusing a filename on the main list creates a separate document.
 
-A publisher with append permission can approve a version for an audience, then publish or withdraw it. A new draft leaves the previous release available. **Public records** lists effective public releases while visitor access is enabled. **Only due reminders** shows reminders for versions you can update. The checklist tracks current releases by category.
+Anyone acting in that office with `documents.publish` can approve a version for an audience, then publish or withdraw it. A successor takes over with the office. A release can name one committee or officer, or all of them. A new draft leaves the previous release available. **Public records** lists effective public releases while visitor access is enabled. **Only due reminders** shows reminders for documents you can manage. An administrator can move documents to another office under **Which office keeps each document**. The checklist tracks current releases by category.
 
 See [Document access](docs/ARCHITECTURE.md#document-access) for publishing permissions, search, previews and exports. Back up the private files and database together.
 

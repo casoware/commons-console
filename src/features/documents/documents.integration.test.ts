@@ -49,6 +49,25 @@ async function save(who: DocumentActor, data: string, documentId?: string) {
 	};
 }
 
+async function grant(
+	action: string,
+	role: string,
+	userId?: string,
+	propertyId?: string,
+) {
+	const [result] = await database
+		.insert(schema.accessGrants)
+		.values({ action, role, userId, propertyId })
+		.returning({ id: schema.accessGrants.id });
+	return result.id;
+}
+const revoke = (id: string, revokedAt: Date | null = new Date()) =>
+	database
+		.update(schema.accessGrants)
+		.set({ revokedAt })
+		.where(eq(schema.accessGrants.id, id));
+let editor: string;
+
 describe("private document access", () => {
 	beforeAll(async () => {
 		directory = await mkdtemp(join(tmpdir(), "document-test-"));
@@ -74,6 +93,7 @@ describe("private document access", () => {
 				factorVerified: true,
 			});
 		}
+		editor = await grant("documents.correct", "board", owner.userId);
 	});
 	afterAll(async () => {
 		try {
@@ -109,16 +129,12 @@ describe("private document access", () => {
 		expect(first.headers.get("Content-Type")).toBe("application/octet-stream");
 		expect(first.headers.get("Content-Disposition")).toContain("attachment");
 		expect(first.headers.get("Cache-Control")).toBe("private, no-store");
-		await database
-			.insert(schema.documentAccess)
-			.values({ userId: other.userId, documentId });
+		const publisher = await grant("documents.publish", "board", other.userId);
 		expect((await library.handle(other, download(versionId))).status).toBe(200);
 		expect(
 			(await library.handle(other, upload("read-only", documentId))).status,
 		).toBe(404);
-		await database
-			.delete(schema.documentAccess)
-			.where(eq(schema.documentAccess.userId, other.userId));
+		await revoke(publisher);
 		expect((await library.handle(other, download(versionId))).status).toBe(404);
 		const [record] = await database
 			.select()
@@ -135,33 +151,22 @@ describe("private document access", () => {
 			...storage,
 			async putObject(...args) {
 				await storage.putObject(...args);
-				await database
-					.update(schema.documentAccess)
-					.set({ canAppend: false })
-					.where(eq(schema.documentAccess.documentId, documentId));
+				await revoke(editor);
 			},
 		});
 		expect(
 			(await interrupted.handle(owner, upload("blocked", documentId))).status,
 		).toBe(404);
+		expect(
+			(await interrupted.handle(owner, upload("blocked as new"))).status,
+		).toBe(403);
 		expect(await readdir(directory)).toEqual(before);
+		await revoke(editor, null);
 		expect(
 			(await library.list(owner, { page: 0, documentId })).rows,
 		).toHaveLength(1);
 	});
 	it("requires approval and publication for each version and audience", async () => {
-		const grant = async (
-			action: string,
-			role: string,
-			userId?: string,
-			propertyId?: string,
-		) => {
-			const [result] = await database
-				.insert(schema.accessGrants)
-				.values({ action, role, userId, propertyId })
-				.returning({ id: schema.accessGrants.id });
-			return result.id;
-		};
 		await grant("documents.publish", "board", owner.userId);
 		await grant("documents.export", "board", other.userId);
 		const request = upload("sample");
@@ -264,10 +269,7 @@ describe("private document access", () => {
 		expect((await library.handle(other, download(versionId))).status).toBe(404);
 		await grant("documents.view", "owner", other.userId, propertyId);
 		expect((await library.handle(other, download(versionId))).status).toBe(200);
-		await database
-			.update(schema.accessGrants)
-			.set({ revokedAt: new Date() })
-			.where(eq(schema.accessGrants.id, grantId));
+		await revoke(grantId);
 		expect((await library.list(other, search)).total).toBe(0);
 		expect((await recordDue(database)).recorded).toBe(1);
 		expect((await recordDue(database)).recorded).toBe(0);
@@ -287,6 +289,6 @@ describe("private document access", () => {
 			.update(schema.session)
 			.set({ factorVerified: false })
 			.where(eq(schema.session.id, other.sessionId));
-		expect((await library.handle(other, upload("blocked"))).status).toBe(404);
+		expect((await library.handle(other, upload("blocked"))).status).toBe(403);
 	});
 });

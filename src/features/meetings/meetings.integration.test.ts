@@ -104,7 +104,14 @@ describe("private audiences and delivery authority", () => {
 			byteCount: 1,
 			sha256: "0".repeat(64),
 		});
-		await db.insert(s.documentAccess).values({ documentId, userId: createdBy });
+		const [files] = await db
+			.insert(s.accessGrants)
+			.values({
+				userId: createdBy,
+				role: "board",
+				action: "documents.correct",
+			})
+			.returning();
 		const meeting = {
 			action: "schedule",
 			kind: "board",
@@ -181,8 +188,9 @@ describe("private audiences and delivery authority", () => {
 		const records = await calendar(db, board);
 		expect(records[0].fileName).toBe("Controlled.pdf");
 		await db
-			.delete(s.documentAccess)
-			.where(eq(s.documentAccess.documentId, documentId));
+			.update(s.accessGrants)
+			.set({ revokedAt: new Date() })
+			.where(eq(s.accessGrants.id, files.id));
 		expect((await calendar(db, board))[0].fileName).toBeNull();
 		expect(records[0].minutes).toBe("Approved record");
 		expect(JSON.stringify(records)).not.toContain("Private reason");

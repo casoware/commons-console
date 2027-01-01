@@ -110,11 +110,10 @@ async function seed() {
 			byteCount: bytes.length,
 			contentType: "text/plain",
 		});
-	await db.insert(s.documentAccess).values({ documentId, userId: createdBy });
 	await db
 		.insert(s.accessGrants)
 		.values(
-			["account.recover", "operations.manage"].map((action) => ({
+			["account.recover", "operations.manage", "documents.correct"].map((action) => ({
 				action,
 				role: "administrator",
 				userId: createdBy,

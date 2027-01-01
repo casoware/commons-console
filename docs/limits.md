@@ -11,7 +11,7 @@ What Commons Console does not do, and the sizes it accepts.
 
 ## Accounts
 
-- A document can be revised and published only by the account that uploaded it.
+- A document is managed by one office or by every office that manages documents. There is no sharing with a chosen few.
 - There is no public sign-up. Accounts come from a command on the server or from a resident invitation.
 - Every sign-in needs a second factor. There is no "trust this device".
 - Google and Facebook sign-in are optional, have to be linked first and still need the second factor.
