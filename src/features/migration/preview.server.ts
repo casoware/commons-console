@@ -8,7 +8,6 @@ import {
 	ledgerAccounts,
 	propertyRelationships as links,
 	people,
-	postingMappings,
 	rosterPreviews as previews,
 	properties,
 	migrationRuns as runs,
@@ -841,7 +840,8 @@ export async function loadMigration(
 						code: ledgerAccounts.code,
 						name: ledgerAccounts.name,
 						kind: ledgerAccounts.kind,
-						control: sql<boolean>`exists(select 1 from ${postingMappings} where ${postingMappings.accountId}=${ledgerAccounts.id} and ${postingMappings.purpose} in ('receivables','unapplied'))`,
+						// Drizzle would leave both table names out of this selection.
+						control: sql<boolean>`exists(select 1 from posting_mapping m where m.account_id="ledger_account"."id" and m.purpose in ('receivables','unapplied'))`,
 					})
 					.from(ledgerAccounts)
 					.where(and(books, eq(ledgerAccounts.active, true)))
