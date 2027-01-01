@@ -71,7 +71,8 @@ The one public page of earlier versions becomes the home page when you update. I
 
 1. Open **Forms**. Under **Form editor** press **New form**, or **Start from a template**: contact the board, new owner registration, contact correction, electronic notice preference, closing information, property modification, complaint, service issue, reimbursement, board nomination, volunteer interest or advisory survey.
 2. Choose the audience, the fields, who it is routed to and an optional [fee](../CLOSINGS.md).
-3. Save, review and publish, as for a post.
+3. Under **Tell by email when a submission arrives**, select reviewers. Only people who may review the form are listed: the person it is routed to, or everybody who holds `forms · review` and can read the inbox. The right is checked again for each message, and the message holds no answers.
+4. Save, review and publish, as for a post.
 
 ## Work the submissions
 

@@ -8,7 +8,7 @@ Who owns each home according to the public record, since when, and how that comp
 |---|---|
 | See **Ownership** and download the list | `properties · view`, for all properties |
 | Import files | `migration · manage`, `properties · view` and `correct` |
-| Edit recorded documents, parcels and the association's own record | `properties · correct` |
+| Set the order of deeds, answer name questions, edit recorded documents, parcels and the association's own record | `properties · correct` |
 | Apply roster changes | `migration · manage`, `properties · view`, `correct` and `transfer` |
 
 Residents see nothing of this. They see the current ownership of their own home, as before.
@@ -28,14 +28,20 @@ Save each one as CSV or XLSX.
 
 1. Open **Migration**, add the file and choose its type under **From a public office**.
 2. Check the columns. If next year's file will look the same, press **Save this mapping for the next file** and give it a name.
-3. For deeds and sales, say whether the file is an index of deeds or a list of sales. An index decides the recording date and the names. A list of sales decides the closing date and the price.
+3. For deeds and sales, say whether the file is an index of deeds or a list of sales. An index decides the recording date and the names. A list of sales decides the closing date, the date on the deed and the price.
 4. Press **Rehearse batch** and read every row. Nothing is saved yet.
-5. Decide the rows that match no home: choose the home, mark association land, or leave the row out with a reason. Under **Change** you can also correct what a deed did, or say that it is the same transfer as another one.
+5. Decide the rows that match no home: choose the home, mark association land, or leave the row out with a reason. Under **Change** you can also correct what a deed did, or say that it is the same transfer as another one. If other rows are about the same parcel or document, **Apply to** repeats the choice for all of them.
 6. Enter the number of rows and apply.
 
 The parcel number finds the home first, then the address, then the lot. Import the assessment roll first, because it ties the parcel numbers to your addresses.
 
-Import the same kind of file again next year. Only what is new is added, and the rehearsal says what changed. If two offices list the same sale, it stays one transfer and keeps both files as its sources.
+Columns you choose no field for are ignored. An address whose street ending is missing or different, such as Lane for Court, still matches if only one home fits. The row says so, and you check it.
+
+A mortgage is no transfer. If the file says what a document is, mortgages are left out. If it does not and the buyer looks like a bank, the row asks.
+
+Import the same kind of file again next year. Only what is new is added, and the rehearsal says what changed. If two offices list the same sale, it stays one transfer and keeps both files as its sources. What a file states is never replaced by a blank or a guess from a later one.
+
+If you applied a deeds or sales file with a column in the wrong field, choose the file again, correct the columns and apply it once more. The new reading takes the place of the old one.
 
 ## Read the list of homes
 
@@ -47,11 +53,12 @@ Import the same kind of file again next year. Only what is new is added, and the
 | Roster differs | The assessment roll names other owners than the roster, and no deed is on file |
 | Kept as it is | Somebody compared them and kept the roster, with a reason |
 | Roster is newer | Every owner on the roster came after the newest deed on file |
-| Check spelling | A name is written differently on the roster and the deed |
+| Order of deeds unclear | Two deeds of one day could be read in either order |
+| Check names | Two names on the deeds or the roster may be one person |
 
 Filters show homes that changed this year, belong to a trust or company, get their mail elsewhere, or have nobody with an email address or phone number. **Transfers by year** counts the deeds by kind.
 
-On a home in **Properties**, **Ownership and public records** shows every transfer on file. Each date and price names the file it came from. The parcel, its assessed values, its recorded documents and its [matters](matters.md) are there too.
+On a home in **Properties**, **Ownership and public records** shows every transfer on file. **Sources** names the file each date, price, name and kind came from, and says if the kind was only suggested. The parcel, its assessed values, its recorded documents and its [matters](matters.md) are there too.
 
 ![Ownership: a table of homes with the owners of record, since when they and their household are there, the last transfer and the owners on the roster. Three homes are marked because a recorded transfer is not applied](../images/ownership.png)
 
@@ -71,9 +78,23 @@ If you have the paper but no file, open the home in **Properties** and press **T
 
 The new owner has no login and no billing contact yet. Add both on the home.
 
+A deed into a trust or between relatives often leaves an owner with a part of the home. The same is true for an owner who did not sign. Nothing is filled in for them: choose what happens.
+
+If one deed covers two homes of two neighbors, each owner is suggested only for their own home.
+
+### Two deeds of one day
+
+A builder can buy and sell a home on the same day. The deeds are put in order by who sold to whom, then by their numbers, then by the closing dates. If all of that says nothing, the home is listed under **Order of deeds and names**, and no change of owners is suggested. Put the earliest deed first with **Earlier** and **Later** and press **Save this order**. You can change the order later on the home. A new deed of the same day asks again.
+
+### One person, several spellings
+
+Capitals, punctuation, the order of the name, a missing middle initial, and two names joined with "and" make no difference. A short first name, an initial, or one different letter does: the home asks whether the two names are the same person. They count as one until you answer, and no former owner or first day is suggested. The answer holds for this home and for later files. The home lists its answers, and you can remove one there.
+
 ### Former owners and first days
 
 Older deeds often know more than the roster. Homes with the right owner are listed below the others when a deed names somebody who owned the home before, or another first day for the present owner.
+
+**Include … homes as suggested** takes these homes together and says how many it leaves. It never ends or adds a present owner. Those homes need a decision each.
 
 - **Add … as a former owner** puts the person on the roster with both dates. They get no access, bill or vote for it.
 - **Correct the first day of …** replaces the date on the roster. The day of the deed is filled in. A first day up to 120 days before a recording counts as the closing and is not listed.
@@ -93,11 +114,22 @@ Clear the checkbox of anything that is wrong. To stop a home from being listed, 
 
 ## Recorded documents and the association's own record
 
-**Recorded documents** lists what is on file at the recording office. Link each one to its copy in [Documents](documents.md), and to a home, to association land, or to the earlier document it changes or releases. The copy still opens only for its own readers.
+**Recorded documents** lists what is on file at the recording office. Link each one to its copy in [Documents](documents.md), and to a home, to association land, or to the earlier documents it changes or releases. One document can refer to several. Both sides show the link. The copy still opens only for its own readers.
 
 **Association land** shows the parcels the association owns, with the assessed value of each year.
 
+**Other names of organizations**, on the association record, lists short names and trade names, such as the association's own name on an assessment roll. Add one here, or select the checkbox when you mark a row as association land.
+
 **Association record** holds the legal name, filing number and address for legal papers. Court papers go to that address, often years after the officer who gave it has left. Press **The address is still right** after you checked it with the state. After 12 months the page asks again. The annual checklist has an item for it too.
+
+## After an update from an earlier version
+
+Suggestions are worked out again each time you open the page, so nothing has to be imported again for most homes. Look through **Roster changes** once:
+
+1. Set the order of deeds and answer the name questions at the top.
+2. Mark a mortgage that was imported as a sale as **Not a transfer**, under **Sources** on the home.
+3. If a list of sales was applied with the date of the deed as its recording date, read it again with **Deed date**.
+4. A roster change that was already applied stays. Undo its batch under **Migration**, or correct the home.
 
 ## Limits
 

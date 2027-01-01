@@ -8,7 +8,7 @@ The order that works: homes and people, the chart of accounts, open charges and 
 
 Add the exports as the earlier system wrote them. Tables are UTF-8 CSV or XLSX. Everything else, such as PDF statements, is kept as a supporting file. Give files that belong together the same source, and add supporting files with the export that names them. The private store records a SHA-256 digest. Adding identical content of the same kind returns the same record.
 
-A table can contain up to 5,000 rows and 64 columns per sheet, 4,096 characters per cell, and 4 MiB of input. Workbooks support up to 32 sheets, 200,000 cells, 384 archive entries and 16 MiB expanded. Supporting files can be up to 16 MiB. Split larger exports into labeled parts and compare the parts with the source.
+A table can contain up to 5,000 rows and 512 columns per sheet, 4,096 characters per cell, and 4 MiB of input. Workbooks support up to 32 sheets, 200,000 cells, 384 archive entries and 16 MiB expanded. Supporting files can be up to 16 MiB. Columns without a field are ignored. A file over a limit is refused with the reason. Split larger exports into labeled parts and compare the parts with the source.
 
 ## Choose the columns
 
@@ -104,21 +104,29 @@ Files from an assessor, a recording office or a state register go through the sa
 | Type | One row is | Needed fields |
 | --- | --- | --- |
 | Assessment roll | One parcel in one year | Parcel number, owner, roll year |
-| Deeds and sales | One deed or sale | Buyer, a recording or closing date, and a parcel number, address or lot |
+| Deeds and sales | One deed or sale | Buyer, a recording, closing or deed date, and a parcel number, address or lot |
 | Recorded documents | One document, or one name on it | Document type, recording date |
 | State filings | One filing | Filing date, type |
 
-**Homes.** The parcel number decides, then the street address, then the lot. An assessment roll ties a parcel number to the home whose address it gives. A row that matches no home blocks the batch until somebody chooses the home, marks association land or leaves the row out. **Leave out every row that matches no home** does this for a file that covers a wider area, and the rehearsal counts those rows.
+**Homes.** The parcel number decides, then the street address, then the lot. An assessment roll ties a parcel number to the home whose address it gives. A row that matches no home blocks the batch until somebody chooses the home, marks association land or leaves the row out. **Leave out every row that matches no home** does this for a file that covers a wider area, and the rehearsal counts those rows. An address that differs only in the ending of the street matches if exactly one home fits, with a note to check it. A choice for one row can be applied to every row of the same parcel or document.
 
-**One transfer, several sources.** Two rows are the same transfer if they give the same reference, whether a file calls it an instrument number or a book and page. Without a shared reference they need the same home, a buyer in common and close dates: the same date within 7 days, or a recording up to 120 days after the closing. If the references differ but everything else agrees, the row needs a decision. Every source row is kept with its file and row number. An index of deeds decides the recording date and the names, and a list of sales the closing date, contract date and price.
+**One transfer, several sources.** Two rows are the same transfer if they give the same reference, whether a file calls it an instrument number or a book and page. Without a shared reference they need the same home, a buyer in common and close dates: the same date within 7 days, or a recording up to 120 days after the closing. If the references differ but everything else agrees, the row needs a decision. Every source row is kept with its file and row number. An index of deeds decides the recording date and the names, and a list of sales the closing date, deed date, contract date and price. The four dates are separate fields, each with its source. A kind that a person chose comes first, then one that a file states, then a suggestion. A blank never replaces a value.
+
+**Order.** Transfers are ordered by date. On one day the order a person set comes first, then the chain from seller to buyer, a correction after the deed it corrects, instrument numbers or book and page, and closing dates. If the order is still open and matters, the home gets no suggestion until somebody with `properties.correct` sets it. The audit trail keeps that.
+
+**Names.** Names are compared without capitals, punctuation, order and middle initials. Names that are close but not equal become a question, and the answer is kept for the home. Another name of an organization holds for every home.
 
 **The next file.** A row that says nothing new is counted as already recorded. A row that differs is added as a newer source, and the rehearsal names the fields that changed. A new roll also says which owners and values changed since the earlier year. The register of recorded documents keeps its own values and points out the differences.
 
-**What a deed did** is suggested from the words in the file, the names and the price: a sale, into a trust, between relatives or co-owners, a correction, or another transfer. Change it for a row in the rehearsal, or later on the home.
+**What a deed did** is suggested from the words in the file, the names and the price: a sale, into a trust, between relatives or co-owners, a correction, or another transfer. A mortgage or another paper that conveys nothing is left out. A row whose buyer looks like a lender needs a decision if the file does not say what the document is. Change it for a row in the rehearsal, or later on the home.
 
 **Saved mappings** keep the columns by heading, the date order and the type of list under a name you choose. Loading one on a file without one of its headings asks for that field again.
 
 **Roster changes** are their own batch, applied from **Ownership**. They need `properties.correct` and `properties.transfer` too. Each ended or new relationship keeps the deed behind it. Ending an ownership does what a completed sale does: access to that home, billing contacts and automatic payments end. The same batch can add former owners whom an older deed names, as ownership that has already ended, and correct the first day of a present owner. Neither touches access, bills or votes. Undoing the batch restores the relationships, first days and billing contacts, but not sign-in access or automatic payments.
+
+**Together.** Many homes can be included at once only if their changes add former owners or correct first days. The server refuses anything else in that form: a present owner who ends or starts, a home with an open order or an open question about a name.
+
+**Reading a sheet again.** A public record sheet that is already applied can be applied once more with other columns. Its rows replace what the same rows said before.
 
 **One deed typed in** on a home becomes a file with one row and follows the same steps.
 

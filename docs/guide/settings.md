@@ -6,7 +6,7 @@ Only an administrator can open **Settings**. [First setup](../first-setup.md#4-e
 
 A new installation is a preview: it sends mail only to addresses you allow. You can load the real roster, try billing and announcements and let the board look around, and no owner hears about it.
 
-Everything the app sends is covered: invitations, sign-in links and codes, invoices, receipts, reminders, announcements, form receipts and messages from the shared mailboxes. Scheduled mail keeps running too, so you can see what it would send.
+Everything the app sends is covered: invitations, sign-in links and codes, invoices, receipts, reminders, announcements, form receipts, notices to form reviewers and messages from the shared mailboxes. Scheduled mail keeps running too, so you can see what it would send.
 
 Under **Preview: mail is limited**:
 
@@ -15,13 +15,21 @@ Under **Preview: mail is limited**:
 | Send mail only to the addresses allowed below | On for a new installation |
 | Allowed addresses | One complete address per line |
 | Allowed domains | For example `example.org`. Allows every address that ends in exactly `@example.org`, not its subdomains. Do not enter the domain of a public mail service. |
-| Also allow everyone who currently holds an office | Follows the appointments in **Offices and access** |
+| Also allow everyone who currently holds an office | Follows the appointments in **Offices and access**. Never allows a [shared address](#shared-addresses) |
 
 Administrators always receive mail. Otherwise nobody could sign in to change these settings.
 
 Until an administrator has confirmed the current state, every page asks administrators whether it is right. This happens once on a new installation and once after the upgrade that added the question. Press the button to keep the state, or change it here.
 
 The settings show how many of the addresses on file the list allows. Check this number before you let others in.
+
+## Shared addresses
+
+List every address that more than one person reads, such as a group or a role mailbox, under **Shared addresses**. Whoever reads an address can sign in to its account.
+
+- **Accounts** marks every account with such an address.
+- An invitation or a new address for an account asks for a confirmation first.
+- **Also allow everyone who currently holds an office** leaves these addresses out. To allow one, add it to **Allowed addresses**.
 
 ## What happens to other messages
 
@@ -52,7 +60,7 @@ From then on new mail goes to everyone. Held messages are not sent by themselves
 
 Administrators see everybody who can sign in under **Accounts**: the address, the person on the roster, offices, access and matters, the last sign-in, the ways to sign in and the open sessions.
 
-Choose **Address to check** to find accounts whose address several people may read: a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
+Choose **Address to check** to find accounts whose address several people may read: a [shared address](#shared-addresses), a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
 
 | To | Press |
 |---|---|
