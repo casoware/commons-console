@@ -56,7 +56,11 @@ export function Notices({
 									{row.body.split("\n\nOpen it: ")[0]}
 								</span>
 							</span>
-							<time className={minor} title={stamp(row.createdAt)}>
+							<time
+								className={minor}
+								title={stamp(row.createdAt)}
+								suppressHydrationWarning
+							>
 								{age(row.createdAt)}
 							</time>
 						</button>

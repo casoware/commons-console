@@ -28,7 +28,10 @@ export const states = {
 } as const;
 export const stateHint =
 	"Pending waits for the other side. A new message opens it again.";
-/** How long ago, short enough for a list. */
+/**
+ * How long ago, short enough for a list. The minute can change between the
+ * server and the browser, so its element suppresses the hydration warning.
+ */
 export function age(time: string | Date) {
 	const minutes = Math.max(0, (Date.now() - new Date(time).getTime()) / 60000);
 	if (minutes < 1) return "now";

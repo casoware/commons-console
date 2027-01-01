@@ -58,6 +58,7 @@ function Conversations({
 								<time
 									className={`${minor} shrink-0`}
 									title={stamp(row.lastMessageAt)}
+									suppressHydrationWarning
 								>
 									{age(row.lastMessageAt)}
 								</time>

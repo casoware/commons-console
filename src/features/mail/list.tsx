@@ -203,6 +203,7 @@ export function ConversationList({
 								<time
 									className={`${minor} shrink-0`}
 									title={stamp(t.lastMessageAt)}
+									suppressHydrationWarning
 								>
 									{age(t.lastMessageAt)}
 								</time>
