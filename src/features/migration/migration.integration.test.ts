@@ -76,8 +76,8 @@ it("scopes immutable sources, rejects unresolved totals and never changes the ro
 			(await loadMigration(db, a, { source: supporting }, files)).sheets,
 		).toEqual([]);
 		const info = await loadMigration(db, a, { source }, files);
-		expect(info.sheets[0].header).toBe(1);
-		expect(info.sheets[0].mapping.person).toBe(0);
+		expect(info.sheets[0].suggested.roster.header).toBe(1);
+		expect(info.sheets[0].suggested.roster.mapping.person).toBe(0);
 		const map: Edit = {
 			kind: "map",
 			id: source,
@@ -85,7 +85,14 @@ it("scopes immutable sources, rejects unresolved totals and never changes the ro
 				sheet: 0,
 				header: 1,
 				end: 6,
-				mapping: { person: 0, name: 1, street: 2, lot: 3, amount: 4 },
+				mapping: {
+					person: 0,
+					name: 1,
+					street: 2,
+					lot: 3,
+					amount: 4,
+					starts: { parts: [], join: " ", otherwise: "2023-01-01" },
+				},
 			},
 		};
 		const save = (change: Edit) =>
@@ -101,7 +108,7 @@ it("scopes immutable sources, rejects unresolved totals and never changes the ro
 		const original = await read();
 		expect(original.rows[0].name).toBe("First Person");
 		expect(original.rows[0].coOwner).toBe(true);
-		expect(original.rows[1].issues).toContain("Repeated owner on lot");
+		expect(original.rows[1].issues).toContain("Repeated person on lot");
 		expect(original.rows[3].issues).toContain("Address matches another lot");
 		await expect(
 			save({
@@ -140,6 +147,7 @@ it("scopes immutable sources, rejects unresolved totals and never changes the ro
 			records: 4,
 			people: 3,
 			lots: 2,
+			unowned: 0,
 			skipped: 1,
 			amount: "1014",
 		});

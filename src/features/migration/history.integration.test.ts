@@ -14,7 +14,7 @@ import { allocateReceipt } from "../billing/settlement.server";
 import { changeCustody, download } from "../custody/custody.server";
 import { hash, sourceStore } from "./files.server";
 import { archiveData, migrateHistory } from "./history.server";
-import { columns, type Options } from "./history-model";
+import type { Options } from "./history-model";
 import { loadMigration, updateMigration } from "./preview.server";
 
 for (const strategy of ["opening", "full"] as const)
@@ -92,7 +92,13 @@ for (const strategy of ["opening", "full"] as const)
 						header: 0,
 						sheet: 0,
 						end: 2,
-						mapping: { person: 0, name: 1, street: 2, lot: 3 },
+						mapping: {
+							person: 0,
+							name: 1,
+							street: 2,
+							lot: 3,
+							starts: { parts: [], join: " ", otherwise: "2023-01-01" },
+						},
 					},
 				},
 				files,
@@ -117,22 +123,17 @@ for (const strategy of ["opening", "full"] as const)
 			const cutover = "2024-03-01",
 				common = { strategy, cutover, agreement: "Approved worksheet" };
 			const owners: Options = {
-				...common,
+				agreement: common.agreement,
 				sourceId: source,
-				plan: {
-					type: "roster",
-					kind: "individual",
-					previewId,
-					effective: "2023-01-01",
-				},
+				plan: { type: "roster", previewId },
 			};
 			const preview = (options: Options) =>
-				migrateHistory(db, a, { kind: "preview", options }, files, books);
+				migrateHistory(db, a, { kind: "rehearse", options }, files, books);
 			async function confirm(options: Options) {
 				const result = await preview(options);
 				if (!result) throw new Error();
 				expect(result.blockers).toEqual([]);
-				const { rows, attachments, debits } = result.totals;
+				const { rows, attachments, debits, archived = "0" } = result.totals;
 				return {
 					kind: "apply" as const,
 					options,
@@ -140,6 +141,7 @@ for (const strategy of ["opening", "full"] as const)
 						snapshot: result.snapshot,
 						rows,
 						attachments,
+						archived,
 						debits,
 					},
 				};
@@ -194,8 +196,23 @@ for (const strategy of ["opening", "full"] as const)
 			const evidence = "evidence";
 			const attachment = await stage("reference", evidence);
 			const opening = strategy === "opening";
+			const headings = [
+				"category",
+				"id",
+				"date",
+				"label",
+				"details",
+				"lot",
+				"person",
+				"fund",
+				"debit",
+				"credit",
+				"cents",
+				"due",
+				"attachment",
+			];
 			const sheet = [
-				columns,
+				headings,
 				[
 					"invoice",
 					"I",
@@ -287,7 +304,7 @@ for (const strategy of ["opening", "full"] as const)
 					type: "records",
 					sheet: 0,
 					header: 0,
-					mapping: Object.fromEntries(columns.map((k, i) => [k, i])),
+					mapping: Object.fromEntries(headings.map((k, i) => [k, i])),
 				},
 			};
 			const bad = {
@@ -325,9 +342,11 @@ for (const strategy of ["opening", "full"] as const)
 			const result = await apply(action);
 			expect(await apply(action)).toEqual(result);
 			expect((await preview(bad))?.blockers.join(" ")).toContain("already");
-			await expect(
-				preview({ ...bad, strategy: opening ? "full" : "opening" }),
-			).rejects.toThrow("strategy");
+			expect(
+				(
+					await preview({ ...bad, strategy: opening ? "full" : "opening" })
+				)?.blockers.join(" "),
+			).toContain("another cutover or strategy");
 			const lines = await db.select().from(schema.journalLines);
 			for (const side of ["debit", "credit"])
 				expect(

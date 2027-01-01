@@ -4,7 +4,7 @@ import {
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { edit } from "./input";
+import { edit, trial } from "./input";
 export const migrationData = createServerFn({ method: "POST" })
 	.validator(
 		z.strictObject({
@@ -23,6 +23,13 @@ export const editPreview = createServerFn({ method: "POST" })
 		setResponseHeader("Cache-Control", "private, no-store");
 		const { save } = await import("./request.server");
 		return save(getRequestHeaders(), data);
+	});
+export const checkMapping = createServerFn({ method: "POST" })
+	.validator(trial)
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "private, no-store");
+		const { probe } = await import("./request.server");
+		return probe(getRequestHeaders(), data);
 	});
 
 import { historyAction } from "./history-model";

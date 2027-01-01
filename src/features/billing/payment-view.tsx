@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { formatAmount } from "#/features/accounting/journal";
-import { input, primary } from "#/features/accounting/style";
+import { button, input, primary } from "#/features/accounting/style";
 import {
 	Account,
 	amount,
@@ -336,6 +336,7 @@ export function Payments({ books, save, deliver }: Screen) {
 					</button>
 				</form>
 			)}
+			<Imported books={books} />
 			{books.receipts.map((row) => (
 				<article key={row.id} className={card}>
 					<h2 className="font-semibold">
@@ -397,6 +398,83 @@ export function Payments({ books, save, deliver }: Screen) {
 				</article>
 			))}
 		</>
+	);
+}
+
+// Payments the association took before it moved here.
+function Imported({ books }: { books: Books }) {
+	const [home, setHome] = useState("");
+	const [count, setCount] = useState(50);
+	const rows = books.imported.filter(
+		(row) => !home || (row.propertyId ?? "none") === home,
+	);
+	if (!books.imported.length) return null;
+	const street = new Map(
+		books.homes.map((row) => [row.propertyId, row.property]),
+	);
+	const homes = new Map(
+		books.imported.map((row) => [
+			row.propertyId ?? "none",
+			(row.propertyId && street.get(row.propertyId)) ||
+				(row.lot ? `Lot ${row.lot}` : "No matching property"),
+		]),
+	);
+	return (
+		<details className={card}>
+			<summary className="cursor-pointer font-semibold">
+				Imported payment history · {books.imported.length}
+			</summary>
+			<div className="mt-3 space-y-3">
+				<label className="block">
+					Property
+					<select
+						className={input}
+						value={home}
+						onChange={(event) => {
+							setHome(event.target.value);
+							setCount(50);
+						}}
+					>
+						<option value="">All properties</option>
+						{[...homes]
+							.sort((a, b) => a[1].localeCompare(b[1]))
+							.map(([id, label]) => (
+								<option key={id} value={id}>
+									{label}
+								</option>
+							))}
+					</select>
+				</label>
+				<p className="tabular-nums">
+					{rows.length} payments ·{" "}
+					{formatAmount(total(rows.map((row) => row.amount ?? 0)))}
+				</p>
+				<ul className="divide-y">
+					{rows.slice(0, count).map((row) => (
+						<li key={row.id} className="py-2">
+							<span className="tabular-nums">
+								{row.date} · {formatAmount(row.amount ?? 0)}
+							</span>{" "}
+							· {homes.get(row.propertyId ?? "none")} · {row.label} ·{" "}
+							{row.reference}
+							{row.details && ` · ${row.details}`}{" "}
+							<span className="rounded-md border px-1.5 py-0.5 text-xs">
+								Imported
+							</span>
+						</li>
+					))}
+				</ul>
+				{rows.length > count && (
+					<button
+						type="button"
+						className={button}
+						onClick={() => setCount(count + 50)}
+					>
+						Show more
+					</button>
+				)}
+			</div>
+		</details>
 	);
 }
 

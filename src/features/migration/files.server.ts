@@ -16,7 +16,7 @@ import {
 import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { type Actor, can } from "../access/access-sql.server";
-import { intake, maxColumns, maxRows, maxSource } from "./input";
+import { type From, intake, maxColumns, maxRows, maxSource } from "./input";
 
 export type Database = typeof db;
 export class MigrationError extends Error {}
@@ -40,12 +40,13 @@ export function audit(
 	subject: string,
 	id: string,
 	action: string,
+	metadata: Record<string, number> = {},
 ) {
 	return appendAuditEvent(tx, {
 		actor: createAuditActor("user", actor.userId),
 		subject: createAuditSubject(subject, id),
 		action: `migration.${action}`,
-		metadata: { officeId: actor.officeId ?? null },
+		metadata: { officeId: actor.officeId ?? null, ...metadata },
 	});
 }
 export function sourceStore(root?: string) {
@@ -245,28 +246,192 @@ export async function grids(kind: "csv" | "xlsx" | "reference", bytes: Buffer) {
 	}));
 }
 
-const guesses: Record<string, string[]> = {
-	lot: ["Lot", "Lot ID", "Property ID", "Property", "Parcel", "Unit"],
-	street: ["Address", "Street address", "Property address", "Street"],
-	name: ["Owner", "Name", "Full name", "Owner name"],
-	email: ["Email", "Email address"],
-	person: ["Person ID", "Owner ID", "Member ID"],
-	source: ["ID", "Source ID", "Row ID"],
-	phone: ["Phone", "Telephone"],
-	mailing: ["Mailing address"],
-	starts: ["Effective date", "Ownership start"],
-	amount: ["Balance", "Amount", "Total"],
+// Headings are matched left to right, each to the first field that lists it, so
+// the exact names of a field come before the words it shares with another.
+type Guess = Record<string, (string | RegExp)[]>;
+const street = [
+	"Street address",
+	"Property address",
+	"Address",
+	"Address 1",
+	"Address line 1",
+	"Street",
+	"Street 1",
+	"Home address",
+	"Site address",
+	"Service address",
+];
+const household = ["Household", "Household title", "Household name", "Home"];
+const lot = [
+	"Lot",
+	"Lot ID",
+	"Property ID",
+	"Property",
+	"Parcel",
+	"Unit",
+	/^(?:lot|unit|parcel)(?: ?#| no\.?| number)$/,
+];
+const person = ["Person ID", "Owner ID", "Member ID", "Resident ID", "Person"];
+const email = ["Email", "Email address", "E-mail", "Primary email", "Email 1"];
+const guesses: Record<"roster" | "records" | "accounts", Guess> = {
+	roster: {
+		lot,
+		street,
+		name: [
+			"Owner",
+			"Name",
+			"Full name",
+			"Owner name",
+			"Owner 1",
+			"Member",
+			"Member name",
+			"Resident name",
+			"Contact name",
+		],
+		first: ["First name", "First", "Given name", "Owner first name"],
+		last: ["Last name", "Last", "Surname", "Family name", "Owner last name"],
+		email,
+		person,
+		source: ["ID", "Source ID", "Row ID"],
+		phone: [
+			"Phone",
+			"Telephone",
+			"Phone number",
+			"Phone 1",
+			"Mobile",
+			"Cell",
+			"Mobile phone",
+			"Cell phone",
+		],
+		mailing: ["Mailing address", "Billing address", "Mail to"],
+		starts: [
+			"Effective date",
+			"Ownership start",
+			"Owner since",
+			"Start date",
+			"Closing date",
+			"Purchase date",
+			"Move-in date",
+		],
+		kind: ["Party type", "Owner type", "Entity type"],
+		relation: [
+			"Relationship",
+			"Role",
+			"Occupancy",
+			"Resident type",
+			"Member type",
+			"Household role",
+		],
+		preference: ["Contact preference", "Preferred method", "Delivery method"],
+		amount: ["Balance", "Amount", "Total"],
+		household,
+	},
+	records: {
+		category: ["Category", "Record type"],
+		due: ["Due", "Due date", "Due on", "Payment due"],
+		date: [
+			"Date",
+			"Invoice date",
+			"Issue date",
+			"Issued on",
+			"Payment date",
+			"Paid on",
+			"Date paid",
+			"Transaction date",
+			"Timestamp",
+		],
+		cents: ["Cents"],
+		id: [
+			"ID",
+			"Record ID",
+			"#",
+			"Identifier",
+			/^(?:invoice|receipt|transaction|payment|reference)(?: ?#| id| no\.?| number)?$/,
+		],
+		amount: [
+			"Open balance",
+			"Balance due",
+			"Amount owed",
+			"Amount due",
+			"Owed",
+			"Outstanding",
+			"Balance",
+			"Amount",
+			"Amount paid",
+			"Total",
+		],
+		label: [
+			"Label",
+			"Description",
+			"Due type",
+			"Charge",
+			"Item",
+			"Memo",
+			"Subject",
+		],
+		details: ["Details", "Notes", "Comments"],
+		lot,
+		street,
+		payer: ["Payer", "Payer name", "Paid by", "Owner", "Name", "Member"],
+		person,
+		charge: ["Charge type"],
+		late: ["Late fees", "Late fee"],
+		legal: ["Legal cost", "Legal fees"],
+		fund: ["Fund", "Fund code"],
+		debit: ["Debit"],
+		credit: ["Credit"],
+		offset: ["Offset", "Offset account"],
+		attachment: ["Attachment", "File", "File name", "Attachments"],
+		household,
+	},
+	accounts: {
+		code: [
+			"Code",
+			"Account code",
+			"Account number",
+			"Account no",
+			"Account #",
+			"Number",
+			"GL code",
+		],
+		name: ["Account name", "Name", "Account", "Full name"],
+		kind: ["Account type", "Type", "Category", "Classification"],
+		parent: ["Parent account", "Parent", "Parent account name"],
+	},
 };
-export function suggested(data: string[][]) {
+export function suggested(data: string[][], use: keyof typeof guesses) {
 	const table = findHeader(
 		data,
 		Object.fromEntries(
-			Object.entries(guesses).map(([key, names]) => [key, column(names)]),
+			Object.entries(guesses[use]).map(([key, names]) => [key, column(names)]),
 		),
 		{ scanRows: 50, minColumns: 1 },
 	);
-	return {
-		header: table?.row ?? 0,
-		mapping: Object.fromEntries(table?.positions ?? []),
-	};
+	const { first, last, household, ...found } = Object.fromEntries(
+		table?.positions ?? [],
+	) as Record<string, number>;
+	const mapping: Record<string, From> = found;
+	if (mapping.name === undefined && last !== undefined)
+		mapping.name = {
+			parts: [first, last].flatMap((column) =>
+				column === undefined ? [] : [{ column }],
+			),
+			join: " ",
+		};
+	if (mapping.street === undefined && household !== undefined)
+		mapping.street = household;
+	return { header: table?.row ?? 0, mapping };
 }
+// Values to the right of the last heading usually mean that every heading is
+// one column off, so the operator must see it before trusting the columns.
+// Counted for each row that may be the header.
+export function overflow(data: string[][]) {
+	const ends = data.map((row) =>
+		row.reduce((last, cell, i) => (cell.trim() ? i : last), -1),
+	);
+	return ends
+		.slice(0, 50)
+		.map((end, header) => ends.slice(header + 1).filter((e) => e > end).length);
+}
+export const widest = (data: string[][]) =>
+	data.reduce((width, row) => Math.max(width, row.length), 0);
