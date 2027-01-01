@@ -193,7 +193,7 @@ export const presetEdit = z.discriminatedUnion("action", [
 ]);
 export type PresetEdit = z.infer<typeof presetEdit>;
 // The saved mapping for the headings of this file, and the fields it lost.
-export function fit(saved: Preset, headings: readonly string[]) {
+export function matchHeadings(saved: Preset, headings: readonly string[]) {
 	const plain = (text: string) =>
 		text
 			.toLowerCase()

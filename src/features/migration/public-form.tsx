@@ -27,7 +27,7 @@ import {
 import type { DateOrder } from "./input";
 import { keepPreset } from "./migration.functions";
 import {
-	fit,
+	matchHeadings,
 	type PublicColumn,
 	type PublicMapping,
 	type PublicUse,
@@ -135,7 +135,10 @@ export function PublicForm({
 	}
 	const load = (preset: (typeof presets)[number]) => {
 		edit();
-		const { mapping, lost } = fit(preset.preset, sheets[sheet].sample[header]);
+		const { mapping, lost } = matchHeadings(
+			preset.preset,
+			sheets[sheet].sample[header],
+		);
 		setTable({
 			...table,
 			mapping,

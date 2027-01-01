@@ -10,7 +10,7 @@ import {
 import { MigrationError } from "./files.server";
 import { type Options, options } from "./history-model";
 import { editPreset, listPresets } from "./presets.server";
-import { fit, type PublicPlan, type RowChoice } from "./public-model";
+import { matchHeadings, type PublicPlan, type RowChoice } from "./public-model";
 import { association } from "./testing";
 
 const roster = `Lot,Address,Owner,Start,Kind
@@ -614,7 +614,9 @@ it("keeps named mappings that follow their columns", () =>
 		const [kept, ...rest] = await listPresets(db, a);
 		expect(rest).toEqual([]);
 		expect(kept).toMatchObject({ name: "yearly roll", use: "parcels" });
-		expect(fit(kept.preset, ["YEAR", "Owner", "owner:", "Notes"])).toEqual({
+		expect(
+			matchHeadings(kept.preset, ["YEAR", "Owner", "owner:", "Notes"]),
+		).toEqual({
 			mapping: { taxOwner: 1, taxOwner2: 2, year: 0 },
 			lost: ["parcel"],
 		});
