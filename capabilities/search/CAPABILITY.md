@@ -1,10 +1,10 @@
 # Search capability
 
-Status: done; optional (`defaultInstalled: false`). The root reference integration searches Projects; clean consumers choose their own domain.
+Status: done; optional (`defaultInstalled: false`). The sample Projects domain in `fixtures/projects` searches its own records; clean consumers choose their own domain.
 
 ## Requirements and boundaries
 
-Requires: no reusable capability. Baseline PostgreSQL 18 and Drizzle. Official TanStack add-on `dependsOn: ["drizzle"]` with PostgreSQL selected. External requirements: PostgreSQL only. Optional integrations: Jobs for future bulk reindex work, Object Storage for future content indexing, Organizations for future tenant predicates. None is installed/imported by Search. No additional environment variable, runtime process, queue, readiness check, package, extension or service in the reference application. DATABASE_URL remains baseline configuration.
+Requires: no reusable capability. Baseline PostgreSQL 18 and Drizzle. Official TanStack add-on `dependsOn: ["drizzle"]` with PostgreSQL selected. External requirements: PostgreSQL only. Optional integrations: Jobs for future bulk reindex work. It is not installed/imported by Search. No additional environment variable, runtime process, queue, readiness check, package, extension or service in the reference application. DATABASE_URL remains baseline configuration.
 
 Application domains own searchable rows, authorization and typed equality filters. Search owns query validation, explicit PostgreSQL FTS/schema expressions, rank/cursor/page helpers and safe errors. It never owns a universal `search_documents` table or offers a public arbitrary-table/column search endpoint. SQL helpers receive trusted application columns/predicates; client input never chooses SQL, identifiers, expressions or filters. There is no tenancy/RBAC schema. No external indexer, pg_trgm, semantic/vector search, embeddings, OCR, crawling, extraction, snippets or HTML highlighting.
 

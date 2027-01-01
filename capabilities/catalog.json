@@ -89,18 +89,6 @@
         "summary": "Evaluate for local-first collections and synchronized client data; do not install it without a concrete need."
       },
       {
-        "id": "tanstack-ai",
-        "displayName": "TanStack AI",
-        "status": "deferred",
-        "summary": "Evaluated 0.63.0 for AI v1; selected stable OpenAI-compatible SDK boundary. Re-evaluate for future needs without making it baseline."
-      },
-      {
-        "id": "tanstack-hotkeys",
-        "displayName": "TanStack Hotkeys",
-        "status": "evaluate",
-        "summary": "Evaluate for the Command System when its API and accessibility fit are proven."
-      },
-      {
         "id": "tanstack-pacer",
         "displayName": "TanStack Pacer",
         "status": "evaluate",
@@ -117,12 +105,6 @@
         "displayName": "TanStack Charts",
         "status": "evaluate",
         "summary": "Evaluate for the Charts capability when stable and appropriate."
-      },
-      {
-        "id": "tanstack-markdown-highlight",
-        "displayName": "TanStack Markdown / Highlight",
-        "status": "evaluate",
-        "summary": "Evaluate for Markdown and code content rendering."
       },
       {
         "id": "tanstack-intent",

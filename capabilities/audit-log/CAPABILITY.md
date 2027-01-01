@@ -1,10 +1,10 @@
 # Audit Log capability
 
-Status: done; optional (`defaultInstalled: false`). The reference application proves Projects writes.
+Status: done; optional (`defaultInstalled: false`). The sample Projects domain in `fixtures/projects` proves coupled writes.
 
 ## Requirements and boundaries
 
-**Requires:** No reusable capability. Baseline PostgreSQL and configured Drizzle. Authentication is a baseline integration for application actor mapping, not a prerequisite for the primitive. Official TanStack CLI dependency: `dependsOn: ["drizzle"]`; choose PostgreSQL. API Platform, Organizations, Jobs, Invoice Ninja, Stripe and Medusa are optional consumers/integrations. No Webhooks, Observability, Authorization or other capability imports in reusable source. No conflicts declared.
+**Requires:** No reusable capability. Baseline PostgreSQL and configured Drizzle. Authentication is a baseline integration for application actor mapping, not a prerequisite for the primitive. Official TanStack CLI dependency: `dependsOn: ["drizzle"]`; choose PostgreSQL. Jobs and Stripe are optional consumers/integrations. No Webhooks, Observability, Authorization or other capability imports in reusable source. No conflicts declared.
 
 This is an application audit primitive recording who/what acted, namespaced action, generic subject, time, optional outcome/correlation and small safe context. It supplies no application/debug logs, SIEM, analytics, telemetry, feed UI, compliance certification, cryptographic ledger, tenancy or authorization. Keep Pino/OTel separate.
 
@@ -51,7 +51,7 @@ Only a plain JSON object is accepted at the root. Values: null, boolean, finite 
 
 Recursive key rejection normalizes case and punctuation, then rejects names containing `password`, `passwd`, `pwd`, `secret`, `token`, `authorization`, `cookie`, `apikey`, or `credential` (including accessToken, refreshToken and clientSecret). Raw container keys request/session/body/header/headers are also rejected after normalization. This rejects rather than silently redacting. It cannot detect a secret or PII hidden under an innocuous key: applications must explicitly choose safe values. No body/header/session/job/API payload copying. No automatic metadata/row logging. AuditLogError carries only a safe code/message; HTTP consumers must keep their safe error envelope and never forward raw SQL errors.
 
-Prefer stable IDs over names/email/address; identifiers may themselves be personal data. Application owners choose lawful capture, access control to query results, retention, privacy/erasure, backup and administrator policies. No automatic PII capture or v1 purge schedule. Organizations scoping is intentionally deferred to that capability's future policy/schema/index migration; Audit Log itself does not enforce tenancy or access rights.
+Prefer stable IDs over names/email/address; identifiers may themselves be personal data. Application owners choose lawful capture, access control to query results, retention, privacy/erasure, backup and administrator policies. No automatic PII capture or v1 purge schedule. Audit Log itself does not enforce tenancy or access rights.
 
 ## Query contract
 
@@ -61,7 +61,7 @@ Filters: actor type/id, subject type/id, action, outcome, inclusive from / exclu
 
 ## Reference integrations
 
-Projects create/update/delete use the same transaction as the audit insert, enforce existing owner predicates, and use `user + stable user ID`. Context is static source/field names, never field values. Reads are not audited. Root API Platform POST maps its verified `keyId` to `machine`, while project ownership still uses principal.userId; no raw credential or principal/session dump. This wiring belongs to the application; standalone Audit Log requires no API Platform. API Platform's independent distributable is unchanged.
+The sample Projects create/update/delete in `fixtures/projects` use the same transaction as the audit insert, enforce existing owner predicates, and use `user + stable user ID`. Context is static source/field names, never field values. Reads are not audited. A machine principal maps its verified key ID to `machine`, without a raw credential or principal/session dump. This wiring belongs to the application.
 
 Jobs handlers may pass `createAuditActor('job', stableJobId)` or `system` and their own transaction. Audit Log never enqueues work. Applications may explicitly supply a validated safe requestId from their context; v1 root does not automatically import Observability or capture trace/span IDs.
 
@@ -81,4 +81,4 @@ Remove `audit-log` from reference enablement when removing root integration. Aut
 
 ## Verification and guidance
 
-`bun run add-ons:test audit-log`, `bun test src/integrations/audit-log src/features/projects/audit.integration.test.ts`, `bun run audit-log:smoke`, governance, root check/E2E and production migration/container path. Tests require real non-production PostgreSQL; clean migration suites need CREATE DATABASE on their disposable admin connection, not on production runtime roles.
+`bun run add-ons:test audit-log`, `bun test src/integrations/audit-log fixtures/projects/audit.integration.test.ts`, `bun run audit-log:smoke`, governance, root check/E2E and production migration/container path. Tests require real non-production PostgreSQL; clean migration suites need CREATE DATABASE on their disposable admin connection, not on production runtime roles.

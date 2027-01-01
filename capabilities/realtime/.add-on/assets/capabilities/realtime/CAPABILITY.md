@@ -8,9 +8,9 @@ Realtime is an authenticated human-cookie server→client hint stream with both 
 
 `REALTIME_TRANSPORTS` defaults to `sse`; normalized `sse`, `websocket`, `sse,websocket` select adapters, rejecting duplicates/unknown values. SSE uses `text/event-stream`, `Cache-Control: no-cache`, `event: <type>` and `data: <complete JSON envelope>`; never an SSE `id:` field. Transport comments include an initial connected comment and a heartbeat every 20 seconds. WebSocket sends that same JSON envelope and uses native ping/pong every 20 seconds, terminating a peer that misses the next heartbeat. Client application messages are closed; no RPC protocol.
 
-Each connection has a 262,144-byte pending encoded-output ceiling. SSE uses a byte-length stream strategy, including its wire framing/control comments; Node WebSocket reserves frame overhead against native `bufferedAmount` before sending. Stalled connections close, with timers/listeners/queues/resources cleaned on abort/cancel/close. Reconnect and refetch authoritative state when continuity matters. Core process fanout needs no infrastructure. Optional application-owned Cache pub/sub uses one cache path, has no persistence, can lose outage messages, and requires explicit subscription recreation. Independent assets import no Cache.
+Each connection has a 262,144-byte pending encoded-output ceiling. SSE uses a byte-length stream strategy, including its wire framing/control comments; Node WebSocket reserves frame overhead against native `bufferedAmount` before sending. Stalled connections close, with timers/listeners/queues/resources cleaned on abort/cancel/close. Reconnect and refetch authoritative state when continuity matters. Core process fanout needs no infrastructure.
 
-Safe errors: configuration, invalid-input, unauthorized, unavailable, closed, backpressure. Optional telemetry may use transport, registered finite event type, operation, outcome, duration and numeric active count only: never event data/session/email/token/channel metric labels. Reference routes authenticate via Better Auth before opening event flow and derive a hashed stable user-ID channel. No Organizations/Authorization policy capability is added.
+Safe errors: configuration, invalid-input, unauthorized, unavailable, closed, backpressure. Optional telemetry may use transport, registered finite event type, operation, outcome, duration and numeric active count only: never event data/session/email/token/channel metric labels. Reference routes authenticate via Better Auth before opening event flow and derive a hashed stable user-ID channel. No Authorization policy capability is added.
 
 ## Installation and runtime
 
@@ -18,11 +18,11 @@ Select through official retained `capabilities/realtime/add-on.json`; compiler u
 
 Scripts: `realtime:unit`, `realtime:transport`.
 
-No migration or runtime service. Optional Cache wrapper is application-owned. Both route adapters close resources on transport termination.
+No migration or runtime service. Both route adapters close resources on transport termination.
 
 ## Removal and upgrade
 
-Close clients; remove server/routes/api/realtime, optional app Cache wrapper, source/runtime scripts and nitro websocket configuration when unused. No external data deletion.
+Close clients; remove server/routes/api/realtime, source/runtime scripts and nitro websocket configuration when unused. No external data deletion.
 
 Contract version1 changes require reviewing payload privacy, delivery/transaction semantics, wire bounds and retained consumer assets. No remote service migration is automatic.
 

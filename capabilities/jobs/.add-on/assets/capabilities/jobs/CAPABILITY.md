@@ -6,7 +6,7 @@ Status: done and optional (`defaultInstalled: false`). The root reference applic
 
 **Requires:** No other capability module. The implementation requires the base application's PostgreSQL database and configured Drizzle integration. The current TanStack CLI identifies the official Drizzle add-on as `drizzle`; `capabilities/jobs/.add-on/info.json` therefore declares `dependsOn: ["drizzle"]`. Installing only the `drizzle-orm` npm package is not sufficient because Jobs imports the configured `#/db` transaction boundary.
 
-**Integrates with:** Observability and Ops / Admin. These are optional and their absence does not prevent enqueueing, migration, or worker operation.
+**Integrates with:** Observability. It is optional and its absence does not prevent enqueueing, migration, or worker operation.
 
 The reference worker passes Observability's wrapper through `startJobsWorker({ execute })`. The optional hook receives only registered name/ID and a handler closure (including payload validation); it does not change payload schemas or import telemetry into Jobs. The independent add-on starts without a hook. Echo tasks no longer log payloads; standalone failures use generic safe messages. There is no enqueue-to-worker trace propagation in v1.
 

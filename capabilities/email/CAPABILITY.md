@@ -6,7 +6,7 @@ Status: done. Optional foundational server capability (`defaultInstalled: false`
 
 ## Requirements and boundaries
 
-**Requires:** No reusable capability, database, Drizzle, auth, Jobs, API Platform, Storage or Observability. Official add-on `dependsOn: []`. A Bun-compatible development toolchain and Node-compatible server runtime are baseline prerequisites.
+**Requires:** No reusable capability, database, Drizzle, auth, Jobs or Observability. Official add-on `dependsOn: []`. A Bun-compatible development toolchain and Node-compatible server runtime are baseline prerequisites.
 
 **Integrates with:** Jobs and Observability optionally; authentication through application-owned Better Auth wiring. **External:** SMTP only when used; optional local Mailpit. No migrations or persistent application data. No conflict is declared; review colliding owned asset paths before installation.
 

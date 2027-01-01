@@ -16,13 +16,13 @@ Convenience operations own one explicit transaction. `*InTransaction` accepts ca
 
 ## Application composition
 
-Organizations maps current owner/admin/member to deliberate application roles, independently of native organization administration. Removal invalidates retained tenant assignments on the next resolver lookup. API keys must first pass the existing credential verifier/grants/rate limits, then exact-user policy; neither substitutes for the other. Personal Projects keep owner predicates and own user scope. An organization owner never becomes a personal-project or platform superuser.
+An application with tenants maps current membership to deliberate application roles. Removal invalidates retained tenant assignments on the next resolver lookup. Machine credentials must first pass their own verifier, grants and rate limits, then exact-user policy; neither substitutes for the other. The sample Projects domain in `fixtures/projects` keeps owner predicates and its own user scope. A tenant owner never becomes a personal-project or platform superuser.
 
 ## Installation and removal
 
 Use generic `bun run add-ons:compile authorization` and `bun run add-ons:test authorization`. Authoritative `.add-on` source and retained `add-on.json` are an overlay, not a semantic merge for customized auth/schema files. Review shared files before composition. Run explicit committed migrations before operations; no schema work occurs on import/build/start.
 
-Remove application policy imports/adapters and schema export, then this capability's integration source. Restore explicit original owner/resource checks before removing policy calls. Keep assignment tables, SQL, journal hashes/timestamps and migration history. Do not drop data or remove a deployed migration from the release chain. Better Auth and native Organizations administration remain independently valid. Operator cleanup is separate. No new environment settings.
+Remove application policy imports/adapters and schema export, then this capability's integration source. Restore explicit original owner/resource checks before removing policy calls. Keep assignment tables, SQL, journal hashes/timestamps and migration history. Do not drop data or remove a deployed migration from the release chain. Better Auth remains independently valid. Operator cleanup is separate. No new environment settings.
 
 ## Verification
 

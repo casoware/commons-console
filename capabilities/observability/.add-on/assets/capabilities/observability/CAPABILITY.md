@@ -6,9 +6,9 @@ Status: done; optional (`defaultInstalled: false`). Enabled in the reference app
 
 ## Requirements
 
-**Requires:** No reusable capability. Baseline TanStack Start and a Node-compatible runtime with AsyncLocalStorage. No database, auth plugin, Jobs, or API Platform is needed for installation. Official add-on `dependsOn: []`: no additional baseline integration is technically necessary, so no official add-on ID is guessed or declared.
+**Requires:** No reusable capability. Baseline TanStack Start and a Node-compatible runtime with AsyncLocalStorage. No database, auth plugin or Jobs is needed for installation. Official add-on `dependsOn: []`: no additional baseline integration is technically necessary, so no official add-on ID is guessed or declared.
 
-**Integrates with:** Jobs, API Platform, Object Storage, Email, Webhooks, Audit Log, AI, Cache / Coordination, Search, Realtime, Notifications, Import / Export, Organizations, Authorization, Feature Flags, Invoice Ninja, Stripe, Medusa, and Ops / Admin. Each is optional.
+**Integrates with:** Jobs, Email, Webhooks, Audit Log, Search, Realtime, Notifications, Import / Export, Authorization and Stripe. Each is optional.
 
 **External:** Optional OTLP-compatible destination. Without one, JSON logs, request IDs, safe exception capture, local spans, and build metadata work. No network exporters/readers are created without an endpoint.
 
@@ -65,7 +65,7 @@ HTTP span/metric route labels come from an explicit finite list in `src/start.ts
 
 Metrics are request count/duration/error, API operation count/duration/auth failures, and job execution count/duration/failures. Dimensions are HTTP method, reviewed route/operation ID, status code, registered queue name, and fixed outcome. IDs, arbitrary URLs, payloads, and secrets never become labels.
 
-Optional reference wiring: native project route handlers call `observeApi()` with the existing contract's operationId; API Platform assets remain independent. `scripts/jobs-worker.ts` passes `observeJob` through Jobs' optional execution hook, wrapping payload validation and the registered handler. Job ID/name correlate logs/spans; payloads are never logged. pg-boss enqueue-to-worker causal propagation is deferred: no hidden tracing fields are added to payloads. Workers create fresh consumer spans.
+Optional reference wiring: native route handlers can call `observeApi()` with an operation ID from their own contract. `scripts/jobs-worker.ts` passes `observeJob` through Jobs' optional execution hook, wrapping payload validation and the registered handler. Job ID/name correlate logs/spans; payloads are never logged. pg-boss enqueue-to-worker causal propagation is deferred: no hidden tracing fields are added to payloads. Workers create fresh consumer spans.
 
 ## Installation
 

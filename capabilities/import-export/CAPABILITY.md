@@ -1,8 +1,8 @@
 # Import / Export capability
 
-A definition can opt into spreadsheet-style CSV parsing using a published messy-table parser. The Projects screen offers a separate spreadsheet layout with aliases, reordered columns and preambles. The default Projects CSV path keeps exact headers.
+A definition can opt into spreadsheet-style CSV parsing using a published messy-table parser. The sample Projects screen offers a separate spreadsheet layout with aliases, reordered columns and preambles. The default Projects CSV path keeps exact headers.
 
-Status: done. Optional (`defaultInstalled: false`); the root reference enables the personal Projects example.
+Status: done. Optional (`defaultInstalled: false`); `fixtures/projects` holds the personal Projects example.
 
 ## Requirements and ownership
 
@@ -56,4 +56,4 @@ Stop producers and drain or preserve pending work before removing handler/routes
 
 `import-export:unit`, `import-export:compat`, generic `add-ons:test import-export`, all completed capability lifecycles, root check/browser development+production and image/explicit migrations/worker/health/exact-head hosted CI are completion gates. Compatibility fixtures use disposable PostgreSQL and temporary private directories. Every change requires exact-head verification.
 
-The reference Project pagination fixture uses `IMPORT_EXPORT_USE_WORKER=1 IMPORT_EXPORT_FIXTURE_SCRIPT=scripts/import-export-project-fixture.ts bun run import-export:compat` with the disposable local `ie-reference:host-built` runtime image. `IMPORT_EXPORT_HARD_CRASH=1 bun run import-export:compat` exercises six real killed claims; it preserves retry/expiry policy and uses supported fetch ignoreStartAfter only to shorten scheduled backoff waits. Generic clean lifecycle proves exact native job plus source/output artifact retention after final removal/rebuild. These variables are fixture controls, not application configuration.
+The sample Projects pagination fixture runs with `IMPORT_EXPORT_FIXTURE_SCRIPT=scripts/import-export-project-fixture.ts bun run import-export:compat`. `IMPORT_EXPORT_HARD_CRASH=1 bun run import-export:compat` exercises six real killed claims; it preserves retry/expiry policy and uses supported fetch ignoreStartAfter only to shorten scheduled backoff waits. Generic clean lifecycle proves exact native job plus source/output artifact retention after final removal/rebuild. These variables are fixture controls, not application configuration.
