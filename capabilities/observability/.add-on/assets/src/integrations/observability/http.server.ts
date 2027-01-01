@@ -111,7 +111,7 @@ export async function observeApi(
 	handler: () => Promise<Response>,
 ) {
 	return withLogContext(
-		{ component: "api-platform", operation: operationId },
+		{ component: "api", operation: operationId },
 		() =>
 			withSpan(operationId, async (span) => {
 				const start = performance.now();
