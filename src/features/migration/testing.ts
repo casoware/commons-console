@@ -1,6 +1,6 @@
 // A disposable database and one operator for the migration tests.
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -18,6 +18,8 @@ import { loadMigration, updateMigration } from "./preview.server";
 
 export async function association(
 	work: (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>,
+	// Starts before the schema migration with this ending, for upgrade tests.
+	before?: string,
 ) {
 	const name = `sources_${randomUUID().replaceAll("-", "")}`;
 	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
@@ -27,7 +29,7 @@ export async function association(
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
 		await admin.query(`create database "${name}"`);
-		await work(await prepare(pool, root));
+		await work(await prepare(pool, root, before));
 	} finally {
 		await pool.end();
 		try {
@@ -39,9 +41,22 @@ export async function association(
 	}
 }
 
-async function prepare(pool: pg.Pool, root: string) {
+async function prepare(pool: pg.Pool, root: string, before?: string) {
 	const db = drizzle(pool, { schema });
-	await migrate(db, { migrationsFolder: "drizzle" });
+	const upgrade = () => migrate(db, { migrationsFolder: "drizzle" });
+	if (before) {
+		const folder = join(root, "drizzle");
+		await cp("drizzle", folder, { recursive: true });
+		const path = join(folder, "meta/_journal.json");
+		const journal = JSON.parse(await readFile(path, "utf8"));
+		const target = journal.entries.findIndex((entry: { tag: string }) =>
+			entry.tag.endsWith(before),
+		);
+		if (target < 1) throw new Error(`No migration ${before}`);
+		journal.entries = journal.entries.slice(0, target);
+		await writeFile(path, JSON.stringify(journal));
+		await migrate(db, { migrationsFolder: folder });
+	} else await upgrade();
 	const files = sourceStore(root);
 	const books = createPrivateFiles(["invoices"], root);
 	async function operator(actions: string[]) {
@@ -261,6 +276,7 @@ async function prepare(pool: pg.Pool, root: string) {
 	return {
 		db,
 		pool,
+		upgrade,
 		a,
 		files,
 		books,

@@ -149,7 +149,12 @@ export const ownImported = (actor: Actor) =>
 		),
 		or(
 			ownsProfile(actor, archiveRecords.personId),
-			and(isNull(archiveRecords.personId), isNull(archiveRecords.payerName)),
+			and(
+				isNull(archiveRecords.personId),
+				isNull(archiveRecords.payerName),
+				// The person ID of the source names somebody too.
+				isNull(archiveRecords.person),
+			),
 		),
 	);
 // An imported payment that settled charges shows once, as the payment.
