@@ -10,9 +10,34 @@ import {
 	value,
 } from "#/features/voting/controls";
 import { Draft } from "#/features/voting/draft";
+import { describeThreshold } from "#/features/voting/model";
 import { SeatView } from "#/features/voting/seat";
 import { votingDesk } from "#/features/voting/voting.functions";
 
+const entries: Record<string, string> = {
+	draft: "Drafted",
+	superseded: "Replaced by a new draft",
+	snapshot: "Register frozen",
+	approve: "Approved",
+	lock: "Closed and locked",
+	void: "Contest voided",
+	count: "Counted",
+	recount: "Recounted",
+	certify: "Certified",
+	eligible: "Marked eligible",
+	excluded: "Excluded",
+	contested: "Marked contested",
+	grant: "Proxy granted",
+	accept: "Proxy accepted",
+	verify: "Proxy verified",
+	revoke: "Proxy revoked",
+	"paper proxy": "Paper proxy recorded",
+	checkin: "Checked in",
+	online: "Voted online",
+	paper: "Paper ballot entered",
+	"in person": "In-person ballot entered",
+	"void ballot": "Ballot entry voided",
+};
 export const Route = createFileRoute("/app/voting")({ component: Voting });
 function Voting() {
 	const { access, user } = Route.useRouteContext();
@@ -83,8 +108,12 @@ function Ballot({
 		<article id={id} className={panel}>
 			<p className="font-semibold uppercase tracking-wider">
 				{row.binding ? "Binding · recorded vote" : "Nonbinding poll"} ·{" "}
-				{status === "open" && !row.active ? "Outside voting window" : status} ·
-				v{row.revision}
+				{status === "open" && !row.active
+					? row.recordable
+						? "Voting closed, not yet locked"
+						: "Outside voting window"
+					: status}{" "}
+				· v{row.revision}
 			</p>
 			<h2 className={heading}>{q.title}</h2>
 			<p>{q.description}</p>
@@ -98,6 +127,61 @@ function Ballot({
 					{live.voted} recorded · {live.checkedIn} checked in · {live.contested}{" "}
 					contested
 				</p>
+			)}
+			{result && (
+				<section className={panel}>
+					<h3 className="font-semibold">
+						{row.certifiedAt ? "Certified" : "Count"} ·{" "}
+						{result.quorum ? "Quorum met" : "No quorum"} · {result.abstentions}{" "}
+						abstained
+					</h3>
+					{result.totals.map((t) => (
+						<p key={t.name}>
+							{t.name} · {t.votes}
+						</p>
+					))}
+					<p>Selected · {result.winners.join(", ") || "None"}</p>
+					{result.tie.length > 0 && (
+						<p>
+							Tied · {result.tie.join(", ")} · {r.tie}
+						</p>
+					)}
+					<p>
+						{tallies.length} counts · Last {tallies[0].at.toLocaleString()}
+					</p>
+					<a className={button} href={`/api/vote-results?id=${id}`}>
+						Results PDF
+					</a>
+					{status === "locked" && row.binding && has("certify") && (
+						<Save
+							label="Certify outcome"
+							create={(d) => ({
+								action: "certify",
+								id,
+								note: value(d, "note"),
+							})}
+						>
+							<Note label="Certification and exceptions" />
+						</Save>
+					)}
+				</section>
+			)}
+			{status === "open" && has("approve") && (
+				<Save
+					label="Close and lock all channels"
+					create={() => ({ action: "lock", id })}
+				>
+					<label>
+						<input type="checkbox" required /> Confirm close. Every ballot
+						received on time is entered.
+					</label>
+				</Save>
+			)}
+			{(status === "locked" || status === "certified") && has("count") && (
+				<Save
+					label={result ? "Recount" : "Count recorded votes"}
+					create={() => ({ action: "count", id })}
+				/>
 			)}
 			<details className="space-y-2">
 				<summary className="cursor-pointer font-medium">
@@ -117,7 +201,7 @@ function Ballot({
 					{r.abstentionCounts ? "included" : "excluded"} as participation
 				</p>
 				<p>
-					Minimum {r.threshold}% of {r.denominator} · Tie treatment {r.tie} ·{" "}
+					Approval · {describeThreshold(r)} · Tie treatment {r.tie} ·{" "}
 					{r.channels.join(", ")}
 				</p>
 				<p>
@@ -187,67 +271,13 @@ function Ballot({
 						register={has("register")}
 					/>
 				))}
-			{status === "open" && has("approve") && (
-				<Save
-					label="Close and lock all channels"
-					create={() => ({ action: "lock", id })}
-				>
-					<label>
-						<input type="checkbox" required /> Confirm close
-					</label>
-				</Save>
-			)}
-			{(status === "locked" || status === "certified") && has("count") && (
-				<Save
-					label={result ? "Recount" : "Count recorded votes"}
-					create={() => ({ action: "count", id })}
-				/>
-			)}
-			{result && (
-				<section className={panel}>
-					<h3 className="font-semibold">
-						{row.certifiedAt ? "Certified" : "Count"} ·{" "}
-						{result.quorum ? "Quorum met" : "No quorum"} · {result.abstentions}{" "}
-						abstained
-					</h3>
-					{result.totals.map((t) => (
-						<p key={t.name}>
-							{t.name} · {t.votes}
-						</p>
-					))}
-					<p>Selected · {result.winners.join(", ") || "None"}</p>
-					{result.tie.length > 0 && (
-						<p>
-							Tied · {result.tie.join(", ")} · {r.tie}
-						</p>
-					)}
-					<p>
-						{tallies.length} counts · Last {tallies[0].at.toLocaleString()}
-					</p>
-					<a className={button} href={`/api/vote-results?id=${id}`}>
-						Results PDF
-					</a>
-					{status === "locked" && row.binding && has("certify") && (
-						<Save
-							label="Certify outcome"
-							create={(d) => ({
-								action: "certify",
-								id,
-								note: value(d, "note"),
-							})}
-						>
-							<Note label="Certification and exceptions" />
-						</Save>
-					)}
-				</section>
-			)}
 			{archive.length > 0 && (
 				<details>
 					<summary className="cursor-pointer">History</summary>
 					{archive.map((x) => (
 						<p className="border-t py-2" key={x.id}>
-							{x.at.toLocaleString()} · {x.actor} · {x.action} {label(x.seatId)}{" "}
-							{x.note}
+							{x.at.toLocaleString()} · {x.actor} ·{" "}
+							{entries[x.action] ?? x.action} {label(x.seatId)} {x.note}
 						</p>
 					))}
 				</details>

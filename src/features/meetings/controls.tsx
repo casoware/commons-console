@@ -67,19 +67,23 @@ export function Save(props: Props) {
 				setBusy(true);
 				setError("");
 				try {
-					const ok = props.notice
-						? await changeNotice({ data: props.notice(data) })
+					const { ok, message } = props.notice
+						? {
+								ok: await changeNotice({ data: props.notice(data) }),
+								message: undefined,
+							}
 						: await changeEvent({ data: props.event(data) });
 					if (!ok) {
 						setError(
-							props.notice
-								? "Check dates, active rule, sending permissions and mailbox sync. Refresh before retrying."
-								: "Check dates, permissions and record status. Refresh before retrying.",
+							message ??
+								(props.notice
+									? "Check dates, active rule, sending permissions and mailbox sync. Refresh before retrying."
+									: "Check dates, permissions and record status. Refresh before retrying."),
 						);
 						return;
 					}
 					await Promise.all(
-						["events", "desk", "community"].map((key) =>
+						["events", "desk", "community", "votes"].map((key) =>
 							client.invalidateQueries({ queryKey: [key] }),
 						),
 					);

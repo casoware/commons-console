@@ -31,10 +31,9 @@ export const changeEvent = createServerFn({ method: "POST" })
 	.validator((x: Change) => x)
 	.handler(async ({ data }) => {
 		try {
-			await (await import("./request.server")).changeEvent(data);
-			return true;
+			return await (await import("./request.server")).changeEvent(data);
 		} catch {
-			return false;
+			return { ok: false as const, message: undefined };
 		}
 	});
 export const changeNotice = createServerFn({ method: "POST" })

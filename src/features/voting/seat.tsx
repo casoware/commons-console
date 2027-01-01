@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { time } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
 import {
 	type Contest,
 	type Data,
 	Note,
+	Received,
 	Save,
 	type Seat,
 	value,
@@ -48,6 +50,8 @@ function Cast({
 						label: seat.label,
 						choices,
 						note: value(d, "note"),
+						receivedAt:
+							channel === "online" ? undefined : time(value(d, "receivedAt")),
 					})}
 					done={() => {
 						setChoices([]);
@@ -60,11 +64,18 @@ function Cast({
 						</p>
 						<p>{choices.map((n) => labels.at(n)).join(", ")}</p>
 						<p>
-							This will use the entitlement for {seat.label}. Your selections
-							are recorded and cannot be changed.
+							This will use the entitlement for {seat.label}.{" "}
+							{channel === "online"
+								? "Your selections are recorded and cannot be changed."
+								: "Check the selections against the paper. An entry error can only be voided with a reason until the contest is locked."}
 						</p>
 					</div>
-					{channel !== "online" && <Note label="Evidence reference only" />}
+					{channel !== "online" && (
+						<>
+							<Received label="Ballot received" />
+							<Note label="Evidence reference only" />
+						</>
+					)}
 					<button
 						type="button"
 						className={button}
@@ -121,6 +132,11 @@ function Cast({
 										}}
 									/>{" "}
 									{label}
+									{i >= 0 && q.options[i].biography && (
+										<span className="block whitespace-pre-line pl-6 text-muted-foreground">
+											{q.options[i].biography}
+										</span>
+									)}
 								</label>
 							);
 						})}
@@ -152,6 +168,7 @@ export function SeatView({ row, seat, data, register }: Props) {
 		: principals;
 	const mine = authorities.filter((p) => p.mine);
 	const offer = available && !seat.checkedIn && row.rules.proxy !== "disabled";
+	const volunteers = data.volunteers.filter((v) => v.contestId === row.id);
 	return (
 		<details className={panel}>
 			<summary className="cursor-pointer font-semibold">
@@ -159,6 +176,35 @@ export function SeatView({ row, seat, data, register }: Props) {
 				{seat.voted && "· Recorded"} {proxy && "· Proxy"}
 			</summary>
 			{seat.receipt && <p>Confirmation · {seat.receipt}</p>}
+			{seat.entryId && (
+				<p>
+					Entered by a registrar · {seat.entryChannel}
+					{seat.receivedAt &&
+						` · Received ${new Date(seat.receivedAt).toLocaleString()}`}
+				</p>
+			)}
+			{register && open && seat.entryId && (
+				<details>
+					<summary className="cursor-pointer">
+						Correct this ballot entry
+					</summary>
+					<Save
+						label="Void entry"
+						create={(d) => ({
+							action: "void ballot",
+							...ref,
+							entryId: seat.entryId ?? "",
+							note: value(d, "note"),
+						})}
+					>
+						<p className="w-full">
+							The voided entry stays in the history with your reason. Then enter
+							the ballot again. Leave selections out of the reason.
+						</p>
+						<Note label="Reason" />
+					</Save>
+				</details>
+			)}
 			{register && (
 				<p>{actors.map((t) => `${t.name} (${t.role})`).join(", ")}</p>
 			)}
@@ -213,44 +259,137 @@ export function SeatView({ row, seat, data, register }: Props) {
 				)}
 			{proxy && (
 				<p>
-					Proxy · {proxy.name} ·{" "}
+					Proxy · {proxy.name} for {proxy.grantor}
+					{proxy.paper && " · On paper"} ·{" "}
 					{proxy.verifiedAt
 						? "Verified"
-						: proxy.acceptedAt
+						: proxy.acceptedAt || proxy.paper
 							? "Awaiting verification"
 							: "Awaiting acceptance"}
+					{proxy.evidenceName && (
+						<>
+							{" · "}
+							<a
+								className="underline"
+								href={`/api/documents?version=${proxy.evidenceId}`}
+							>
+								{proxy.evidenceName}
+							</a>
+						</>
+					)}
 				</p>
 			)}
 			{offer && proxy && (
 				<div className="flex flex-wrap gap-2">
-					{proxy.mine && !proxy.acceptedAt && (
+					{proxy.mine && !proxy.paper && !proxy.acceptedAt && row.upcoming && (
 						<Save
 							label="Accept proxy"
 							create={() => ({ action: "accept", ...ref, proxyId: proxy.id })}
 						/>
 					)}
-					{register && proxy.acceptedAt && !proxy.verifiedAt && (
-						<Save
-							label="Verify authority"
-							create={(d) => ({
-								action: "verify",
-								...ref,
-								proxyId: proxy.id,
-								note: value(d, "note"),
-							})}
-						>
-							<Note />
-						</Save>
-					)}
-					{proxy.granted && (
+					{register &&
+						!proxy.verifiedAt &&
+						(proxy.paper || (proxy.acceptedAt && row.upcoming)) && (
+							<Save
+								label="Verify authority"
+								create={(d) => ({
+									action: "verify",
+									...ref,
+									proxyId: proxy.id,
+									note: value(d, "note"),
+								})}
+							>
+								<Note />
+							</Save>
+						)}
+					{proxy.granted && row.upcoming ? (
 						<Save
 							label="Revoke proxy"
 							create={() => ({ action: "revoke", ...ref, proxyId: proxy.id })}
 						/>
+					) : (
+						register && (
+							<Save
+								label="Record revocation"
+								create={(d) => ({
+									action: "revoke",
+									...ref,
+									proxyId: proxy.id,
+									note: value(d, "note"),
+								})}
+							>
+								<Note />
+							</Save>
+						)
 					)}
 				</div>
 			)}
+			{register && offer && (!proxy || row.rules.proxy === "substitution") && (
+				<details>
+					<summary className="cursor-pointer">
+						{proxy ? "Record a substitute paper proxy" : "Record a paper proxy"}
+					</summary>
+					<Save
+						grid
+						label="Record paper proxy"
+						create={(d) => ({
+							action: "paper proxy",
+							...ref,
+							grantorId: value(d, "grantor"),
+							holder: value(d, "holder"),
+							delegateId: value(d, "delegate") || undefined,
+							receivedAt: time(value(d, "receivedAt")),
+							evidenceId: value(d, "evidence") || undefined,
+							note: value(d, "note"),
+						})}
+					>
+						<label>
+							Signed by
+							<select name="grantor" className={field} required>
+								{principals
+									.filter((t) => !proxy || t.id === proxy.grantorId)
+									.map((t) => (
+										<option key={t.id} value={t.id}>
+											{t.name}
+										</option>
+									))}
+							</select>
+						</label>
+						<label>
+							Proxy holder named on the paper
+							<input name="holder" className={field} required maxLength={240} />
+						</label>
+						{volunteers.length > 0 && (
+							<label>
+								Holder's account, to vote online
+								<select name="delegate" className={field}>
+									<option value="">None</option>
+									{volunteers.map((v) => (
+										<option key={v.id} value={v.id}>
+											{v.name}
+										</option>
+									))}
+								</select>
+							</label>
+						)}
+						<Received label="Paper received" />
+						<label>
+							Scanned proxy
+							<select name="evidence" className={field}>
+								<option value="">None</option>
+								{data.documents.map((f) => (
+									<option key={f.id} value={f.id}>
+										{f.name} · v{f.version}
+									</option>
+								))}
+							</select>
+						</label>
+						<Note label="Evidence reference, such as where the paper is filed" />
+					</Save>
+				</details>
+			)}
 			{offer &&
+				row.upcoming &&
 				principals.some((t) => t.mine) &&
 				(!proxy || (proxy.granted && row.rules.proxy === "substitution")) && (
 					<Save
@@ -267,41 +406,59 @@ export function SeatView({ row, seat, data, register }: Props) {
 						</label>
 					</Save>
 				)}
-			{available && row.active && (
+			{register &&
+				open &&
+				row.upcoming &&
+				seat.state === "eligible" &&
+				!seat.checkedIn && (
+					<Save
+						label="Check in for the meeting"
+						create={(d) => ({
+							action: "checkin",
+							...ref,
+							authorityId: value(d, "actor"),
+							note: value(d, "note"),
+						})}
+					>
+						<label>
+							Authority
+							<select name="actor" className={field} required>
+								{authorities.map((t) => (
+									<option key={t.id} value={t.id}>
+										{t.name}
+									</option>
+								))}
+							</select>
+						</label>
+						<Note />
+						<p className="w-full text-muted-foreground">
+							Counts for every open question of this meeting and adds the person
+							to its attendance.
+						</p>
+					</Save>
+				)}
+			{available && row.recordable && (
 				<>
-					{register && !seat.checkedIn && (
-						<Save
-							label="Check in for vote"
-							create={(d) => ({
-								action: "checkin",
-								...ref,
-								authorityId: value(d, "actor"),
-								note: value(d, "note"),
-							})}
-						>
-							<label>
-								Authority
-								<select name="actor" className={field} required>
-									{authorities.map((t) => (
-										<option key={t.id} value={t.id}>
-											{t.name}
-										</option>
-									))}
-								</select>
-							</label>
-							<Note />
-						</Save>
-					)}
-					{mine.length > 0 && row.rules.channels.includes("online") && (
-						<Cast
-							row={row}
-							seat={seat}
-							authorities={mine}
-							channels={["online"]}
-						/>
+					{row.active &&
+						mine.length > 0 &&
+						row.rules.channels.includes("online") && (
+							<Cast
+								key={mine.map((t) => t.id).join()}
+								row={row}
+								seat={seat}
+								authorities={mine}
+								channels={["online"]}
+							/>
+						)}
+					{register && !row.active && (
+						<p>
+							Voting has closed. Enter only ballots received before the
+							deadline.
+						</p>
 					)}
 					{register && (
 						<Cast
+							key={[...authorities.map((t) => t.id), seat.checkedIn].join()}
 							row={row}
 							seat={seat}
 							authorities={authorities}

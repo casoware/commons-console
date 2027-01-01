@@ -4,9 +4,11 @@
 
 In Offices and access, give organizers `meetings.manage` and reviewers `meetings.approve`. Set a location or HTTPS meeting URL, time, audience and agenda. Entry times use the browser's timezone. Published calendars show the association timezone. A schedule change returns the record to draft and invalidates notices linked to the previous schedule. Reapprove the new schedule and issue a new notice if required.
 
+While a [vote](VOTING.md) is open for the meeting, you can still change the title, place, remote link, reminder, supporting file and agenda. Voting continues, and the calendar entry stays hidden until it is approved again. The date, time, meeting type and audience are locked, and the meeting cannot be cancelled, until the vote is closed and locked or voided. The edit form says when this applies.
+
 Public events require active visitor access. Restricted calendars require `meetings.view` for the corresponding role. Approved owners and representatives receive it with their home. To include a tenant or occupant, grant it on their approved home. Each download checks that audience again. An optional portal reminder is sent once per revision to eligible calendar grantees. Use Announcements for separately approved email notices.
 
-Check in attendees and record disclosures, recusals and resolutions. Check-in has no voting effect. Approval releases the minutes and resolutions to the calendar audience. Keep private details out of those fields. Only organizers and reviewers can see the attendance and disclosure registers. Download the event as ICS or print the packet as PDF. Supporting files retain their separate document permissions.
+Check in attendees and record disclosures, recusals and resolutions. Check-in here has no voting effect. A voting registrar checks in properties under Voting, and those people appear in this attendance list. Approval releases the minutes and resolutions to the calendar audience. Keep private details out of those fields. Only organizers and reviewers can see the attendance and disclosure registers. Download the event as ICS or print the packet as PDF. Supporting files retain their separate document permissions.
 
 Use `checklists.manage` to start an annual cycle, assign offices, set due dates and reassign work during vacancies. Meeting organizers with this grant can also assign follow-ups. Dates start empty. Give an office `checklists.work` so its current holders can record progress, notes and evidence while working in that office. Updates stay attached to the task through a handover.
 

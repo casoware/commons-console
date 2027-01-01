@@ -309,6 +309,13 @@
       "when": 1798749061443,
       "tag": "0043_processor_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798764229544,
+      "tag": "0044_vote_safety",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,83 @@ import { useState } from "react";
 import { local, time, timezone } from "../meetings/controls";
 import { button, field } from "../site/published";
 import { type Contest, type Data, Save, value } from "./controls";
-import type { Question, Rules } from "./model";
+import {
+	bases,
+	type Fraction,
+	named,
+	type Question,
+	type Rules,
+	thresholds,
+} from "./model";
+
+function Threshold({ rule }: { rule?: Fraction }) {
+	const known = rule && named(rule)?.name;
+	const [choice, setChoice] = useState(known ?? (rule ? "custom" : ""));
+	return (
+		<>
+			<label>
+				Approval needed
+				<select
+					required
+					name="approval"
+					className={field}
+					value={choice}
+					onChange={(e) => setChoice(e.target.value)}
+				>
+					<option value="">Select</option>
+					{thresholds.map(({ name, rule }) => (
+						<option key={name} value={name}>
+							{rule.numerator
+								? `${name} · ${rule.comparison} ${rule.numerator}/${rule.denominator}`
+								: `${name} · most votes win`}
+						</option>
+					))}
+					<option value="custom">Custom fraction</option>
+				</select>
+			</label>
+			{choice === "custom" && (
+				<fieldset className="flex flex-wrap items-end gap-3">
+					<legend>Custom fraction</legend>
+					<label>
+						Comparison
+						<select
+							name="comparison"
+							className={field}
+							defaultValue={rule?.comparison}
+						>
+							<option>at least</option>
+							<option>more than</option>
+						</select>
+					</label>
+					<label>
+						Numerator
+						<input
+							name="numerator"
+							type="number"
+							min={0}
+							max={10000}
+							required
+							className={field}
+							defaultValue={rule?.numerator}
+						/>
+					</label>
+					<label>
+						Denominator
+						<input
+							name="denominatorOf"
+							type="number"
+							min={1}
+							max={10000}
+							required
+							className={field}
+							defaultValue={rule?.denominator}
+						/>
+					</label>
+				</fieldset>
+			)}
+		</>
+	);
+}
 export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 	const q = prior?.question,
 		r = prior?.rules;
@@ -57,7 +133,12 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 							quorum: Number(text("quorum")),
 							presence: text("presence") as Rules["presence"],
 							abstentionCounts: text("abstain") === "include",
-							threshold: Number(text("threshold")),
+							threshold: thresholds.find((t) => t.name === text("approval"))
+								?.rule ?? {
+								numerator: Number(text("numerator")),
+								denominator: Number(text("denominatorOf")),
+								comparison: text("comparison") as Fraction["comparison"],
+							},
 							denominator: text("denominator") as Rules["denominator"],
 							tie: text("tie") as Rules["tie"],
 							proxy: text("proxy") as Rules["proxy"],
@@ -280,20 +361,9 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 						<option>exclude</option>
 					</select>
 				</label>
+				<Threshold rule={r?.threshold} />
 				<label>
-					Minimum approval (%)
-					<input
-						name="threshold"
-						type="number"
-						min={0}
-						max={100}
-						required
-						defaultValue={r?.threshold}
-						className={field}
-					/>
-				</label>
-				<label>
-					Percentage base
+					Share of
 					<select
 						required
 						name="denominator"
@@ -301,9 +371,11 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 						defaultValue={r?.denominator}
 					>
 						<option value="">Select</option>
-						<option>eligible</option>
-						<option>participants</option>
-						<option value="decisive">Non-abstaining voters</option>
+						{Object.entries(bases).map(([key, name]) => (
+							<option key={key} value={key}>
+								{name}
+							</option>
+						))}
 					</select>
 				</label>
 				<label>

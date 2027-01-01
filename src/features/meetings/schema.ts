@@ -11,7 +11,13 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { documentVersions, offices, user } from "#/db/schema";
+import {
+	documentVersions,
+	offices,
+	properties,
+	propertyRelationships,
+	user,
+} from "#/db/schema";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -41,6 +47,9 @@ export const meetings = pgTable(
 		agenda: text("agenda").notNull(),
 		evidenceId: evidence(),
 		revision: integer("revision").notNull().default(1),
+		// Revision of the last change to time, type or audience. A vote drafted
+		// at or after it still matches the meeting it was called for.
+		termsRevision: integer("terms_revision").notNull().default(1),
 		approvedAt: instant("approved_at"),
 		approvedBy: who("approved_by"),
 		cancelledAt: instant("cancelled_at"),
@@ -86,9 +95,21 @@ export const meetingAttendance = pgTable(
 		meetingId: meeting().notNull(),
 		name: text("name").notNull(),
 		method: text("method", { enum: ["in person", "remote"] }).notNull(),
+		// Set when the registrar checks in a property or board seat to vote.
+		// A property or board member checks in once for the whole meeting.
+		propertyId: uuid("property_id").references(() => properties.id),
+		boardUser: who("board_user"),
+		relationshipId: uuid("relationship_id").references(
+			() => propertyRelationships.id,
+		),
+		holderId: who("holder_id"),
 		...provenance(),
 	},
-	(t) => [index("meeting_attendance_idx").on(t.meetingId)],
+	(t) => [
+		index("meeting_attendance_idx").on(t.meetingId),
+		uniqueIndex("property_attendance_once").on(t.meetingId, t.propertyId),
+		uniqueIndex("board_attendance_once").on(t.meetingId, t.boardUser),
+	],
 );
 export const meetingResolutions = pgTable(
 	"meeting_resolution",

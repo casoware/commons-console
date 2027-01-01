@@ -22,11 +22,8 @@ export const updateVote = createServerFn({ method: "POST" })
 	.validator((x: Input) => x)
 	.handler(async ({ data }) => {
 		try {
-			return {
-				ok: true as const,
-				id: (await (await import("./request.server")).submit(data)) ?? null,
-			};
+			return await (await import("./request.server")).submit(data);
 		} catch {
-			return { ok: false as const };
+			return { ok: false as const, message: undefined };
 		}
 	});

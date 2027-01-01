@@ -5,6 +5,7 @@ import { db } from "#/db";
 import { renderPdf } from "#/lib/pdf.server";
 import { type Actor, requireActor } from "../access/access.server";
 import type { Database } from "../properties/access.server";
+import { describeThreshold } from "./model";
 import { right, visible } from "./rights.server";
 import { voteTallies as t, votes as v } from "./schema";
 export async function results(database: Database, a: Actor, id: string) {
@@ -63,7 +64,7 @@ export async function results(database: Database, a: Actor, id: string) {
 			{
 				heading: "Outcome",
 				body: [
-					`Threshold ${rules.threshold}% of ${rules.denominator} (${r.base})`,
+					`Threshold ${describeThreshold(rules)} (${r.base})`,
 					`Selected · ${r.winners.join(", ") || "None"}`,
 					r.tie.length ? `Tie · ${r.tie.join(", ")} · ${rules.tie}` : "",
 				]

@@ -8,7 +8,6 @@ import {
 	zone,
 } from "../properties/access.server";
 import {
-	invitations as i,
 	propertyRelationships as l,
 	people,
 	properties,
@@ -73,19 +72,10 @@ async function register(db: Database, a: Actor, r: Rules) {
 				name: people.name,
 				personId: people.id,
 				represents: l.representsId,
-				userId: i.userId,
 			})
 			.from(l)
 			.innerJoin(people, eq(l.personId, people.id))
 			.innerJoin(properties, eq(l.propertyId, properties.id))
-			.leftJoin(
-				i,
-				and(
-					eq(i.relationshipId, l.id),
-					isNull(i.revokedAt),
-					sql`${i.approvedAt} is not null`,
-				),
-			)
 			.where(
 				and(
 					registration(a),
@@ -113,7 +103,9 @@ async function register(db: Database, a: Actor, r: Rules) {
 				label: `${lot} · ${address}`,
 				actors: [] as Candidate[],
 			};
-			entry.actors.push(authority);
+			// Accounts are matched to the relationship when the entitlement is used,
+			// so one approved after the register was frozen can still exercise it.
+			entry.actors.push({ ...authority, userId: null });
 			byKey.set(propertyId, entry);
 		}
 	}
@@ -128,13 +120,7 @@ function normalized(entries: Entry[]) {
 				e.label,
 				e.actors
 					.map((p) =>
-						JSON.stringify([
-							p.role,
-							p.relationshipId,
-							p.personId,
-							p.name,
-							p.userId,
-						]),
+						JSON.stringify([p.role, p.relationshipId, p.personId, p.name]),
 					)
 					.sort(),
 			]),

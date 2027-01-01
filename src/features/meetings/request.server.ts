@@ -10,7 +10,7 @@ import {
 	update as saveNotice,
 	unsubscribe,
 } from "../communications/notices.server";
-import { calendar, update, workspace } from "./meetings.server";
+import { calendar, explanation, update, workspace } from "./meetings.server";
 
 function actor() {
 	setResponseHeader("Cache-Control", "private, no-store");
@@ -21,8 +21,14 @@ export const readEvents = async () => {
 	return { ...(await workspace(db, a)), notices: await feed(db, a) };
 };
 export const readDesk = async () => desk(db, await actor());
-export const changeEvent = async (input: unknown) =>
-	update(db, await actor(), input);
+export async function changeEvent(input: unknown) {
+	try {
+		await update(db, await actor(), input);
+		return { ok: true as const };
+	} catch (error) {
+		return { ok: false as const, message: explanation(error) };
+	}
+}
 export const changeNotice = async (input: unknown) =>
 	saveNotice(db, await actor(), input);
 export async function dashboard() {
