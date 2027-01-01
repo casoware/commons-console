@@ -18,6 +18,7 @@ import {
 	holdRight,
 	listKeepers,
 	listLibrary,
+	listOpenReleases,
 	reassign,
 	release,
 	visibleVersion,
@@ -262,6 +263,8 @@ export function createDocuments(
 		handle,
 		release: (actor: DocumentActor, raw: unknown) => release(db, actor, raw),
 		options: (actor: DocumentActor) => documentOptions(db, actor),
+		openReleases: (actor: DocumentActor, raw: unknown) =>
+			listOpenReleases(db, actor, raw),
 		keepers: (actor: DocumentActor, raw: unknown) =>
 			listKeepers(db, actor, raw),
 		reassign: (actor: DocumentActor, raw: unknown) => reassign(db, actor, raw),

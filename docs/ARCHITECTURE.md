@@ -74,7 +74,7 @@ Uploading a file gives the uploader's account nothing. Access ends with the term
 
 ### The office that keeps a document
 
-Each document names the office that keeps it, or none when it is shared by every office that manages documents. The uploader chooses, and the acting office is the default. Only that office can open its drafts, add versions, publish or withdraw. Use a shared document when several offices work on it.
+Each document names the office that keeps it, or none when it is shared by every office that manages documents. The uploader chooses, and the acting office is the default. Only that office can open its drafts, add versions, publish or withdraw, apart from the emergency withdrawal below. Use a shared document when several offices work on it.
 
 | Right | Allows, for documents within reach |
 |---|---|
@@ -82,6 +82,8 @@ Each document names the office that keeps it, or none when it is shared by every
 | `documents.publish` | Open every version, approve, publish and withdraw |
 | `documents.view` | Open releases to the board, a committee, an officer or members |
 | `documents.export` | Export the index of the versions the session can open |
+
+On another office's document, an office with `documents.publish` can do one thing: withdraw a published public or member release in an emergency. It must give a reason. The release keeps the person, office and reason, the keeping office sees them on the document, and the `document.withdraw` audit event names both offices. The office cannot open drafts, add versions, approve or publish there. The list for this under **Withdraw another office's release** names the released files and does not change who can open them.
 
 An account with `access.manage` can move a document to another office that holds `documents.correct` or `documents.publish`, or make it shared. The list shows it filenames and keepers only and opens no file. Each move writes a `document.reassign` audit event with both offices. Documents whose office has no current holder or no document right are listed first.
 

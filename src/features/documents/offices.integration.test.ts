@@ -393,6 +393,141 @@ describe("documents kept by offices", () => {
 		expect(await open(await asSelf(garden), committee.versionId)).toBe(404);
 	});
 
+	it("lets another publishing office stop a public or member release only", async () => {
+		const keeper = await appoint(
+			await office("Webmaster", "officer", "correct", "publish"),
+		);
+		const rescuer = await appoint(
+			await office("Vice president", "officer", "view", "publish"),
+		);
+		const clerk = await appoint(
+			await office("Assistant", "officer", "view", "correct"),
+		);
+		const director = await account();
+		await db.insert(s.accessGrants).values({
+			userId: director.userId,
+			role: "board",
+			action: "documents.publish",
+		});
+		const { documentId, versionId } = await save(keeper, "mistake.txt");
+		const releases: Record<string, string> = {};
+		for (const audience of ["public", "member", "board", "officer"])
+			releases[audience] = await publish(keeper, versionId, audience);
+		const pending = await library.release(keeper, {
+			action: "approve",
+			versionId,
+			audience: "committee",
+			email: "",
+		});
+		const draft = await save(keeper, "hidden.txt", append(documentId));
+		const stop = (actor: DocumentActor, releaseId: string, reason?: string) =>
+			library.release(actor, {
+				action: "withdraw",
+				versionId,
+				releaseId,
+				reason,
+			});
+		const listed = await library.openReleases(rescuer, {
+			page: 0,
+			query: "mistake",
+		});
+		expect(listed.rows.map((row) => row.audience).sort()).toEqual([
+			"member",
+			"public",
+		]);
+		expect(listed.total).toBe(2);
+		expect(
+			(await library.openReleases(rescuer, { page: 0, query: "hidden" })).total,
+		).toBe(0);
+		for (const actor of [clerk, director, keeper]) {
+			expect(
+				(await library.openReleases(actor, { page: 0, query: "mistake" }))
+					.total,
+			).toBe(0);
+		}
+		for (const actor of [clerk, director])
+			await expect(stop(actor, releases.public, "Wrong file")).rejects.toThrow(
+				"no longer publish or withdraw",
+			);
+		// A narrower release or an unpublished approval stays with its office.
+		for (const id of [releases.board, releases.officer, pending])
+			await expect(stop(rescuer, id, "Wrong file")).rejects.toThrow(
+				"no longer publish or withdraw",
+			);
+		await expect(stop(rescuer, releases.public)).rejects.toThrow(
+			"Give a reason",
+		);
+		await expect(stop(rescuer, releases.public, "  ")).rejects.toThrow();
+		await stop(rescuer, releases.public, "Names a resident");
+		await expect(
+			stop(rescuer, releases.public, "Names a resident"),
+		).rejects.toThrow();
+		await stop(rescuer, releases.member, "Names a resident");
+
+		// It gained nothing else.
+		expect(await open(rescuer, draft.versionId)).toBe(404);
+		expect(await trace(rescuer, "hidden.txt")).toMatchObject({
+			found: 0,
+			listed: false,
+		});
+		expect(
+			(await library.handle(rescuer, upload("fixed.txt", append(documentId))))
+				.status,
+		).toBe(404);
+		await expect(publish(rescuer, versionId, "public")).rejects.toThrow();
+		await expect(
+			library.release(rescuer, {
+				action: "publish",
+				versionId,
+				releaseId: pending,
+			}),
+		).rejects.toThrow();
+
+		// The keeping office sees who stopped it and why, and may publish again.
+		const [row] = (await library.list(keeper, { page: 0, query: "hidden.txt" }))
+			.rows;
+		expect(row.stopped).toHaveLength(2);
+		expect(row.stopped[0]).toMatchObject({
+			version: 1,
+			withdrawer: "Test, Vice president",
+			reason: "Names a resident",
+		});
+		const reader = (
+			await library.list(rescuer, { page: 0, query: "mistake.txt" })
+		).rows[0];
+		expect(JSON.stringify(reader)).not.toContain("Names a resident");
+		const [event] = await db
+			.select()
+			.from(s.auditEvents)
+			.where(
+				and(
+					eq(s.auditEvents.action, "document.withdraw"),
+					eq(s.auditEvents.subjectId, releases.public),
+				),
+			);
+		expect(event).toMatchObject({
+			actorId: rescuer.userId,
+			metadata: {
+				versionId,
+				officeId: rescuer.officeId,
+				keeperId: keeper.officeId,
+				reason: "Names a resident",
+			},
+		});
+		const again = await publish(keeper, versionId, "public");
+		expect(
+			(await library.openReleases(rescuer, { page: 0, query: "mistake" }))
+				.total,
+		).toBe(1);
+		await endTerm(rescuer);
+		expect(
+			(await library.openReleases(rescuer, { page: 0, query: "mistake" }))
+				.total,
+		).toBe(0);
+		await expect(stop(rescuer, again, "Too late")).rejects.toThrow();
+		await stop(keeper, again);
+	});
+
 	it("keeps member and public releases open to their audience", async () => {
 		const secretary = await appoint(
 			await office("Archivist", "officer", "correct", "publish"),

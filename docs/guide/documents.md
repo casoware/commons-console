@@ -10,6 +10,7 @@ Documents belong to an office, not to the person who uploaded them. Pick the off
 |---|---|
 | Upload files, add a version | An office with `documents · correct` |
 | Approve, publish and withdraw | An office with `documents · publish` |
+| Withdraw another office's public or member release in an emergency | Any office with `documents · publish`, with a reason |
 | Open drafts and earlier versions | An office with either of these rights |
 | Read a release | The audience it was released to. Board, committee and officer releases need `documents · view`. |
 | Export the page index | `documents · export` |
@@ -32,6 +33,10 @@ When a term ends, the former holder can no longer open drafts or add versions. T
 
 Each document says in words who can open it, which office keeps it and who added it. A new draft leaves the published version in place.
 
+## Withdraw another office's release in an emergency
+
+Open **Withdraw another office's release**, find the file, give the reason and press **Withdraw**. This works for releases to the public and to members. It gives no access to the other office's drafts, and only that office can publish the file again. It sees who withdrew the release and why.
+
 ## Move documents to another office
 
 As administrator, acting as yourself, open **Which office keeps each document**. Documents that nobody in office can manage now come first. Select them, choose the office and press **Move**. The list shows names only. The audit log records every move.
@@ -45,7 +50,7 @@ Search by name, folder or category. **Published records checklist** shows which 
 ## Limits
 
 - 16 MiB per file.
-- One office cannot open, publish or withdraw another office's documents. Share the document when you upload it, or ask an administrator to move it.
+- One office cannot open, revise or publish another office's documents. Share the document when you upload it, or ask an administrator to move it.
 - Public releases show on **Public records** only while [visitor access](../first-setup.md#6-open-the-public-site) is on.
 - Member releases need an [approved home](../first-setup.md#7-add-homes-and-invite-residents).
 - Publishing a file does not open the mail, property or journal record it came from.

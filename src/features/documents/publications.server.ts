@@ -4,6 +4,7 @@ import {
 	desc,
 	eq,
 	inArray,
+	isNotNull,
 	isNull,
 	or,
 	type SQLWrapper,
@@ -46,6 +47,7 @@ import { parseSearchInput } from "#/integrations/search/validation";
 import {
 	keeperInput,
 	type LibraryInput,
+	openReleasesInput,
 	reassignInput,
 	releaseInput,
 } from "./input";
@@ -70,6 +72,13 @@ export const editable = (actor: Actor) =>
 	sql<boolean>`(${can(actor, "documents.correct")} and ${kept(actor)})`;
 const publishable = (actor: Actor) =>
 	sql<boolean>`(${can(actor, "documents.publish")} and ${kept(actor)})`;
+
+// An emergency stop, and nothing more. An office that publishes documents may
+// withdraw what another office has open to the public or to members. It gains
+// no draft, no new version and no way to publish the file again.
+const stoppable = (actor: Actor) =>
+	sql<boolean>`(${!!actor.officeId} and ${can(actor, "documents.publish")} and not ${kept(actor)}
+ and ${releases.audience} in ('public','member') and ${releases.publishedAt} is not null and ${releases.withdrawnAt} is null)`;
 
 // Every version of a document, drafts included. The author's account has no
 // part in this: a successor gains it with the office and a predecessor loses it.
@@ -179,13 +188,35 @@ export async function release(db: Database, actor: Actor, raw: unknown) {
 		// Lock the publisher's grant and the document before allocating a release.
 		// Moving the document to another office waits for the same lock.
 		ensure(await holdRight(tx, actor, "documents.publish"), unpublishable);
-		const [version] = await tx
+		const [own] = await tx
 			.select({ id: versions.id })
 			.from(versions)
 			.innerJoin(documents, eq(documents.id, versions.documentId))
 			.where(and(eq(versions.id, input.versionId), publishable(actor)))
 			.for("update");
+		const [other] =
+			!own && input.action === "withdraw"
+				? await tx
+						.select({ id: versions.id, keeperId: documents.officeId })
+						.from(releases)
+						.innerJoin(versions, eq(versions.id, releases.versionId))
+						.innerJoin(documents, eq(documents.id, versions.documentId))
+						.where(
+							and(
+								eq(releases.id, input.releaseId),
+								eq(versions.id, input.versionId),
+								stoppable(actor),
+							),
+						)
+						.for("update")
+				: [];
+		const version = own ?? other;
 		ensure(version, unpublishable);
+		const reason = input.action === "withdraw" ? input.reason : undefined;
+		ensure(
+			!other || reason,
+			"Give a reason. The office that keeps the document sees it.",
+		);
 		let id: string;
 		if (input.action === "approve") {
 			ensure(
@@ -263,6 +294,7 @@ export async function release(db: Database, actor: Actor, raw: unknown) {
 								withdrawnAt: now,
 								withdrawnBy: actor.userId,
 								withdrawnOfficeId: officeId,
+								withdrawnReason: reason,
 							},
 				)
 				.where(
@@ -284,10 +316,57 @@ export async function release(db: Database, actor: Actor, raw: unknown) {
 			actor: createAuditActor("user", actor.userId),
 			action: `document.${input.action}`,
 			subject: createAuditSubject("document-release", id),
-			metadata: { versionId: version.id, officeId },
+			metadata: {
+				versionId: version.id,
+				officeId,
+				...(other ? { keeperId: other.keeperId, reason } : {}),
+			},
 		});
 		return id;
 	});
+}
+
+// What an office could stop in an emergency. The entry names the release. Its
+// file still opens only for the people who can open it anyway.
+export async function listOpenReleases(
+	db: Database,
+	actor: Actor,
+	raw: unknown,
+) {
+	const input = openReleasesInput.parse(raw);
+	const size = 20;
+	const where = and(
+		stoppable(actor),
+		input.query
+			? sql`strpos(lower(${versions.name}),lower(${input.query}))>0`
+			: undefined,
+	);
+	const rows = await db
+		.select({
+			id: releases.id,
+			versionId: versions.id,
+			name: versions.name,
+			version: versions.version,
+			audience: releases.audience,
+			publishedAt: releases.publishedAt,
+			keeper: offices.title,
+			readable: visibleVersion(actor),
+		})
+		.from(releases)
+		.innerJoin(versions, eq(versions.id, releases.versionId))
+		.innerJoin(documents, eq(documents.id, versions.documentId))
+		.innerJoin(offices, eq(offices.id, documents.officeId))
+		.where(where)
+		.orderBy(desc(releases.publishedAt), asc(releases.id))
+		.limit(size)
+		.offset(input.page * size);
+	const [totals] = await db
+		.select({ count: sql<number>`count(*)::int` })
+		.from(releases)
+		.innerJoin(versions, eq(versions.id, releases.versionId))
+		.innerJoin(documents, eq(documents.id, versions.documentId))
+		.where(where);
+	return { rows, total: totals.count, size };
 }
 
 // The administrator who appoints offices also decides which one keeps a
@@ -485,6 +564,8 @@ export async function listLibrary(
 				.select({
 					id: releases.id,
 					versionId: releases.versionId,
+					documentId: versions.documentId,
+					version: versions.version,
 					audience: releases.audience,
 					approvedAt: releases.approvedAt,
 					publishedAt: releases.publishedAt,
@@ -505,6 +586,9 @@ export async function listLibrary(
 						releases.withdrawnBy,
 						releases.withdrawnOfficeId,
 					),
+					reason: sql<
+						string | null
+					>`case when ${managedVersion(actor)} then ${releases.withdrawnReason} end`,
 					recipient: sql<
 						string | null
 					>`case when ${managedVersion(actor)} then (select email from "user" recipient where recipient.id=${releases.recipientId}) end`,
@@ -514,9 +598,20 @@ export async function listLibrary(
 				.leftJoin(offices, eq(offices.id, releases.audienceOfficeId))
 				.where(
 					and(
-						inArray(
-							releases.versionId,
-							selected.slice(0, size).map((r) => r.id),
+						// Tell the keeper about a stopped release, also when a newer
+						// version is the one shown.
+						or(
+							inArray(
+								releases.versionId,
+								selected.slice(0, size).map((r) => r.id),
+							),
+							and(
+								isNotNull(releases.withdrawnReason),
+								inArray(
+									versions.documentId,
+									selected.slice(0, size).map((r) => r.row.documentId),
+								),
+							),
 						),
 						visibleVersion(actor),
 						permission,
@@ -549,6 +644,13 @@ export async function listLibrary(
 			rank,
 			createdAt: row.createdAt.toISOString(),
 			history: history.filter((r) => r.versionId === row.versionId),
+			stopped: history.filter(
+				(r) =>
+					!input.documentId &&
+					r.reason &&
+					r.documentId === row.documentId &&
+					r.versionId !== row.versionId,
+			),
 		})),
 		hasMore: selected.length > size,
 		nextCursor: search ? page.nextCursor : null,

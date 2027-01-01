@@ -51,11 +51,29 @@ export const releaseInput = z.discriminatedUnion("action", [
 		officeId: z.uuid().optional(),
 	}),
 	z.strictObject({
-		action: z.enum(["publish", "withdraw"]),
+		action: z.literal("publish"),
 		versionId: z.uuid(),
 		releaseId: z.uuid(),
 	}),
+	z.strictObject({
+		action: z.literal("withdraw"),
+		versionId: z.uuid(),
+		releaseId: z.uuid(),
+		// Required to withdraw a release of a document another office keeps.
+		reason: z
+			.string()
+			.trim()
+			.min(1)
+			.max(500)
+			.regex(/^[^\p{Cc}\p{Cf}]*$/u)
+			.optional(),
+	}),
 ]);
+export const openReleasesInput = z.strictObject({
+	page: z.int().min(0).max(1000000),
+	query: z.string().trim().max(256).optional(),
+});
+export type OpenReleasesInput = z.infer<typeof openReleasesInput>;
 const officeId = z.uuid().nullable();
 export const keeperInput = z.strictObject({
 	page: z.int().min(0).max(1000000),

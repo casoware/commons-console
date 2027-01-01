@@ -1,5 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
-import { keeperInput, listInput, reassignInput, releaseInput } from "./input";
+import {
+	keeperInput,
+	listInput,
+	openReleasesInput,
+	reassignInput,
+	releaseInput,
+} from "./input";
 
 async function context() {
 	const { getRequestHeaders, setResponseHeader } = await import(
@@ -52,6 +58,15 @@ export const listDocumentKeepers = createServerFn({ method: "POST" })
 		try {
 			const { actor, library } = await context();
 			if (actor) return await library.keepers(actor, data);
+		} catch {}
+		throw new Error("Documents unavailable");
+	});
+export const listOtherReleases = createServerFn({ method: "POST" })
+	.validator(openReleasesInput)
+	.handler(async ({ data }) => {
+		try {
+			const { actor, library } = await context();
+			if (actor) return await library.openReleases(actor, data);
 		} catch {}
 		throw new Error("Documents unavailable");
 	});

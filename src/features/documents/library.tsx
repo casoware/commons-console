@@ -30,6 +30,7 @@ import {
 	shared,
 } from "./input";
 import { Keepers } from "./keepers";
+import { OtherReleases } from "./other-releases";
 import { button, card, field, primary } from "./styles";
 import { type Audience, audienceNames, readers, sharedKeeper } from "./words";
 
@@ -150,6 +151,13 @@ function Publication({ row, options }: { row: Row; options?: Options }) {
 	);
 	return (
 		<div className="space-y-2">
+			{row.stopped.map((r) => (
+				<p key={r.id} className="rounded-lg bg-muted px-3 py-2">
+					<strong>Version {r.version} was withdrawn</strong> from {readers(r)}
+					{r.withdrawnAt && ` on ${date(r.withdrawnAt)}`} by {r.withdrawer}.
+					Reason: {r.reason}
+				</p>
+			))}
 			{row.history.map((r) => (
 				<div
 					key={r.id}
@@ -169,6 +177,7 @@ function Publication({ row, options }: { row: Row; options?: Options }) {
 								{r.withdrawer && ` · Withdrawn by ${r.withdrawer}`}
 							</p>
 						)}
+						{r.reason && <p>Reason for withdrawal: {r.reason}</p>}
 					</div>
 					{row.canPublish && !r.withdrawnAt && (
 						<div className="flex flex-wrap items-center gap-2">
@@ -566,6 +575,9 @@ export function Library({
 							</label>
 						)}
 					</form>
+					{options?.publish && options.officeId && (
+						<OtherReleases officeId={options.officeId} />
+					)}
 					{options?.assign && <Keepers offices={options.offices} />}
 					{userId && data && (
 						<details className={card}>
