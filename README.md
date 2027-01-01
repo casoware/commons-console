@@ -6,7 +6,7 @@ Commons Console is a self-hosted application for one homeowners association. Res
 
 | | |
 | --- | --- |
-| ![Property list with lots, addresses, owners and occupancy](docs/images/properties.png) | ![My homes for a resident, with the balance, next due date and open votes](docs/images/resident-my-homes.png) |
+| ![Property list with addresses, owners and occupancy](docs/images/properties.png) | ![My homes for a resident, with the balance, next due date and open votes](docs/images/resident-my-homes.png) |
 | ![Activity timeline for a snow removal vendor: service notes, payment, bill, contract and agreement](docs/images/vendor-timeline.png) | ![An open recorded vote with its quorum count and eligible properties](docs/images/recorded-vote.png) |
 
 The screenshots show a made-up association.
@@ -15,7 +15,7 @@ The screenshots show a made-up association.
 
 | Area | What you can do |
 | --- | --- |
-| Properties | Register lots, co-owners, residents and representatives with effective dates. Invite a person and approve their claim to a home. |
+| Properties | Register homes, co-owners, residents and representatives with effective dates. Invite a person and approve their claim to a home. |
 | [Billing](docs/BILLING.md) | Preview assessments against the active roster, issue invoices, record receipts and deposits, review overdue installments and accept optional online payments. |
 | [Accounting](docs/ACCOUNTING.md) | Post balanced entries by fund, compare budgets, import and reconcile statements, review exceptions and close a period. |
 | [Vendors](docs/VENDORS.md) | Compare bids, record decisions, track service and renewals, approve bills and trace payments to the bank register. |

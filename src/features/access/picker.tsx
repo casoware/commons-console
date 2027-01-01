@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { input } from "#/features/account/security";
+import { finder } from "#/features/properties/address";
 
-type Home = { id: string; lotId: string; streetAddress: string };
-const name = (home: Home) => `Lot ${home.lotId} · ${home.streetAddress}`;
+type Home = { id: string; name: string };
 
 export function PropertyPicker({
 	homes,
@@ -13,10 +13,9 @@ export function PropertyPicker({
 }) {
 	const [search, setSearch] = useState("");
 	const [chosen, setChosen] = useState("");
-	const term = search.trim().toLowerCase();
-	const matches = homes.filter((home) =>
-		name(home).toLowerCase().includes(term),
-	);
+	const term = search.trim();
+	const found = finder(search);
+	const matches = homes.filter((home) => found(home.name));
 	// Keep the chosen home listed, so narrowing the search never changes it.
 	const selected = homes.find((home) => home.id === chosen);
 	const options =
@@ -29,7 +28,7 @@ export function PropertyPicker({
 	return (
 		<fieldset className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
 			<label className="min-w-0 text-sm font-medium">
-				Find a property by lot or address
+				Find a property by address
 				<input
 					type="search"
 					className={input}
@@ -54,7 +53,7 @@ export function PropertyPicker({
 					</option>
 					{options.map((home) => (
 						<option key={home.id} value={home.id}>
-							{name(home)}
+							{home.name}
 						</option>
 					))}
 				</select>

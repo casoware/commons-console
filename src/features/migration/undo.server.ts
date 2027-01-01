@@ -1,4 +1,13 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	notInArray,
+	sql,
+} from "drizzle-orm";
 import {
 	accessGrants,
 	allocations,
@@ -261,6 +270,7 @@ export async function undo(
 				gate,
 				inArray(propertyRelationships.id, created.links),
 				isNotNull(propertyRelationships.endsOn),
+				notInArray(propertyRelationships.id, created.past ?? []),
 			),
 		)
 		.limit(1);

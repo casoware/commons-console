@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { finder } from "#/features/properties/address";
 import { button, field, heading, panel } from "#/features/site/published";
 import {
 	type Contest,
@@ -101,7 +102,7 @@ function Ballot({
 	const archive = data.archive.filter((x) => x.contestId === id);
 	const seats = data.seats.filter((s) => s.contestId === id);
 	const code = data.codes.find((x) => x.contestId === id);
-	const term = search.toLowerCase().trim();
+	const found = finder(search);
 	const label = (seat: string | null) =>
 		seats.find((s) => s.id === seat)?.label;
 	return (
@@ -261,7 +262,7 @@ function Ballot({
 				</label>
 			)}
 			{seats
-				.filter((s) => s.label.toLowerCase().includes(term))
+				.filter((s) => found(s.label))
 				.map((seat) => (
 					<SeatView
 						key={seat.id}

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { contactLabels } from "./contact";
 import { button, field, type Party, primary, type Register } from "./editor";
 import { updateHousehold } from "./register.functions";
 
@@ -219,6 +220,21 @@ export function Preferences({
 					/>
 					Receive optional news by email
 				</label>
+				<label className="block">
+					Best way to reach {staff ? "this contact" : "me"}
+					<select
+						name="contactBy"
+						defaultValue={current?.contactBy ?? ""}
+						className={field}
+					>
+						<option value="">No preference</option>
+						{Object.entries(contactLabels).map(([value, text]) => (
+							<option key={value} value={value}>
+								{text}
+							</option>
+						))}
+					</select>
+				</label>
 				<h3 className="border-t pt-3 font-semibold">
 					Private resident directory
 				</h3>
@@ -283,7 +299,10 @@ export function Preferences({
 								revision {row.revision} ·{" "}
 								{row.emailNotice ? "Email notices allowed" : "No email consent"}
 								{row.optionalNews && " · Optional news"}
-								{row.postal && " · Postal preferred"} ·{" "}
+								{row.postal && " · Postal preferred"}
+								{row.contactBy &&
+									` · Contact by ${contactLabels[row.contactBy].toLowerCase()}`}{" "}
+								·{" "}
 								{row.shareName
 									? `${[
 											"Name",
@@ -311,6 +330,7 @@ export function Problems({
 	profile: Party;
 }) {
 	const rows = data.problems.filter((p) => p.personId === profile.id);
+	const postal = profile.mailingAddress || profile.homeAddress;
 	return (
 		<section className={panel}>
 			<h2 className={heading}>Delivery issues</h2>
@@ -354,7 +374,7 @@ export function Problems({
 						<option value="email" disabled={!profile.email}>
 							Bounced email
 						</option>
-						<option value="postal" disabled={!profile.mailingAddress}>
+						<option value="postal" disabled={!postal}>
 							Returned mail
 						</option>
 					</select>
@@ -372,7 +392,7 @@ export function Problems({
 				</label>
 				<button
 					type="submit"
-					disabled={!profile.email && !profile.mailingAddress}
+					disabled={!profile.email && !postal}
 					className={button}
 				>
 					Report issue

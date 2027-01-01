@@ -5,6 +5,7 @@ import { attachable, visibleVersion } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { meetings } from "../meetings/schema";
 import type { Database } from "../properties/access.server";
+import { sortHomes } from "../properties/address";
 import { progress } from "./ballot.server";
 import {
 	inWindow,
@@ -19,6 +20,7 @@ import {
 	visible,
 	voter,
 } from "./rights.server";
+import { entitlement } from "./roll.server";
 import {
 	votingAuthorities as auth,
 	votingCheckins as checked,
@@ -61,6 +63,7 @@ export async function dashboard(db: Database, a: Actor) {
 		.select({
 			id: s.id,
 			contestId: s.contestId,
+			propertyId: s.propertyId,
 			label: s.label,
 			state: s.state,
 			designated: s.designated,
@@ -94,8 +97,14 @@ export async function dashboard(db: Database, a: Actor) {
 					sql`${s.state}<>'excluded'`,
 				),
 			),
-		)
-		.orderBy(s.label);
+		);
+	const roll = sortHomes(
+		seats.map(({ propertyId, ...seat }) => ({
+			...seat,
+			label: entitlement({ propertyId, label: seat.label }),
+		})),
+		(seat) => seat.label,
+	);
 	const actors = await db
 		.select({
 			id: auth.id,
@@ -217,7 +226,7 @@ export async function dashboard(db: Database, a: Actor) {
 	return {
 		events,
 		contests,
-		seats,
+		seats: roll,
 		actors,
 		codes,
 		proxies,

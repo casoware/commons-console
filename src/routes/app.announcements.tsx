@@ -250,7 +250,10 @@ function Announcements() {
 										</p>
 										{d.address && (
 											<>
-												<p className="whitespace-pre-line">{d.address}</p>
+												<p className="whitespace-pre-line">
+													{d.atHome && "Home address · "}
+													{d.address}
+												</p>
 												<Save
 													label="Record mailed"
 													notice={() => ({ action: "mailed", id: d.id })}

@@ -21,7 +21,17 @@ import {
 } from "#/db/schema";
 import { logChange } from "#/features/accounting/finance.server";
 import type { LedgerTransaction } from "#/features/accounting/setup.server";
-import { currentLink, today } from "#/features/properties/access.server";
+import {
+	currentLink,
+	homeAddress,
+	postalAddress,
+	today,
+} from "#/features/properties/access.server";
+import {
+	homeNames,
+	recordedAddress,
+	sortHomes,
+} from "#/features/properties/address";
 import { formatAmount } from "../accounting/journal";
 import {
 	type Poster as Actor,
@@ -86,20 +96,28 @@ export async function recipient(
 	tx: Tx,
 	allowed: SQL<boolean>,
 	payerId: string,
-) {
+	propertyId?: string | null,
+): Promise<Recipient> {
 	const [person] = await tx
 		.select({
 			id: people.id,
 			name: people.name,
 			address: people.mailingAddress,
+			home: homeAddress({ about: propertyId }),
 			email: people.email,
 		})
 		.from(people)
 		.where(and(allowed, eq(people.id, payerId)))
 		.for("share");
 	requireBilling(person);
-	return person;
+	return mailable(person);
 }
+// Without an address of their own, people get paper mail at home.
+const mailable = ({
+	home,
+	...person
+}: Recipient & { home: string | null }): Recipient =>
+	home ? { ...person, address: home, atHome: true } : person;
 
 export function emailConsent() {
 	return sql<boolean>`coalesce((select ${contactChoices.emailNotice} from ${contactChoices} where ${contactChoices.personId}=${people.id} and ${contactChoices.revision}=${people.revision} order by ${contactChoices.id} desc limit 1),false)
@@ -116,20 +134,21 @@ export function reachable(
 	const address =
 		method === "email"
 			? sql`${people.email}=${destination} and ${emailConsent()}`
-			: sql`${people.mailingAddress}=${destination} and not exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='postal' and ${contactIssues.resolvedAt} is null)`;
+			: sql`${postalAddress({ about: propertyId })}=${destination} and not exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='postal' and ${contactIssues.resolvedAt} is null)`;
 	return sql<boolean>`coalesce(${address} and (${propertyId}::uuid is null or exists(select 1 from ${propertyRelationships} where ${propertyRelationships.personId}=${people.id} and ${propertyRelationships.propertyId}=${propertyId}::uuid and ${currentLink})),false)`;
 }
 
 export async function roster(tx: Tx, allowed: SQL<boolean>) {
 	const rows = await tx
 		.select({
-			propertyId: properties.id,
+			id: properties.id,
 			lot: properties.lotId,
 			street: properties.streetAddress,
 			personId: people.id,
 			name: people.name,
 			email: people.email,
 			address: people.mailingAddress,
+			home: homeAddress({ about: properties.id }),
 			emailOk: emailConsent(),
 			postal: sql<boolean>`coalesce((select ${contactChoices.postal} from ${contactChoices} where ${contactChoices.personId}=${people.id} and ${contactChoices.revision}=${people.revision} order by ${contactChoices.id} desc limit 1),false)`,
 			returned: sql<boolean>`exists(select 1 from ${contactIssues} where ${contactIssues.personId}=${people.id} and ${contactIssues.channel}='postal' and ${contactIssues.resolvedAt} is null)`,
@@ -152,24 +171,26 @@ export async function roster(tx: Tx, allowed: SQL<boolean>) {
 		)
 		.leftJoin(people, eq(people.id, propertyRelationships.personId))
 		.where(and(allowed, eq(properties.status, "active")))
-		.orderBy(properties.lotId, properties.id);
-	return rows.map((row) => {
+		.orderBy(properties.lotId);
+	const names = homeNames(rows, { lots: true });
+	return sortHomes(rows, (row) => row.street).map((row) => {
 		const recipient: Recipient | null =
 			row.personId && row.name
-				? {
+				? mailable({
 						id: row.personId,
 						name: row.name,
 						address: row.address,
+						home: row.home,
 						email: row.email,
-					}
+					})
 				: null;
 		return {
-			propertyId: row.propertyId,
-			property: `${row.lot} · ${row.street}`,
+			propertyId: row.id,
+			property: names.get(row.id) ?? "",
 			recipient,
 			emailOk: !!row.email && row.emailOk,
 			postal: row.postal,
-			postalOk: !!row.address && !row.returned,
+			postalOk: !!recipient?.address && !row.returned,
 		};
 	});
 }
@@ -210,7 +231,17 @@ export async function balances(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 		const remaining = row.voidEntryId
 			? 0
 			: total(installments.map((item) => item.remaining));
-		return { ...row, installments, remaining, displayNumber: numberOf(row) };
+		const { property } = row.snapshot;
+		return {
+			...row,
+			snapshot: {
+				...row.snapshot,
+				property: property && recordedAddress(property),
+			},
+			installments,
+			remaining,
+			displayNumber: numberOf(row),
+		};
 	});
 }
 

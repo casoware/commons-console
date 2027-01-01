@@ -15,7 +15,7 @@ export function HomeBilling({
 	children,
 }: {
 	userId: string;
-	home: { id: string; lotId: string; streetAddress: string };
+	home: { id: string; name: string };
 	today: string;
 	children: ReactNode;
 }) {
@@ -49,7 +49,7 @@ export function HomeBilling({
 				{children}
 			</>
 		);
-	const property = `Lot ${home.lotId} · ${home.streetAddress}`;
+	const property = home.name;
 	const bills = data.rows
 		.filter((row) => row.propertyId === home.id)
 		.sort((a, b) => b.issueDate.localeCompare(a.issueDate));

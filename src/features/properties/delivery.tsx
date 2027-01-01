@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { homeNames } from "./address";
+import { contactLabels } from "./contact";
 import {
+	activeOn,
 	button,
 	field,
 	type Lot,
@@ -11,11 +14,7 @@ import { ActionForm, heading, panel } from "./preferences";
 
 const active = (data: Register, propertyId: string) =>
 	data.relationships.filter(
-		(r) =>
-			r.propertyId === propertyId &&
-			r.personId &&
-			r.startsOn <= data.today &&
-			(!r.endsOn || r.endsOn > data.today),
+		(r) => r.propertyId === propertyId && r.personId && activeOn(r, data.today),
 	);
 export function Household({ data, lot }: { data: Register; lot: Lot }) {
 	const rows = active(data, lot.id);
@@ -172,6 +171,14 @@ export function DeliveryList({
 	openPerson: (id: string) => void;
 }) {
 	const [filter, setFilter] = useState("all");
+	const names = homeNames(
+		data.lots.map((lot) => ({
+			id: lot.id,
+			street: lot.streetAddress,
+			lot: lot.lotId,
+		})),
+		{ lots: true },
+	);
 	const pending = data.parties.filter(
 		(p) =>
 			data.problems.some((i) => !i.resolvedAt && i.personId === p.id) ||
@@ -248,7 +255,14 @@ export function DeliveryList({
 								const problems = data.problems.filter(
 									(p) => p.personId === profile.id && !p.resolvedAt,
 								);
-								return [{ assignment, profile, choice, problems }];
+								// Mail about this home goes to this home, unless the owner is
+								// known to live elsewhere.
+								const fallback =
+									profile.homeAddress &&
+									(r.residence === "absentee"
+										? profile.homeAddress
+										: lot.mailingAddress || lot.streetAddress);
+								return [{ assignment, profile, choice, problems, fallback }];
 							})
 							.sort(
 								(a, b) =>
@@ -274,43 +288,56 @@ export function DeliveryList({
 										type="button"
 										onClick={() => openLot(lot.id)}
 									>
-										Lot {lot.lotId} · {lot.streetAddress}
+										{names.get(lot.id)}
 									</button>
 									{!online && <span>No approved login</span>}
 								</div>
 								{missing && <strong>Missing primary recipient</strong>}
-								{rows.map(({ profile, assignment, choice, problems }) => (
-									<div
-										key={assignment.relationshipId}
-										className="grid gap-2 sm:grid-cols-3"
-									>
-										<div>
-											<button
-												type="button"
-												className={link}
-												onClick={() => openPerson(profile.id)}
-											>
-												{profile.name}
-											</button>
-											<p>{assignment.primary ? "Primary" : "Extra"}</p>
+								{rows.map(
+									({ profile, assignment, choice, problems, fallback }) => (
+										<div
+											key={assignment.relationshipId}
+											className="grid gap-2 sm:grid-cols-3"
+										>
+											<div>
+												<button
+													type="button"
+													className={link}
+													onClick={() => openPerson(profile.id)}
+												>
+													{profile.name}
+												</button>
+												<p>{assignment.primary ? "Primary" : "Extra"}</p>
+											</div>
+											<div className="whitespace-pre-line">
+												{profile.mailingAddress ||
+													fallback ||
+													"Missing postal address"}
+												{fallback && (
+													<p className="text-muted-foreground">Home address</p>
+												)}
+												<p>{profile.email}</p>
+											</div>
+											<div>
+												{choice?.postal && <p>Postal preferred</p>}
+												{choice?.contactBy && (
+													<p>
+														Contact by{" "}
+														{contactLabels[choice.contactBy].toLowerCase()}
+													</p>
+												)}
+												<p>
+													{choice?.emailNotice
+														? "Email consent on file"
+														: "No email consent"}
+												</p>
+												{problems.length > 0 && (
+													<strong>Review failed delivery</strong>
+												)}
+											</div>
 										</div>
-										<div className="whitespace-pre-line">
-											{profile.mailingAddress || "Missing postal address"}
-											<p>{profile.email}</p>
-										</div>
-										<div>
-											{choice?.postal && <p>Postal preferred</p>}
-											<p>
-												{choice?.emailNotice
-													? "Email consent on file"
-													: "No email consent"}
-											</p>
-											{problems.length > 0 && (
-												<strong>Review failed delivery</strong>
-											)}
-										</div>
-									</div>
-								))}
+									),
+								)}
 							</article>
 						);
 					})}

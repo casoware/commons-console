@@ -19,6 +19,7 @@ const adds = {
 	owner: "Adds an owner",
 	tenant: "Adds a tenant",
 	occupant: "Adds a resident",
+	former: "Adds a former owner",
 };
 
 export async function roster(c: Context): Promise<Batch> {
@@ -58,7 +59,13 @@ export async function roster(c: Context): Promise<Batch> {
 		skipped: current.controls.skipped,
 	};
 	const category = (row: (typeof rows)[number]) =>
-		!row.name ? "home" : row.relation === "owner" ? "owner" : "resident";
+		!row.name
+			? "home"
+			: row.relation === "owner"
+				? "owner"
+				: row.relation === "former"
+					? "former owner"
+					: "resident";
 	for (const row of rows)
 		totals.counts[category(row)] = (totals.counts[category(row)] ?? 0) + 1;
 	const homes = new Set<string>();
@@ -127,31 +134,43 @@ export async function roster(c: Context): Promise<Batch> {
 			}
 			let personId = row.present;
 			if (row.name && !personId) {
-				check(row.relation && row.kind && row.startsOn);
+				const former = row.relation === "former";
+				check(row.relation && row.kind && (former ? row.endsOn : row.startsOn));
 				personId = row.match ?? parties.get(row.person) ?? null;
 				const added = !personId;
+				// The rows of one person complete each other.
+				const own = rows.filter((r) => r.name && r.person === row.person);
+				const first = (field: "email" | "phone" | "mailing" | "preference") =>
+					own.find((r) => r[field])?.[field] || null;
+				const preference = first("preference");
 				if (!personId) {
 					personId = randomUUID();
 					await tx.insert(people).values({
 						id: personId,
 						name: row.name,
 						kind: row.kind,
-						email: row.email || null,
-						phone: row.phone || null,
-						mailingAddress: row.mailing || null,
+						email: first("email"),
+						phone: first("phone"),
+						mailingAddress: first("mailing"),
 						createdBy,
 					});
 					parties.set(row.person, personId);
 					created.people.push(personId);
 				}
-				if (row.preference && added) {
+				if (preference && added) {
 					const [choice] = await tx
 						.insert(contactChoices)
 						.values({
 							personId,
 							revision: revisions.get(personId) ?? 1,
-							postal: row.preference !== "email",
-							emailNotice: row.preference !== "postal",
+							postal: preference === "postal" || preference === "both",
+							emailNotice: preference === "email" || preference === "both",
+							contactBy:
+								preference === "phone" ||
+								preference === "text" ||
+								preference === "mobile"
+									? preference
+									: null,
 							shareName: false,
 							shareEmail: false,
 							sharePhone: false,
@@ -166,12 +185,14 @@ export async function roster(c: Context): Promise<Batch> {
 					id: relationshipId,
 					personId,
 					propertyId,
-					role: row.relation,
+					role: row.relation === "former" ? "owner" : row.relation,
 					residence: "unknown",
 					startsOn: row.startsOn,
+					endsOn: former ? row.endsOn : null,
 					createdBy,
 				});
 				created.links.push(relationshipId);
+				if (former) created.past = [...(created.past ?? []), relationshipId];
 				if (
 					preview.layout.recipients &&
 					row.relation === "owner" &&
@@ -190,7 +211,7 @@ export async function roster(c: Context): Promise<Batch> {
 				external: row.source,
 				row: row.number,
 				label: row.name || row.street,
-				day: row.startsOn ?? today,
+				day: row.endsOn ?? row.startsOn ?? today,
 				details: row.street,
 				lot: row.lot,
 				person: row.name ? row.person : null,

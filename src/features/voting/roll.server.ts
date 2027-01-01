@@ -7,6 +7,7 @@ import {
 	today,
 	zone,
 } from "../properties/access.server";
+import { homeNames, recordedAddress } from "../properties/address";
 import {
 	propertyRelationships as l,
 	people,
@@ -64,9 +65,9 @@ async function register(db: Database, a: Actor, r: Rules) {
 	} else {
 		const rows = await db
 			.select({
-				propertyId: properties.id,
+				id: properties.id,
 				lot: properties.lotId,
-				address: properties.streetAddress,
+				street: properties.streetAddress,
 				relationshipId: l.id,
 				role: l.role,
 				name: people.name,
@@ -83,24 +84,25 @@ async function register(db: Database, a: Actor, r: Rules) {
 					sql`${cutoff}::date<=${today} and ${l.startsOn}<=${cutoff} and (${l.endsOn} is null or ${l.endsOn}>${cutoff}) and ${l.role} in ('owner','representative')`,
 				),
 			);
+		const names = homeNames(rows);
 		const owners = new Set(
 			rows
 				.filter((row) => row.role === "owner")
-				.map((row) => row.propertyId + row.personId),
+				.map((row) => row.id + row.personId),
 		);
 		for (const row of rows) {
 			if (
 				row.role === "representative" &&
 				(!r.representatives ||
 					!row.represents ||
-					!owners.has(row.propertyId + row.represents))
+					!owners.has(row.id + row.represents))
 			)
 				continue;
-			const { propertyId, lot, address, represents, ...authority } = row;
+			const { id: propertyId, lot, street, represents, ...authority } = row;
 			const entry = byKey.get(propertyId) ?? {
 				propertyId,
 				boardUser: null,
-				label: `${lot} · ${address}`,
+				label: names.get(propertyId) ?? "",
 				actors: [] as Candidate[],
 			};
 			// Accounts are matched to the relationship when the entitlement is used,
@@ -111,13 +113,19 @@ async function register(db: Database, a: Actor, r: Rules) {
 	}
 	return [...byKey.values()];
 }
+// What a person sees on the roll and confirms on a ballot. Entitlements frozen
+// before homes were named by address start with the lot ID.
+export const entitlement = (seat: {
+	propertyId: string | null;
+	label: string;
+}) => (seat.propertyId ? recordedAddress(seat.label) : seat.label);
 function normalized(entries: Entry[]) {
 	return entries
 		.map((e) =>
 			JSON.stringify([
 				e.boardUser,
 				e.propertyId,
-				e.label,
+				entitlement(e),
 				e.actors
 					.map((p) =>
 						JSON.stringify([p.role, p.relationshipId, p.personId, p.name]),

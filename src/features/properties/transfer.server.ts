@@ -171,7 +171,9 @@ export async function confirmSale(
 		ensure(documents.length === input.documents.length);
 		const departing = current.existing.filter(
 			(r) =>
-				sellers.includes(r.id) && r.role === "owner" && r.startsOn < effective,
+				sellers.includes(r.id) &&
+				r.role === "owner" &&
+				(r.startsOn ?? "") < effective,
 		);
 		ensure(departing.length === sellers.length);
 		const sellersIds = departing
@@ -183,7 +185,7 @@ export async function confirmSale(
 				(r.representsId && sellersIds.includes(r.representsId)),
 		);
 		ensure(
-			ended.every((r) => r.startsOn < effective),
+			ended.every((r) => (r.startsOn ?? "") < effective),
 			"Resolve later representative appointments first.",
 		);
 		const incoming = current.parties.filter((p) => buyers.includes(p.id));

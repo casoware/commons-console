@@ -7,6 +7,7 @@ import {
 import { formatAmount } from "../accounting/journal";
 import type { Tx } from "../billing/context.server";
 import { libraryVersion } from "../documents/publications.server";
+import { fullAddress } from "../properties/address";
 import type { Database } from "../site/site.server";
 import { check } from "./fees.server";
 import type { Statement } from "./schema";
@@ -94,7 +95,7 @@ export async function statementPDF(
 		issuedAt,
 		sections: [
 			{
-				heading: `Lot ${record.lot} · ${record.street}`,
+				heading: fullAddress(record.street),
 				body: `As of ${asOf} · USD\nReceivables ${money(record.receivables)}\nUnapplied credits ${money(record.unapplied)}`,
 			},
 			{

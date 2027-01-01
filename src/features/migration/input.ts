@@ -54,6 +54,7 @@ export const labels = {
 	relation: "Relationship",
 	kind: "Party type",
 	starts: "Start date",
+	ends: "End date",
 	email: "Email",
 	phone: "Phone",
 	mailing: "Mailing address",
@@ -70,6 +71,7 @@ export const personFields = [
 	"relation",
 	"kind",
 	"starts",
+	"ends",
 	"email",
 	"phone",
 	"mailing",
@@ -80,6 +82,7 @@ const someone = z.strictObject({
 	relation: from.optional(),
 	kind: from.optional(),
 	starts: from.optional(),
+	ends: from.optional(),
 	email: from.optional(),
 	phone: from.optional(),
 	mailing: from.optional(),
@@ -128,11 +131,15 @@ export const relations = {
 	owner: "Owner or co-owner",
 	tenant: "Tenant",
 	occupant: "Other resident",
+	former: "Former owner",
 };
 export const preferences = {
 	email: "Email",
 	postal: "Paper mail",
 	both: "Email and paper mail",
+	phone: "Phone call",
+	text: "Text message",
+	mobile: "Phone call or text message",
 };
 export type Kind = keyof typeof kinds;
 export type Relation = keyof typeof relations;
@@ -148,9 +155,13 @@ export const decision = z.discriminatedUnion("kind", [
 		person: plain(128),
 		match: z.uuid().nullable(),
 		party: z.enum(["individual", "trust", "entity"]).optional(),
-		relation: z.enum(["owner", "tenant", "occupant"]).optional(),
+		relation: z.enum(["owner", "tenant", "occupant", "former"]).optional(),
+		// When a former owner sold, if the source does not say.
+		ends: z.iso.date().optional(),
 		// Confirms one more owner beside the owners already on record.
 		join: z.literal(true).optional(),
+		// Somebody else has the same name or email address. They are not the same.
+		separate: z.literal(true).optional(),
 	}),
 ]);
 export type Decision = z.infer<typeof decision>;

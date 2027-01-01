@@ -15,6 +15,7 @@ import {
 	verified,
 } from "#/features/access/access.server";
 import { canViewHome } from "#/features/properties/access.server";
+import { namedHomes, shortAddress } from "#/features/properties/address";
 import { properties } from "#/features/properties/schema";
 import { type Field, structural, visible } from "#/features/site/input";
 import { publications as p } from "#/features/site/schema";
@@ -116,14 +117,13 @@ async function read(db: Database, actor: Actor | null, id: string) {
 			? await db
 					.select({
 						id: properties.id,
-						lotId: properties.lotId,
-						streetAddress: properties.streetAddress,
+						lot: properties.lotId,
+						street: properties.streetAddress,
 					})
 					.from(properties)
 					.where(formHome(actor, id))
-					.orderBy(properties.lotId)
 			: [];
-	return { ...row, homes, ...challenge(id, actor) };
+	return { ...row, homes: namedHomes(homes), ...challenge(id, actor) };
 }
 
 function parseField(f: Field, value: string) {
@@ -247,15 +247,12 @@ async function validate(
 		if (f.type === "property" && value) {
 			ensure(actor && z.uuid().safeParse(value).success);
 			const [home] = await db
-				.select({
-					lotId: properties.lotId,
-					streetAddress: properties.streetAddress,
-				})
+				.select({ street: properties.streetAddress })
 				.from(properties)
 				.where(and(eq(properties.id, value), formHome(actor, revisionId)));
 			ensure(home);
 			answer.propertyId = value;
-			answer.value = `Lot ${home.lotId} · ${home.streetAddress}`;
+			answer.value = shortAddress(home.street);
 		}
 		if (f.type === "checkbox" || f.type === "acknowledge")
 			answer.value = value || "No";
@@ -376,17 +373,16 @@ export function createIntake(
 					if (!answer.propertyId) continue;
 					ensure(actor);
 					const [home] = await tx
-						.select({ id: properties.id })
+						.select({ street: properties.streetAddress })
 						.from(properties)
 						.where(
 							and(
 								eq(properties.id, answer.propertyId),
 								formHome(actor, revisionId),
-								sql`'Lot '||${properties.lotId}||' · '||${properties.streetAddress}=${answer.value}`,
 							),
 						)
 						.for("share");
-					ensure(home);
+					ensure(home && shortAddress(home.street) === answer.value);
 				}
 				const receiptEmail = actor
 					? (

@@ -2,6 +2,7 @@ import { date, decimal } from "@formless63/messy-table";
 import { z } from "zod";
 import { formatAmount } from "../accounting/journal";
 import { accountKinds } from "../accounting/setup";
+import { normalize, streetKey } from "../properties/address";
 import { categories, charges } from "./history-model";
 import {
 	type DateOrder,
@@ -11,8 +12,7 @@ import {
 	relations,
 } from "./input";
 
-export const normalize = (text: string) =>
-	text.normalize("NFKC").replace(/\s+/g, " ").trim();
+export { normalize, streetKey };
 export const key = (text: string) => normalize(text).toLowerCase();
 
 export function groupBy<T>(items: T[], f: (item: T) => string | null) {
@@ -26,40 +26,6 @@ export function groupBy<T>(items: T[], f: (item: T) => string | null) {
 	}
 	return map;
 }
-
-// Postal abbreviations, so "12 Oak Drive" and "12 Oak Dr." are one address.
-const short: Record<string, string> = {
-	avenue: "ave",
-	av: "ave",
-	boulevard: "blvd",
-	circle: "cir",
-	court: "ct",
-	crescent: "cres",
-	drive: "dr",
-	highway: "hwy",
-	lane: "ln",
-	parkway: "pkwy",
-	place: "pl",
-	plaza: "plz",
-	road: "rd",
-	square: "sq",
-	street: "st",
-	terrace: "ter",
-	trail: "trl",
-	apartment: "apt",
-	suite: "ste",
-	north: "n",
-	south: "s",
-	east: "e",
-	west: "w",
-};
-export const streetKey = (text: string) =>
-	key(text)
-		.replace(/[.,#]/g, " ")
-		.split(" ")
-		.filter(Boolean)
-		.map((word) => short[word] ?? word)
-		.join(" ");
 
 function piece(
 	cells: readonly string[],
@@ -113,14 +79,37 @@ const words = {
 		lessee: "tenant",
 		occupant: "occupant",
 		resident: "occupant",
+		"former owner": "former",
+		"previous owner": "former",
+		"prior owner": "former",
+		"past owner": "former",
+		"ex-owner": "former",
 	},
 	preference: {
 		email: "email",
 		"e-mail": "email",
 		mail: "postal",
 		paper: "postal",
+		"paper mail": "postal",
+		"us mail": "postal",
+		letter: "postal",
 		postal: "postal",
 		both: "both",
+		phone: "phone",
+		call: "phone",
+		telephone: "phone",
+		voice: "phone",
+		text: "text",
+		texting: "text",
+		"text message": "text",
+		sms: "text",
+		"phone/text": "mobile",
+		"text/phone": "mobile",
+		"call or text": "mobile",
+		"phone or text": "mobile",
+		"text or call": "mobile",
+		cell: "mobile",
+		mobile: "mobile",
 	},
 	charge: {
 		assessment: "assessment",
@@ -193,7 +182,7 @@ export function readCents(text: string): {
 export const given = (text: string) =>
 	/^(?:-+|n\/?a|none|null)$/i.test(text.trim()) ? "" : text;
 
-const dateFields = ["starts", "date", "due"];
+const dateFields = ["starts", "ends", "date", "due"];
 const moneyFields = ["amount", "late", "legal"];
 // One cell as the import will read it, for the preview beside each field.
 export function interpret(

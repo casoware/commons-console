@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { HomeBilling } from "#/features/billing/home";
 import { ResidentUpdates } from "#/features/meetings/community";
+import { finder } from "#/features/properties/address";
 import { field, primary } from "#/features/properties/editor";
 import {
 	ActionForm,
@@ -36,9 +37,9 @@ function Resident() {
 	if (!data) return <p role="status">Loading homes…</p>;
 	const { profile } = data;
 	const home = data.homes.find((row) => row.id === selected) ?? data.homes[0];
-	const term = search.trim().toLowerCase();
+	const found = finder(search);
 	const directory = data.directory.filter((row) =>
-		Object.values(row).some((value) => value?.toLowerCase().includes(term)),
+		found(...Object.values(row)),
 	);
 	const community = (
 		<>
@@ -72,7 +73,7 @@ function Resident() {
 							>
 								{data.homes.map((row) => (
 									<option value={row.id} key={row.id}>
-										Lot {row.lotId} · {row.streetAddress}
+										{row.name}
 									</option>
 								))}
 							</select>
@@ -124,7 +125,9 @@ function Resident() {
 							{profile.phone || "No phone"}
 						</p>
 						<p className="whitespace-pre-line">
-							{profile.mailingAddress || "No mailing address"}
+							{profile.homeAddress
+								? `${profile.homeAddress} · Home address`
+								: profile.mailingAddress || "No mailing address"}
 						</p>
 					</div>
 					<Preferences profile={profile} data={data} />
@@ -159,7 +162,11 @@ function Resident() {
 								))}
 							</ul>
 						) : (
-							<p>{term ? "No matching contacts." : "No shared contacts."}</p>
+							<p>
+								{search.trim()
+									? "No matching contacts."
+									: "No shared contacts."}
+							</p>
 						)}
 					</section>
 				</>

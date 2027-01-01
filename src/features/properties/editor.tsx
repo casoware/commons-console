@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EvidenceField } from "../documents/evidence-field";
+import { shortAddress } from "./address";
 import type { RosterInput } from "./input";
 import { type readRegister, saveRegister } from "./register.functions";
 
@@ -21,6 +22,7 @@ export const link =
 const headings: Record<Action, string> = {
 	addProperty: "New property",
 	editProperty: "Edit property",
+	correctLot: "Correct lot ID",
 	addPerson: "New person or entity",
 	editContact: "Edit contact details",
 	addRelationship: "Record relationship or vacancy",
@@ -35,6 +37,9 @@ const labels = {
 	representative: "Representative",
 };
 
+export const relationshipRole = (row: Relationship) => labels[row.role];
+export const activeOn = (row: Relationship, day: string) =>
+	!!row.startsOn && row.startsOn <= day && (!row.endsOn || row.endsOn > day);
 export function relationshipLabel(row: Relationship, data: Register) {
 	const name = (id: string | null) =>
 		data.parties.find((p) => p.id === id)?.name;
@@ -96,7 +101,8 @@ export function Editor({
 		}
 		if (!isProfile && lot && action !== "addProperty")
 			values.propertyId = lot.id;
-		if (action === "editProperty" && lot) values.revision = lot.revision;
+		if ((action === "editProperty" || action === "correctLot") && lot)
+			values.revision = lot.revision;
 		if (action === "endRelationship" && relationship)
 			values.relationshipId = relationship.id;
 		if (action === "addRelationship") {
@@ -139,7 +145,7 @@ export function Editor({
 						{action === "editContact"
 							? party?.name
 							: action !== "addProperty" && action !== "addPerson" && lot
-								? `Lot ${lot.lotId} · ${lot.streetAddress}`
+								? shortAddress(lot.streetAddress)
 								: null}
 					</p>
 				</div>
@@ -147,6 +153,29 @@ export function Editor({
 					disabled={busy}
 					className="grid min-w-0 gap-3 text-sm font-medium"
 				>
+					{action === "correctLot" && (
+						<>
+							<label>
+								Lot ID
+								<input
+									name="lotId"
+									required
+									maxLength={64}
+									defaultValue={lot?.lotId}
+									className={field}
+								/>
+							</label>
+							<label>
+								Reason
+								<input
+									name="reason"
+									required
+									maxLength={500}
+									className={field}
+								/>
+							</label>
+						</>
+					)}
 					{isProperty && (
 						<>
 							{action === "addProperty" && (
@@ -241,7 +270,7 @@ export function Editor({
 					)}
 					{(isProfile || isProperty) && (
 						<label>
-							Mailing address
+							Mailing address, if different from the home address
 							<textarea
 								name="mailingAddress"
 								rows={2}
@@ -312,7 +341,7 @@ export function Editor({
 													data.parties.find((p) => p.id === owner.personId)
 														?.name
 												}{" "}
-												· {owner.startsOn}
+												· {owner.startsOn ?? "Start date not recorded"}
 											</option>
 										))}
 									</select>
@@ -332,8 +361,8 @@ export function Editor({
 					)}
 					{action === "endRelationship" && relationship && (
 						<p>
-							{relationshipLabel(relationship, data)} · Since{" "}
-							{relationship.startsOn}
+							{relationshipLabel(relationship, data)}
+							{relationship.startsOn && ` · Since ${relationship.startsOn}`}
 						</p>
 					)}
 					{(action === "addRelationship" || action === "endRelationship") && (
@@ -390,7 +419,8 @@ export function Editor({
 									<option value="">Property only</option>
 									{history.map((row) => (
 										<option key={row.id} value={row.id}>
-											{relationshipLabel(row, data)} · {row.startsOn}
+											{relationshipLabel(row, data)}
+											{row.startsOn && ` · ${row.startsOn}`}
 										</option>
 									))}
 								</select>

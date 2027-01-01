@@ -1,6 +1,7 @@
 import { renderPdf } from "#/lib/pdf.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { formatAmount } from "../accounting/journal";
+import { recordedAddress } from "../properties/address";
 import { type Invoice, numberOf } from "./context.server";
 import { chargeKinds, itemCents } from "./model";
 export const originals = createPrivateFiles(["invoices"]);
@@ -29,7 +30,11 @@ export function invoicePaper(
 		sections: [
 			{
 				heading: "Bill to",
-				body: [recipient.name, recipient.address, property]
+				body: [
+					recipient.name,
+					recipient.address,
+					property && `Property · ${recordedAddress(property)}`,
+				]
 					.filter(Boolean)
 					.join("\n"),
 			},

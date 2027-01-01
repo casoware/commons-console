@@ -34,6 +34,7 @@ import {
 	queueMail,
 } from "../account/mail.server";
 import { ensure, zone } from "../properties/access.server";
+import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
 import { type Change, grantError } from "./permissions";
@@ -200,13 +201,12 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			database
 				.select({
 					id: properties.id,
-					lotId: properties.lotId,
-					streetAddress: properties.streetAddress,
+					lot: properties.lotId,
+					street: properties.streetAddress,
 					active: sql<boolean>`${properties.status}='active'`,
 				})
 				.from(properties)
-				.where(rights)
-				.orderBy(asc(properties.lotId)),
+				.where(rights),
 		]);
 		return {
 			zone: viewer.zone,
@@ -216,7 +216,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			permissions,
 			deputies,
 			boxes,
-			homes,
+			homes: namedHomes(homes, { lots: true }),
 		};
 	}
 	async function previewStandard(actor: Actor) {

@@ -15,6 +15,7 @@ import {
 	endTime,
 	ensure,
 	ownsProfile,
+	postalAddress,
 	RegisterError,
 	today,
 } from "./access.server";
@@ -318,7 +319,7 @@ export async function updateHousehold(
 						revision: people.revision,
 						email: people.email,
 						phone: people.phone,
-						mailingAddress: people.mailingAddress,
+						postal: postalAddress(),
 						date: sql<string>`to_char(${today},'YYYY-MM-DD')`,
 					})
 					.from(people)
@@ -415,7 +416,7 @@ export async function updateHousehold(
 					}
 					case "report": {
 						const address =
-							input.channel === "email" ? person.email : person.mailingAddress;
+							input.channel === "email" ? person.email : person.postal;
 						ensure(address, "Record the address first.");
 						ensure(
 							input.occurredOn <= person.date,

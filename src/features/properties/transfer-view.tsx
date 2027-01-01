@@ -178,7 +178,7 @@ export function Transfer({ id }: { id: string }) {
 								<label>
 									<input type="checkbox" required /> I verified title and
 									reviewed open items. End seller access, recurring invoices and
-									autopay on this lot and invite the buyers.
+									autopay on this home and invite the buyers.
 								</label>
 								<button className={primary} type="submit">
 									Confirm transfer

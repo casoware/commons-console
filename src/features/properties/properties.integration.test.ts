@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { env } from "#/env";
+import { recipient } from "../billing/context.server";
 import { resident } from "./households.server";
 import { createRegister } from "./register.server";
 import { updateHousehold } from "./residents.server";
@@ -347,5 +348,228 @@ describe("home access", () => {
 		expect((await resident(db, other)).homes.map((h) => h.id)).toEqual([
 			propertyId,
 		]);
+	});
+	it("names homes by address and keeps the lot ID and ownership history with the office", async () => {
+		const home = (lotId: string, streetAddress: string) =>
+			save({
+				action: "addProperty",
+				lotId,
+				streetAddress,
+				mailingAddress: "",
+				section: "",
+				status: "active",
+			});
+		const twelve = await home("H-12", "12 Alder Lane"),
+			nine = await home("H-9", "9 Alder Lane, Mapleton");
+		const lives = actor();
+		await db.insert(schema.user).values({
+			id: lives.userId,
+			name: "Test",
+			email: email(lives),
+			emailVerified: true,
+			twoFactorEnabled: true,
+		});
+		await db.insert(schema.session).values({
+			id: lives.sessionId,
+			userId: lives.userId,
+			token: randomUUID(),
+			expiresAt: new Date(Date.now() + 300000),
+			factorVerified: true,
+		});
+		const personId = await person("Ada Birch", email(lives));
+		const past = await person("Former Birch");
+		const sold = await link(twelve, past);
+		await save({
+			action: "endRelationship",
+			propertyId: twelve,
+			relationshipId: sold,
+			endsOn: "2010-01-01",
+		});
+		for (const propertyId of [twelve, nine]) {
+			const relationshipId = await link(propertyId, personId);
+			await run(manager, {
+				action: "invite",
+				propertyId,
+				relationshipId,
+				expiresOn: "2100-01-01",
+			});
+			const invitationId = (await resident(db, lives)).invitations[0].id;
+			await run(lives, { action: "claim", invitationId });
+			await run(manager, {
+				action: "decide",
+				decision: "approve",
+				invitationId,
+				propertyId,
+			});
+		}
+		const view = await resident(db, lives);
+		expect(view.homes).toEqual([
+			{ id: nine, name: "9 Alder Lane" },
+			{ id: twelve, name: "12 Alder Lane" },
+		]);
+		expect(JSON.stringify(view)).not.toMatch(/H-9|H-12|Former Birch/);
+		await expect(register.read(lives)).rejects.toThrow();
+
+		// A past owner can be neither invited nor billed.
+		for (const input of [
+			{ action: "invite", expiresOn: "2100-01-01" },
+			{ action: "delivery", role: "primary" },
+		])
+			await run(
+				manager,
+				{ ...input, propertyId: twelve, relationshipId: sold },
+				false,
+			);
+
+		const correct = {
+			action: "correctLot",
+			propertyId: twelve,
+			revision: 1,
+			lotId: "H-120",
+			reason: "Plat map checked",
+		};
+		const before = await register.read(manager, twelve);
+		await db.insert(schema.accessGrants).values({
+			role: "board",
+			userId: lives.userId,
+			action: "properties.view",
+			propertyId: twelve,
+		});
+		const scoped = await register.read(lives);
+		expect(scoped.lots.map((l) => l.id)).toEqual([twelve]);
+		expect(scoped.relationships.map((r) => r.propertyId)).toEqual(
+			scoped.relationships.map(() => twelve),
+		);
+		for (const [who, input] of [
+			[lives, correct],
+			[manager, { ...correct, reason: "" }],
+			[manager, { ...correct, revision: 2 }],
+			[manager, { ...correct, lotId: "H-12" }],
+		] as const)
+			expect((await register.save(who, input)).ok).toBe(false);
+		expect(
+			await register.save(manager, { ...correct, lotId: "h-9" }),
+		).toMatchObject({
+			ok: false,
+			message: "That lot ID is already registered.",
+		});
+		await save(correct);
+		const after = await register.read(manager, twelve);
+		expect(after.lots.find((l) => l.id === twelve)).toMatchObject({
+			lotId: "H-120",
+			streetAddress: "12 Alder Lane",
+			revision: 2,
+		});
+		expect(after.relationships).toEqual(before.relationships);
+		expect(after.assignments).toEqual(before.assignments);
+		expect(after.invitations).toEqual(before.invitations);
+		expect((await resident(db, lives)).homes).toEqual(view.homes);
+		const events = await db
+			.select()
+			.from(schema.auditEvents)
+			.where(eq(schema.auditEvents.action, "property.lot"));
+		expect(events).toHaveLength(1);
+		expect(events[0].metadata).toMatchObject({
+			propertyId: twelve,
+			previous: "H-12",
+			current: "H-120",
+			reason: "Plat map checked",
+		});
+	});
+	it("mails to the home only when a person gave no address", async () => {
+		const homeId = await save({
+			action: "addProperty",
+			lotId: "M-1",
+			streetAddress: "20 Alder Lane",
+			mailingAddress: "",
+			section: "",
+			status: "active",
+		});
+		const add = (name: string, mailingAddress: string) =>
+			save({
+				action: "addPerson",
+				name,
+				email: "",
+				kind: "individual",
+				phone: "",
+				mailingAddress,
+			});
+		const own = await add("Away Birch", "PO Box 1"),
+			blank = await add("Home Birch", ""),
+			absent = await add("Absent Birch", ""),
+			former = await add("Past Birch", "");
+		for (const [personId, residence, endsOn] of [
+			[own, "resident", ""],
+			[blank, "unknown", ""],
+			[absent, "absentee", ""],
+			[former, "resident", "2010-01-01"],
+		])
+			await save({
+				action: "addRelationship",
+				propertyId: homeId,
+				personId,
+				role: "owner",
+				representsId: "",
+				documentVersionId: "",
+				startsOn: "2001-01-01",
+				endsOn,
+				residence,
+			});
+		const allowed = sql<boolean>`true`;
+		const payer = (id: string) =>
+			db.transaction((tx) => recipient(tx, allowed, id, homeId));
+		expect(await payer(own)).toMatchObject({ address: "PO Box 1" });
+		expect((await payer(own)).atHome).toBeUndefined();
+		expect(await payer(blank)).toMatchObject({
+			address: "20 Alder Lane",
+			atHome: true,
+		});
+		expect((await payer(absent)).address).toBeNull();
+		expect((await payer(former)).address).toBeNull();
+		const parties = (await register.read(manager)).parties;
+		const shown = (id: string) => parties.find((p) => p.id === id)?.homeAddress;
+		expect([own, blank, absent, former].map(shown)).toEqual([
+			null,
+			"20 Alder Lane",
+			null,
+			null,
+		]);
+		// Somebody who may not see the home does not learn its address here.
+		await db.insert(schema.propertyRelationships).values({
+			id: randomUUID(),
+			propertyId: (
+				await db
+					.select({ id: schema.properties.id })
+					.from(schema.properties)
+					.where(eq(schema.properties.lotId, "A"))
+			)[0].id,
+			personId: blank,
+			role: "tenant",
+			residence: "unknown",
+			startsOn: "2005-01-01",
+			createdBy: manager.userId,
+		});
+		const partial = (await register.read(reader)).parties.find(
+			(p) => p.id === blank,
+		);
+		expect(partial?.homeAddress).toBe("Sample street");
+		await run(manager, {
+			action: "report",
+			channel: "postal",
+			personId: blank,
+			revision: 1,
+			occurredOn: "2012-01-01",
+		});
+		await run(
+			manager,
+			{
+				action: "report",
+				channel: "postal",
+				personId: absent,
+				revision: 1,
+				occurredOn: "2012-01-01",
+			},
+			false,
+		);
 	});
 });

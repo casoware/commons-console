@@ -184,7 +184,7 @@ function Questionnaire({ form }: { form: Form }) {
 									</option>
 									{form.homes.map((h) => (
 										<option value={h.id} key={h.id}>
-											Lot {h.lotId} · {h.streetAddress}
+											{h.name}
 										</option>
 									))}
 								</select>

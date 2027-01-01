@@ -128,6 +128,7 @@ export function DeliveryControls({
 	id,
 	email,
 	address,
+	atHome,
 }: {
 	books: Books;
 	deliver: Screen["deliver"];
@@ -135,6 +136,7 @@ export function DeliveryControls({
 	id: string;
 	email?: string | null;
 	address?: string | null;
+	atHome?: boolean;
 }) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
 	const attempts = books.deliveries.filter(
@@ -202,7 +204,10 @@ export function DeliveryControls({
 								className="flex flex-wrap items-end gap-2"
 								onSubmit={(event) => record(event, "postal")}
 							>
-								<p className="w-full whitespace-pre-line">{address}</p>
+								<p className="w-full whitespace-pre-line">
+									{atHome && "Home address · "}
+									{address}
+								</p>
 								<label>
 									Mailed on
 									<input

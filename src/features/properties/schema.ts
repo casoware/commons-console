@@ -13,6 +13,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 import { accessGrants, documentVersions, user } from "#/db/schema";
+import { contactWays } from "./contact";
 
 const provenance = () => ({
 	createdAt: timestamp("created_at", { withTimezone: true })
@@ -75,7 +76,9 @@ export const propertyRelationships = pgTable(
 		residence: text("residence", {
 			enum: ["resident", "absentee", "unknown"],
 		}).notNull(),
-		startsOn: date("starts_on").notNull(),
+		// Blank only for a past relationship whose beginning nobody recorded. It is
+		// never current: every check compares this date with a day.
+		startsOn: date("starts_on"),
 		endsOn: date("ends_on"),
 		...provenance(),
 	},
@@ -86,6 +89,10 @@ export const propertyRelationships = pgTable(
 		check(
 			"relationship_dates",
 			sql`${t.endsOn} is null or ${t.endsOn} > ${t.startsOn}`,
+		),
+		check(
+			"relationship_start",
+			sql`${t.startsOn} is not null or ${t.endsOn} is not null`,
 		),
 		check(
 			"relationship_role",
@@ -207,6 +214,8 @@ export const contactChoices = pgTable(
 		shareEmail: boolean("share_email").notNull(),
 		sharePhone: boolean("share_phone").notNull(),
 		shareAddress: boolean("share_address").notNull(),
+		// How to reach the person. It does not decide how notices are delivered.
+		contactBy: text("contact_by", { enum: contactWays }),
 		confirmedOn: date("confirmed_on"),
 		...provenance(),
 	},
@@ -215,6 +224,10 @@ export const contactChoices = pgTable(
 		check(
 			"directory_visibility",
 			sql`${t.shareName} or not (${t.shareEmail} or ${t.sharePhone} or ${t.shareAddress})`,
+		),
+		check(
+			"contact_way",
+			sql`${t.contactBy} in ('email','postal','phone','text','mobile')`,
 		),
 	],
 );

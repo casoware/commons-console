@@ -12,7 +12,7 @@ A table can contain up to 5,000 rows and 64 columns per sheet, 4,096 characters 
 
 ## Choose the columns
 
-Common headings are recognized. For each field, choose one of these:
+Common headings are recognized, whatever their case and with spaces, hyphens or underscores. For each field, choose one of these:
 
 - a column
 - several columns combined, such as first and last name or street, city, state and ZIP
@@ -26,13 +26,14 @@ Below each field are values as the import will read them and the number of rows 
 ## Homes and people
 
 1. Map the street address. A row without a name adds the home without an owner, and the home stays in **Homes with no current owner** until it has one.
-2. Map the relationship (owner, tenant, other resident) and the party type (individual, trust, company or other entity), or leave them out if every row is an individual owner. One row can hold up to four people.
-3. People know a home by its address. The lot ID is an internal key. Map it if the file has one. Otherwise homes are numbered in the order of the file, from the number you choose.
-4. Review the rows. A row that is already on record adds nothing. One more owner for a home that has an owner needs a decision for that row. So does a name or address that resembles a record. Link the person, correct the row, or leave it out with a reason. Each decision keeps its actor and office.
-5. Count the rows, homes, people, homes with no owner and rows left out in the source, and enter them. Include the control amount if you mapped one. Confirming saves the comparison and adds nothing to the roster.
-6. Rehearse and apply the batch. This needs `properties.correct`. If the roster changed after you confirmed, review the rows again first.
+2. Map the relationship (owner, tenant, other resident, former owner) and the party type (individual, trust, company or other entity), or leave them out if every row is an individual owner. One row can hold up to four people.
+3. Map an end date to bring in former owners. An owner whose end date has passed joins the ownership history of the home and gets no access, bill or vote. The start date may be blank.
+4. People know a home by its address. The lot ID is an internal key. Map it if the file has one. Otherwise homes are numbered in the order of the file, from the number you choose.
+5. Review the rows. A row that is already on record adds nothing. One more owner for a home that has an owner needs a decision for that row. So does a name that appears twice, in the file or on the roster: say whether it is one person with several homes or different people. Link the person, correct the row, or leave it out with a reason. Each decision keeps its actor and office.
+6. Count the rows, homes, people, homes with no owner and rows left out in the source, and enter them. Include the control amount if you mapped one. Confirming saves the comparison and adds nothing to the roster.
+7. Rehearse and apply the batch. This needs `properties.correct`. If the roster changed after you confirmed, review the rows again first.
 
-The batch can make the first owner of each home its billing contact and record contact preferences. It never creates an account, an invitation, a charge or a message.
+The batch can make the first owner of each home its billing contact and record contact preferences: email, paper mail, phone call or text message. It never creates an account, an invitation, a charge or a message.
 
 ## Chart of accounts
 

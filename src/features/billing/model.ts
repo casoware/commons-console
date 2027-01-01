@@ -51,6 +51,8 @@ export type Recipient = {
 	name: string;
 	email: string | null;
 	address: string | null;
+	// The address is that of their home, because they gave no other.
+	atHome?: true;
 };
 export const reminderChoices = {
 	none: "No follow-up reminders",

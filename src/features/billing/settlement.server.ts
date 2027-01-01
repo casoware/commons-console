@@ -119,7 +119,7 @@ export async function allocateReceipt(
 			input.receivedOn <= String(settings.today),
 		"Check the amount and received date.",
 	);
-	const payer = await recipient(tx, allowed, input.payerId);
+	const payer = await recipient(tx, allowed, input.payerId, input.propertyId);
 	const fundId = input.fundId;
 	const { kind, amount, propertyId } = input;
 	const targetRows = await balances(tx, allowed, input.invoiceIds);

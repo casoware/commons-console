@@ -7,9 +7,11 @@ import {
 	currentLink,
 	type Database,
 	hasHome,
+	homeAddress,
 	ownsProfile,
 	today,
 } from "./access.server";
+import { namedHomes } from "./address";
 import {
 	contactChoices as choices,
 	deliveryContacts as contacts,
@@ -43,6 +45,7 @@ async function profiles(db: Database, actor: Actor, staff: boolean) {
 			shareEmail: choices.shareEmail,
 			sharePhone: choices.sharePhone,
 			shareAddress: choices.shareAddress,
+			contactBy: choices.contactBy,
 			confirmedOn: choices.confirmedOn,
 			createdAt: choices.createdAt,
 		})
@@ -194,12 +197,11 @@ export async function resident(db: Database, actor: Actor) {
 	const homes = await db
 		.select({
 			id: properties.id,
-			lotId: properties.lotId,
-			streetAddress: properties.streetAddress,
+			lot: properties.lotId,
+			street: properties.streetAddress,
 		})
 		.from(properties)
-		.where(canViewHome(actor, properties.id))
-		.orderBy(asc(properties.lotId));
+		.where(canViewHome(actor, properties.id));
 	const [profile] = await db
 		.select({
 			id: people.id,
@@ -207,6 +209,7 @@ export async function resident(db: Database, actor: Actor) {
 			email: people.email,
 			phone: people.phone,
 			mailingAddress: people.mailingAddress,
+			homeAddress: homeAddress({ seen: (home) => canViewHome(actor, home) }),
 			revision: people.revision,
 		})
 		.from(people)
@@ -217,7 +220,7 @@ export async function resident(db: Database, actor: Actor) {
 		.where(verified(actor));
 	return {
 		invitations,
-		homes,
+		homes: namedHomes(homes),
 		profile,
 		today: calendar.date,
 		...(await profiles(db, actor, false)),

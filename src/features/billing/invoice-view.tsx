@@ -3,6 +3,7 @@ import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
+import { finder } from "#/features/properties/address";
 import {
 	Account,
 	amount,
@@ -27,16 +28,19 @@ export function Invoices({ books, save, deliver }: Screen) {
 			? ""
 			: (new URLSearchParams(window.location.search).get("invoice") ?? ""),
 	);
-	const matches = books.invoices.filter((row) =>
-		[
-			row.id,
-			row.displayNumber,
-			row.snapshot.recipient.name,
-			row.snapshot.property,
-		]
-			.join(" ")
-			.toLowerCase()
-			.includes(filter.trim().toLowerCase()),
+	const found = finder(filter);
+	const matches = books.invoices.filter(
+		(row) =>
+			found(row.snapshot.recipient.name, row.snapshot.property) ||
+			[
+				row.id,
+				row.displayNumber,
+				row.snapshot.recipient.name,
+				row.snapshot.property,
+			]
+				.join(" ")
+				.toLowerCase()
+				.includes(filter.trim().toLowerCase()),
 	);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [editing, setEditing] = useState("");
@@ -246,6 +250,7 @@ export function Invoices({ books, save, deliver }: Screen) {
 									id={row.id}
 									email={snapshot.recipient.email}
 									address={snapshot.recipient.address}
+									atHome={snapshot.recipient.atHome}
 								/>
 								{books.access.correct && row.remaining === row.totalCents && (
 									<Correction action="void" id={row.id} save={save} />

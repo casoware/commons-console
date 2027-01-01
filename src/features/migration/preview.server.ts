@@ -17,6 +17,7 @@ import {
 import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
 import { currentLink, today } from "../properties/access.server";
+import { shortAddress, sortHomes } from "../properties/address";
 import {
 	choices,
 	choose,
@@ -90,6 +91,8 @@ function mapped(
 		return [mapping, ...others].flatMap((fields, slot) => {
 			const read = (from?: From) => normalize(readField(cells, from));
 			const person = (from?: From) => given(read(from));
+			const inSource = (from?: From) =>
+				from !== undefined && sourceText(cells, from) ? person(from) : "";
 			const name = person(fields.name);
 			// A row without a second person is one person's row.
 			if (slot && !name) return [];
@@ -128,6 +131,10 @@ function mapped(
 					phone: person(fields.phone),
 					mailing: person(fields.mailing),
 					starts: person(fields.starts),
+					startsGiven: inSource(fields.starts),
+					ends: resolved?.ends ?? person(fields.ends),
+					endsGiven: resolved?.ends ?? inSource(fields.ends),
+					separate: resolved?.separate ?? false,
 					amount: slot ? "" : read(mapping.amount),
 				},
 			];
@@ -191,9 +198,23 @@ export async function evaluate(
 			property: links.propertyId,
 			person: links.personId,
 			role: links.role,
+			startsOn: links.startsOn,
+			endsOn: links.endsOn,
 		})
 		.from(links)
 		.where(and(allowed, currentLink))
+		.orderBy(asc(links.id));
+	const past = await tx
+		.select({
+			property: links.propertyId,
+			person: links.personId,
+			startsOn: links.startsOn,
+			endsOn: links.endsOn,
+		})
+		.from(links)
+		.where(
+			and(allowed, eq(links.role, "owner"), sql`${links.endsOn}<=${today}`),
+		)
 		.orderBy(asc(links.id));
 	const prior = await tx
 		.select({
@@ -206,7 +227,7 @@ export async function evaluate(
 			and(
 				allowed,
 				isNull(archive.undoneAt),
-				sql`${archive.category} in ('owner','resident','home')`,
+				sql`${archive.category} in ('owner','former owner','resident','home')`,
 			),
 		)
 		.orderBy(asc(archive.external));
@@ -216,11 +237,37 @@ export async function evaluate(
 	const byName = groupBy(contacts, (p) => key(p.name));
 	const byEmail = groupBy(contacts, (p) => (p.email ? key(p.email) : null));
 	const atHome = groupBy(current, (l) => l.property);
+	const before = groupBy(past, (l) => l.property);
+	const streets = new Map(lots.map((l) => [l.id, shortAddress(l.street)]));
+	const homesOf = groupBy(current, (l) => l.person);
 	const imported = new Set(prior.map((r) => r.external));
 	const identities = new Map(
 		prior.flatMap((r) => (r.person ? [[r.person, r.personId]] : [])),
 	);
 	const selected = rows.filter((r) => r.decision?.kind !== "skip");
+
+	// One person ID is one person. Someone matched to the roster on one row is
+	// matched on all. Someone declared different gets an ID of their own.
+	const shared = groupBy(
+		selected.filter((r) => r.name),
+		(r) => r.person,
+	);
+	for (const same of shared.values()) {
+		const own = same.filter((r) => !r.separate);
+		for (const row of same)
+			if (row.separate && same.length > 1)
+				row.person = `${row.person}-${row.key}`;
+		const match = own.find((r) => r.match)?.match;
+		if (match) for (const row of own) row.match ??= match;
+	}
+	const parties = groupBy(
+		selected.filter((r) => r.name),
+		(r) => r.person,
+	);
+	const namesakes = groupBy(
+		selected.filter((r) => r.name),
+		(r) => key(r.name),
+	);
 
 	// People know a home by its address. Without a lot ID in the source, take the
 	// one on record or in another row, or the next free number.
@@ -255,6 +302,10 @@ export async function evaluate(
 		numbered.add(row);
 	}
 
+	const atLot = groupBy(
+		selected.filter((r) => r.name),
+		(r) => key(r.lot),
+	);
 	const group = (f: (row: Mapped) => string, g: (row: Mapped) => string) => {
 		const map = new Map<string, Set<string>>();
 		for (const row of selected) {
@@ -276,19 +327,38 @@ export async function evaluate(
 		(r) => streetKey(r.street),
 		(r) => key(r.lot),
 	);
+	// An owner whose ownership has ended is a former owner, whatever the source
+	// calls them.
+	const role = (r: Mapped): Relation | null => {
+		const given =
+			r.role ??
+			(r.relationText
+				? (choose("relation", r.relationText) as Relation | null)
+				: "owner");
+		const end = readDate(r.endsGiven, order).value;
+		return given === "owner" && !r.role && end && end <= day.today
+			? "former"
+			: given;
+	};
 	const repeated = group(
-		(r) => JSON.stringify([key(r.lot), person(r)]),
+		(r) =>
+			JSON.stringify([
+				key(r.lot),
+				person(r),
+				role(r) === "former" ? r.ends : "",
+			]),
 		position,
 	);
-	const conflict = group(person, (r) =>
-		JSON.stringify([key(r.name), r.email, r.phone, r.mailing]),
-	);
-	const similar = group((r) => key(r.name), person);
-	const role = (r: Mapped): Relation | null =>
-		r.role ??
-		(r.relationText
-			? (choose("relation", r.relationText) as Relation | null)
-			: "owner");
+	// The rows of one person may complete each other. They must not contradict.
+	const differ = (r: Mapped) => {
+		const same = parties.get(r.person) ?? [];
+		return [
+			(s: Mapped) => key(s.name),
+			(s: Mapped) => s.email,
+			(s: Mapped) => s.phone,
+			(s: Mapped) => s.mailing,
+		].some((f) => new Set(same.map(f).filter(Boolean)).size > 1);
+	};
 	const coOwners = group(
 		(r) => (r.name && role(r) === "owner" ? key(r.lot) : ""),
 		person,
@@ -302,8 +372,13 @@ export async function evaluate(
 		const issues: string[] = [];
 		const notes: string[] = [];
 		const { value: sum, problem } = readCents(row.amount);
-		const startsOn = readDate(row.starts, order).value;
 		const relation = role(row);
+		const former = relation === "former";
+		// A date set for blank rows is that of the current owners.
+		const starts = former ? row.startsGiven : row.starts;
+		const startsOn = readDate(starts, order).value;
+		const ends = former ? row.ends : row.endsGiven;
+		const endsOn = former ? readDate(ends, order).value : null;
 		const kind = party(row);
 		const residents = known ? (atHome.get(known.id) ?? []) : [];
 		const owners = residents
@@ -311,20 +386,64 @@ export async function evaluate(
 			.flatMap((l) => byPerson.get(l.person ?? "") ?? []);
 		// A later export lists everyone again. The same name in the same role at
 		// the same home is already recorded, so there is nothing to add.
-		const same = row.name
-			? residents.find(
-					(l) =>
-						l.role === relation &&
-						l.person &&
-						(row.match
-							? l.person === row.match
-							: key(byPerson.get(l.person)?.name ?? "") === key(row.name)),
-				)
-			: undefined;
+		const isPerson = (id: string | null) =>
+			!!id &&
+			(row.match
+				? id === row.match
+				: !row.separate && key(byPerson.get(id)?.name ?? "") === key(row.name));
+		const same = !row.name
+			? undefined
+			: former
+				? known &&
+					before
+						.get(known.id)
+						?.find((l) => l.endsOn === endsOn && isPerson(l.person))
+				: residents.find((l) => l.role === relation && isPerson(l.person));
 		const present = same?.person ?? null;
 		const preference = row.preferenceText
 			? (choose("preference", row.preferenceText) as Preference | null)
 			: null;
+		// People with the same name, in the file and on the roster.
+		const others = row.name
+			? (namesakes.get(key(row.name)) ?? []).filter((r) => r !== row)
+			: [];
+		// The rows of one person complete each other.
+		const own = parties.get(row.person) ?? [row];
+		const onRoster = row.name
+			? [
+					...new Set([
+						...(byName.get(key(row.name)) ?? []),
+						...(byEmail.get(row.email) ?? []),
+					]),
+				]
+			: [];
+		const candidates = [
+			...others.map((r) => ({
+				row: r.key,
+				number: r.number,
+				id: null,
+				person: r.person,
+				name: r.name,
+				home: shortAddress(r.street),
+			})),
+			...onRoster.map((p) => ({
+				row: null,
+				number: null,
+				id: p.id,
+				person: null,
+				name: p.name,
+				home: (homesOf.get(p.id) ?? [])
+					.map((l) => streets.get(l.property))
+					.join(", "),
+			})),
+		];
+		// Two rows or records of one name stay open until somebody says whether
+		// they are one person. Either of two rows settles the pair.
+		const undecided =
+			(!row.match && !row.separate && onRoster.length > 0) ||
+			others.some(
+				(r) => person(r) !== person(row) && !r.separate && !row.separate,
+			);
 		if (row.decision?.kind !== "skip") {
 			if (
 				row.lot.length > 64 ||
@@ -362,8 +481,13 @@ export async function evaluate(
 				issues.push("Address matches another lot");
 			if (row.name) {
 				if (repeated(row) > 1) issues.push("Repeated person on lot");
-				if (conflict(row) > 1)
-					issues.push("Different contacts for one person ID");
+				if (differ(row)) {
+					if (own.some((r) => r.decision))
+						notes.push(
+							"The rows of this person differ. The first name and details are used",
+						);
+					else issues.push("Different contacts for one person ID");
+				}
 				if (row.match && !byPerson.has(row.match))
 					issues.push("Missing roster person");
 				if (!relation)
@@ -391,13 +515,10 @@ export async function evaluate(
 						issues.push(
 							`This person ID is already ${byPerson.get(identity)?.name ?? "imported"}. Choose that person or change the ID`,
 						);
-					if (
-						!row.decision &&
-						(similar(row) > 1 ||
-							byName.has(key(row.name)) ||
-							(row.email && byEmail.has(row.email)))
-					)
-						issues.push("Possible duplicate person");
+					if (undecided)
+						issues.push(
+							"Possible duplicate person. Say whether it is the same one",
+						);
 					if (relation === "owner" && owners.length && !row.join)
 						issues.push(
 							`Already owned by ${owners.map((p) => p.name).join(", ")}. Confirm a co-owner or skip`,
@@ -411,11 +532,59 @@ export async function evaluate(
 						issues.push(
 							"This home is recorded as vacant. End that in Properties first",
 						);
-					if (!row.starts)
+					if (!starts && former) notes.push("Start date not recorded");
+					else if (!starts)
 						issues.push("No start date. Map one or set a date for blanks");
-					else if (!startsOn) issues.push(`Check the date "${row.starts}"`);
+					else if (!startsOn) issues.push(`Check the date "${starts}"`);
 					else if (startsOn > day.today)
 						issues.push("The start date is in the future");
+					if (former) {
+						if (!ends)
+							issues.push("Enter the date the former owner's ownership ended");
+						else if (!endsOn) issues.push(`Check the date "${ends}"`);
+						else if (endsOn > day.today)
+							issues.push("The end date is in the future");
+						else if (startsOn && startsOn >= endsOn)
+							issues.push("The end date must follow the start date");
+						else if (
+							[
+								...residents.filter((l) => l.role === "owner"),
+								...(known ? (before.get(known.id) ?? []) : []),
+							].some(
+								(l) =>
+									isPerson(l.person) &&
+									(l.startsOn ?? "") < endsOn &&
+									(!l.endsOn || l.endsOn > (startsOn ?? "")),
+							)
+						)
+							issues.push(
+								"The roster already has this person as an owner for part of that time",
+							);
+						else if (
+							atLot.get(key(row.lot))?.some((r) => {
+								if (r === row || person(r) !== person(row)) return false;
+								const theirs = role(r);
+								if (theirs !== "owner" && theirs !== "former") return false;
+								const from =
+									readDate(
+										theirs === "former" ? r.startsGiven : r.starts,
+										order,
+									).value ?? "";
+								const to =
+									theirs === "former" ? readDate(r.ends, order).value : null;
+								return from < endsOn && (!to || to > (startsOn ?? ""));
+							})
+						)
+							issues.push(
+								"Another row has this person as an owner for part of that time",
+							);
+					} else if (ends) {
+						const end = readDate(ends, order).value;
+						if (!end) issues.push(`Check the date "${ends}"`);
+						else if (end <= day.today)
+							issues.push("This relationship has ended. Leave the row out");
+						else notes.push(`The end date ${end} is not imported`);
+					}
 				}
 				if (
 					(row.email && !z.email().max(254).safeParse(row.email).success) ||
@@ -424,12 +593,19 @@ export async function evaluate(
 				)
 					issues.push("Invalid contact information");
 				if (
-					preference &&
-					preference !== "postal" &&
-					!row.email &&
+					(preference === "email" || preference === "both") &&
+					!own.some((r) => r.email) &&
 					!byPerson.get(row.match ?? present ?? "")?.email
 				)
 					issues.push("Email is preferred but no address is given");
+				if (
+					(preference === "phone" ||
+						preference === "text" ||
+						preference === "mobile") &&
+					!own.some((r) => r.phone) &&
+					!byPerson.get(row.match ?? present ?? "")?.phone
+				)
+					issues.push("Phone is preferred but no number is given");
 			}
 			if (layout.mapping.amount !== undefined && !row.slot && sum === null)
 				issues.push(problem ? `Check the amount: ${problem}` : "Check amount");
@@ -446,6 +622,8 @@ export async function evaluate(
 			numbered: numbered.has(row),
 			coOwner: relation === "owner" && !!row.name && coOwners(row) > 1,
 			startsOn,
+			endsOn,
+			candidates,
 			propertyId: known?.id ?? null,
 			owners: owners.map((p) => p.name),
 		};
@@ -611,21 +789,24 @@ export async function loadMigration(
 					),
 				})),
 				review: selected ? await evaluate(tx, a, selected, workbook) : null,
-				unowned: await tx
-					.select({
-						id: properties.id,
-						street: properties.streetAddress,
-						lot: properties.lotId,
-					})
-					.from(properties)
-					.where(
-						and(
-							allowed,
-							eq(properties.status, "active"),
-							sql`not exists(select 1 from ${links} where ${links.propertyId}=${properties.id} and ${links.role}='owner' and ${currentLink})`,
-						),
-					)
-					.orderBy(asc(properties.streetAddress)),
+				unowned: sortHomes(
+					await tx
+						.select({
+							id: properties.id,
+							street: properties.streetAddress,
+							lot: properties.lotId,
+						})
+						.from(properties)
+						.where(
+							and(
+								allowed,
+								eq(properties.status, "active"),
+								sql`not exists(select 1 from ${links} where ${links.propertyId}=${properties.id} and ${links.role}='owner' and ${currentLink})`,
+							),
+						)
+						.orderBy(asc(properties.id)),
+					(home) => home.street,
+				),
 				funds: await tx
 					.select({ id: funds.id, code: funds.code, name: funds.name })
 					.from(funds)

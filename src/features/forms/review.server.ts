@@ -11,6 +11,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { recordedAddress } from "../properties/address";
 import { publications as p } from "../site/schema";
 import type { Database } from "../site/site.server";
 import { feeState, mayApprove } from "./fees.server";
@@ -19,12 +20,16 @@ import { delivered } from "./processing.server";
 import { followup, reviewInput } from "./review-input";
 import { resolveRoute } from "./routing.server";
 import {
+	type Answer,
 	formEvents as events,
 	submissionFiles as files,
 	submissions as s,
 } from "./schema";
 import { link, personal, reviewer, visible } from "./visibility.server";
 
+// Answers given before homes were named by address start with the lot ID.
+const answerText = (answer?: Answer) =>
+	(answer?.propertyId ? recordedAddress(answer.value) : answer?.value) || "";
 const assigned = (actor: Actor) => can(actor, "forms.assign");
 const closed = sql`${s.status} in ('approved','denied')`;
 
@@ -291,7 +296,7 @@ export function createReview(
 						{ heading: "Instructions", body: row.body },
 						...row.fields.map((field) => ({
 							heading: field.label,
-							body: row.answers.find((a) => a.field === field.id)?.value || "",
+							body: answerText(row.answers.find((a) => a.field === field.id)),
 						})),
 						...row.history.map((event) => ({
 							heading: `${event.kind} · ${event.createdAt.toISOString()}`,

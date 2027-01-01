@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { formatAmount } from "../accounting/journal";
+import { shortAddress } from "../properties/address";
 import { button, field, primary } from "../site/published";
 import { Destination } from "./destination";
 import { quote } from "./fee";
@@ -45,7 +46,7 @@ export function ProcessingPanel({
 				change = {
 					...base,
 					kind: "verify",
-					propertyId: v("lot"),
+					propertyId: v("home"),
 					payerId: v("payer"),
 					authority: v("authority"),
 					route: v("route"),
@@ -56,7 +57,7 @@ export function ProcessingPanel({
 				change = {
 					...base,
 					kind: "issue",
-					propertyId: verified?.propertyId ?? (v("lot") || null),
+					propertyId: verified?.propertyId ?? (v("home") || null),
 					payerId: verified?.payerId ?? v("payer"),
 					issue: v("issue"),
 					due: v("due") || null,
@@ -117,13 +118,13 @@ export function ProcessingPanel({
 	const home = (
 		<label>
 			Property
-			<select className={field} required name="lot" defaultValue="">
+			<select className={field} required name="home" defaultValue="">
 				<option disabled value="">
-					Choose a lot
+					Choose a home
 				</option>
 				{desk.homes.map((h) => (
 					<option key={h.id} value={h.id}>
-						{h.lot} · {h.street}
+						{h.name}
 					</option>
 				))}
 			</select>
@@ -144,8 +145,8 @@ export function ProcessingPanel({
 			{verified && confirmed && (
 				<div>
 					<p>
-						{verified.revokedAt ? "Authority revoked" : "Verified"} · Lot{" "}
-						{confirmed.lot} · {confirmed.street} · {confirmed.payer}
+						{verified.revokedAt ? "Authority revoked" : "Verified"} ·{" "}
+						{shortAddress(confirmed.street)} · {confirmed.payer}
 					</p>
 					<p>{verified.authority}</p>
 				</div>
@@ -177,7 +178,7 @@ export function ProcessingPanel({
 						<Destination assign />
 					</div>
 					<label>
-						<input type="checkbox" required /> Confirm requester authority, lot
+						<input type="checkbox" required /> Confirm requester authority, home
 						and payer
 					</label>
 					<button type="submit" className={primary}>
@@ -268,7 +269,7 @@ export function ProcessingPanel({
 						{asOf} · {i ? "Superseded" : releasedAt ? "Released" : "Prepared"}
 					</strong>
 					<p>
-						{r.association} · Lot {r.lot} · {r.street}
+						{r.association} · {shortAddress(r.street)}
 					</p>
 					<p>
 						Receivables {formatAmount(BigInt(r.receivables))} · Unapplied

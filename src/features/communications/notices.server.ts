@@ -15,6 +15,8 @@ import {
 	currentLink,
 	type Database,
 	ensure,
+	homeAddress,
+	postalAddress,
 } from "#/features/properties/access.server";
 import {
 	contactChoices as choices,
@@ -135,7 +137,8 @@ export async function desk(db: Database, a: Actor) {
 			name: sql<string | null>`case when ${personal} then ${people.name} end`,
 			address: sql<
 				string | null
-			>`case when ${personal} and ${d.status}='postal' and ${d.revision}=${people.revision} and ${live} and ${target} then ${people.mailingAddress} end`,
+			>`case when ${personal} and ${d.status}='postal' and ${d.revision}=${people.revision} and ${live} and ${target} then ${postalAddress()} end`,
+			atHome: sql<boolean>`${personal} and ${homeAddress()} is not null`,
 		})
 		.from(d)
 		.innerJoin(people, eq(d.personId, people.id))

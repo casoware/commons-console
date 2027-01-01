@@ -385,6 +385,7 @@ export function Payments({ books, save, deliver }: Screen) {
 								id={row.id}
 								email={row.payer.email}
 								address={row.payer.address}
+								atHome={row.payer.atHome}
 							/>
 							{books.access.correct &&
 								row.kind !== "provider" &&
@@ -416,7 +417,9 @@ function Imported({ books }: { books: Books }) {
 		books.imported.map((row) => [
 			row.propertyId ?? "none",
 			(row.propertyId && street.get(row.propertyId)) ||
-				(row.lot ? `Lot ${row.lot}` : "No matching property"),
+				(row.lot
+					? `No matching property (lot ID ${row.lot})`
+					: "No matching property"),
 		]),
 	);
 	return (

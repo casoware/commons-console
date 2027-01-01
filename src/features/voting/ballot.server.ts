@@ -31,7 +31,7 @@ import {
 	upcoming,
 	visible,
 } from "./rights.server";
-import { snapshot } from "./roll.server";
+import { entitlement, snapshot } from "./roll.server";
 import {
 	votingAuthorities as auth,
 	votingCheckins as checked,
@@ -628,7 +628,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 		}
 		ensure(
 			x.action === "cast" &&
-				x.label === row.label &&
+				x.label === entitlement(row) &&
 				r.channels.includes(x.channel) &&
 				validSelection(event.question, x.choices),
 		);

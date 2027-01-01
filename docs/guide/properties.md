@@ -1,6 +1,6 @@
 # Properties and people
 
-The register of lots and of the people and organizations connected to them, with dates, so you can see who owned or lived where on any day.
+The register of homes and of the people and organizations connected to them, with dates, so you can see who owned or lived where on any day.
 
 ## Who can do what
 
@@ -14,18 +14,20 @@ The register of lots and of the people and organizations connected to them, with
 
 ## Add records
 
-![The property list: lot ID, phase and address, current owners and whether each home is occupied or vacant, with search and an as-of date](../images/properties.png)
+![The property list: address, phase and lot ID, current owners and whether each home is occupied or vacant, with search and an as-of date](../images/properties.png)
 
 1. Open **Properties**. Press **New property** and enter the lot ID and street address.
 2. Press **New person or entity** for an individual, trust or company. Nobody needs a login to be on the roster.
 3. Open a property and press **Record relationship or vacancy**: owner, tenant, occupant, representative or vacant, with a start date.
 4. When something ends, press **End relationship**. The history stays.
 
-**As of** shows the register on another date.
+**As of** shows the register on another date. **Ownership history** on a property lists the former owners with their dates.
+
+Homes are named and sorted by street address everywhere. Search ignores case, punctuation and extra spaces and knows the usual abbreviations, so "12 alder ln" finds 12 Alder Lane. Only the offices that manage properties see the lot ID, and their lists add it where two homes have the same address. Everybody else sees such homes numbered. To change one, open the property and press **Correct lot ID**. It needs a reason, which the audit trail keeps. Everything recorded for the home stays with it.
 
 ## Delivery and access
 
-On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. The **Delivery** tab lists homes without a primary recipient or an approved login. **Delivery issues** on a person records bounced email and returned mail.
+On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. The **Delivery** tab lists homes without a primary recipient or an approved login. If a person has no mailing address, paper mail goes to their home and is marked **Home address**. An owner recorded as absentee needs a mailing address of their own. **Delivery issues** on a person records bounced email and returned mail.
 
 ## Record a sale
 

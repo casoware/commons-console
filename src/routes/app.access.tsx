@@ -17,6 +17,7 @@ import { StandardRights } from "#/features/access/standard-view";
 import { zonedFormat, zonedInstant } from "#/features/access/time";
 import { button, input } from "#/features/account/security";
 import { addresses, categories } from "#/features/mail/input";
+import { finder } from "#/features/properties/address";
 
 export const Route = createFileRoute("/app/access")({
 	loader: () => readAccess(),
@@ -134,10 +135,9 @@ function AccessPage() {
 	const actionTitle = (a: string) => a.replace(".", " · ");
 	const home = (id: string | null) => {
 		if (!id) return;
-		const lot = homes.find((h) => h.id === id);
-		return lot
-			? `Lot ${lot.lotId} · ${lot.streetAddress}`
-			: "Property not in the register";
+		return (
+			homes.find((h) => h.id === id)?.name ?? "Property not in the register"
+		);
 	};
 	const grantLabel = (g: (typeof permissions)[number]) =>
 		[
@@ -147,10 +147,10 @@ function AccessPage() {
 		]
 			.filter(Boolean)
 			.join(" · ");
-	const term = search.trim().toLowerCase();
+	const found = finder(search);
 	const listed = permissions
 		.map((g) => ({ g, name: `${g.role} · ${grantLabel(g)}` }))
-		.filter((item) => item.name.toLowerCase().includes(term));
+		.filter((item) => found(item.name));
 	async function perform(value: Change) {
 		if (busy) return;
 		setBusy(true);
@@ -530,7 +530,7 @@ function AccessPage() {
 				<section className="rounded-xl border bg-card p-4">
 					<h2 className={title}>Action grants</h2>
 					<label className={`${label} my-3 block`}>
-						Find a person, office, lot or action
+						Find a person, office, address or action
 						<input
 							type="search"
 							className={input}

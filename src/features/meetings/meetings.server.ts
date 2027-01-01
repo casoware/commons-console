@@ -43,6 +43,7 @@ import {
 	RegisterError,
 	zone,
 } from "#/features/properties/access.server";
+import { shortAddress } from "../properties/address";
 import { change, topics } from "./input";
 import {
 	meetingAttendance as attendance,
@@ -183,9 +184,7 @@ export async function workspace(db: Database, a: Actor) {
 			name: attendance.name,
 			method: attendance.method,
 			createdAt: attendance.createdAt,
-			property: sql<
-				string | null
-			>`${properties.lotId} || ' · ' || ${properties.streetAddress}`,
+			property: properties.streetAddress,
 		})
 		.from(attendance)
 		.leftJoin(properties, eq(properties.id, attendance.propertyId))
@@ -236,7 +235,10 @@ export async function workspace(db: Database, a: Actor) {
 		.orderBy(desc(files.createdAt));
 	return {
 		rows,
-		attendees,
+		attendees: attendees.map((row) => ({
+			...row,
+			property: row.property && shortAddress(row.property),
+		})),
 		decisions,
 		disclosures,
 		items,

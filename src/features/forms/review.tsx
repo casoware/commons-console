@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Correspondence } from "#/features/correspondence/panel";
+import { recordedAddress } from "../properties/address";
 import {
 	Body,
 	button,
@@ -203,7 +204,8 @@ function Submission({
 						) : (
 							a && (
 								<p className="whitespace-pre-line">
-									{a.value || "No response"}
+									{(a.propertyId ? recordedAddress(a.value) : a.value) ||
+										"No response"}
 								</p>
 							)
 						)}

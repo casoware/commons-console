@@ -23,6 +23,8 @@ function standing(row: Row) {
 	if (!row.name)
 		return row.propertyId ? "Home on record" : "New home, no owner";
 	if (row.present) return "On record";
+	if (row.relation === "former")
+		return row.propertyId ? "Former owner" : "New home · Former owner";
 	const home = row.propertyId ? "Home on record" : "New home";
 	return row.coOwner || row.join ? `${home} · Co-owner` : home;
 }
@@ -85,7 +87,7 @@ export function RosterReview({
 					<div className={line}>
 						<h4 className="font-semibold">{r.street || "No address"}</h4>
 						<span className={small}>
-							Row {r.number} · Lot {r.lot || "missing"}
+							Row {r.number} · Lot ID {r.lot || "missing"}
 							{r.numbered && !r.propertyId && " (numbered)"}
 						</span>
 						<span>{standing(r)}</span>
@@ -100,6 +102,7 @@ export function RosterReview({
 								r.phone,
 								r.mailing,
 								r.startsOn && `From ${r.startsOn}`,
+								r.endsOn && `Until ${r.endsOn}`,
 							]
 								.filter(Boolean)
 								.join(" · ")}
@@ -189,6 +192,12 @@ function Decide({
 	version: Version;
 }) {
 	const [skip, setSkip] = useState(r.decision?.kind === "skip");
+	const [relation, setRelation] = useState(r.relation ?? "owner");
+	const merged = r.candidates.find((c) => c.person === r.person);
+	const roster = r.candidates.filter((c) => c.id);
+	const nobody = r.candidates.length
+		? "A different person with the same name or email"
+		: "Nobody on the roster";
 	return (
 		<details>
 			<summary className="cursor-pointer">
@@ -200,6 +209,8 @@ function Decide({
 					e.preventDefault();
 					const d = new FormData(e.currentTarget);
 					const reason = text(d, "reason");
+					const who = text(d, "who");
+					const twin = r.candidates.find((c) => who === `row:${c.row}`);
 					void save({
 						kind: "decide",
 						...version,
@@ -212,8 +223,14 @@ function Decide({
 									lot: text(d, "lot"),
 									street: text(d, "street"),
 									name: text(d, "name"),
-									person: text(d, "person"),
-									match: text(d, "match") || null,
+									person: twin?.person ?? text(d, "person"),
+									match: who.startsWith("roster:") ? who.slice(7) : null,
+									...(who === "new" && r.candidates.length
+										? { separate: true as const }
+										: {}),
+									...(relation === "former" && text(d, "ends")
+										? { ends: text(d, "ends") }
+										: {}),
 									party: text(d, "party") as keyof typeof kinds,
 									relation: text(d, "relation") as keyof typeof relations,
 									...(d.has("join") ? { join: true as const } : {}),
@@ -268,15 +285,41 @@ function Decide({
 								Same person as
 								<select
 									className={input}
-									name="match"
-									defaultValue={r.match ?? ""}
+									name="who"
+									required
+									defaultValue={
+										r.match
+											? `roster:${r.match}`
+											: merged
+												? `row:${merged.row}`
+												: r.separate || !r.candidates.length
+													? "new"
+													: ""
+									}
 								>
-									<option value="">Nobody on the roster</option>
-									{contacts.map((c) => (
-										<option value={c.id} key={c.id}>
-											{[c.name, c.email].filter(Boolean).join(" · ")}
+									{r.candidates.length > 0 && <option value="">Choose…</option>}
+									{r.candidates.map((c) => (
+										<option
+											key={c.id ?? c.row}
+											value={c.id ? `roster:${c.id}` : `row:${c.row}`}
+										>
+											{[
+												c.name,
+												c.home,
+												c.id ? "On the roster" : `Row ${c.number}`,
+											]
+												.filter(Boolean)
+												.join(" · ")}
 										</option>
 									))}
+									<option value="new">{nobody}</option>
+									{contacts
+										.filter((c) => !roster.some((o) => o.id === c.id))
+										.map((c) => (
+											<option value={`roster:${c.id}`} key={c.id}>
+												{[c.name, c.email].filter(Boolean).join(" · ")}
+											</option>
+										))}
 								</select>
 							</label>
 							<label>
@@ -284,7 +327,10 @@ function Decide({
 								<select
 									className={input}
 									name="relation"
-									defaultValue={r.relation ?? "owner"}
+									value={relation}
+									onChange={(e) =>
+										setRelation(e.target.value as keyof typeof relations)
+									}
 								>
 									{Object.entries(relations).map(([id, label]) => (
 										<option key={id} value={id}>
@@ -293,6 +339,18 @@ function Decide({
 									))}
 								</select>
 							</label>
+							{relation === "former" && (
+								<label>
+									Ownership ended on
+									<input
+										className={input}
+										type="date"
+										name="ends"
+										required
+										defaultValue={r.endsOn ?? ""}
+									/>
+								</label>
+							)}
 							<label>
 								Party type
 								<select
@@ -313,7 +371,7 @@ function Decide({
 									className={input}
 									name="person"
 									maxLength={128}
-									defaultValue={r.person}
+									defaultValue={merged ? r.original.person : r.person}
 								/>
 							</label>
 						</div>

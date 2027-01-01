@@ -20,7 +20,7 @@ One installation holds one association. It serves three kinds of people:
 
 | Area | What you do there |
 |---|---|
-| [Properties and people](guide/properties.md) | Register lots, owners and residents with dates, invite people, record a sale |
+| [Properties and people](guide/properties.md) | Register homes, owners and residents with dates, invite people, record a sale |
 | [Billing](guide/billing.md) | Issue assessments and invoices, record payments and deposits, follow up on overdue balances |
 | [Accounting](guide/accounting.md) | Post by fund, budget, reconcile bank statements, close a period |
 | [Vendors](guide/vendors.md) | Compare bids, track service and renewals, approve bills, record payments |

@@ -16,6 +16,7 @@ import {
 import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { type Actor, can } from "../access/access-sql.server";
+import { normalize } from "../properties/address";
 import { type From, intake, maxColumns, maxRows, maxSource } from "./input";
 
 export type Database = typeof db;
@@ -260,6 +261,12 @@ const street = [
 	"Home address",
 	"Site address",
 	"Service address",
+	"Property street address",
+	"Property street",
+	"House address",
+	"Physical address",
+	"Full address",
+	"Location",
 ];
 const household = ["Household", "Household title", "Household name", "Home"];
 const lot = [
@@ -272,7 +279,14 @@ const lot = [
 	/^(?:lot|unit|parcel)(?: ?#| no\.?| number)$/,
 ];
 const person = ["Person ID", "Owner ID", "Member ID", "Resident ID", "Person"];
-const email = ["Email", "Email address", "E-mail", "Primary email", "Email 1"];
+const email = [
+	"Email",
+	"Email address",
+	"E-mail",
+	"E-mail address",
+	"Primary email",
+	"Email 1",
+];
 const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 	roster: {
 		lot,
@@ -282,7 +296,12 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 			"Name",
 			"Full name",
 			"Owner name",
+			"Owner full name",
 			"Owner 1",
+			"Owners",
+			"Owner(s)",
+			"Homeowner",
+			"Homeowner name",
 			"Member",
 			"Member name",
 			"Resident name",
@@ -298,12 +317,25 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 			"Telephone",
 			"Phone number",
 			"Phone 1",
+			"Primary phone",
+			"Home phone",
+			"Telephone number",
 			"Mobile",
+			"Mobile number",
+			"Cell number",
 			"Cell",
 			"Mobile phone",
 			"Cell phone",
 		],
-		mailing: ["Mailing address", "Billing address", "Mail to"],
+		mailing: [
+			"Mailing address",
+			"Billing address",
+			"Mail to",
+			"Owner address",
+			"Owner mailing address",
+			"Postal address",
+			"Correspondence address",
+		],
 		starts: [
 			"Effective date",
 			"Ownership start",
@@ -313,6 +345,25 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 			"Closing date",
 			"Purchase date",
 			"Move-in date",
+			"Ownership start date",
+			"Date acquired",
+			"Acquired on",
+			"Start",
+			"From",
+		],
+		ends: [
+			"End date",
+			"Ownership end",
+			"Ownership end date",
+			"Owner until",
+			"Date sold",
+			"Sold on",
+			"Sold",
+			"Sale date",
+			"Move-out date",
+			"End",
+			"Until",
+			"To",
 		],
 		kind: ["Party type", "Owner type", "Entity type"],
 		relation: [
@@ -323,7 +374,16 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 			"Member type",
 			"Household role",
 		],
-		preference: ["Contact preference", "Preferred method", "Delivery method"],
+		preference: [
+			"Contact preference",
+			"Preferred method",
+			"Delivery method",
+			"Preferred contact",
+			"Preferred contact method",
+			"Preferred communication",
+			"Communication preference",
+			"Contact method",
+		],
 		amount: ["Balance", "Amount", "Total"],
 		household,
 	},
@@ -400,11 +460,21 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 		parent: ["Parent account", "Parent", "Parent account name"],
 	},
 };
+// "Owner_Name", "OWNER-NAME" and "Owner name:" are one heading.
+const plainHeading = (text: string) =>
+	normalize(text.replace(/[_:*\-\u2010-\u2015]+/g, " "));
 export function suggested(data: string[][], use: keyof typeof guesses) {
 	const table = findHeader(
-		data,
+		data.slice(0, 50).map((row) => row.map(plainHeading)),
 		Object.fromEntries(
-			Object.entries(guesses[use]).map(([key, names]) => [key, column(names)]),
+			Object.entries(guesses[use]).map(([key, names]) => [
+				key,
+				column(
+					names.map((name) =>
+						typeof name === "string" ? plainHeading(name) : name,
+					),
+				),
+			]),
 		),
 		{ scanRows: 50, minColumns: 1 },
 	);

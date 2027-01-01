@@ -27,6 +27,12 @@ import { reviewer } from "../forms/visibility.server";
 import { type Database, right, sendRight } from "../mail/rights.server";
 import { readable } from "../meetings/meetings.server";
 import { today } from "../properties/access.server";
+import {
+	finder,
+	namedHomes,
+	shortAddress,
+	sortHomes,
+} from "../properties/address";
 import { rights } from "../vendors/rights.server";
 import {
 	type Anchor,
@@ -45,7 +51,7 @@ function records(a: Actor, k: Anchor["kind"]) {
 			return {
 				table: properties,
 				id: properties.id,
-				name: sql`concat_ws(' · ',${properties.lotId},${properties.streetAddress})`,
+				name: properties.streetAddress,
 				permission: can(a, "properties.view", { propertyId: properties.id }),
 			};
 		case "person":
@@ -161,6 +167,7 @@ async function threadRows(
  where ${scope} and ${r.permission} and ${c[anchor.kind]}=${anchor.id} and ${c.withdrawnAt} is null and ${c.channel}='email' order by ${c.createdAt} desc`);
 	return rows.rows.map((row) => ({
 		...row,
+		label: type === "property" ? shortAddress(row.label) : row.label,
 		kind: type as Anchor["kind"],
 		record: reverse ? { kind: k, id: row.target } : (anchor as Target),
 		thread: reverse ? anchor.id : row.target,
@@ -176,6 +183,29 @@ async function choices(
 	const r = records(a, k);
 	const condition =
 		k === "thread" ? sendRight(a, threads.mailboxId, true) : r.permission;
+	if (k === "property" || k === "person") {
+		// Spelling and sorting of names and addresses are not SQL's to judge. The
+		// statement still returns only the records this actor may open.
+		const { rows } = await db.execute<{
+			id: string;
+			street: string;
+			lot: string;
+		}>(sql`
+ select ${r.id} as id,${r.name} as street,${k === "property" ? properties.lotId : sql`''`} as lot from ${r.table}
+ where ${scope} and ${condition}`);
+		const found = finder(search);
+		const named =
+			k === "property"
+				? namedHomes(rows, { lots: true })
+				: sortHomes(
+						rows.map((row) => ({ id: row.id, name: row.street })),
+						(row) => row.name,
+					);
+		return named
+			.filter((row) => found(row.name, row.id))
+			.slice(0, 60)
+			.map((row) => ({ id: row.id, label: row.name }));
+	}
 	return (
 		await db.execute<{ id: string; label: string }>(sql`
  select ${r.id} as id,${r.name} as label from ${r.table}

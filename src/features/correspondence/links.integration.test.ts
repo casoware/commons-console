@@ -127,6 +127,28 @@ it("requires current grants at both ends of correspondence and opens evidence wi
 			party = { kind: "person", id: person } as const;
 		const read = (actor: typeof a, anchor: Anchor) =>
 			panel(db, actor, { anchor, category: "person", search: "" });
+		await db.insert(s.properties).values({
+			id: uid(),
+			createdBy,
+			status: "active",
+			lotId: "2",
+			streetAddress: "12 Alder Lane",
+		});
+		await db
+			.update(s.properties)
+			.set({ streetAddress: "14 Alder Lane" })
+			.where(eq(s.properties.id, propertyId));
+		// A tolerant search still offers only the homes this actor may open.
+		for (const [search, found] of [
+			["14  ALDER ln.", ["14 Alder Lane"]],
+			["alder", ["14 Alder Lane"]],
+			["12 alder ln", []],
+		] as const)
+			expect(
+				(
+					await panel(db, a, { anchor: mail, category: "property", search })
+				).options.map((c) => c.label),
+			).toEqual([...found]);
 		const link = {
 			action: "link",
 			thread: thread.id,

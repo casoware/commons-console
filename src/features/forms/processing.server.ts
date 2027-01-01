@@ -9,6 +9,7 @@ import {
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
 import { fingerprint, lockBilling, logChange } from "../billing/context.server";
+import { namedHomes } from "../properties/address";
 import type { Database } from "../site/site.server";
 import { check, feeState, invoiceFee, mayRelease } from "./fees.server";
 import { notify, type Queue } from "./notice.server";
@@ -96,7 +97,6 @@ export async function desk(db: Database, a: Actor, id: string) {
 				})
 				.from(properties)
 				.where(and(options, eq(properties.status, "active")))
-				.orderBy(properties.lotId)
 		: [];
 	const income = issue
 		? await db
@@ -149,7 +149,6 @@ export async function desk(db: Database, a: Actor, id: string) {
 	const [confirmed] = verified
 		? await db
 				.select({
-					lot: properties.lotId,
 					street: properties.streetAddress,
 					payer: people.name,
 				})
@@ -170,7 +169,7 @@ export async function desk(db: Database, a: Actor, id: string) {
 		checkAuthority,
 		issue,
 		parties,
-		homes,
+		homes: namedHomes(homes, { lots: true }),
 		income,
 		funds: categories,
 		invoice: charge?.invoice,

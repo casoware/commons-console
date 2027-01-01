@@ -4,21 +4,21 @@ A form version can be free, charge a fixed USD fee, or multiply a rate by a requ
 
 ## Issue a fee
 
-An assigned reviewer needs forms.review, accounting.view, accounting.post and association-wide properties.view in one context. Confirm a person or entity from the directory, the income account, fund, issue date and any separate due date. A requester’s email must match the receipt address. An owner must own the selected lot on the issue date. For an outside payer, create the person or entity without granting property access. An outside fee never appears on the household ledger.
+An assigned reviewer needs forms.review, accounting.view, accounting.post and association-wide properties.view in one context. Confirm a person or entity from the directory, the income account, fund, issue date and any separate due date. A requester’s email must match the receipt address. An owner must own the selected home on the issue date. For an outside payer, create the person or entity without granting property access. An outside fee never appears on the household ledger.
 
 Issue the invoice once. Use Billing for delivery, payment and any reversal. Current allocations determine settlement. Reversing a receipt restores the payment hold on subsequent actions. Payment does not change the review decision. Voiding the fee leaves the original link and prevents automatic rebilling.
 
 ## Closing requests
 
 1. Publish the closing request template with a required evidence upload and an assigned reviewer. A visitor receives a private follow-up link. Keep authority evidence and internal review notes in restricted fields.
-2. The assigned reviewer verifies the identity, email, authority and permitted disclosure independently. Confirm the evidence, lot and payer and route the request to a treasury reviewer or shared inbox. This requires closings.verify, forms.assign and properties.view. Inbox review also requires current mailbox.view. Authority can be revoked.
+2. The assigned reviewer verifies the identity, email, authority and permitted disclosure independently. Confirm the evidence, home and payer and route the request to a treasury reviewer or shared inbox. This requires closings.verify, forms.assign and properties.view. Inbox review also requires current mailbox.view. Authority can be revoked.
 3. Treasury prepares the statement using closings.prepare, accounting.view and properties.view. Select the as-of date, add confirmed outstanding items and select supporting documents currently published for public access. The ledger cutoff uses accounting dates for charges, receipts and reversals. Personal payment history stays private.
 4. Inspect the snapshot and confirm delivery with closings.release, accounting.view and properties.view. A changed balance or document requires a fresh snapshot. The requester retrieves the statement through their account or the latest temporary email link. Document downloads recheck publication access.
 5. Prepare a new snapshot to change dates. This supersedes the previous delivery and requires review and release again. The prior snapshot remains in the restricted history. Neither an inquiry nor an invoice transfers title.
 
 ## Confirm title independently
 
-Use **Properties → Ownership transfer** only after verifying a completed sale. This requires association-wide properties.view, accounting.view and properties.correct, properties.transfer and properties.invite on the lot. Use existing people from the register. Choose all sellers leaving title, each incoming buyer and the effective date. Settle balances through Billing or record follow-up for every unresolved obligation, credit or pending payment.
+Use **Properties → Ownership transfer** only after verifying a completed sale. This requires association-wide properties.view, accounting.view and properties.correct, properties.transfer and properties.invite on the home. Use existing people from the register. Choose all sellers leaving title, each incoming buyer and the effective date. Settle balances through Billing or record follow-up for every unresolved obligation, credit or pending payment.
 
 Reviewers confirm the recording reference, welcome message, any public documents and an invitation expiry. The transfer ends outgoing owner and representative terms, affected household access, recurring invoices and automatic debit mandates. Other homes retain their original access. Existing processor attempts require separate settlement review. Consent, claim and approval remain independent. Check invitation delivery and arrange individual follow-up for an entity or anyone without a working email address.
 

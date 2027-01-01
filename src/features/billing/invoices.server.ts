@@ -12,6 +12,7 @@ import {
 	permittedFor as can,
 } from "../accounting/poster.server";
 import { attachable } from "../documents/publications.server";
+import { shortAddress } from "../properties/address";
 import { captureLogo, savedLogo } from "./branding.server";
 import {
 	authorize,
@@ -132,7 +133,7 @@ async function compose(
 	run?: RunSource,
 ) {
 	await validateLines(tx, actor, allowed, draft);
-	const person = await recipient(tx, allowed, draft.payerId);
+	const person = await recipient(tx, allowed, draft.payerId, draft.propertyId);
 	let property: string | null = null;
 	if (draft.propertyId) {
 		const [home] = await tx
@@ -147,7 +148,7 @@ async function compose(
 			)
 			.for("share");
 		requireBilling(home, "Select an active property.");
-		property = `${home.lotId} · ${home.streetAddress}`;
+		property = shortAddress(home.streetAddress);
 	}
 	const snapshot = {
 		...config,

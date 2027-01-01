@@ -18,7 +18,7 @@ import { invitations, propertyRelationships as links } from "./schema";
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
 export const zone = sql`coalesce((select timezone from association where singleton),'America/New_York')`;
 export const today = sql<string>`(statement_timestamp() at time zone ${zone})::date`;
-export const currentLink = sql<boolean>`${links.startsOn}<=${today} and (${links.endsOn} is null or ${links.endsOn}>${today})`;
+export const currentLink = sql<boolean>`coalesce(${links.startsOn}<=${today} and (${links.endsOn} is null or ${links.endsOn}>${today}),false)`;
 export const denied = "This record is unavailable or your access has changed.";
 export class RegisterError extends Error {}
 export function ensure(ok: unknown, message = denied): asserts ok {
@@ -55,6 +55,27 @@ export function ownsProfile(actor: Actor, personId: string | SQLWrapper) {
 export function hasHome(actor: Actor) {
 	return approved(actor);
 }
+// Paper mail goes to the address a person gave. Without one it goes to their
+// home: the one it is about, if any, or else the one where they live. An owner
+// known to live elsewhere gets no such guess. The queries read person by name,
+// because Drizzle drops table names from single-table selections.
+type Homes = { about?: string | SQLWrapper | null; seen?: (home: SQL) => SQL };
+export function homeAddress({ about = null, seen }: Homes = {}) {
+	return sql<
+		string | null
+	>`case when nullif(btrim(person.mailing_address),'') is null then (
+ select coalesce(nullif(btrim(house.mailing_address),''),house.street_address)
+ from property_relationship held join property house on house.id=held.property_id
+ where held.person_id=person.id and house.status='active' and held.residence<>'absentee'
+ and held.starts_on<=${today} and (held.ends_on is null or held.ends_on>${today})
+ and ${seen ? seen(sql`house.id`) : sql`true`}
+ order by coalesce(house.id=${about}::uuid,false) desc,
+ (held.residence='resident' or held.role in ('tenant','occupant')) desc,held.starts_on,house.id limit 1) end`;
+}
+export const postalAddress = (homes?: Homes) =>
+	sql<
+		string | null
+	>`coalesce(nullif(btrim(person.mailing_address),''),${homeAddress(homes)})`;
 export function endTime(day: string | SQLWrapper) {
 	return sql<Date>`${day}::date::timestamp at time zone ${zone}`;
 }

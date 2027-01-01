@@ -145,7 +145,7 @@ describe("single exercise across recorded channels", () => {
 			await db.insert(s.properties).values({
 				id: propertyId,
 				lotId: String(index),
-				streetAddress: "Street",
+				streetAddress: `${index} Street`,
 				status: "active",
 				createdBy,
 			});
@@ -248,7 +248,7 @@ describe("single exercise across recorded channels", () => {
 		});
 		await db
 			.update(s.properties)
-			.set({ streetAddress: "Correction" })
+			.set({ streetAddress: "1A Street" })
 			.where(eq(s.properties.id, propertyIds[1]));
 		await expect(
 			change(db, board, { action: "approve", id }),
@@ -605,7 +605,7 @@ describe("single exercise across recorded channels", () => {
 		await db.insert(s.properties).values({
 			id: propertyId,
 			lotId: "late",
-			streetAddress: "Street",
+			streetAddress: "90 Street",
 			status: "active",
 			createdBy,
 		});
@@ -676,7 +676,7 @@ describe("single exercise across recorded channels", () => {
 		await change(db, board, { action: "approve", id });
 		const newer = await link("2023-08-01", "Newer");
 		await admit(outsider, newer);
-		const lot = (await lots(id)).find((row) => row.label.startsWith("late"));
+		const lot = (await lots(id)).find((row) => row.label.startsWith("90"));
 		if (!lot) throw new Error("No entitlement");
 		const person = lot.authority("Late");
 		expect((await dashboard(db, late)).seats.map((t) => t.id)).toContain(
@@ -865,7 +865,7 @@ describe("single exercise across recorded channels", () => {
 		expect(register).toHaveLength(1);
 		expect(register[0]).toMatchObject({
 			name: "First",
-			property: expect.stringContaining("1 · "),
+			property: "1A Street",
 		});
 		const [joint, later] = await lots(three);
 		await change(

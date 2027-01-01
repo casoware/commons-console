@@ -7,7 +7,10 @@ import { canQueued } from "#/features/access/access-sql.server";
 import { noticeMessageId } from "#/features/mail/bounces.server";
 import { transportFor } from "#/features/mail/credentials.server";
 import { deliver } from "#/features/mail/outbound.server";
-import type { Database } from "#/features/properties/access.server";
+import {
+	type Database,
+	postalAddress,
+} from "#/features/properties/access.server";
 import {
 	contactChoices as c,
 	contactIssues as issues,
@@ -88,7 +91,7 @@ const mailboxReady = (tx: Pick<Database, "select">) =>
 			.where(and(eq(n.id, d.noticeId), live, not(synced))),
 	);
 const problem = (channel: "email" | "postal") =>
-	sql<boolean>`exists(select 1 from ${issues} where ${issues.personId}=${p.id} and ${issues.channel}=${channel} and ${issues.address}=${channel === "email" ? p.email : p.mailingAddress} and ${issues.resolvedAt} is null)`;
+	sql<boolean>`exists(select 1 from ${issues} where ${issues.personId}=${p.id} and ${issues.channel}=${channel} and ${issues.address}=${channel === "email" ? p.email : postalAddress()} and ${issues.resolvedAt} is null)`;
 // Claim exactly one address. No plaintext recipient or message enters a job.
 // A committed handoff is never replayed on a worker crash or ambiguous response.
 async function claim(database: Database) {
@@ -136,7 +139,7 @@ async function claim(database: Database) {
 		const [contact] = await tx
 			.select({
 				email: p.email,
-				address: p.mailingAddress,
+				address: postalAddress(),
 				consent: c.emailNotice,
 				news: c.optionalNews,
 				postal: c.postal,

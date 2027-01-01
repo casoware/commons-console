@@ -30,6 +30,7 @@ const first: Field[] = [
 	"relation",
 	"kind",
 	"starts",
+	"ends",
 	"email",
 	"phone",
 	"mailing",
@@ -41,6 +42,7 @@ const other: PersonField[] = [
 	"relation",
 	"kind",
 	"starts",
+	"ends",
 	"email",
 	"phone",
 ];
@@ -52,6 +54,8 @@ const choices: Partial<Record<Field, Record<string, string>>> = {
 const hints: Partial<Record<Field, string>> = {
 	name: "A blank name adds the home without an owner.",
 	relation: "Everyone is an owner if this is not in the file.",
+	ends: "For former owners: an owner whose end date has passed joins the ownership history only.",
+	mailing: "Paper mail goes to the home if this is blank.",
 	kind: "Everyone is an individual if this is not in the file.",
 	lot: "An internal key. Homes without one are numbered.",
 	person: "Links one person to several homes or files.",
@@ -109,7 +113,7 @@ export function RosterForm({
 				header={header}
 				value={set[field]}
 				required={field === "street" || (person >= 0 && field === "name")}
-				type={field === "starts" ? "date" : undefined}
+				type={field === "starts" || field === "ends" ? "date" : undefined}
 				options={choices[field]}
 				words
 				hint={person < 0 ? hints[field] : undefined}

@@ -19,6 +19,7 @@ const made: [keyof Created, string][] = [
 	["homes", "Homes"],
 	["people", "People"],
 	["links", "Owners and residents"],
+	["past", "Former owners"],
 	["recipients", "Billing contacts"],
 	["choices", "Contact preferences"],
 	["vendors", "Vendors"],
@@ -109,7 +110,7 @@ export function Rehearsal({
 			{created && (
 				<dl className="flex flex-wrap gap-x-6 gap-y-2 tabular-nums">
 					{made.flatMap(([field, label]) => {
-						const value = created[field];
+						const value = created[field] ?? 0;
 						const count = typeof value === "number" ? value : value.length;
 						return count ? (
 							<div key={field}>

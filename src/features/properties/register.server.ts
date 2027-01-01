@@ -25,9 +25,11 @@ import {
 	type Database,
 	endAccess,
 	ensure,
+	homeAddress,
 	RegisterError,
 	today,
 } from "./access.server";
+import { sortHomes } from "./address";
 import { delivery } from "./households.server";
 import { rosterInput } from "./input";
 import {
@@ -40,9 +42,11 @@ import { mayTransfer } from "./transfer.server";
 
 type Link = typeof links.$inferSelect;
 type Interval = Pick<Link, "startsOn" | "endsOn">;
+// A blank start is unknown and lies before every date.
+const start = (row: Interval) => row.startsOn ?? "";
 function overlaps(a: Interval, b: Interval) {
 	return (
-		(!a.endsOn || a.endsOn > b.startsOn) && (!b.endsOn || b.endsOn > a.startsOn)
+		(!a.endsOn || a.endsOn > start(b)) && (!b.endsOn || b.endsOn > start(a))
 	);
 }
 function occupied(row: Pick<Link, "role" | "residence">) {
@@ -54,7 +58,7 @@ function occupied(row: Pick<Link, "role" | "residence">) {
 }
 function validateLink(next: Link, existing: Link[], individual: boolean) {
 	ensure(
-		!next.endsOn || next.endsOn > next.startsOn,
+		!next.endsOn || next.endsOn > start(next),
 		"End date must follow start date.",
 	);
 	ensure(
@@ -88,7 +92,7 @@ function validateLink(next: Link, existing: Link[], individual: boolean) {
 				(row) =>
 					row.role === "owner" &&
 					row.personId === next.representsId &&
-					row.startsOn <= next.startsOn &&
+					start(row) <= start(next) &&
 					(!row.endsOn || (next.endsOn && row.endsOn >= next.endsOn)),
 			),
 			"Choose an owner whose dates cover this appointment.",
@@ -112,6 +116,7 @@ function validateLink(next: Link, existing: Link[], individual: boolean) {
 	}
 }
 
+const lotTaken = "That lot ID is already registered.";
 export function createRegister(db: Database) {
 	const view = (actor: Actor, column: SQLWrapper) =>
 		can(actor, "properties.view", { propertyId: sql`${column}::text` });
@@ -168,6 +173,8 @@ export function createRegister(db: Database) {
 				phone: people.phone,
 				mailingAddress: people.mailingAddress,
 				revision: people.revision,
+				// Only a home this actor may see can stand in for the address.
+				homeAddress: homeAddress({ seen: (home) => view(actor, home) }),
 			})
 			.from(people)
 			.where(personVisible(actor))
@@ -185,7 +192,7 @@ export function createRegister(db: Database) {
 			})
 			.from(links)
 			.where(view(actor, links.propertyId))
-			.orderBy(desc(links.startsOn), asc(links.id));
+			.orderBy(sql`${links.startsOn} desc nulls last`, asc(links.id));
 		const history = propertyId
 			? await db
 					.select({
@@ -233,7 +240,7 @@ export function createRegister(db: Database) {
 					.orderBy(asc(documentVersions.name), desc(documentVersions.version))
 			: [];
 		return {
-			lots,
+			lots: sortHomes(lots, (lot) => lot.streetAddress),
 			...(await delivery(db, actor, propertyId)),
 			parties,
 			relationships,
@@ -276,7 +283,12 @@ export function createRegister(db: Database) {
 						.from(sql`(values(1)) as scope`);
 					ensure(rights.allowed);
 				}
-				async function audit(subject: string, id: string, action: string) {
+				async function audit(
+					subject: string,
+					id: string,
+					action: string,
+					details: Record<string, string> = {},
+				) {
 					await appendAuditEvent(tx, {
 						action,
 						actor: createAuditActor("user", actor.userId),
@@ -285,6 +297,7 @@ export function createRegister(db: Database) {
 						metadata: {
 							officeId: actor.officeId ?? null,
 							propertyId: propertyId ?? null,
+							...details,
 						},
 					});
 					return { ok: true as const, id };
@@ -299,7 +312,7 @@ export function createRegister(db: Database) {
 						.values({ id, createdBy, ...values })
 						.onConflictDoNothing()
 						.returning({ id: properties.id });
-					ensure(saved, "That lot ID is already registered.");
+					ensure(saved, lotTaken);
 					return audit("property", id, "property.create");
 				}
 				if (input.action === "editProperty") {
@@ -317,6 +330,39 @@ export function createRegister(db: Database) {
 						.returning({ id: properties.id });
 					ensure(saved, stale);
 					return audit("property", propertyId, "property.correct");
+				}
+				if (input.action === "correctLot") {
+					const { lotId, reason, revision } = input;
+					// Nothing refers to a home by its lot ID. Every reference uses the
+					// record's own key, and issued papers keep the text they were given.
+					const [before] = await tx
+						.select({ lotId: properties.lotId })
+						.from(properties)
+						.where(
+							and(
+								eq(properties.id, input.propertyId),
+								edit(actor, properties.id),
+							),
+						);
+					ensure(before);
+					ensure(before.lotId !== lotId, "Enter a different lot ID.");
+					const [saved] = await tx
+						.update(properties)
+						.set({ lotId, revision: revision + 1 })
+						.where(
+							and(
+								eq(properties.id, input.propertyId),
+								eq(properties.revision, revision),
+								edit(actor, properties.id),
+							),
+						)
+						.returning({ id: properties.id });
+					ensure(saved, stale);
+					return audit("property", input.propertyId, "property.lot", {
+						previous: before.lotId,
+						current: lotId,
+						reason,
+					});
 				}
 				if (input.action === "addPerson") {
 					const { action, ...values } = input;
@@ -352,7 +398,7 @@ export function createRegister(db: Database) {
 					const row = existing.find((row) => row.id === input.relationshipId);
 					ensure(row);
 					ensure(
-						!row.endsOn && input.endsOn > row.startsOn,
+						!row.endsOn && input.endsOn > start(row),
 						"Choose an end date after the start of an open relationship.",
 					);
 					if (row.role === "owner") {
@@ -436,12 +482,16 @@ export function createRegister(db: Database) {
 				return audit("relationship", id, "relationship.record");
 			});
 		} catch (error) {
+			const cause = error instanceof Error ? error.cause : undefined;
 			return {
 				ok: false as const,
 				message:
 					error instanceof RegisterError
 						? error.message
-						: "Could not save the record. Refresh and try again.",
+						: (cause as { constraint?: string } | undefined)?.constraint ===
+								"property_lot_idx"
+							? lotTaken
+							: "Could not save the record. Refresh and try again.",
 			};
 		}
 	}

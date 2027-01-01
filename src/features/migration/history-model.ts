@@ -168,6 +168,8 @@ export type Created = {
 	homes: string[];
 	people: string[];
 	links: string[];
+	// Ownership that had already ended when it was imported.
+	past?: string[];
 	recipients: string[];
 	choices: number[];
 	vendors: string[];

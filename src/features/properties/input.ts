@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contactWays } from "./contact";
 
 const day = z.iso.date().refine((value) => !value.startsWith("0000"));
 const required = (max: number) =>
@@ -43,6 +44,13 @@ export const rosterInput = z.discriminatedUnion("action", [
 		propertyId: z.uuid(),
 		revision,
 		...address,
+	}),
+	z.strictObject({
+		action: z.literal("correctLot"),
+		propertyId: z.uuid(),
+		revision,
+		lotId: required(64),
+		reason: required(500).refine((value) => !/\p{Cc}/u.test(value)),
 	}),
 	z.strictObject({
 		action: z.literal("addPerson"),
@@ -121,6 +129,10 @@ export const householdInput = z.discriminatedUnion("action", [
 		sharePhone: toggle,
 		shareEmail: toggle,
 		shareAddress: toggle,
+		contactBy: z
+			.enum([...contactWays, ""])
+			.optional()
+			.transform((value) => value || null),
 		confirm: toggle,
 	}),
 	z.strictObject({

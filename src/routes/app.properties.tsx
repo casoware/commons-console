@@ -10,9 +10,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Correspondence } from "#/features/correspondence/panel";
+import { finder, homeNames, shortAddress } from "#/features/properties/address";
 import { DeliveryList, Household } from "#/features/properties/delivery";
 import {
 	type Action,
+	activeOn,
 	button,
 	Editor,
 	field,
@@ -21,6 +23,7 @@ import {
 	type Register,
 	type Relationship,
 	relationshipLabel,
+	relationshipRole,
 } from "#/features/properties/editor";
 import { Preferences, Problems } from "#/features/properties/preferences";
 import { readRegister } from "#/features/properties/register.functions";
@@ -130,17 +133,43 @@ function RegisterPage({
 			? row.propertyId === lot.id
 			: row.personId === party?.id || row.representsId === party?.id,
 	);
-	const active = (row: Relationship) =>
-		row.startsOn <= asOf && (!row.endsOn || row.endsOn > asOf);
+	const active = (row: Relationship) => activeOn(row, asOf);
+	const formerOwner = (row: Relationship) =>
+		row.role === "owner" && !!row.endsOn && row.endsOn <= asOf;
+	const homes = homeNames(
+		data.lots.map((row) => ({
+			id: row.id,
+			street: row.streetAddress,
+			lot: row.lotId,
+		})),
+		{ lots: true },
+	);
+	const standing = (id: string) => {
+		const links = data.relationships.filter((row) => row.personId === id);
+		const now = links.filter(active);
+		return (now.length ? now : links.filter(formerOwner))
+			.map(
+				(row) =>
+					`${now.length ? relationshipRole(row) : "Former owner"} · ${homes.get(row.propertyId)}`,
+			)
+			.join(", ");
+	};
 	const current = data.relationships.filter(active);
-	const term = search.toLowerCase().trim();
-	const matches = (...values: (string | null | undefined)[]) =>
-		values.some((v) => v?.toLowerCase().includes(term));
+	const matches = finder(search);
+	const others = relevant.filter(
+		(row) => !active(row) && !(lot && formerOwner(row)),
+	);
 	const lots = data.lots.filter((row) =>
-		matches(row.lotId, row.streetAddress, row.section, row.mailingAddress),
+		matches(row.streetAddress, row.lotId, row.section, row.mailingAddress),
 	);
 	const parties = data.parties.filter((row) =>
-		matches(row.name, row.mailingAddress, row.email, row.phone),
+		matches(
+			row.name,
+			row.mailingAddress,
+			row.homeAddress,
+			row.email,
+			row.phone,
+		),
 	);
 	const open = (tab: Selection["tab"], id?: string) => {
 		if (tab !== selected.tab) setSearch("");
@@ -187,7 +216,7 @@ function RegisterPage({
 									type="button"
 									onClick={() => open("Properties", property.id)}
 								>
-									Lot {property.lotId} · {property.streetAddress}
+									{homes.get(property.id)}
 								</button>
 							)}
 							{lot && row.personId ? (
@@ -202,8 +231,13 @@ function RegisterPage({
 								<p>{relationshipLabel(row, data)}</p>
 							)}
 							<p className="mt-1 text-muted-foreground">
-								{displayDate(row.startsOn)} ·{" "}
-								{row.endsOn ? `Ends ${displayDate(row.endsOn)}` : "Open-ended"}
+								{row.startsOn
+									? displayDate(row.startsOn)
+									: "Start date not recorded"}{" "}
+								·{" "}
+								{row.endsOn
+									? `${row.endsOn <= asOf ? "Ended" : "Ends"} ${displayDate(row.endsOn)}`
+									: "Open-ended"}
 							</p>
 						</div>
 						{!row.endsOn && lot?.canEdit && (
@@ -278,7 +312,7 @@ function RegisterPage({
 								aria-label={`Search ${selected.tab}`}
 								placeholder={
 									showingLots
-										? "Search lot, address or section"
+										? "Search address, section or lot ID"
 										: "Search name, address, phone or email"
 								}
 								value={search}
@@ -301,10 +335,11 @@ function RegisterPage({
 													onClick={() => open("Properties", row.id)}
 												>
 													<span>
-														<strong>Lot {row.lotId}</strong>
-														{row.section ? ` · ${row.section}` : ""}
+														<strong>{shortAddress(row.streetAddress)}</strong>
 														<span className="block text-muted-foreground">
-															{row.streetAddress}
+															{[row.section, `Lot ${row.lotId}`]
+																.filter(Boolean)
+																.join(" · ")}
 														</span>
 													</span>
 													<span>
@@ -334,19 +369,13 @@ function RegisterPage({
 													<span className="block">{row.phone}</span>
 												</span>
 												<span>
-													{current
-														.filter((r) => r.personId === row.id)
-														.map(
-															(r) =>
-																`Lot ${data.lots.find((l) => l.id === r.propertyId)?.lotId} · ${r.role}`,
-														)
-														.join(", ") || "No active relationships"}
+													{standing(row.id) || "No active relationships"}
 												</span>
 											</button>
 										))}
 								{!(showingLots ? lots : parties).length && (
 									<p className="p-6 text-center text-sm text-muted-foreground">
-										{term ? "No matching records." : "No records yet."}
+										{search.trim() ? "No matching records." : "No records yet."}
 									</p>
 								)}
 							</div>
@@ -370,22 +399,7 @@ function RegisterPage({
 							<div className="flex flex-wrap items-start justify-between gap-3">
 								<div>
 									<h1 className="text-2xl font-semibold tracking-tight">
-										{lot ? `Lot ${lot.lotId}` : party?.name}
-										{lot && (
-											<button
-												type="button"
-												aria-label="Copy lot ID"
-												className="ml-1 p-2"
-												onClick={() =>
-													navigator.clipboard.writeText(lot.lotId).then(
-														() => toast.success("Copied"),
-														() => toast.error("Copy failed"),
-													)
-												}
-											>
-												<IconCopy size={16} aria-hidden />
-											</button>
-										)}
+										{lot ? shortAddress(lot.streetAddress) : party?.name}
 									</h1>
 									<p className="capitalize text-muted-foreground">
 										{lot
@@ -407,7 +421,32 @@ function RegisterPage({
 								{lot ? (
 									<div>
 										<strong>Street address</strong>
-										<p>{lot.streetAddress}</p>
+										<p className="whitespace-pre-line">{lot.streetAddress}</p>
+										<p className="mt-2 flex flex-wrap items-center gap-x-2 text-muted-foreground">
+											Lot ID · {lot.lotId}
+											<button
+												type="button"
+												aria-label="Copy lot ID"
+												className="p-2"
+												onClick={() =>
+													navigator.clipboard.writeText(lot.lotId).then(
+														() => toast.success("Copied"),
+														() => toast.error("Copy failed"),
+													)
+												}
+											>
+												<IconCopy size={16} aria-hidden />
+											</button>
+											{lot.canEdit && (
+												<button
+													type="button"
+													className={link}
+													onClick={() => setEditor({ action: "correctLot" })}
+												>
+													Correct lot ID
+												</button>
+											)}
+										</p>
 									</div>
 								) : (
 									<div>
@@ -421,8 +460,12 @@ function RegisterPage({
 									<p className="whitespace-pre-wrap">
 										{lot?.mailingAddress ||
 											party?.mailingAddress ||
-											"Not recorded"}
+											party?.homeAddress ||
+											(lot ? "Same as street address" : "Not recorded")}
 									</p>
+									{party?.homeAddress && (
+										<p className="text-muted-foreground">Home address</p>
+									)}
 								</div>
 							</div>
 							<div className={panel}>
@@ -442,12 +485,20 @@ function RegisterPage({
 										No active relationships on this date.
 									</p>
 								)}
-								{relevant.some((row) => !active(row)) && (
+								{lot && relevant.some(formerOwner) && (
+									<section className="mt-3 border-t pt-3">
+										<h3 className="text-sm font-semibold">Ownership history</h3>
+										{relationships(relevant.filter(formerOwner))}
+									</section>
+								)}
+								{others.length > 0 && (
 									<details className="my-3">
 										<summary className="cursor-pointer text-sm font-medium">
-											Past and future relationships
+											{lot
+												? "Other past and future relationships"
+												: "Past and future relationships"}
 										</summary>
-										{relationships(relevant.filter((row) => !active(row)))}
+										{relationships(others)}
 									</details>
 								)}
 								{lot?.canEdit && (

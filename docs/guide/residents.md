@@ -14,7 +14,7 @@ Anybody with an account. Balances and invoices appear after your invitation to a
 
 ## See what you owe and pay
 
-![My homes for one lot: outstanding balance, next due date and a Review and pay button, above open votes and the pinned annual meeting notice](../images/resident-my-homes.png)
+![My homes for one home: outstanding balance, next due date and a Review and pay button, above open votes and the pinned annual meeting notice](../images/resident-my-homes.png)
 
 1. If you have more than one home, pick it under **Selected property**.
 2. The top card shows **Outstanding**, **Processing** and the next or past due date.
