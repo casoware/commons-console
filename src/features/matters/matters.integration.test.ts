@@ -32,8 +32,11 @@ it("opens a matter only to the offices and people it is for", () =>
 			"correspondence.view",
 		];
 		const board = await operator(staff);
+		const mail: string[] = [];
 		const save = (a: typeof board, input: Command) =>
-			changeMatter(db, a, command.parse(input));
+			changeMatter(db, a, command.parse(input), async ({ to }) => {
+				mail.push(to);
+			});
 		const list = (a: typeof board, input = {}) =>
 			listMatters(db, a, query.parse(input));
 		// Somebody acting in an office, with what that office may do.
@@ -318,6 +321,13 @@ it("opens a matter only to the offices and people it is for", () =>
 		});
 		expect((await list(board)).rows.map((r) => r.id)).toEqual([town]);
 
+		// Only adding a person sends mail, and only to that person.
+		const [{ email }] = await db
+			.select({ email: schema.user.email })
+			.from(schema.user)
+			.where(eq(schema.user.id, counsel.userId));
+		expect(mail).toEqual([email, email]);
+
 		// A term that ends closes the matter to the person who held it.
 		await db
 			.update(schema.officeTerms)
@@ -379,6 +389,7 @@ it("keeps a matter for named people from everybody else", () =>
 				write: false,
 				endsOn: "",
 			}),
+			async () => {},
 		);
 		expect(await readMatter(db, member, id)).toMatchObject({
 			writes: false,

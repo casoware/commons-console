@@ -4,6 +4,9 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { button, input, primary } from "../accounting/style";
 import { Correspondence, recordUrl } from "../correspondence/panel";
 import { EvidenceField } from "../documents/evidence-field";
+import { HeldNotice } from "../outbound/limited";
+import { willHold } from "../outbound/model";
+import { heldAmong } from "../outbound/outbound.functions";
 import { displayDay } from "../ownership/model";
 import { alertTag, card, grid, small, tag, value } from "../ownership/view";
 import {
@@ -40,7 +43,7 @@ function Save({
 	label: string;
 	build: (data: FormData) => Command;
 	children?: ReactNode;
-	done?: (id: string) => void;
+	done?: (id: string) => unknown;
 	// A small button, for an action without fields.
 	quiet?: boolean;
 }) {
@@ -853,6 +856,8 @@ function EntryForm({
 	);
 }
 function Parties({ matter: m }: { matter: Matter }) {
+	const [chosen, setChosen] = useState("");
+	const [told, setTold] = useState("");
 	const current = m.parties.filter((p) => !p.revokedAt);
 	if (!current.length && !m.manages) return null;
 	return (
@@ -889,6 +894,13 @@ function Parties({ matter: m }: { matter: Matter }) {
 				<More title="Add a person">
 					<Save
 						label="Give access"
+						done={async () => {
+							setChosen("");
+							const held = await heldAmong({ data: [chosen] }).catch(() => []);
+							setTold(
+								`Access given. The message to ${chosen} is queued for delivery. ${willHold(held.length, 1)}`,
+							);
+						}}
 						build={(d) => ({
 							action: "invite",
 							id: m.id,
@@ -901,7 +913,18 @@ function Parties({ matter: m }: { matter: Matter }) {
 						<div className={grid}>
 							<label>
 								Account
-								<select name="userId" required className={input}>
+								<select
+									name="userId"
+									required
+									className={input}
+									onChange={(e) => {
+										setTold("");
+										setChosen(
+											m.accounts.find((a) => a.id === e.target.value)?.email ??
+												"",
+										);
+									}}
+								>
 									<option value="">Choose</option>
 									{m.accounts.map((a) => (
 										<option key={a.id} value={a.id}>
@@ -930,9 +953,15 @@ function Parties({ matter: m }: { matter: Matter }) {
 								<input type="date" name="endsOn" className={input} />
 							</label>
 						</div>
+						<p>
+							The person gets an email that names no matter and links to the
+							sign-in.
+						</p>
+						<HeldNotice addresses={chosen ? [chosen] : []} />
 					</Save>
 				</More>
 			)}
+			{told && <p role="status">{told}</p>}
 		</section>
 	);
 }

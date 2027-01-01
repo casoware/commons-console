@@ -22,6 +22,11 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { type Actor, can, elevated } from "../access/access-sql.server";
+import {
+	type AccountMail,
+	invitationLink,
+	queueMail,
+} from "../account/mail.server";
 import { allowed, choices } from "../correspondence/links.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import { type Database, ensure, today } from "../properties/access.server";
@@ -361,7 +366,26 @@ async function still(tx: Tx, a: Actor, id: string) {
 		"You could not open this matter yourself. Add yourself to its people first, or choose readers that include you. A debt also needs the right to see the accounts, and a home the right to see properties.",
 	);
 }
-export async function changeMatter(db: Database, a: Actor, x: Change) {
+// Tells a person that they were added. What the matter is about stays behind
+// the sign-in, because mail is read by others.
+const notice = (to: { name: string; email: string }, id: string) =>
+	({
+		kind: "account.invitation",
+		to: to.email,
+		subject: "You were added to a matter in Commons Console",
+		text: [
+			`${to.name}, the association added you to one of its matters in Commons Console.`,
+			`Open ${invitationLink(`/sign-in?redirect=${encodeURIComponent(`/app/matters?matter=${id}`)}`, to.email)}`,
+			`Sign in with this email address, ${to.email}.`,
+			"If you did not expect this message, contact the association.",
+		].join("\n\n"),
+	}) satisfies AccountMail;
+export async function changeMatter(
+	db: Database,
+	a: Actor,
+	x: Change,
+	mail = queueMail,
+) {
 	return db.transaction(async (tx) => {
 		const named = (d: { sensitivity: string; officeId: string | null }) =>
 			ensure(
@@ -587,6 +611,8 @@ export async function changeMatter(db: Database, a: Actor, x: Change) {
 			case "invite": {
 				const [account] = await tx
 					.select({
+						name: user.name,
+						email: user.email,
 						// Drizzle drops the table of a column in a single-table selection.
 						ok: elevated(sql`"user".id`),
 						later: sql<boolean>`${x.endsOn}::date is null or ${x.endsOn}::date>${today}`,
@@ -606,6 +632,7 @@ export async function changeMatter(db: Database, a: Actor, x: Change) {
 					write: x.write,
 					endsOn: x.endsOn,
 				});
+				await mail(notice(account, id), tx);
 				break;
 			}
 			case "remove": {
