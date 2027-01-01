@@ -25,7 +25,15 @@ async function migrateSchemas() {
 			"SELECT pg_advisory_lock(hashtextextended('commons-console:startup', 0))",
 		);
 		console.info("Applying database migrations");
-		await migrate(drizzle(client), { migrationsFolder: "drizzle" });
+		await migrate(drizzle(client), { migrationsFolder: "drizzle" }).catch(
+			(error) => {
+				// A migration that refuses says why in fixed words, and the operator has
+				// to read them. No other database error is logged: it can hold values.
+				const { code, message } = error.cause ?? error;
+				if (code === "P0001") console.error(`Upgrade refused. ${message}`);
+				throw error;
+			},
+		);
 		console.info("Applying and checking queue migrations");
 		const boss = createJobsBoss("migration");
 		try {
