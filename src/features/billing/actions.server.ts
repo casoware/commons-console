@@ -5,8 +5,11 @@ import {
 import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { AccountingError } from "#/features/accounting/setup.server";
+import { sendInvoices } from "./delivery.server";
 import {
 	createDraft,
+	discardDraft,
+	editDraft,
 	issueInvoice,
 	issueRun,
 	savePolicy,
@@ -42,8 +45,16 @@ export async function change(actor: Actor, input: Change) {
 			case "draft":
 				await createDraft(tx, actor, input.id, input.draft);
 				break;
+			case "edit":
+				await editDraft(tx, actor, input);
+				break;
+			case "discard":
+				await discardDraft(tx, actor, input);
+				return "Draft discarded.";
+			case "send":
+				return sendInvoices(tx, actor, input);
 			case "issue":
-				await issueInvoice(tx, actor, input.id);
+				await issueInvoice(tx, actor, input.id, input.revision);
 				break;
 			case "void":
 				await voidInvoice(tx, actor, input);

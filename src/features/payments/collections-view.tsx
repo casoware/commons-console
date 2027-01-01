@@ -3,7 +3,14 @@ import { useState } from "react";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { amount, card, grid, type Screen, value } from "../billing/controls";
-import { chargeKinds, reminderChoices, total } from "../billing/model";
+import {
+	chargeKinds,
+	type Delivery,
+	deliveryMethods,
+	deliveryStates,
+	reminderChoices,
+	total,
+} from "../billing/model";
 import { collectionAction } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
@@ -464,14 +471,18 @@ export function Collections({ books }: Screen) {
 						)}
 						{row.log.map((e) => (
 							<p key={e.id}>
-								{e.day} · {e.kind} · {e.reason}
+								{e.day} ·{" "}
+								{e.kind === "reminder"
+									? `reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
+									: `${e.kind} · ${e.reason}`}
 							</p>
 						))}
 						{books.deliveries
 							.filter((d) => d.invoiceId === row.id)
 							.map((d) => (
 								<p key={d.id}>
-									{d.sentOn} · {d.method} · {d.state}
+									{d.sentOn ?? d.createdAt.toISOString().slice(0, 10)} ·{" "}
+									{deliveryMethods[d.method]} · {deliveryStates[d.state]}
 								</p>
 							))}
 					</details>

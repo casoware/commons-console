@@ -7,13 +7,14 @@ import { ownsProfile } from "#/features/properties/access.server";
 import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
 import { savedLogo } from "./branding.server";
 import { authorize, balances, hash, paymentTotal } from "./context.server";
+import { undelivered } from "./delivery.server";
 import { requireBilling, total } from "./model";
 import { invoicePaper, invoicePdf, originals } from "./paper.server";
 import { homeBilling } from "./read.server";
 import { allocations, deposits, invoices, receipts } from "./schema";
 
 const options = z.strictObject({
-	type: z.enum(["invoice", "receipt", "deposit", "statement", "pack"]),
+	type: z.enum(["invoice", "receipt", "deposit", "statement", "pack", "paper"]),
 	id: z.uuid(),
 });
 const access = (actor: Actor) => authorize(actor, "export");
@@ -150,15 +151,22 @@ export async function billingPdf(
 					],
 				});
 			}
-			const scoped =
-				type === "pack"
-					? sql<boolean>`${staff} and ${invoices.runId}=${id}`
-					: sql<boolean>`(${staff} or ${homeBilling(actor, invoices.propertyId, invoices.issueDate)}) and ${invoices.propertyId}=${id}`;
-			const rows = (await balances(tx, scoped)).filter(
+			const pack = type === "pack" || type === "paper";
+			const scoped = pack
+				? sql<boolean>`${staff} and ${invoices.runId}=${id}`
+				: sql<boolean>`(${staff} or ${homeBilling(actor, invoices.propertyId, invoices.issueDate)}) and ${invoices.propertyId}=${id}`;
+			// The paper pack holds only the homes an email did not or cannot reach.
+			const unsent =
+				type === "paper"
+					? (await undelivered(tx, scoped))
+							.filter((row) => row.method === "postal")
+							.map((row) => row.id)
+					: undefined;
+			const rows = (await balances(tx, scoped, unsent)).filter(
 				(row) => row.entryId && !row.voidEntryId,
 			);
 			requireBilling(rows.length);
-			if (type === "pack") {
+			if (pack) {
 				const logos = new Map<string, Buffer>();
 				for (const digest of new Set(rows.map((r) => r.snapshot.logoDigest))) {
 					const logo = await savedLogo(tx, staff, digest);

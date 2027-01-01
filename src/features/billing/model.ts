@@ -112,6 +112,7 @@ export type RunRow = {
 	propertyId: string;
 	property: string;
 	skip: string | null;
+	billed?: string;
 	recipient: Recipient | null;
 	delivery: string;
 	issue: string | null;
@@ -163,7 +164,32 @@ export const issueAction = z.discriminatedUnion("action", [
 		revision: z.int().nonnegative(),
 	}),
 	z.strictObject({ action: z.literal("draft"), id, draft: draftSchema }),
-	z.strictObject({ action: z.literal("issue"), id }),
+	z.strictObject({
+		action: z.literal("edit"),
+		id,
+		revision: z.string().length(64),
+		draft: draftSchema,
+	}),
+	z.strictObject({
+		action: z.literal("discard"),
+		id,
+		revision: z.string().length(64),
+	}),
+	z.strictObject({
+		action: z.literal("issue"),
+		id,
+		revision: z.string().length(64),
+	}),
+	z.strictObject({
+		action: z.literal("send"),
+		ids: z
+			.array(id)
+			.min(1)
+			.max(1000)
+			.refine((ids) => new Set(ids).size === ids.length),
+		method: z.enum(["email", "postal"]),
+		sentOn: date.optional(),
+	}),
 	z.strictObject({ action: z.literal("void"), ...correction }),
 	z.strictObject({ action: z.literal("run"), id, run: runSchema }),
 	z.strictObject({
@@ -196,6 +222,15 @@ export const deliverySchema = z.strictObject({
 	reviewed: z.boolean(),
 });
 export type Delivery = z.infer<typeof deliverySchema>;
+export const deliveryStates = {
+	queued: "Waiting to send",
+	accepted: "Sent",
+	recorded: "Mailed",
+	uncertain: "Check whether it arrived",
+	rejected: "Not sent",
+} as const;
+export type DeliveryState = keyof typeof deliveryStates;
+export const deliveryMethods = { email: "Email", postal: "Paper" } as const;
 export class BillingError extends Error {}
 export function requireBilling(
 	ok: unknown,

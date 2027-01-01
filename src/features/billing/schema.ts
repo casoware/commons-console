@@ -25,6 +25,7 @@ import { bankAccounts } from "../accounting/finance-schema";
 import { funds, journalEntries } from "../accounting/schema";
 import type {
 	Delivery,
+	DeliveryState,
 	Installment,
 	Item,
 	PaymentInput,
@@ -194,9 +195,7 @@ export const billingDeliveries = pgTable(
 		method: text("method").$type<Delivery["method"]>().notNull(),
 		destination: text("destination").notNull(),
 		sentOn: date("sent_on"),
-		state: text("state")
-			.$type<"accepted" | "uncertain" | "rejected" | "recorded">()
-			.notNull(),
+		state: text("state").$type<DeliveryState>().notNull(),
 	},
 	(t) => [
 		index("delivery_invoice").on(t.invoiceId),

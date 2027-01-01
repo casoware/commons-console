@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import {
+	correspondence,
 	documentAccess,
 	documentVersions,
 	ledgerAccounts,
@@ -122,27 +123,17 @@ async function validateLines(
 	}
 }
 
-export async function createDraft(
+type RunSource = { id: string; settings: Run; delivery: string };
+
+// The stored form of a draft, with current settings and recipient details.
+async function compose(
 	tx: Tx,
 	actor: Actor,
-	id: string,
+	allowed: SQL<boolean>,
+	config: Awaited<ReturnType<typeof setup>>,
 	draft: Draft,
-	run?: { id: string; settings: Run; delivery: string },
+	run?: RunSource,
 ) {
-	const allowed = authorize(actor, "post");
-	const config = await setup(tx, allowed);
-	const digest = fingerprint(draft);
-	const [existing] = await tx
-		.select()
-		.from(invoices)
-		.where(and(allowed, eq(invoices.id, id)));
-	if (existing) {
-		requireBilling(
-			existing.fingerprint === digest,
-			"This number already identifies a different draft.",
-		);
-		return existing;
-	}
 	await validateLines(tx, actor, allowed, draft);
 	const person = await recipient(tx, allowed, draft.payerId);
 	let property: string | null = null;
@@ -178,9 +169,41 @@ export async function createDraft(
 		draft.issueDate,
 		draft.dueDates,
 	);
+	return { payerId: person.id, snapshot, amount, installments };
+}
+
+export async function createDraft(
+	tx: Tx,
+	actor: Actor,
+	id: string,
+	draft: Draft,
+	run?: RunSource,
+) {
+	const allowed = authorize(actor, "post");
+	const config = await setup(tx, allowed);
+	const digest = fingerprint(draft);
+	const [existing] = await tx
+		.select()
+		.from(invoices)
+		.where(and(allowed, eq(invoices.id, id)));
+	if (existing) {
+		requireBilling(
+			existing.fingerprint === digest,
+			"This number already identifies a different draft.",
+		);
+		return existing;
+	}
+	const { payerId, snapshot, amount, installments } = await compose(
+		tx,
+		actor,
+		allowed,
+		config,
+		draft,
+		run,
+	);
 	const result =
 		await tx.execute(sql`insert into ${invoices} (id,property_id,payer_id,fund_id,issue_date,items,installments,total_cents,snapshot,attachment_id,actor_id,office_id,run_id,annual_year,fingerprint)
- select ${id},${draft.propertyId ?? null},${person.id},${draft.fundId},${draft.issueDate},${JSON.stringify(draft.items)}::jsonb,${JSON.stringify(installments)}::jsonb,${amount},${JSON.stringify(snapshot)}::jsonb,${draft.attachmentId ?? null},${actor.userId},${actor.officeId ?? null},${run?.id ?? null},${run?.settings.kind === "annual" ? run.settings.year : null},${digest} where ${allowed}
+ select ${id},${draft.propertyId ?? null},${payerId},${draft.fundId},${draft.issueDate},${JSON.stringify(draft.items)}::jsonb,${JSON.stringify(installments)}::jsonb,${amount},${JSON.stringify(snapshot)}::jsonb,${draft.attachmentId ?? null},${actor.userId},${actor.officeId ?? null},${run?.id ?? null},${run?.settings.kind === "annual" ? run.settings.year : null},${digest} where ${allowed}
  on conflict do nothing`);
 	requireBilling(
 		result.rowCount,
@@ -195,7 +218,113 @@ export async function createDraft(
 	return created;
 }
 
-export async function issueInvoice(tx: Tx, actor: Actor, id: string) {
+// Only an unissued individual draft may change, and only the version reviewed.
+const unchanged =
+	"This draft changed or was issued. Refresh before continuing.";
+async function lockDraft(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	id: string,
+	revision: string,
+) {
+	await lockBilling(tx, allowed);
+	const [row] = await tx
+		.select()
+		.from(invoices)
+		.where(
+			and(
+				allowed,
+				eq(invoices.id, id),
+				eq(invoices.fingerprint, revision),
+				editable(),
+			),
+		)
+		.for("update");
+	requireBilling(row, unchanged);
+	return row;
+}
+const editable = () =>
+	and(
+		isNull(invoices.entryId),
+		isNull(invoices.issuedAt),
+		isNull(invoices.voidEntryId),
+		isNull(invoices.runId),
+		eq(invoices.imported, false),
+	);
+
+export async function editDraft(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<Change, { action: "edit" }>,
+) {
+	const allowed = authorize(actor, "post");
+	const before = await lockDraft(tx, allowed, input.id, input.revision);
+	const { draft } = input;
+	const { payerId, snapshot, amount, installments } = await compose(
+		tx,
+		actor,
+		allowed,
+		await setup(tx, allowed),
+		draft,
+	);
+	const [saved] = await tx
+		.update(invoices)
+		.set({
+			propertyId: draft.propertyId ?? null,
+			payerId,
+			fundId: draft.fundId,
+			issueDate: draft.issueDate,
+			items: draft.items,
+			installments,
+			totalCents: amount,
+			snapshot,
+			attachmentId: draft.attachmentId ?? null,
+			fingerprint: fingerprint(draft),
+		})
+		.where(and(allowed, eq(invoices.id, input.id), editable()))
+		.returning({ id: invoices.id });
+	requireBilling(saved, unchanged);
+	await logChange(tx, actor, "invoice", input.id, "edit", {
+		previousCents: before.totalCents,
+		totalCents: amount,
+	});
+}
+
+// Nothing was posted or sent, so the draft is removed. The audit log keeps its
+// number, which is not reused.
+export async function discardDraft(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<Change, { action: "discard" }>,
+) {
+	const allowed = authorize(actor, "post");
+	const row = await lockDraft(tx, allowed, input.id, input.revision);
+	const [linked] = await tx
+		.select({ id: correspondence.id })
+		.from(correspondence)
+		.where(and(allowed, eq(correspondence.invoice, input.id)))
+		.limit(1);
+	requireBilling(
+		!linked,
+		"This draft has correspondence history, which must be kept. Edit the draft instead.",
+	);
+	const [gone] = await tx
+		.delete(invoices)
+		.where(and(allowed, eq(invoices.id, input.id), editable()))
+		.returning({ id: invoices.id });
+	requireBilling(gone, unchanged);
+	await logChange(tx, actor, "invoice", input.id, "discard", {
+		number: numberOf(row),
+		totalCents: row.totalCents,
+	});
+}
+
+export async function issueInvoice(
+	tx: Tx,
+	actor: Actor,
+	id: string,
+	revision?: string,
+) {
 	const allowed = authorize(actor, "post");
 	await lockBilling(tx, allowed);
 	const [invoice] = await tx
@@ -205,6 +334,7 @@ export async function issueInvoice(tx: Tx, actor: Actor, id: string) {
 		.for("update");
 	requireBilling(invoice && !invoice.voidEntryId);
 	if (invoice.entryId) return invoice.entryId;
+	requireBilling(!revision || invoice.fingerprint === revision, unchanged);
 	await validateLines(tx, actor, allowed, {
 		items: invoice.items,
 		issueDate: invoice.issueDate,
@@ -309,6 +439,23 @@ export async function preview(
 	const allowed = authorize(actor, "post");
 	const config = await setup(tx, allowed);
 	const homes = await roster(tx, allowed);
+	// A later run for the same year covers only the homes still without a bill.
+	const billed = new Map(
+		run.kind === "annual"
+			? (
+					await tx
+						.select()
+						.from(invoices)
+						.where(
+							and(
+								allowed,
+								eq(invoices.annualYear, run.year),
+								isNull(invoices.voidEntryId),
+							),
+						)
+				).map((row) => [row.propertyId, numberOf(row)])
+			: [],
+	);
 	const rows = homes.map((home) => {
 		const delivery =
 			run.delivery === "preference"
@@ -327,10 +474,14 @@ export async function preview(
 				: !home.postalOk
 					? "Postal address unavailable"
 					: null;
+		const number = billed.get(home.propertyId);
 		return {
 			propertyId: home.propertyId,
 			property: home.property,
-			skip: run.exclusions[home.propertyId] ?? null,
+			...(number ? { billed: number } : {}),
+			skip: number
+				? `Already billed for ${run.year}`
+				: (run.exclusions[home.propertyId] ?? null),
 			recipient: home.recipient,
 			delivery,
 			issue,

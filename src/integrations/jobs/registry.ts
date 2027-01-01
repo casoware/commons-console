@@ -1,6 +1,7 @@
 import type { PgBoss } from "pg-boss";
 import type { z } from "zod";
 import { feedSync } from "../../features/accounting/feed-job.server";
+import { billingSend } from "../../features/billing/jobs.server";
 import { communicationJobs } from "../../features/communications/jobs.server";
 import { documentExpiry } from "../../features/documents/expiry.server";
 import { formNotice } from "../../features/forms/notice.server";
@@ -21,6 +22,7 @@ import { defineJob } from "./types";
 export const jobRegistry = {
 	"payments.event": paymentEvent,
 	"billing.schedule": billingSchedule,
+	"billing.send": billingSend,
 	...communicationJobs,
 	"forms.notify": formNotice,
 	...mailJobs,
@@ -62,6 +64,7 @@ export function parseJobPayload<TName extends JobName>(
 export const applicationQueues = [
 	"payments.event",
 	"billing.schedule",
+	"billing.send",
 	"calendar.remind",
 	"notices.poll",
 	"forms.notify",

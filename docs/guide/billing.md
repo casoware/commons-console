@@ -20,8 +20,11 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 3. Press **Save and preview**. Nothing is sent yet.
 4. Review the exceptions, give a reason for each skipped home and check the total.
 5. Press **Issue**.
+6. Back in **Assessments**, use **Send all unsent** on the run. It shows how many invoices go by email and how many need paper. Print the paper ones from there and record the date you mailed them.
 
-For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept.
+Missed a home? Press **Bill missed properties** on the issued run. Homes already billed for that year are left out.
+
+For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept.
 
 ## Take money
 
@@ -31,7 +34,7 @@ For one invoice, use **New draft**, save it, review the PDF and issue it from **
 
 ## Follow up
 
-**Collections** shows what is overdue by installment. You can set a policy for reminders and penalties, record waivers, payment plans and disputes, and schedule recurring invoices. Each penalty invoice is proposed for your review first. A grace period must have passed.
+**Collections** shows what is overdue by installment. You can set a policy for reminders and penalties, record waivers, payment plans and disputes, and schedule recurring invoices. Each penalty invoice is proposed for your review first. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
 
 ## Limits
 

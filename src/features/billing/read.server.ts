@@ -26,6 +26,7 @@ import {
 } from "#/features/properties/access.server";
 import { pending } from "../payments/authorization.server";
 import { balances, policy, roster } from "./context.server";
+import { undelivered } from "./delivery.server";
 import { requireBilling } from "./model";
 import {
 	allocations,
@@ -131,17 +132,19 @@ export async function readBilling(actor: Actor) {
 			requireBilling(access);
 			const billing = await balances(tx, view);
 			const values = billing.map(
-				({
-					pdfKey: _key,
-					pdfHash: _hash,
-					fingerprint: _fingerprint,
-					...record
-				}) => record,
+				({ pdfKey: _key, pdfHash: _hash, fingerprint, ...record }) => ({
+					...record,
+					revision: record.entryId ? null : fingerprint,
+				}),
 			);
 			const current = await policy(tx, view);
 			return {
 				access,
 				invoices: values,
+				undelivered: await undelivered(
+					tx,
+					sql<boolean>`${view} and ${can(actor, "accounting.send")}`,
+				),
 				settings: current ?? null,
 				funds: await tx
 					.select()
