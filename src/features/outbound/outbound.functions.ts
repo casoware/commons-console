@@ -1,0 +1,40 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { heldAction, heldQuery, type LimitsInput } from "./model";
+
+export const limitStatus = createServerFn({ method: "GET" }).handler(
+	async () => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.limitStatus(db, actor));
+	},
+);
+export const heldAmong = createServerFn({ method: "POST" })
+	.validator(z.array(z.string().max(254)).max(1000))
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.heldAmong(db, actor, data));
+	});
+export const readLimits = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.readLimits(db, actor));
+	},
+);
+export const saveLimits = createServerFn({ method: "POST" })
+	.validator((data: LimitsInput) => data)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.saveLimits(db, actor, data));
+	});
+export const listHeld = createServerFn({ method: "POST" })
+	.validator(heldQuery)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.listHeld(db, actor, data));
+	});
+export const changeHeld = createServerFn({ method: "POST" })
+	.validator(heldAction)
+	.handler(async ({ data }) => {
+		const { request } = await import("./request.server");
+		return request((s, db, actor) => s.changeHeld(db, actor, data));
+	});

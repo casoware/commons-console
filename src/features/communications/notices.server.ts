@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, isNull, or, type SQLWrapper, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	isNotNull,
+	isNull,
+	or,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import { association, mailboxes as boxes, mailTransports } from "#/db/schema";
 import {
 	type Actor,
@@ -25,6 +34,7 @@ import {
 	properties as lots,
 	people,
 } from "#/features/properties/schema";
+import { withheld } from "../outbound/gate.server";
 import { edit } from "./input";
 import {
 	noticeDeliveries as d,
@@ -146,7 +156,26 @@ export async function desk(db: Database, a: Actor) {
 		.innerJoin(n, eq(n.id, d.noticeId))
 		.where(send(a))
 		.orderBy(desc(d.updatedAt));
-	return { policies, drafts, mailboxes, events, deliveries };
+	// Who a draft would reach by email, before consent is checked, and how many
+	// of them would be held while mail is limited.
+	const reach = await db
+		.select({
+			id: n.id,
+			people: sql<number>`count(*)::int`,
+			held: sql<number>`count(*) filter(where ${withheld(people.email)})::int`,
+		})
+		.from(n)
+		.innerJoin(people, and(target, sql`${people.email}<>''`))
+		.where(
+			and(
+				publish(a),
+				authorized(a),
+				isNull(n.approvedAt),
+				isNotNull(n.mailboxId),
+			),
+		)
+		.groupBy(n.id);
+	return { policies, drafts, mailboxes, events, deliveries, reach };
 }
 export const target = sql<boolean>`exists(select 1 from ${links} join ${lots} on ${lots.id}=${links.propertyId} where ${links.personId}=${people.id} and ${matches})`;
 export async function update(db: Database, a: Actor, input: unknown) {

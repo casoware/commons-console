@@ -36,7 +36,9 @@ try {
 		"hashed",
 	);
 	const { db } = await import("../src/db");
-	const { user, verification } = await import("../src/db/schema");
+	const { mailRestriction, user, verification } = await import(
+		"../src/db/schema"
+	);
 	const { shutdownObservability } = await import(
 		"../src/integrations/observability/runtime.server"
 	);
@@ -60,12 +62,19 @@ try {
 		await stopJobsClient();
 		await db.delete(verification).where(eq(verification.value, id));
 		await db.delete(user).where(eq(user.email, address));
+		await db
+			.update(mailRestriction)
+			.set({ addresses: sql`array_remove(${mailRestriction.addresses},${address})` });
 		closeApplicationEmail();
 		await shutdownObservability();
 		await db.$client.end();
 	};
 	const base = process.env.APP_BASE_URL || "http://localhost:3000";
 
+	// A new installation sends mail to nobody else until somebody allows it.
+	await db
+		.update(mailRestriction)
+		.set({ addresses: sql`array_append(${mailRestriction.addresses},${address})` });
 	await db.insert(user).values({ id, email: address, name: "SMTP fixture" });
 	const request = await handleAuth(
 		new Request(`${base}/api/auth/request-password-reset`, {

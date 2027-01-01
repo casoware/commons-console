@@ -21,11 +21,14 @@ it("resolves current target and delegates exactly once to Email, retaining parti
 	});
 	expect(await adapter(row, context)).toEqual({ outcome: "delivered" });
 	expect(resolveEmail).toHaveBeenCalledWith(row.recipientId, context.signal);
-	expect(sendEmail).toHaveBeenCalledWith({
-		to: [{ address: "current@example.test" }],
-		subject: row.title,
-		text: row.body,
-	});
+	expect(sendEmail).toHaveBeenCalledWith(
+		{
+			to: [{ address: "current@example.test" }],
+			subject: row.title,
+			text: row.body,
+		},
+		{ kind: "notification", ref: row.id },
+	);
 	expect(sendEmail).toHaveBeenCalledTimes(1);
 	sendEmail.mockResolvedValueOnce({ outcome: "partial" });
 	expect(await adapter(row, context)).toEqual({ outcome: "partial" });

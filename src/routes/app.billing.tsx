@@ -16,6 +16,7 @@ import {
 } from "#/features/billing/invoice-view";
 import { issueAction } from "#/features/billing/model";
 import { Deposits, Payments } from "#/features/billing/payment-view";
+import { heldText } from "#/features/outbound/model";
 import { Collections } from "#/features/payments/collections-view";
 import { Processor } from "#/features/payments/processor-view";
 
@@ -72,7 +73,9 @@ function Billing() {
 			setMessage(
 				reply.result === "uncertain"
 					? "Delivery uncertain. Check the recipient’s delivery history before resending."
-					: (reply.result ?? "Saved."),
+					: reply.result === "restricted"
+						? heldText
+						: (reply.result ?? "Saved."),
 			);
 			await query.refetch();
 			return true;

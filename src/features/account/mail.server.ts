@@ -10,9 +10,21 @@ import { renderPasswordEmail } from "#/integrations/email/password.server";
 import { defineJob } from "#/integrations/jobs/types";
 import { getLogger } from "#/integrations/observability/runtime.server";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
+import { heldText } from "../outbound/model";
 
 const appName = "Commons Console";
 const content = z.strictObject({
+	// Invitations are written by the features that invite. Everything else is
+	// written below and says what it is.
+	kind: z
+		.enum([
+			"account.invitation",
+			"account.link",
+			"account.code",
+			"account.password",
+			"account.change",
+		])
+		.default("account.invitation"),
 	to: z.email(),
 	subject: z.string(),
 	text: z.string(),
@@ -22,7 +34,7 @@ const content = z.strictObject({
 	// Anybody can type an address on the sign-in screen. Deliver only to accounts.
 	accountOnly: z.boolean().optional(),
 });
-export type AccountMail = z.infer<typeof content>;
+export type AccountMail = z.input<typeof content>;
 
 const escapeHtml = (value: string) =>
 	value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -47,6 +59,7 @@ export function signInLink(
 	}).toString();
 	const notes = ["The link works once and expires in 15 minutes.", ignore];
 	return {
+		kind: "account.link",
 		to,
 		subject: `Sign in to ${appName}`,
 		text: [`Sign in to ${appName}`, link.href, ...notes].join("\n\n"),
@@ -77,6 +90,7 @@ export function codeMail(
 			: ignore,
 	];
 	return {
+		kind: "account.code",
 		to,
 		subject: `${purposes[purpose]} for ${appName}`,
 		text: [`${purposes[purpose]}: ${code}`, ...notes].join("\n\n"),
@@ -93,6 +107,7 @@ export function passwordMail(to: string, token: string): AccountMail {
 	const link = new URL("/sign-in", env.APP_BASE_URL);
 	link.hash = new URLSearchParams({ reset: token }).toString();
 	return {
+		kind: "account.password",
 		to,
 		...renderPasswordEmail({
 			appName,
@@ -124,6 +139,7 @@ export function changeMail(
 	change: keyof typeof changes,
 ): AccountMail {
 	return {
+		kind: "account.change",
 		to,
 		subject: `Your ${appName} sign-in changed`,
 		text: `${changes[change]}\n\nIf this was not you, contact the association now.`,
@@ -163,10 +179,19 @@ export async function tryMail(mail: AccountMail) {
 
 // Better Auth catches what a mail callback throws and still answers that it
 // sent the message. Note the failure here, so that the request itself fails.
-const requests = new AsyncLocalStorage<{ mailed: boolean; failed: boolean }>();
+const requests = new AsyncLocalStorage<{
+	mailed: boolean;
+	failed?: MailUnavailable;
+}>();
 export class MailUnavailable extends Error {
+	constructor(message = "Email is not available now. Try again later.") {
+		super(message);
+	}
+}
+/** Only a command on the server meets this. A request hands mail to the queue. */
+export class MailHeld extends MailUnavailable {
 	constructor() {
-		super("Email is not available now. Try again later.");
+		super(heldText);
 	}
 }
 /** Hand over a message that somebody will wait for. withMail reports a failure. */
@@ -175,31 +200,46 @@ export async function requireMail(mail: AccountMail, hand = queueMail) {
 	if (request) request.mailed = true;
 	try {
 		await hand(mail);
-	} catch {
+	} catch (error) {
 		getLogger().error({}, "Account email could not be handed over");
-		if (!request) throw new MailUnavailable();
-		request.failed = true;
+		const failed =
+			error instanceof MailUnavailable ? error : new MailUnavailable();
+		if (!request) throw failed;
+		request.failed = failed;
 	}
 }
 /** True while a request has not handed over a message. */
 export const nothingMailed = () => requests.getStore()?.mailed === false;
 /** Run a Better Auth call and throw MailUnavailable if its message was lost. */
 export async function withMail<T>(work: () => Promise<T>) {
-	const request = { mailed: false, failed: false };
+	const request: NonNullable<ReturnType<typeof requests.getStore>> = {
+		mailed: false,
+	};
 	const result = await requests.run(request, work);
-	if (request.failed) throw new MailUnavailable();
+	if (request.failed) throw request.failed;
 	return result;
 }
 
 export async function deliverMail(mail: AccountMail) {
 	const { getApplicationEmail } = await import("#/lib/email.server");
 	const { to, subject, text, html } = mail;
-	const result = await getApplicationEmail().sendEmail({
-		to: [{ address: to }],
-		subject,
-		text,
-		...(html ? { html } : {}),
-	});
+	const kind = mail.kind ?? "account.invitation";
+	// A message that expires carries a link or a code. Keep nothing of it.
+	const keep = kind === "account.invitation" && !mail.expiresAt;
+	const result = await getApplicationEmail().sendEmail(
+		{
+			to: [{ address: to }],
+			subject,
+			text,
+			...(html ? { html } : {}),
+		},
+		{
+			kind,
+			ref: to.toLowerCase(),
+			...(keep ? { sealed: await seal(mail) } : {}),
+		},
+	);
+	if (result.outcome === "held") throw new MailHeld();
 	if (result.outcome !== "accepted") throw new Error("Delivery unconfirmed");
 }
 export async function openMail(sealed: string, send = deliverMail) {
@@ -216,7 +256,13 @@ export async function openMail(sealed: string, send = deliverMail) {
 			.where(eq(user.email, mail.to.toLowerCase()));
 		if (!known) return { skipped: true };
 	}
-	await send(mail);
+	try {
+		await send(mail);
+	} catch (error) {
+		// Listed for an administrator. The person asking is told nothing.
+		if (error instanceof MailHeld) return { held: true };
+		throw error;
+	}
 	return { accepted: true };
 }
 // One attempt. Losing the connection after acceptance is ambiguous, and the

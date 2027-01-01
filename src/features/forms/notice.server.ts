@@ -25,17 +25,21 @@ export const notify: Queue = async (tx, submissionId, version) => {
 export function digest(token: string) {
 	return createHash("sha256").update(token).digest("hex");
 }
-async function deliver(address: string, text: string) {
+async function deliver(
+	address: string,
+	text: string,
+	from: { ref: string; database: Database },
+) {
 	const { getApplicationEmail } = await import("#/lib/email.server");
-	return (
-		(
-			await getApplicationEmail().sendEmail({
-				to: [{ address }],
-				subject: "Commons Console submission receipt",
-				text,
-			})
-		).outcome === "accepted"
+	const { outcome } = await getApplicationEmail().sendEmail(
+		{
+			to: [{ address }],
+			subject: "Commons Console submission receipt",
+			text,
+		},
+		{ kind: "form.receipt", ...from },
 	);
+	return outcome === "held" ? outcome : outcome === "accepted";
 }
 export async function deliverNotice(db: Database, id: string, send = deliver) {
 	// Claim before SMTP. Transport loss after acceptance is ambiguous.
@@ -91,10 +95,18 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			: "This private link expires in 24 hours. Do not forward it.",
 		link.href,
 	].join("\n\n");
-	let accepted = false;
+	let accepted: Awaited<ReturnType<typeof deliver>> = false;
 	try {
-		accepted = await send(row.email, text);
+		accepted = await send(row.email, text, { ref: id, database: db });
 	} catch {}
+	if (accepted === "held") {
+		// Nobody has the private link. A release makes a new one.
+		await db
+			.update(notices)
+			.set({ state: "restricted", followupDigest: null, expiresAt: null })
+			.where(eq(notices.id, id));
+		return { held: true };
+	}
 	await db
 		.update(notices)
 		.set({ state: accepted ? "accepted" : "uncertain" })

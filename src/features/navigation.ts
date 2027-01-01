@@ -92,7 +92,11 @@ export function navigationFor(
 			label: "Records custody",
 			icon: IconFiles,
 		});
-	if (access.actions.some((k) => k.startsWith("operations.")))
+	if (
+		access.actions.some(
+			(k) => k.startsWith("operations.") || k === "access.manage",
+		)
+	)
 		work.push({
 			to: "/app/operations",
 			label: "Operations",

@@ -17,6 +17,8 @@ import { StandardRights } from "#/features/access/standard-view";
 import { zonedFormat, zonedInstant } from "#/features/access/time";
 import { button, input } from "#/features/account/security";
 import { addresses, categories } from "#/features/mail/input";
+import { willHold } from "#/features/outbound/model";
+import { heldAmong } from "#/features/outbound/outbound.functions";
 import { finder } from "#/features/properties/address";
 
 export const Route = createFileRoute("/app/access")({
@@ -161,6 +163,13 @@ function AccessPage() {
 				setError(result.message ?? failed);
 				return;
 			}
+			const invitee =
+				value.kind === "invite"
+					? value.email
+					: value.kind === "remind"
+						? accounts.find((a) => a.id === value.userId)?.email
+						: undefined;
+			const held = invitee ? await heldAmong({ data: [invitee] }) : [];
 			await router.invalidate();
 			setRevision((n) => n + 1);
 			setTermId("");
@@ -168,7 +177,7 @@ function AccessPage() {
 			setInvited("");
 			setError(
 				value.kind === "invite" || value.kind === "remind"
-					? "Invitation queued for delivery."
+					? `Invitation queued for delivery. ${willHold(held.length, 1)}`
 					: "Access register updated.",
 			);
 		} catch {

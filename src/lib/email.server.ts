@@ -1,9 +1,13 @@
 // Application-owned integration. Reusable Email has no Observability dependency.
 
+import type { Item } from "../features/outbound/gate.server";
 import {
 	createEmail,
+	type EmailDelivery,
+	type EmailMessage,
 	type EmailOperationHook,
 } from "../integrations/email/email.server";
+import { EmailError } from "../integrations/email/errors.server";
 import {
 	getLogger,
 	getMeter,
@@ -63,10 +67,28 @@ export const observeEmail: EmailOperationHook = async (operation, work) => {
 	});
 };
 let email: ReturnType<typeof createEmail> | undefined;
-export function getApplicationEmail() {
+export type Sent = EmailDelivery | { outcome: "held" };
+// The only way out for mail of the account mail server. While mail is limited,
+// a message to anyone who is not allowed stops here and is listed as held.
+async function sendEmail(message: EmailMessage, item: Item): Promise<Sent> {
+	const { admit } = await import("../features/outbound/gate.server");
+	const recipients = [message.to, message.cc, message.bcc].flatMap((list) =>
+		(list ?? []).map(({ address }) => address),
+	);
+	let admitted: boolean;
+	try {
+		admitted = await admit(recipients, message.subject, item);
+	} catch {
+		// Without an answer nothing is sent.
+		throw new EmailError("configuration");
+	}
+	if (!admitted) return { outcome: "held" };
 	email ??= createEmail(undefined, observeEmail);
-	return email;
+	return email.sendEmail(message);
 }
+const application = { sendEmail };
+export type ApplicationEmail = typeof application;
+export const getApplicationEmail = () => application;
 export function closeApplicationEmail() {
 	email?.close();
 	email = undefined;

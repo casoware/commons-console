@@ -13,6 +13,7 @@ import { getCurrentUser } from "#/features/account/account.functions";
 import { ConfirmDialog } from "#/features/account/confirm";
 import { associationStatus } from "#/features/association/association.functions";
 import { navigationFor } from "#/features/navigation";
+import { LimitBanner } from "#/features/outbound/limited";
 import { authClient } from "#/lib/auth-client";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
 
@@ -136,6 +137,7 @@ function AppShell() {
 					tabIndex={-1}
 					className="min-w-0 px-4 py-6 focus:outline-none md:p-8"
 				>
+					<LimitBanner account={user.id} />
 					<Outlet />
 				</main>
 			</div>
