@@ -10,13 +10,23 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { env } from "#/env";
 import type { Actor } from "../access/access-sql.server";
-import { listKeepers, reassign, visibleVersion } from "./publications.server";
+import { attach } from "./evidence.fixture";
+import {
+	listKeepers,
+	openEvidence,
+	reassign,
+	visibleVersion,
+} from "./publications.server";
 
 const name = `document_upgrade_${randomUUID().replaceAll("-", "")}`;
 const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
 const url = new URL(env.DATABASE_URL);
 url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+// Compiling the plans would take longer than running them on so few rows.
+const pool = new pg.Pool({
+	connectionString: url.href,
+	options: "-c jit=off",
+});
 const db = drizzle(pool, { schema: s });
 let folder: string;
 beforeAll(async () => {
@@ -33,7 +43,7 @@ afterAll(async () => {
 	}
 });
 
-it("keeps every earlier document reachable and no more visible", async () => {
+it("opens no earlier file for anyone new, and lets an administrator hand it over", async () => {
 	await cp("drizzle", folder, { recursive: true });
 	const path = join(folder, "meta/_journal.json");
 	const journal = JSON.parse(await readFile(path, "utf8"));
@@ -57,6 +67,9 @@ it("keeps every earlier document reachable and no more visible", async () => {
 		"resident",
 		"administrator",
 		"successor",
+		"registrar",
+		"custodian",
+		"bookkeeper",
 	];
 	const sessions = new Map<string, string>();
 	for (const id of people) {
@@ -75,6 +88,8 @@ it("keeps every earlier document reachable and no more visible", async () => {
 	for (const [title, kind, ...actions] of [
 		["Secretary", "officer", "view", "correct", "publish"],
 		["Treasurer", "officer", "view", "publish"],
+		["Registrar", "officer", "correct"],
+		["Archive", "officer", "correct"],
 		["Garden", "committee", "view"],
 		["Design", "committee", "view"],
 	]) {
@@ -93,6 +108,10 @@ it("keeps every earlier document reachable and no more visible", async () => {
 		["director", "board", "documents.view"],
 		["director", "board", "documents.publish"],
 		["administrator", "administrator", "access.manage"],
+		["custodian", "administrator", "account.recover"],
+		["administrator", "administrator", "account.recover"],
+		["director", "board", "accounting.view"],
+		["bookkeeper", "board", "accounting.view"],
 	])
 		await pool.query(
 			"insert into access_grant(role,action,user_id,starts_at) values ($1,$2,$3,now()-interval '1 year')",
@@ -110,6 +129,8 @@ it("keeps every earlier document reachable and no more visible", async () => {
 	await term("Treasurer", "treasurer", -100, 50);
 	await term("Secretary", "both", -100, 50);
 	await term("Treasurer", "both", -100, 50);
+	await term("Registrar", "registrar", -100, 50);
+	await term("Archive", "successor", -100, -50);
 	await term("Garden", "chair", -100, 50);
 	await term("Design", "designer", -100, 50);
 	await pool.query(
@@ -155,26 +176,42 @@ it("keeps every earlier document reachable and no more visible", async () => {
 	await save("officers", "secretary", 10);
 	await releaseTo("officers", "officer", "secretary");
 
-	await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
-	const kept = await pool.query(
-		"select v.name, o.title from document d join document_version v on v.document_id=d.id left join office o on o.id=d.office_id",
-	);
-	expect(
-		Object.fromEntries(kept.rows.map((row) => [row.name, row.title])),
-	).toEqual({
-		current: "Secretary",
-		predecessor: "Secretary",
-		"after-term": null,
-		finance: "Treasurer",
-		"two-offices": null,
-		delegated: "Secretary",
-		"committee-own": null,
-		"board-own": null,
-		personal: null,
-		committees: "Secretary",
-		officers: "Secretary",
+	await save("register", "registrar", 10);
+	await save("archive", "successor", 60);
+	await save("identity", "custodian", 10);
+	await releaseTo("identity", "committee", "custodian");
+	await attach(pool, "recovery", files.get("identity") ?? "", "custodian", {
+		targetId: "resident",
 	});
+	await save("receipt", "director", 10);
+	await attach(pool, "journal", files.get("receipt") ?? "", "director");
+	await save("letter", "resident", 10);
+	await attach(pool, "property", files.get("letter") ?? "", "resident");
+	// A released document stays in the library, whatever refers to it.
+	await save("bylaws", "director", 10);
+	await releaseTo("bylaws", "committee", "director");
+	await attach(pool, "invoice", files.get("bylaws") ?? "", "director");
 
+	// The earlier rule: an access row, or a release to the kind of office held.
+	const reach = async (names: Promise<Map<string, Set<string>>>) =>
+		Object.fromEntries(
+			[...(await names)].map(([file, users]) => [file, [...users].sort()]),
+		);
+	const earlier = async () => {
+		const { rows } = await pool.query(`
+ select v.name, u.id from document_version v cross join "user" u where
+ exists(select 1 from document_access a where a.document_id=v.document_id and a.user_id=u.id)
+ or exists(select 1 from document_release l join office o on o.kind=l.audience join office_term t on t.office_id=o.id
+ join access_grant g on g.office_id=o.id and g.action='documents.view'
+ where l.version_id=v.id and l.published_at is not null and l.withdrawn_at is null
+ and t.user_id=u.id and t.starts_at<=now() and t.ends_at>now() and t.revoked_at is null)`);
+		const all = new Map([...files.keys()].map((f) => [f, new Set<string>()]));
+		for (const row of rows) all.get(row.name)?.add(row.id);
+		return all;
+	};
+	const before = await reach(earlier());
+
+	await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
 	const as = async (userId: string, office?: string): Promise<Actor> => {
 		const sessionId = sessions.get(userId) ?? "";
 		await db
@@ -191,62 +228,116 @@ it("keeps every earlier document reachable and no more visible", async () => {
 				.select({ name: s.documentVersions.name })
 				.from(s.documentVersions)
 				.where(visibleVersion(actor))
-		)
+		).map((row) => row.name);
+	// Every account, as itself and in every office it could try to act in.
+	const now = async () => {
+		const all = new Map([...files.keys()].map((f) => [f, new Set<string>()]));
+		for (const id of people)
+			for (const office of [undefined, ...Object.keys(offices)])
+				for (const file of await seen(await as(id, office)))
+					all.get(file)?.add(id);
+		return all;
+	};
+	const after = await reach(now());
+	for (const file of files.keys())
+		expect(
+			after[file].filter((id) => !before[file].includes(id)),
+			file,
+		).toEqual([]);
+	expect(await seen(null)).toEqual([]);
+	expect(after).toEqual({
+		current: ["secretary"],
+		// Its author has left the office, and somebody else holds it.
+		predecessor: [],
+		"after-term": ["former"],
+		finance: ["treasurer"],
+		"two-offices": ["both"],
+		delegated: ["deputy"],
+		"committee-own": ["chair"],
+		"board-own": ["director"],
+		personal: ["resident"],
+		committees: ["chair", "designer", "secretary"],
+		officers: ["both", "secretary", "treasurer"],
+		register: ["registrar"],
+		// The office is vacant. Its next holder gets the file.
+		archive: [],
+		// The release no longer opens recovery evidence.
+		identity: ["custodian"],
+		receipt: ["director"],
+		// Its author has no right to see the property record.
+		letter: [],
+		bylaws: ["chair", "designer", "director"],
+	});
+	const state = await pool.query(
+		"select v.name, d.held, d.evidence, o.title from document d join document_version v on v.document_id=d.id left join office o on o.id=d.office_id",
+	);
+	const marked = (test: (row: (typeof state.rows)[number]) => unknown) =>
+		state.rows
+			.filter(test)
 			.map((row) => row.name)
 			.sort();
-	const common = [
-		"after-term",
-		"board-own",
-		"committee-own",
-		"personal",
-		"two-offices",
-	];
-	const secretary = await as("secretary", "Secretary");
-	expect(await seen(secretary)).toEqual(
-		[
-			...common,
-			"committees",
-			"current",
-			"delegated",
-			"officers",
-			"predecessor",
-		].sort(),
-	);
-	const treasurer = await as("treasurer", "Treasurer");
-	expect(await seen(treasurer)).toEqual(
-		[...common, "finance", "officers"].sort(),
-	);
-	expect(await seen(await as("director"))).toEqual(common);
-	// Releases keep their reach: all committees, and nobody new.
-	expect(await seen(await as("chair", "Garden"))).toEqual(["committees"]);
-	expect(await seen(await as("designer", "Design"))).toEqual(["committees"]);
-	// Accounts without a right to manage documents see no private file.
-	for (const id of ["resident", "former", "secretary", "administrator"])
-		expect(await seen(await as(id))).toEqual([]);
-	expect(await seen(null)).toEqual([]);
-	const releases = await db.select().from(s.documentReleases);
-	expect(releases.map((r) => r.audienceOfficeId)).toEqual([null, null]);
-	// Every document is either open to a current office or can be given to one.
-	const reached = new Set([
-		...(await seen(await as("secretary", "Secretary"))),
-		...(await seen(treasurer)),
+	expect(marked((row) => !row.held)).toEqual(["archive", "register"]);
+	expect(marked((row) => row.evidence)).toEqual([
+		"identity",
+		"letter",
+		"receipt",
 	]);
-	expect(reached.size).toBe(files.size);
+	expect(marked((row) => row.title === "Secretary")).toEqual([
+		"committees",
+		"current",
+		"delegated",
+		"officers",
+		"predecessor",
+	]);
+	const releases = await db.select().from(s.documentReleases);
+	expect(releases.every((r) => r.audienceOfficeId === null)).toBe(true);
 
-	// A seat that is empty at the upgrade keeps its files for the next holder.
-	await db
-		.update(s.officeTerms)
-		.set({ revokedAt: new Date() })
-		.where(eq(s.officeTerms.officeId, offices.Treasurer));
+	await pool.query(
+		"insert into office_term(office_id,user_id,ends_at) values ($1,'successor',now()+interval '1 day')",
+		[offices.Archive],
+	);
+	expect(await seen(await as("successor", "Archive"))).toEqual(["archive"]);
+
+	// Nothing is orphaned. An administrator reaches every held document, by name
+	// only, and evidence by kind.
 	const administrator = await as("administrator");
 	const waiting = await listKeepers(db, administrator, {
 		page: 0,
-		office: "unattended",
+		office: "held",
 	});
-	expect(waiting.rows.map((row) => row.name)).toEqual(["finance"]);
+	expect(waiting.rows.map((row) => row.name).sort()).toEqual(
+		marked((row) => row.held && !row.evidence),
+	);
+	expect(waiting.evidence).toEqual([
+		{ kind: "journal", count: 1 },
+		{ kind: "property", count: 1 },
+		{ kind: "recovery", count: 1 },
+	]);
+	expect(JSON.stringify(waiting)).not.toMatch(/identity|letter|receipt/);
+	const predecessor = waiting.rows.filter((row) => row.name === "predecessor");
+	expect(predecessor[0]).toMatchObject({
+		author: "former",
+		office: "Secretary",
+	});
 	await reassign(db, administrator, {
-		documentIds: waiting.rows.map((row) => row.documentId),
+		documentIds: predecessor.map((row) => row.documentId),
 		officeId: offices.Secretary,
 	});
-	expect(await seen(await as("secretary", "Secretary"))).toContain("finance");
-});
+	expect(await seen(await as("secretary", "Secretary"))).toContain(
+		"predecessor",
+	);
+	await expect(
+		openEvidence(db, await as("bookkeeper"), { kind: "journal" }),
+	).rejects.toThrow("Only an administrator");
+	expect(await seen(await as("bookkeeper"))).toEqual([]);
+	expect(
+		await openEvidence(db, await as("administrator"), { kind: "journal" }),
+	).toBe(1);
+	expect(await seen(await as("bookkeeper"))).toEqual(["receipt"]);
+	expect(await seen(await as("administrator"))).toEqual([]);
+	await openEvidence(db, await as("administrator"), { kind: "recovery" });
+	expect(await seen(await as("administrator"))).toEqual(["identity"]);
+	expect(await seen(await as("secretary", "Secretary"))).not.toContain(
+		"identity",
+	);
+}, 30000);

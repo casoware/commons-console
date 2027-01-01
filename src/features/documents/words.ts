@@ -1,7 +1,17 @@
-import type { audiences } from "./input";
+import type { audiences, EvidenceKind } from "./input";
 
 export type Audience = (typeof audiences)[number];
 export const sharedKeeper = "Every office that manages documents";
+export const heldBy = "Only the person who uploaded it";
+export const evidenceNames: Record<EvidenceKind, string> = {
+	recovery: "Account recovery",
+	property: "Property records",
+	journal: "Journal entries",
+	invoice: "Invoices",
+	proxy: "Proxies",
+	contact: "Calls and letters",
+	task: "Checklist updates",
+};
 export const audienceNames: Record<Audience, string> = {
 	public: "Everyone, on the public site",
 	member: "All members",

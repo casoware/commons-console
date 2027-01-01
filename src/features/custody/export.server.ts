@@ -37,7 +37,7 @@ import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
-import { visibleVersion } from "../documents/publications.server";
+import { libraryVersion } from "../documents/publications.server";
 import { attachmentStore } from "../mail/attachments.server";
 import {
 	access,
@@ -142,7 +142,7 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 		const docs = await tx
 			.select(fields)
 			.from(versions)
-			.where(and(instant(versions.createdAt), visibleVersion(a)))
+			.where(and(instant(versions.createdAt), libraryVersion(a)))
 			.limit(1001);
 		check(docs.length <= 1000, reduce);
 		table(

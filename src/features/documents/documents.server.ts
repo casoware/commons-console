@@ -10,15 +10,18 @@ import {
 	type Actor as DocumentActor,
 } from "#/features/access/access.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
-import { details, type LibraryInput, ownerInput } from "./input";
+import { canAddEvidence } from "./evidence.server";
+import { details, evidenceKinds, type LibraryInput, ownerInput } from "./input";
 import {
 	canKeep,
 	documentOptions,
 	editable,
 	holdRight,
+	libraryVersion,
 	listKeepers,
 	listLibrary,
 	listOpenReleases,
+	openEvidence,
 	reassign,
 	release,
 	visibleVersion,
@@ -98,12 +101,23 @@ export function createDocuments(
 		if (target !== null && !z.uuid().safeParse(target).success)
 			throw new DocumentError(400);
 		const owner = request.headers.get("X-Owning-Office");
+		const wanted = request.headers.get("X-Evidence");
+		const evidence = evidenceKinds.find((kind) => kind === wanted) ?? null;
+		if (wanted !== null && (!evidence || target || owner !== null))
+			throw new DocumentError(400);
+		// Evidence needs the right to add it to such a record, and no library right.
+		const right = evidence
+			? canAddEvidence(actor, evidence)
+			: can(actor, "documents.correct");
 		const chosen = ownerInput.safeParse(owner);
 		if (owner !== null && (target || !chosen.success))
 			throw new DocumentError(400);
 		// Without a choice, the office that uploads a document keeps it.
-		const officeId =
-			owner !== null && chosen.success ? chosen.data : (actor.officeId ?? null);
+		const officeId = evidence
+			? null
+			: owner !== null && chosen.success
+				? chosen.data
+				: (actor.officeId ?? null);
 		let metadata: z.output<typeof details> | undefined;
 		const raw = request.headers.get("X-File-Details");
 		if (raw !== null) {
@@ -130,7 +144,7 @@ export function createDocuments(
 			if (!allowed) throw new DocumentError(404);
 		} else {
 			const [allowed] = await db
-				.select({ ok: sql<boolean>`${can(actor, "documents.correct")}` })
+				.select({ ok: sql<boolean>`${right}` })
 				.from(sql`(values(1)) as scope`);
 			if (!allowed?.ok) throw new DocumentError(403);
 		}
@@ -151,8 +165,8 @@ export function createDocuments(
 				signal.throwIfAborted();
 				const id = target ?? randomUUID();
 				let version = 1;
-				const right = await holdRight(tx, actor, "documents.correct");
 				if (target) {
+					const held = await holdRight(tx, actor, "documents.correct");
 					const [updated] = await tx
 						.update(documents)
 						.set({
@@ -161,10 +175,17 @@ export function createDocuments(
 						})
 						.where(and(eq(documents.id, id), editable(actor)))
 						.returning({ version: documents.currentVersion });
-					if (!right || !updated) throw new DocumentError(404);
+					if (!held || !updated) throw new DocumentError(404);
 					version = updated.version;
 				} else {
-					if (!right) throw new DocumentError(403);
+					const [allowed] = await tx
+						.select({ ok: sql<boolean>`${right}` })
+						.from(sql`(values(1)) as scope`);
+					if (
+						!allowed?.ok ||
+						(!evidence && !(await holdRight(tx, actor, "documents.correct")))
+					)
+						throw new DocumentError(403);
 					if (owner !== null && officeId && !(await canKeep(tx, officeId)))
 						throw new DocumentError(400);
 					await tx.insert(documents).values({
@@ -172,6 +193,7 @@ export function createDocuments(
 						createdBy: actor.userId,
 						currentVersion: version,
 						officeId,
+						evidence,
 					});
 				}
 				const versionId = randomUUID();
@@ -206,6 +228,15 @@ export function createDocuments(
 	) {
 		const id = new URL(request.url).searchParams.get("version");
 		if (!id || !z.uuid().safeParse(id).success) throw new DocumentError(400);
+		// The kind never leaves the server. It only picks the rule to check.
+		const [file] = await db
+			.select({ evidence: documents.evidence })
+			.from(documentVersions)
+			.innerJoin(documents, eq(documents.id, documentVersions.documentId))
+			.where(eq(documentVersions.id, id));
+		const readable = file?.evidence
+			? visibleVersion(actor, file.evidence)
+			: libraryVersion(actor);
 		const authorized = () =>
 			db
 				.select({
@@ -216,7 +247,7 @@ export function createDocuments(
 					name: documentVersions.name,
 				})
 				.from(documentVersions)
-				.where(and(eq(documentVersions.id, id), visibleVersion(actor)));
+				.where(and(eq(documentVersions.id, id), readable));
 		const [version] = await authorized();
 		if (!version) throw new DocumentError(actor ? 404 : 401);
 		const { body } = await files.getObject(version.key, { signal });
@@ -265,6 +296,8 @@ export function createDocuments(
 		options: (actor: DocumentActor) => documentOptions(db, actor),
 		openReleases: (actor: DocumentActor, raw: unknown) =>
 			listOpenReleases(db, actor, raw),
+		openEvidence: (actor: DocumentActor, raw: unknown) =>
+			openEvidence(db, actor, raw),
 		keepers: (actor: DocumentActor, raw: unknown) =>
 			listKeepers(db, actor, raw),
 		reassign: (actor: DocumentActor, raw: unknown) => reassign(db, actor, raw),

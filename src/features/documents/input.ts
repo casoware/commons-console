@@ -74,11 +74,27 @@ export const openReleasesInput = z.strictObject({
 	query: z.string().trim().max(256).optional(),
 });
 export type OpenReleasesInput = z.infer<typeof openReleasesInput>;
+// Records that carry their own evidence. Each has its own right to open it.
+export const evidenceKinds = [
+	"recovery",
+	"property",
+	"journal",
+	"invoice",
+	"proxy",
+	"contact",
+	"task",
+] as const;
+export type EvidenceKind = (typeof evidenceKinds)[number];
+export const openEvidenceInput = z.strictObject({
+	kind: z.enum(evidenceKinds),
+});
 const officeId = z.uuid().nullable();
 export const keeperInput = z.strictObject({
 	page: z.int().min(0).max(1000000),
 	query: z.string().trim().max(256).optional(),
-	office: z.union([z.uuid(), z.enum(["shared", "unattended"])]).optional(),
+	office: z
+		.union([z.uuid(), z.enum(["shared", "held", "unattended"])])
+		.optional(),
 });
 export type KeeperInput = z.infer<typeof keeperInput>;
 export const reassignInput = z.strictObject({

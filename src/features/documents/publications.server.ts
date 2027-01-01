@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
+	documentAccess as access,
 	documents,
 	accessGrants as grants,
 	offices,
@@ -25,7 +26,6 @@ import {
 	active,
 	assigned,
 	can,
-	canQueued,
 	type JobActor,
 	publicSiteEnabled,
 	verified,
@@ -44,9 +44,13 @@ import {
 	searchTimestamp,
 } from "#/integrations/search/search.server";
 import { parseSearchInput } from "#/integrations/search/validation";
+import { evidenceReadable, unattached } from "./evidence.server";
 import {
+	type EvidenceKind,
+	evidenceKinds,
 	keeperInput,
 	type LibraryInput,
+	openEvidenceInput,
 	openReleasesInput,
 	reassignInput,
 	releaseInput,
@@ -60,13 +64,34 @@ function ensure(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new DocumentRefusal(message);
 }
 
-// The keeper. An office reaches its own documents and the ones without an
-// office of their own. Board and administrator grants reach only the latter.
-// Use this where the document itself is in the query.
-const kept = (actor: JobActor) =>
-	sql<boolean>`(${documents.officeId} is null or ${documents.officeId}=${actor.officeId ?? null}::uuid)`;
-const keptVersion = (actor: JobActor, right: SQLWrapper) =>
-	sql<boolean>`(${right} and exists(select 1 from ${documents} where ${documents.id}=${versions.documentId} and ${kept(actor)}))`;
+// Before documents belonged to offices, the uploader alone could open one. A
+// held document keeps that reach, no wider, until an administrator hands it
+// over. What somebody uploaded while in an office opens only while they act in
+// one, so leaving office still ends it.
+const listed = (actor: JobActor) =>
+	sql<boolean>`exists(select 1 from ${access} where ${access.documentId}=${documents.id} and ${access.userId}=${actor.userId})`;
+const serving = (t: SQLWrapper, at: SQLWrapper) =>
+	sql`${t}.starts_at<=${at} and ${t}.ends_at>${at} and (${t}.revoked_at is null or ${t}.revoked_at>${at})`;
+// Held an office at that moment, by term or delegation.
+const served = (actor: JobActor, at: SQLWrapper, officeId?: string) =>
+	sql`exists(select 1 from office_term t where ${serving(sql`t`, at)} ${officeId ? sql`and t.office_id=${officeId}::uuid` : sql``}
+ and (t.user_id=${actor.userId} or exists(select 1 from delegation d where d.term_id=t.id and d.user_id=${actor.userId} and ${serving(sql`d`, at)})))`;
+const reader = (actor: Actor) =>
+	sql<boolean>`(${documents.held} and ${listed(actor)} and ${
+		actor.officeId
+			? served(actor, sql`statement_timestamp()`, actor.officeId)
+			: sql`not ${served(actor, documents.createdAt)}`
+	})`;
+
+// The keeper of a library document. An office reaches its own documents and
+// the ones without an office of their own. Board and administrator grants reach
+// only the latter. Evidence has no keeper. Use this where the document itself
+// is in the query.
+const library = sql<boolean>`${documents.evidence} is null`;
+const assignedTo = (actor: Actor) =>
+	sql<boolean>`(${library} and not ${documents.held} and (${documents.officeId} is null or ${documents.officeId}=${actor.officeId ?? null}::uuid))`;
+const kept = (actor: Actor) =>
+	sql<boolean>`(${assignedTo(actor)} or (${library} and ${verified(actor)} and ${reader(actor)}))`;
 
 export const editable = (actor: Actor) =>
 	sql<boolean>`(${can(actor, "documents.correct")} and ${kept(actor)})`;
@@ -77,24 +102,18 @@ const publishable = (actor: Actor) =>
 // withdraw what another office has open to the public or to members. It gains
 // no draft, no new version and no way to publish the file again.
 const stoppable = (actor: Actor) =>
-	sql<boolean>`(${!!actor.officeId} and ${can(actor, "documents.publish")} and not ${kept(actor)}
+	sql<boolean>`(${!!actor.officeId} and ${can(actor, "documents.publish")} and ${library} and not ${kept(actor)}
  and ${releases.audience} in ('public','member') and ${releases.publishedAt} is not null and ${releases.withdrawnAt} is null)`;
 
-// Every version of a document, drafts included. The author's account has no
-// part in this: a successor gains it with the office and a predecessor loses it.
+// Every version of a library document, drafts included. The author's account
+// has no part in this: a successor gains it with the office and a predecessor
+// loses it. Only a held document still goes by the account.
 export function managedVersion(actor: Reader) {
 	if (!actor) return sql<boolean>`false`;
-	return keptVersion(
-		actor,
-		sql`(${can(actor, "documents.correct")} or ${can(actor, "documents.publish")})`,
-	);
-}
-// The same rule for a recorded approver, when no session of theirs is present.
-export function managedVersionQueued(actor: JobActor) {
-	return keptVersion(
-		actor,
-		sql`(${canQueued(actor, "documents.correct")} or ${canQueued(actor, "documents.publish")})`,
-	);
+	// One list of documents for the whole query, so the database works it out
+	// once instead of once for each row.
+	return sql<boolean>`(${versions.documentId} in (select ${documents.id} from ${documents} where ${library}
+ and (${assignedTo(actor)} and (${can(actor, "documents.correct")} or ${can(actor, "documents.publish")}) or (${verified(actor)} and ${reader(actor)}))))`;
 }
 
 function audience(actor: Reader) {
@@ -114,11 +133,50 @@ function audience(actor: Reader) {
 const effective = sql<boolean>`((${versions.effectiveOn} is null or ${versions.effectiveOn}<=${today}) and (${versions.expiresOn} is null or ${versions.expiresOn}>${today}))`;
 const live = (actor: Reader) =>
 	sql`${releases.publishedAt} is not null and ${releases.withdrawnAt} is null and ${audience(actor)}`;
-// The one rule for delivery, lists, search, counts, previews, exports and for
-// evidence shown by other features.
-export function visibleVersion(actor: Reader) {
-	return sql<boolean>`(${managedVersion(actor)} or (${effective}
- and exists(select 1 from ${releases} where ${releases.versionId}=${versions.id} and ${live(actor)})))`;
+const inLibrary = sql<boolean>`exists(select 1 from ${documents} where ${documents.id}=${versions.documentId} and ${library})`;
+const releasedVersion = (actor: Reader) =>
+	sql<boolean>`(${effective} and ${inLibrary}
+ and exists(select 1 from ${releases} where ${releases.versionId}=${versions.id} and ${live(actor)}))`;
+// Library material only. Lists, search, counts, the checklist and the index
+// export use this, so evidence never shows up there.
+export const libraryVersion = (actor: Reader) =>
+	sql<boolean>`(${managedVersion(actor)} or ${releasedVersion(actor)})`;
+
+// Evidence goes by the record it belongs to. Until a record refers to it, only
+// its author can open it, and only with the right to add such evidence.
+function evidenceVersion(
+	actor: Reader,
+	only?: EvidenceKind,
+	rule = evidenceReadable,
+) {
+	if (!actor) return sql<boolean>`false`;
+	const kinds = only ? [only] : evidenceKinds;
+	return sql<boolean>`(${verified(actor)} and exists(select 1 from ${documents} where ${documents.id}=${versions.documentId}
+ and (not ${documents.held} or ${listed(actor)}) and (${sql.join(
+		kinds.map(
+			(kind) =>
+				sql`(${documents.evidence}=${kind} and ${rule(actor, kind, versions)})`,
+		),
+		sql` or `,
+ )})))`;
+}
+// The one rule for delivery. A feature that shows its own evidence names the
+// kind, which gives the same answer for that evidence at less cost.
+export const visibleVersion = (actor: Reader, kind?: EvidenceKind) =>
+	sql<boolean>`(${libraryVersion(actor)} or ${evidenceVersion(actor, kind)})`;
+// What a record of this kind may refer to: its own evidence, or a library
+// document already released to the person. A draft has to be added as evidence,
+// so that attaching it never leaves it under library rights. A recovery and a
+// logged call or letter take a file their author added, and nothing else of
+// that kind.
+export function attachable(actor: Actor, kind: EvidenceKind) {
+	if (kind === "recovery") return evidenceVersion(actor, kind, unattached);
+	const own = evidenceVersion(
+		actor,
+		kind,
+		kind === "contact" ? unattached : evidenceReadable,
+	);
+	return sql<boolean>`(${own} or ${releasedVersion(actor)})`;
 }
 
 // An office that can look after a document: it holds a right to manage them.
@@ -215,7 +273,7 @@ export async function release(db: Database, actor: Actor, raw: unknown) {
 		const reason = input.action === "withdraw" ? input.reason : undefined;
 		ensure(
 			!other || reason,
-			"Give a reason. The office that keeps the document sees it.",
+			"Give a reason. Whoever keeps the document sees it.",
 		);
 		let id: string;
 		if (input.action === "approve") {
@@ -349,13 +407,15 @@ export async function listOpenReleases(
 			version: versions.version,
 			audience: releases.audience,
 			publishedAt: releases.publishedAt,
-			keeper: offices.title,
+			keeper: sql<
+				string | null
+			>`case when not ${documents.held} then ${offices.title} end`,
 			readable: visibleVersion(actor),
 		})
 		.from(releases)
 		.innerJoin(versions, eq(versions.id, releases.versionId))
 		.innerJoin(documents, eq(documents.id, versions.documentId))
-		.innerJoin(offices, eq(offices.id, documents.officeId))
+		.leftJoin(offices, eq(offices.id, documents.officeId))
 		.where(where)
 		.orderBy(desc(releases.publishedAt), asc(releases.id))
 		.limit(size)
@@ -376,16 +436,19 @@ export async function listKeepers(db: Database, actor: Actor, raw: unknown) {
 	const size = 50;
 	const allowed = can(actor, "access.manage");
 	// Nobody can currently act for this document through the office that keeps it.
-	const unattended = sql<boolean>`(${documents.officeId} is not null and not exists(select 1 from ${offices} where ${offices.id}=${documents.officeId} and ${keeper} and ${held}))`;
+	const unattended = sql<boolean>`(not ${documents.held} and ${documents.officeId} is not null and not exists(select 1 from ${offices} where ${offices.id}=${documents.officeId} and ${keeper} and ${held}))`;
 	const where = and(
 		allowed,
+		library,
 		input.office === "shared"
-			? isNull(documents.officeId)
-			: input.office === "unattended"
-				? unattended
-				: input.office
-					? eq(documents.officeId, input.office)
-					: undefined,
+			? and(isNull(documents.officeId), eq(documents.held, false))
+			: input.office === "held"
+				? documents.held
+				: input.office === "unattended"
+					? unattended
+					: input.office
+						? eq(documents.officeId, input.office)
+						: undefined,
 		input.query
 			? sql`strpos(lower(${versions.name}),lower(${input.query}))>0`
 			: undefined,
@@ -399,13 +462,21 @@ export async function listKeepers(db: Database, actor: Actor, raw: unknown) {
 			documentId: documents.id,
 			name: versions.name,
 			office: offices.title,
+			held: documents.held,
+			author: user.name,
 			unattended,
 		})
 		.from(documents)
 		.innerJoin(versions, current)
+		.innerJoin(user, eq(user.id, documents.createdBy))
 		.leftJoin(offices, eq(offices.id, documents.officeId))
 		.where(where)
-		.orderBy(desc(unattended), asc(versions.name), asc(documents.id))
+		.orderBy(
+			desc(unattended),
+			desc(documents.held),
+			asc(versions.name),
+			asc(documents.id),
+		)
 		.limit(size)
 		.offset(input.page * size);
 	const [totals] = await db
@@ -413,7 +484,44 @@ export async function listKeepers(db: Database, actor: Actor, raw: unknown) {
 		.from(documents)
 		.innerJoin(versions, current)
 		.where(where);
-	return { rows, total: totals.count, size };
+	// Evidence is counted, never named.
+	const evidence = await db
+		.select({ kind: documents.evidence, count: sql<number>`count(*)::int` })
+		.from(documents)
+		.where(and(allowed, documents.held, isNotNull(documents.evidence)))
+		.groupBy(documents.evidence)
+		.orderBy(documents.evidence);
+	return { rows, total: totals.count, size, evidence };
+}
+// Evidence from before the upgrade opens only for the account that added it.
+// An administrator can let it follow its records, one kind at a time.
+export async function openEvidence(db: Database, actor: Actor, raw: unknown) {
+	const { kind } = openEvidenceInput.parse(raw);
+	return db.transaction(async (tx) => {
+		ensure(
+			await holdRight(tx, actor, "access.manage"),
+			"Only an administrator can change who opens earlier evidence.",
+		);
+		const rows = await tx
+			.update(documents)
+			.set({ held: false })
+			.where(
+				and(
+					can(actor, "access.manage"),
+					documents.held,
+					eq(documents.evidence, kind),
+				),
+			)
+			.returning({ id: documents.id });
+		for (const { id } of rows)
+			await appendAuditEvent(tx, {
+				actor: createAuditActor("user", actor.userId),
+				action: "document.open-evidence",
+				subject: createAuditSubject("document", id),
+				metadata: { kind, officeId: actor.officeId ?? null },
+			});
+		return rows.length;
+	});
 }
 export async function reassign(db: Database, actor: Actor, raw: unknown) {
 	const input = reassignInput.parse(raw);
@@ -428,27 +536,35 @@ export async function reassign(db: Database, actor: Actor, raw: unknown) {
 			"That office has no right to manage documents. Grant it one under Offices and access first.",
 		);
 		const rows = await tx
-			.select({ id: documents.id, officeId: documents.officeId })
+			.select({
+				id: documents.id,
+				officeId: documents.officeId,
+				held: documents.held,
+			})
 			.from(documents)
-			.where(and(can(actor, "access.manage"), inArray(documents.id, ids)))
+			.where(
+				and(can(actor, "access.manage"), library, inArray(documents.id, ids)),
+			)
 			.orderBy(asc(documents.id))
 			.for("update");
 		ensure(
 			rows.length === ids.length,
 			"The list changed. Refresh and try again.",
 		);
-		const moved = rows.filter((row) => row.officeId !== input.officeId);
+		const moved = rows.filter(
+			(row) => row.held || row.officeId !== input.officeId,
+		);
 		for (const row of moved) {
 			await tx
 				.update(documents)
-				.set({ officeId: input.officeId })
+				.set({ officeId: input.officeId, held: false })
 				.where(and(can(actor, "access.manage"), eq(documents.id, row.id)));
 			await appendAuditEvent(tx, {
 				actor: createAuditActor("user", actor.userId),
 				action: "document.reassign",
 				subject: createAuditSubject("document", row.id),
 				metadata: {
-					from: row.officeId,
+					from: row.held ? null : row.officeId,
 					to: input.officeId,
 					officeId: actor.officeId ?? null,
 				},
@@ -496,7 +612,7 @@ export async function listLibrary(
 				),
 		})
 		.from(versions)
-		.where(and(visibleVersion(actor), permission))
+		.where(and(libraryVersion(actor), permission))
 		.as("available");
 	const filters = and(
 		input.documentId
@@ -530,7 +646,8 @@ export async function listLibrary(
 				canPublish: actor ? publishable(actor) : sql<boolean>`false`,
 				keeper: sql<
 					string | null
-				>`case when ${managedVersion(actor)} then (select ${offices.title} from ${offices} where ${offices.id}=${documents.officeId}) end`,
+				>`case when ${managedVersion(actor)} and not ${documents.held} then (select ${offices.title} from ${offices} where ${offices.id}=${documents.officeId}) end`,
+				held: sql<boolean>`(${managedVersion(actor)} and ${documents.held})`,
 				author: signed(actor, versions.createdBy, versions.officeId),
 				inEffect: effective,
 			},
@@ -613,7 +730,7 @@ export async function listLibrary(
 								),
 							),
 						),
-						visibleVersion(actor),
+						libraryVersion(actor),
 						permission,
 						sql`(${managedVersion(actor)} or (${live(actor)} and ${effective}))`,
 					),
@@ -632,7 +749,7 @@ export async function listLibrary(
 					.from(versions)
 					.where(
 						and(
-							visibleVersion(actor),
+							libraryVersion(actor),
 							effective,
 							sql`exists(select 1 from ${releases} where ${releases.versionId}=${versions.id} and ${releases.publishedAt} is not null and ${releases.withdrawnAt} is null and (${managedVersion(actor)} or ${audience(actor)}))`,
 						),

@@ -1,5 +1,5 @@
 {
-  "id": "ab0127db-d449-473c-af40-727f8fb84052",
+  "id": "6f25b861-4f74-486e-85bf-b2ac9f2bb490",
   "prevId": "50fa0931-8b17-42cc-a333-4b9ebfc1bb46",
   "version": "7",
   "dialect": "postgresql",
@@ -2591,9 +2591,38 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "evidence": {
+          "name": "evidence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "held": {
+          "name": "held",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
+        "document_held_idx": {
+          "name": "document_held_idx",
+          "columns": [
+            {
+              "expression": "evidence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"document\".\"held\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "document_office_idx": {
           "name": "document_office_idx",
           "columns": [
@@ -2678,6 +2707,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "document_evidence": {
+          "name": "document_evidence",
+          "value": "\"document\".\"evidence\" is null or (\"document\".\"evidence\" in ('recovery','property','journal','invoice','proxy','contact','task') and \"document\".\"office_id\" is null)"
+        },
         "document_current_version_positive": {
           "name": "document_current_version_positive",
           "value": "\"document\".\"current_version\" > 0"

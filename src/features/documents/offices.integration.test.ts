@@ -643,6 +643,8 @@ describe("documents kept by offices", () => {
 			{
 				documentId,
 				name: "orphan.txt",
+				author: "Test",
+				held: false,
 				office: "Retired office",
 				unattended: true,
 			},

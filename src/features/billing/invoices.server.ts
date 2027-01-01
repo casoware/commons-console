@@ -11,7 +11,7 @@ import {
 	type Poster as Actor,
 	permittedFor as can,
 } from "../accounting/poster.server";
-import { visibleVersion } from "../documents/publications.server";
+import { attachable } from "../documents/publications.server";
 import { captureLogo, savedLogo } from "./branding.server";
 import {
 	authorize,
@@ -113,7 +113,7 @@ async function validateLines(
 					allowed,
 					eq(documentVersions.id, draft.attachmentId),
 					// A scheduled charge repeats an attachment checked on the first one.
-					"sessionId" in actor ? visibleVersion(actor) : undefined,
+					"sessionId" in actor ? attachable(actor, "invoice") : undefined,
 				),
 			);
 		requireBilling(attachment, "Check access to the attachment.");

@@ -26,7 +26,7 @@ import {
 	ownsProfile,
 	today,
 } from "#/features/properties/access.server";
-import { visibleVersion } from "../documents/publications.server";
+import { attachable } from "../documents/publications.server";
 import { pending } from "../payments/authorization.server";
 import { balances, policy, roster } from "./context.server";
 import { undelivered } from "./delivery.server";
@@ -181,7 +181,7 @@ export async function readBilling(actor: Actor) {
 						version: documentVersions.version,
 					})
 					.from(documentVersions)
-					.where(and(view, visibleVersion(actor))),
+					.where(and(view, attachable(actor, "invoice"))),
 				runs: await tx
 					.select()
 					.from(assessmentRuns)

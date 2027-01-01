@@ -96,7 +96,7 @@ async function seed() {
 	await files.putObject(storageKey, bytes);
 	await db
 		.insert(s.documents)
-		.values({ id: documentId, currentVersion: 1, createdBy });
+		.values({ id: documentId, evidence: "recovery", currentVersion: 1, createdBy });
 	await db
 		.insert(s.documentVersions)
 		.values({
@@ -113,7 +113,7 @@ async function seed() {
 	await db
 		.insert(s.accessGrants)
 		.values(
-			["account.recover", "operations.manage", "documents.correct"].map((action) => ({
+			["account.recover", "operations.manage"].map((action) => ({
 				action,
 				role: "administrator",
 				userId: createdBy,

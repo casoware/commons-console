@@ -3,12 +3,13 @@ import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
 	listDocumentKeepers,
+	openEarlierEvidence,
 	type readOptions,
 	reassignDocuments,
 } from "./documents.functions";
-import { type KeeperInput, shared } from "./input";
+import { type EvidenceKind, type KeeperInput, shared } from "./input";
 import { button, card, field, primary } from "./styles";
-import { sharedKeeper } from "./words";
+import { evidenceNames, heldBy, sharedKeeper } from "./words";
 
 type Offices = Awaited<ReturnType<typeof readOptions>>["offices"];
 
@@ -55,6 +56,22 @@ export function Keepers({ offices }: { offices: Offices }) {
 				: current.filter((id) => !ids.includes(id)),
 		);
 	}
+	async function follow(kind: EvidenceKind) {
+		setBusy(true);
+		try {
+			const result = await openEarlierEvidence({ data: { kind } });
+			if (!result.ok) {
+				toast.error(result.message);
+				return;
+			}
+			await client.invalidateQueries({ queryKey: ["documents"] });
+			toast.success("Evidence follows its records.");
+		} catch {
+			toast.error("The change was not saved. Refresh and try again.");
+		} finally {
+			setBusy(false);
+		}
+	}
 	async function move(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const target = String(new FormData(event.currentTarget).get("target"));
@@ -99,6 +116,7 @@ export function Keepers({ offices }: { offices: Offices }) {
 					Kept by
 					<select name="office" className={field}>
 						<option value="">Any office</option>
+						<option value="held">{heldBy}</option>
 						<option value="unattended">Nobody in office now</option>
 						<option value={shared}>{sharedKeeper}</option>
 						{offices.map((office) => (
@@ -158,8 +176,9 @@ export function Keepers({ offices }: { offices: Offices }) {
 									<span className="min-w-0 [overflow-wrap:anywhere]">
 										{row.name}
 										<span className="block text-muted-foreground">
-											Kept by {row.office ?? sharedKeeper.toLowerCase()}
-											{row.unattended && " · Nobody can manage it there now"}
+											{row.held
+												? `${heldBy} can open it: ${row.author}${row.office ? ` · Uploaded for ${row.office}` : ""}`
+												: `Kept by ${row.office ?? sharedKeeper.toLowerCase()}${row.unattended ? " · Nobody can manage it there now" : ""}`}
 										</span>
 									</span>
 								</label>
@@ -194,6 +213,37 @@ export function Keepers({ offices }: { offices: Offices }) {
 							{chosen.length ? `Move ${chosen.length}` : "Move"}
 						</button>
 					</form>
+					{query.data.evidence.length > 0 && (
+						<section className="space-y-2 border-t pt-3">
+							<h3 className="font-medium">Earlier evidence</h3>
+							<p>
+								Only the person who added each file can open it. You can open a
+								kind to everyone who may see its records.
+							</p>
+							<ul className="divide-y">
+								{query.data.evidence.map(
+									(row) =>
+										row.kind && (
+											<li
+												key={row.kind}
+												className="flex flex-wrap items-center justify-between gap-2 py-2"
+											>
+												{evidenceNames[row.kind]} · {row.count}
+												<button
+													type="button"
+													className={button}
+													disabled={busy}
+													aria-label={`Let ${evidenceNames[row.kind].toLowerCase()} evidence follow its records`}
+													onClick={() => row.kind && follow(row.kind)}
+												>
+													Follow the records
+												</button>
+											</li>
+										),
+								)}
+							</ul>
+						</section>
+					)}
 					{(filter.page > 0 ||
 						query.data.total > (filter.page + 1) * query.data.size) && (
 						<div className="flex items-center justify-end gap-3">

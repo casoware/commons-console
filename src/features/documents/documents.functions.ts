@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import {
 	keeperInput,
 	listInput,
+	openEvidenceInput,
 	openReleasesInput,
 	reassignInput,
 	releaseInput,
@@ -76,6 +77,12 @@ export const changeRelease = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		const { actor, explain, library } = await context();
 		return actor ? explain(() => library.release(actor, data)) : signedOut;
+	});
+export const openEarlierEvidence = createServerFn({ method: "POST" })
+	.validator(openEvidenceInput)
+	.handler(async ({ data }) => {
+		const { actor, explain, library } = await context();
+		return actor ? explain(() => library.openEvidence(actor, data)) : signedOut;
 	});
 export const reassignDocuments = createServerFn({ method: "POST" })
 	.validator(reassignInput)

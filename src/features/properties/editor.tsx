@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { EvidenceField } from "../documents/evidence-field";
 import type { RosterInput } from "./input";
 import { type readRegister, saveRegister } from "./register.functions";
 
@@ -398,31 +398,15 @@ export function Editor({
 						</>
 					)}
 					{(action === "addRelationship" || action === "addRecord") && (
-						<div>
-							<label>
-								Document version
-								<select
-									className={field}
-									name="documentVersionId"
-									required={kind === "evidence"}
-								>
-									<option value="">No document</option>
-									{data.evidence.map((d) => (
-										<option key={d.id} value={d.id}>
-											{d.name} · v{d.version} · {d.id.slice(-6)}
-										</option>
-									))}
-								</select>
-							</label>
-							<Link
-								to="/app/documents"
-								target="_blank"
-								rel="noopener"
-								className={link}
-							>
-								Upload in Documents (new tab)
-							</Link>
-						</div>
+						<EvidenceField
+							kind="property"
+							label="Evidence"
+							name="documentVersionId"
+							empty="No document"
+							options={data.evidence}
+							required={kind === "evidence"}
+							className={field}
+						/>
 					)}
 				</fieldset>
 				{error && (

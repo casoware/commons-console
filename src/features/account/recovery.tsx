@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
+import { EvidenceField } from "../documents/evidence-field";
 import { changeRecovery, type readRecovery } from "./recovery.functions";
 import { button, input, secondary } from "./security";
 
@@ -40,10 +41,10 @@ export function RecoveryPanel({
 		<section className="grid min-w-0 gap-3 border-t pt-5 text-sm">
 			<h2 className="text-lg font-semibold">Recover another account</h2>
 			<p>
-				Verify the person under the association’s policy and save the evidence
-				in a private document. Approval signs out their devices and sends a
-				single-use link to their verified address. The link expires in 30
-				minutes.
+				Verify the person under the association’s policy and add the evidence
+				here. Only account custodians can open it. Approval signs out their
+				devices and sends a single-use link to their verified address. The link
+				expires in 30 minutes.
 			</p>
 			<form
 				onSubmit={async (event) => {
@@ -72,19 +73,15 @@ export function RecoveryPanel({
 							))}
 						</select>
 					</label>
-					<label>
-						Evidence document
-						<select className={input} required name="evidence" defaultValue="">
-							<option value="" disabled>
-								Choose a version
-							</option>
-							{options.evidence.map((d) => (
-								<option value={d.id} key={d.id}>
-									{d.name} · v{d.version}
-								</option>
-							))}
-						</select>
-					</label>
+					<EvidenceField
+						kind="recovery"
+						label="Identity evidence"
+						name="evidence"
+						empty="Choose a file"
+						options={options.evidence}
+						required
+						className={input}
+					/>
 					<label>
 						<input type="checkbox" required /> I verified this person’s identity
 						and approve this evidence for recovery.

@@ -7,6 +7,7 @@ import {
 	asc,
 	desc,
 	eq,
+	inArray,
 	isNull,
 	or,
 	type SQLWrapper,
@@ -28,7 +29,11 @@ import {
 	publicSiteEnabled,
 	verified,
 } from "#/features/access/access-sql.server";
-import { visibleVersion } from "#/features/documents/publications.server";
+import {
+	attachable,
+	libraryVersion,
+	visibleVersion,
+} from "#/features/documents/publications.server";
 import {
 	canViewHome,
 	type Database,
@@ -85,7 +90,8 @@ export function resolutionEligible(a: Actor, id: string | SQLWrapper) {
 const fileName = (a: Actor | null, column: SQLWrapper) =>
 	sql<
 		string | null
-	>`(select ${files.name} from ${files} where ${files.id}=${column} and ${visibleVersion(a)})`;
+	>`(select ${files.name} from ${files} where ${files.id}=${column} and ${libraryVersion(a)})`;
+// A meeting refers to a library document. A checklist update has evidence.
 function evidence(a: Actor | null, column: SQLWrapper) {
 	return {
 		fileName: fileName(a, column),
@@ -177,7 +183,7 @@ export async function workspace(db: Database, a: Actor) {
 		.from(tasks)
 		.where(works(a))
 		.orderBy(desc(tasks.year), asc(tasks.dueOn), asc(tasks.title));
-	const history = await db
+	const recorded = await db
 		.select({
 			id: updates.id,
 			taskId: updates.taskId,
@@ -186,12 +192,27 @@ export async function workspace(db: Database, a: Actor) {
 			status: updates.status,
 			officeId: updates.officeId,
 			dueOn: updates.dueOn,
-			...evidence(a, updates.evidenceId),
+			evidenceId: updates.evidenceId,
 		})
 		.from(updates)
 		.innerJoin(tasks, eq(tasks.id, updates.taskId))
 		.where(works(a))
 		.orderBy(desc(updates.createdAt));
+	const attached = recorded.flatMap((row) => row.evidenceId ?? []);
+	const supporting = attached.length
+		? await db
+				.select({ id: files.id, name: files.name })
+				.from(files)
+				.where(and(inArray(files.id, attached), visibleVersion(a, "task")))
+		: [];
+	const history = recorded.map((row) => {
+		const file = supporting.find((f) => f.id === row.evidenceId);
+		return {
+			...row,
+			evidenceId: file?.id ?? null,
+			fileName: file?.name ?? null,
+		};
+	});
 	const officesList = await db
 		.select({
 			id: offices.id,
@@ -203,11 +224,13 @@ export async function workspace(db: Database, a: Actor) {
 	const documents = await db
 		.select({ id: files.id, name: files.name, version: files.version })
 		.from(files)
+		.where(and(libraryVersion(a), staff(a)))
+		.orderBy(desc(files.createdAt));
+	const taskFiles = await db
+		.select({ id: files.id, name: files.name, version: files.version })
+		.from(files)
 		.where(
-			and(
-				visibleVersion(a),
-				or(staff(a), manages(a), can(a, "checklists.work")),
-			),
+			and(attachable(a, "task"), or(manages(a), can(a, "checklists.work"))),
 		)
 		.orderBy(desc(files.createdAt));
 	return {
@@ -219,6 +242,7 @@ export async function workspace(db: Database, a: Actor) {
 		history,
 		offices: officesList,
 		documents,
+		taskFiles,
 		calendar: await calendar(db, a),
 	};
 }
@@ -240,7 +264,7 @@ export async function update(db: Database, a: Actor, input: unknown) {
 		};
 		if ("evidenceId" in x && x.evidenceId)
 			await auth(
-				sql`exists(select 1 from ${files} where ${files.id}=${x.evidenceId} and ${visibleVersion(a)})`,
+				sql`exists(select 1 from ${files} where ${files.id}=${x.evidenceId} and ${x.action === "progress" ? attachable(a, "task") : libraryVersion(a)})`,
 			);
 		if (x.action === "cycle") {
 			await auth(manages(a));

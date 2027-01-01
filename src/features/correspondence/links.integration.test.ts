@@ -9,7 +9,7 @@ import { env } from "#/env";
 import type { Anchor } from "./input";
 import { change, panel } from "./links.server";
 
-it("requires current grants at both ends of correspondence and hides inaccessible evidence", async () => {
+it("requires current grants at both ends of correspondence and opens evidence with the record", async () => {
 	const name = `links_${uid().replaceAll("-", "")}`,
 		admin = new pg.Pool({ connectionString: env.DATABASE_URL }),
 		url = new URL(env.DATABASE_URL);
@@ -90,9 +90,12 @@ it("requires current grants at both ends of correspondence and hides inaccessibl
 			startsOn: "2020-01-01",
 			createdBy,
 		});
-		await db
-			.insert(s.documents)
-			.values({ id: doc, createdBy, currentVersion: 1 });
+		await db.insert(s.documents).values({
+			id: doc,
+			createdBy,
+			currentVersion: 1,
+			evidence: "contact",
+		});
 		await db.insert(s.documentVersions).values({
 			id: evidence,
 			documentId: doc,
@@ -103,11 +106,6 @@ it("requires current grants at both ends of correspondence and hides inaccessibl
 			storageKey: uid(),
 			version: 1,
 			contentType: "application/pdf",
-		});
-		await db.insert(s.accessGrants).values({
-			userId: createdBy,
-			role: "administrator",
-			action: "documents.correct",
 		});
 		for (const { userId } of [a, reader])
 			await db.insert(s.accessGrants).values({
@@ -152,8 +150,8 @@ it("requires current grants at both ends of correspondence and hides inaccessibl
 		expect((await read(a, property)).contacts[0].file).toBe(evidence);
 		const scoped = await read(reader, property);
 		expect(scoped.linked).toHaveLength(0);
-		expect(scoped.contacts[0].file).toBeNull();
-		expect(JSON.stringify(scoped)).not.toMatch(/Private subject|Restricted/);
+		expect(scoped.contacts[0].file).toBe(evidence);
+		expect(JSON.stringify(scoped)).not.toContain("Private subject");
 		await expect(read(reader, mail)).rejects.toThrow();
 		const [both] = await db
 			.insert(s.accessGrants)

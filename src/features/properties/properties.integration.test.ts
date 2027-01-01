@@ -108,7 +108,7 @@ describe("home access", () => {
 			await admin.end();
 		}
 	});
-	it("keeps dated rights and additionally restricts evidence by document", async () => {
+	it("keeps dated rights and opens evidence with the property record", async () => {
 		const a = await lot("A"),
 			b = await lot("B"),
 			trust = await person("Trust", "", "trust"),
@@ -117,9 +117,12 @@ describe("home access", () => {
 		const documentId = randomUUID(),
 			id = randomUUID(),
 			createdBy = manager.userId;
-		await db
-			.insert(schema.documents)
-			.values({ id: documentId, createdBy, currentVersion: 1 });
+		await db.insert(schema.documents).values({
+			id: documentId,
+			createdBy,
+			currentVersion: 1,
+			evidence: "property",
+		});
 		await db.insert(schema.documentVersions).values({
 			id,
 			documentId,
@@ -131,14 +134,6 @@ describe("home access", () => {
 			byteCount: 1,
 			sha256: "0".repeat(64),
 		});
-		const [files] = await db
-			.insert(schema.accessGrants)
-			.values({
-				role: "board",
-				userId: createdBy,
-				action: "documents.correct",
-			})
-			.returning({ id: schema.accessGrants.id });
 		const ownership = await link(a, trust, "owner", "", id);
 		const appointment = await link(a, agent, "representative", trust);
 		await link(a, co);
@@ -161,7 +156,8 @@ describe("home access", () => {
 		});
 		const scoped = await register.read(reader, a);
 		expect(scoped.lots.map((l) => l.id)).toEqual([a]);
-		expect(scoped.history).toEqual([]);
+		expect(scoped.history[0].documentVersionId).toBe(id);
+		expect((await register.read(reader, b)).history).toEqual([]);
 		expect(
 			scoped.relationships.filter((r) => !r.endsOn || r.endsOn > "2010-01-01"),
 		).toHaveLength(1);
@@ -171,15 +167,6 @@ describe("home access", () => {
 		expect((await register.read(manager, a)).history[0].documentVersionId).toBe(
 			id,
 		);
-		// Evidence follows the right to open the file, not the person who added it.
-		await db
-			.update(schema.accessGrants)
-			.set({ userId: reader.userId })
-			.where(eq(schema.accessGrants.id, files.id));
-		expect((await register.read(reader, a)).history[0].documentName).toBe(
-			"Restricted.pdf",
-		);
-		expect((await register.read(manager, a)).history).toEqual([]);
 		expect(
 			(
 				await register.save(manager, {

@@ -15,7 +15,7 @@ A code and name can change. A classification stays fixed. To change classificati
 
 The journal uses accrual accounting and groups activity by accounting date. Service, payment and import dates are separate facts. Cash movements use the cash account lines and do not change the recognition date. The journal does not present a cash-basis income statement.
 
-Choose **Journal** and **New journal entry**. Enter a reference, choose the accounting date, add any other applicable dates and select the exact version of a private document for evidence. A viewer needs current access to the document to see and open that version. Enter debit and credit lines in USD. Each amount accepts up to two decimal places and is stored as integer cents. Calculations that produce fractional cents round to nearest with ties away from zero.
+Choose **Journal** and **New journal entry**. Enter a reference, choose the accounting date, add any other applicable dates and add a file as evidence or select one. Everyone who can view accounting can open that file. A document right does not open it. Enter debit and credit lines in USD. Each amount accepts up to two decimal places and is stored as integer cents. Calculations that produce fractional cents round to nearest with ties away from zero.
 
 - Add a split for each additional line. Every fund must balance independently. For a transfer between funds, enter both funds’ offsetting lines as well as the cash movements. Use the association’s approved accounts.
 - For an accrual, enter the appropriate receivable or payable and its offset on the recognition date. Record settlement separately.

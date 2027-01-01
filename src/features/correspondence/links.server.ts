@@ -21,7 +21,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { type Actor, can } from "../access/access-sql.server";
-import { visibleVersion } from "../documents/publications.server";
+import { attachable, visibleVersion } from "../documents/publications.server";
 import { reviewer } from "../forms/visibility.server";
 import { type Database, right, sendRight } from "../mail/rights.server";
 import { readable } from "../meetings/meetings.server";
@@ -108,6 +108,16 @@ function records(a: Actor, k: Anchor["kind"]) {
 function allowed(a: Actor, kind: Anchor["kind"], id: string | SQLWrapper) {
 	const r = records(a, kind);
 	return sql<boolean>`exists(select 1 from ${r.table} where ${r.id}=${id} and ${r.permission})`;
+}
+// The interactions that refer to a file, and the right to see one of them.
+export function contactEvidence(a: Actor, version: SQLWrapper) {
+	return {
+		from: sql`${c} where ${c.evidence}=${version} and ${c.withdrawnAt} is null`,
+		see: sql`(${can(a, "correspondence.view")} and (${sql.join(
+			(Object.keys(types) as Kind[]).map((k) => allowed(a, k, c[k])),
+			sql` or `,
+		)}))`,
+	};
 }
 function permitted(a: Actor, source: Anchor) {
 	return allowed(a, source.kind, source.id);
@@ -209,7 +219,10 @@ export async function panel(
 					.from(c)
 					.innerJoin(user, eq(user.id, c.actorId))
 					.leftJoin(offices, eq(offices.id, c.officeId))
-					.leftJoin(files, and(eq(files.id, c.evidence), visibleVersion(a)))
+					.leftJoin(
+						files,
+						and(eq(files.id, c.evidence), visibleVersion(a, "contact")),
+					)
 					.where(
 						and(
 							scope,
@@ -233,7 +246,7 @@ export async function panel(
 			? await db
 					.select({ id: files.id, name: files.name, version: files.version })
 					.from(files)
-					.where(and(edit, visibleVersion(a)))
+					.where(and(edit, attachable(a, "contact")))
 					.orderBy(files.name, files.id)
 			: [];
 	const sources: { id: string; kind: Kind; label: string }[] = [];
@@ -303,7 +316,9 @@ export async function change(db: Database, a: Actor, input: Command) {
 				const [document] = await tx
 					.select({ id: files.id })
 					.from(files)
-					.where(and(guard, eq(files.id, input.evidence), visibleVersion(a)));
+					.where(
+						and(guard, eq(files.id, input.evidence), attachable(a, "contact")),
+					);
 				if (!document) throw new Error();
 			}
 			const record =

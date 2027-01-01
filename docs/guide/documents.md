@@ -43,6 +43,14 @@ As administrator, acting as yourself, open **Which office keeps each document**.
 
 Do this when an office is retired or loses its document rights.
 
+## Evidence for a record
+
+Add the file where you work on the record: a property record, journal entry, invoice, proxy, logged call or letter, checklist update or account recovery. It opens for people who can see that record. It does not appear in the library, and managing documents does not open it.
+
+## After the upgrade
+
+Files from before offices kept documents stay with the person who uploaded them until an administrator moves them. Under **Which office keeps each document**, choose **Only the person who uploaded it** to list them. **Earlier evidence** lets a kind of evidence follow its records.
+
 ## Find things
 
 Search by name, folder or category. **Published records checklist** shows which categories have a current release. **Only due reminders** lists documents whose reminder date has come.
@@ -53,6 +61,8 @@ Search by name, folder or category. **Published records checklist** shows which 
 - One office cannot open, revise or publish another office's documents. Share the document when you upload it, or ask an administrator to move it.
 - Public releases show on **Public records** only while [visitor access](../first-setup.md#6-open-the-public-site) is on.
 - Member releases need an [approved home](../first-setup.md#7-add-homes-and-invite-residents).
+- An unreleased library document cannot be chosen as evidence. Add the file to the record instead.
+- A documents export leaves evidence out.
 - Publishing a file does not open the mail, property or journal record it came from.
 
 More detail: [Document access](../ARCHITECTURE.md#document-access).

@@ -65,7 +65,7 @@ Receipts and status changes enqueue transactional email in the submission transa
 
 ## Document access
 
-The Documents page calls a server function for paginated listings and version history. One SQL rule decides who can open a version. It covers filenames, counts, search, checklist entries, previews, downloads, exports and the evidence lists of other features. A session can open a version when either of these holds at that moment:
+The Documents page calls a server function for paginated listings and version history. One SQL rule decides who can open a version. It covers filenames, counts, search, checklist entries, previews, downloads and exports. [Evidence for a record](#evidence-for-a-record) follows its record instead. A session can open a library version when either of these holds at that moment:
 
 - It acts with `documents.correct` or `documents.publish` and can reach the document. An office reaches the documents it keeps and the shared ones. A personal board or administrator grant reaches only the shared ones.
 - The version is within its effective dates and has a published, unwithdrawn release whose audience includes the session. Only an effective public release can be read anonymously.
@@ -89,11 +89,35 @@ An account with `access.manage` can move a document to another office that holds
 
 Each version records its author and acting office. Each release records the same for its approval, publication and withdrawal. Versions and releases from before this was recorded show the person only.
 
-The upgrade gave each existing document to the one office its uploader held at the time, by term or delegation, if that office still holds a document right. All others became shared. Earlier committee and officer releases still reach all committees or all officers.
+### Evidence for a record
+
+A file added as evidence belongs to one kind of record, not to the library. `documents.correct` and `documents.publish` do not open it. It appears in no library list, search, count, checklist, reassignment list or documents export, and it cannot be released or revised.
+
+| Evidence for | Who can open it | Who can add it |
+|---|---|---|
+| An account recovery | `account.recover`, held personally | The same |
+| A property record | `properties.view` for that property | `properties.correct` |
+| A journal entry | `accounting.view` | `accounting.post` or `accounting.correct` |
+| An invoice | `accounting.view`. Residents see the invoice, not its attachment. | `accounting.post` |
+| A proxy | `voting.register` | The same |
+| A logged call or letter | `correspondence.view` and the right to see the linked record | `correspondence.manage` |
+| A checklist update | `checklists.manage`, or `checklists.work` in the office that has the task | `checklists.manage` or `checklists.work` |
+
+Until a record refers to the file, only its author can open it, while they can still add such evidence. Recovery evidence is open to every current custodian from the start. Records other than a recovery can also refer to a library document that is already released to the person. That document stays under library rules. A meeting always refers to a library document.
+
+### Documents from before the upgrade
+
+Earlier releases let only the uploader open an unreleased file. The upgrade opens no file for an account that could not open it before.
+
+- A document goes to the one office its uploader held at the time, by term or delegation, if that office still holds a document right and everyone who acts in it now could already open the file. A vacant office qualifies.
+- Every other document is held. Only its uploader can open it. If they uploaded it while in office, they must currently act in an office.
+- A file that a record refers to becomes evidence for that record. Its uploader can open it if they also have the right to see the record. A library file with a release that is not withdrawn stays in the library. Recovery evidence never does, and its releases stop working.
+
+An account with `access.manage` sees held documents by name under **Which office keeps each document** and moves them to an office. There it can also let earlier evidence follow its records, one kind at a time, which writes a `document.open-evidence` audit event for each file. Earlier committee and officer releases still reach all committees or all officers.
 
 ### Transfer and delivery
 
-`POST /api/documents` requires the configured origin and a session that currently holds `documents.correct`. An account without it is refused before the file is read. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata, the office that keeps a new document, or a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author, acting office and timestamp. The transaction locks the grant and checks the right again before assigning the next version number. Prior versions remain available.
+`POST /api/documents` requires the configured origin and a session that currently holds `documents.correct`, or the right to add that kind of evidence. An account without it is refused before the file is read. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata, the office that keeps a new document, the kind of record it is evidence for, or a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author, acting office and timestamp. The transaction locks the grant and checks the right again before assigning the next version number. Prior versions remain available.
 
 `GET /api/documents?version=<id>` checks access to the exact version, verifies the stored length and SHA-256 digest, and rechecks access before delivering the attachment. The response disables caching and content sniffing. The browser never receives a filesystem path.
 

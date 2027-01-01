@@ -37,7 +37,7 @@ With `operations · view`, **Operations** shows background jobs, integrations an
 
 ## Limits
 
-- [Documents](documents.md) pass to the next holder of the office that keeps them. Before you retire an office, have an administrator move its documents.
+- [Documents](documents.md) pass to the next holder of the office that keeps them. Evidence stays with its record. Before you retire an office, have an administrator move its documents.
 - An export covers the scope you chose. It is not a backup of the installation.
 - Imported invoices get no automatic reminders, penalties or payments.
 

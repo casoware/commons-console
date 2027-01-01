@@ -17,7 +17,10 @@ import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
-import { visibleVersion } from "../documents/publications.server";
+import {
+	libraryVersion,
+	visibleVersion,
+} from "../documents/publications.server";
 import { author, check, type Database } from "../migration/files.server";
 import { allowedBoxes, bundle, rights, sizeLimit } from "./export.server";
 import { type Change, labels, type Scope } from "./model";
@@ -141,7 +144,7 @@ export async function changeCustody(
 						.where(
 							and(
 								gate,
-								visibleVersion(a),
+								libraryVersion(a),
 								inArray(documentVersions.id, data.versions),
 							),
 						);

@@ -12,7 +12,10 @@ import {
 } from "drizzle-orm";
 import { documentVersions } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access.server";
-import { visibleVersion } from "#/features/documents/publications.server";
+import {
+	attachable,
+	visibleVersion,
+} from "#/features/documents/publications.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -204,7 +207,10 @@ export function createRegister(db: Database) {
 						and(
 							eq(records.propertyId, propertyId),
 							view(actor, records.propertyId),
-							or(isNull(records.documentVersionId), visibleVersion(actor)),
+							or(
+								isNull(records.documentVersionId),
+								visibleVersion(actor, "property"),
+							),
 						),
 					)
 					.orderBy(desc(records.occurredOn), desc(records.createdAt))
@@ -219,7 +225,7 @@ export function createRegister(db: Database) {
 					.from(documentVersions)
 					.where(
 						and(
-							visibleVersion(actor),
+							attachable(actor, "property"),
 							can(actor, "properties.view", { propertyId }),
 							can(actor, "properties.correct", { propertyId }),
 						),
@@ -383,7 +389,7 @@ export function createRegister(db: Database) {
 						.where(
 							and(
 								eq(documentVersions.id, input.documentVersionId),
-								visibleVersion(actor),
+								attachable(actor, "property"),
 							),
 						)
 						.for("share");

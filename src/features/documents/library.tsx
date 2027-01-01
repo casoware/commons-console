@@ -109,7 +109,9 @@ function Preview({ row, close }: { row: Row; close: () => void }) {
 // Say in words who can open this version now.
 function reach(row: Row) {
 	const open = row.history.filter((r) => r.publishedAt && !r.withdrawnAt);
-	const keeper = row.keeper ?? "offices that manage documents";
+	const keeper = row.held
+		? "you"
+		: (row.keeper ?? "offices that manage documents");
 	if (!open.length) return `Private draft. Only ${keeper} can open it.`;
 	const names = open.map(readers).join("; ");
 	return row.inEffect
@@ -641,7 +643,9 @@ export function Library({
 												<>
 													<p>{reach(row)}</p>
 													<p className="text-muted-foreground">
-														Kept by {row.keeper ?? sharedKeeper.toLowerCase()}
+														{row.held
+															? "From before offices kept documents. Ask an administrator to move it to an office."
+															: `Kept by ${row.keeper ?? sharedKeeper.toLowerCase()}`}
 														{row.author && ` · Added by ${row.author}`}
 													</p>
 												</>

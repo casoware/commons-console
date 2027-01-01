@@ -272,11 +272,33 @@ export const documents = pgTable(
 			.defaultNow()
 			.notNull(),
 		currentVersion: integer("current_version").notNull(),
-		// The office that keeps the document. Without one, every office that
+		// The office that keeps a library document. Without one, every office that
 		// manages documents keeps it.
 		officeId: uuid("office_id").references(() => offices.id),
+		// Evidence for one kind of record. It is not library material: the right
+		// to see the record opens it, and no library right does.
+		evidence: text("evidence", {
+			enum: [
+				"recovery",
+				"property",
+				"journal",
+				"invoice",
+				"proxy",
+				"contact",
+				"task",
+			],
+		}),
+		// From before documents belonged to offices. Only the accounts in
+		// document_access can open it until an administrator hands it over. An
+		// office recorded here is where it was uploaded, not yet its keeper.
+		held: boolean("held").default(false).notNull(),
 	},
 	(t) => [
+		index("document_held_idx").on(t.evidence).where(sql`${t.held}`),
+		check(
+			"document_evidence",
+			sql`${t.evidence} is null or (${t.evidence} in ('recovery','property','journal','invoice','proxy','contact','task') and ${t.officeId} is null)`,
+		),
 		index("document_office_idx").on(t.officeId),
 		index("document_updated_idx").on(t.updatedAt, t.id),
 		index("document_creator_idx").on(t.createdBy),
@@ -284,8 +306,8 @@ export const documents = pgTable(
 	],
 );
 
-// Earlier releases recorded the uploader's personal access here. It confers
-// nothing now: authority comes from a current office and the document's keeper.
+// Earlier releases recorded the uploader's personal access here. Nothing adds
+// to it now. It matters only for documents still marked as held.
 export const documentAccess = pgTable(
 	"document_access",
 	{

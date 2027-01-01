@@ -17,7 +17,7 @@ function Stop({ row }: { row: Row }) {
 			new FormData(event.currentTarget).get("reason"),
 		).trim();
 		if (!reason) {
-			toast.error("Give a reason. The office that keeps the document sees it.");
+			toast.error("Give a reason. Whoever keeps the document sees it.");
 			return;
 		}
 		setBusy(true);
@@ -48,7 +48,7 @@ function Stop({ row }: { row: Row }) {
 				<strong>{row.name}</strong> · Version {row.version}
 				<p>Can be opened by: {audienceNames[row.audience]}</p>
 				<p className="text-muted-foreground">
-					Kept by {row.keeper}
+					{row.keeper ? `Kept by ${row.keeper}` : "Not with an office yet"}
 					{row.publishedAt &&
 						` · Published ${new Date(row.publishedAt).toLocaleDateString("en-US")}`}
 				</p>
@@ -65,7 +65,7 @@ function Stop({ row }: { row: Row }) {
 					className="mt-2 flex min-w-0 flex-wrap items-end gap-2"
 				>
 					<label className="min-w-0 flex-1 basis-52">
-						Reason, shown to {row.keeper}
+						Reason, shown to {row.keeper ?? "the person who uploaded it"}
 						<input name="reason" required maxLength={500} className={field} />
 					</label>
 					<button type="submit" className={primary} disabled={busy}>

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { db } from "#/db";
 import {
 	account,
+	documents,
 	accessGrants as grants,
 	recoveries as requests,
 	session,
@@ -21,10 +22,7 @@ import {
 import { auth } from "#/lib/auth";
 import { getApplicationEmail } from "#/lib/email.server";
 import { type Actor, active, can } from "../access/access-sql.server";
-import {
-	managedVersion,
-	managedVersionQueued,
-} from "../documents/publications.server";
+import { attachable } from "../documents/publications.server";
 
 type Database = typeof db;
 const hash = (value: string) =>
@@ -45,7 +43,8 @@ const eligible = (a: Actor) =>
 		eq(user.twoFactorEnabled, true),
 		eq(twoFactor.verified, true),
 	);
-const proof = (a: Actor) => and(can(a, "account.recover"), managedVersion(a));
+const proof = (a: Actor) =>
+	and(can(a, "account.recover"), attachable(a, "recovery"));
 function check(value: unknown): asserts value {
 	if (!value) throw new Error("Recovery unavailable");
 }
@@ -221,7 +220,7 @@ export async function completeRecovery(
 		gt(requests.expiresAt, sql`statement_timestamp()`),
 	);
 	const [known] = await database
-		.select({ custodianId: requests.custodianId })
+		.select({ id: requests.id })
 		.from(requests)
 		.where(valid);
 	check(known);
@@ -254,13 +253,14 @@ export async function completeRecovery(
 			.innerJoin(user, eq(user.id, requests.custodianId))
 			.innerJoin(grants, eq(grants.id, requests.grantId))
 			.innerJoin(versions, eq(versions.id, requests.evidenceId))
+			.innerJoin(documents, eq(documents.id, versions.documentId))
 			.where(
 				and(
 					valid,
 					eq(requests.targetId, target.id),
 					eq(requests.factorId, target.factorId),
 					eq(user.id, grants.userId),
-					managedVersionQueued({ userId: known.custodianId }),
+					eq(documents.evidence, "recovery"),
 					eq(user.emailVerified, true),
 					eq(user.twoFactorEnabled, true),
 					ne(requests.targetId, user.id),

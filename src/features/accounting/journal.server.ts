@@ -14,7 +14,10 @@ import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentVersions } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
-import { visibleVersion } from "#/features/documents/publications.server";
+import {
+	attachable,
+	visibleVersion,
+} from "#/features/documents/publications.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -146,7 +149,7 @@ async function writeEntry(
 		options.original ?? (await resolveLines(tx, permitted, input));
 	const evidence = input.evidenceVersionId;
 	const evidenceAllowed = evidence
-		? sql`exists(select 1 from ${documentVersions} where ${documentVersions.id}=${evidence} and ${"sessionId" in actor ? visibleVersion(actor) : sql`false`})`
+		? sql`exists(select 1 from ${documentVersions} where ${documentVersions.id}=${evidence} and ${"sessionId" in actor ? attachable(actor, "journal") : sql`false`})`
 		: sql`true`;
 
 	const {
@@ -393,7 +396,7 @@ export async function readJournal(actor: Actor) {
 					documentVersions,
 					and(
 						eq(entries.evidenceVersionId, documentVersions.id),
-						visibleVersion(actor),
+						visibleVersion(actor, "journal"),
 					),
 				)
 				.where(view)
@@ -420,7 +423,7 @@ export async function readJournal(actor: Actor) {
 					version: documentVersions.version,
 				})
 				.from(documentVersions)
-				.where(and(view, visibleVersion(actor)))
+				.where(and(view, attachable(actor, "journal")))
 				.orderBy(desc(documentVersions.createdAt));
 			return {
 				permissions,
