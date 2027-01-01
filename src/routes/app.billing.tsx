@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { button, primary } from "#/features/accounting/style";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { PageHeader, Section } from "#/components/section";
 import {
 	getBilling,
 	saveBilling,
@@ -22,36 +22,63 @@ import { Processor } from "#/features/payments/processor-view";
 
 export const Route = createFileRoute("/app/billing")({
 	component: Billing,
-	validateSearch: (p: Record<string, unknown>) => ({
-		processor: p.processor === 1,
-		payments: p.payments === 1,
+	staticData: { section: true },
+	validateSearch: (
+		params: Record<string, unknown>,
+	): { view?: View; invoice?: string } => ({
+		view:
+			names.find((name) => name === params.view) ??
+			// The addresses earlier links used.
+			(params.processor === 1
+				? "processor"
+				: params.payments === 1
+					? "payments"
+					: undefined),
+		invoice: typeof params.invoice === "string" ? params.invoice : undefined,
 	}),
 });
-const tabs = {
-	Invoices,
-	"New draft": NewDraft,
-	Assessments: Runs,
-	Payments,
-	Deposits,
-	Processor,
-	Collections,
-	Settings: Policies,
+const views = {
+	invoices: Invoices,
+	draft: NewDraft,
+	assessments: Runs,
+	payments: Payments,
+	deposits: Deposits,
+	processor: Processor,
+	collections: Collections,
+	settings: Policies,
 };
+type View = keyof typeof views;
+const names = Object.keys(views) as View[];
 function Billing() {
+	const { view = "invoices", invoice } = Route.useSearch();
+	return (
+		<Section at={view}>
+			<Books view={view} invoice={invoice} />
+		</Section>
+	);
+}
+function Books({ view, invoice }: { view: View; invoice?: string }) {
 	const { user, access } = Route.useRouteContext();
+	const navigate = useNavigate();
 	const query = useQuery({
 		queryKey: ["billing", user.id, access.officeId],
 		queryFn: () => getBilling(),
 		retry: false,
 		gcTime: 0,
 	});
-	const search = Route.useSearch();
-	const [tab, setTab] = useState<keyof typeof tabs>(
-		search.processor ? "Processor" : search.payments ? "Payments" : "Invoices",
-	);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
+	// What was said about the last change stays when it leads to another view.
+	const moved = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: it belongs to the view that was open
+	useEffect(() => {
+		if (!moved.current) {
+			setError("");
+			setMessage("");
+		}
+		moved.current = false;
+	}, [view]);
 	const books = query.data?.result;
 	if (query.isPending) return <p role="status">Loading billing…</p>;
 	if (query.isError || !books)
@@ -102,42 +129,25 @@ function Billing() {
 		if (
 			ok &&
 			(parsed.data.action === "draft" || parsed.data.action === "issueRun")
-		)
-			setTab("Invoices");
+		) {
+			moved.current = true;
+			await navigate({ to: "/app/billing", search: { view: "invoices" } });
+		}
 		return ok;
 	};
 	const deliver: Screen["deliver"] = (data) =>
 		submit(() => sendBilling({ data }));
-	const allowed = (key: keyof typeof tabs) =>
-		key === "Settings"
+	const allowed =
+		view === "settings"
 			? books.access.correct
-			: key === "New draft" || key === "Assessments"
+			: view === "draft" || view === "assessments"
 				? books.access.post
 				: true;
-	const Page = tabs[tab];
+	const Page = views[view];
 	return (
-		<section className="min-w-0 space-y-4 text-sm">
-			<h1 className="text-3xl font-semibold tracking-tight">Billing</h1>
+		<div className="min-w-0 space-y-4 text-sm">
+			<PageHeader />
 			<fieldset disabled={busy} className="min-w-0 space-y-4">
-				<div className="flex flex-wrap gap-2">
-					{(Object.keys(tabs) as (keyof typeof tabs)[])
-						.filter(allowed)
-						.map((key) => (
-							<button
-								key={key}
-								type="button"
-								aria-pressed={key === tab}
-								className={key === tab ? primary : button}
-								onClick={() => {
-									setError("");
-									setMessage("");
-									setTab(key);
-								}}
-							>
-								{key}
-							</button>
-						))}
-				</div>
 				<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
 					{error && (
 						<p role="alert" className="border-l-4 border-destructive p-2">
@@ -148,16 +158,24 @@ function Billing() {
 						{busy ? "Working…" : message}
 					</p>
 				</div>
-				{!books.settings && tab !== "Settings" && (
+				{!books.settings && view !== "settings" && (
 					<p>
 						Configure billing settings before issuing invoices or recording
 						payments.
 					</p>
 				)}
-				{allowed(tab) && (
-					<Page key={tab} books={books} save={save} deliver={deliver} />
+				{allowed ? (
+					<Page
+						key={view}
+						books={books}
+						save={save}
+						deliver={deliver}
+						linked={invoice}
+					/>
+				) : (
+					<p>Your office cannot open this.</p>
 				)}
 			</fieldset>
-		</section>
+		</div>
 	);
 }

@@ -52,7 +52,8 @@ html:has(.app) { scroll-padding-top: 4.5rem; }
 .listing table { width: 100%; }
 /* Names wrap. Dates, states and amounts stay in one piece. */
 .listing :is(th, td) { padding: .375rem .75rem; text-align: left; white-space: nowrap; }
-.listing td:has(.wide), .listing td:has(> button) { white-space: normal; overflow-wrap: anywhere; }
+.listing td:has(.wide), .listing td:has(> button) { white-space: normal; overflow-wrap: break-word; }
+.listing td:has(> button) { overflow-wrap: anywhere; }
 .listing thead { border-bottom: 1px solid var(--border); }
 .listing tbody tr + tr { border-top: 1px solid var(--border); }
 .listing th button { min-height: 2.25rem; font-weight: 600; }

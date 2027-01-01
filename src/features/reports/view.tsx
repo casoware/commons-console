@@ -1,5 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { type Column, Listing } from "#/components/listing";
+import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
 import type { Setup } from "../accounting/finance";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -27,6 +30,8 @@ type Props = {
 	scope: string;
 	setup: Setup;
 	tab: "review" | "reports" | "reconcile" | "close";
+	// The report, or the kind of finding, that the address names.
+	show?: string;
 	journal: (id: string) => void;
 	navigate: (tab: "statements" | "reconcile" | "journal") => void;
 };
@@ -81,7 +86,7 @@ export function Reports(props: Props) {
 		>
 			<p
 				role="status"
-				className="sticky top-(--below-bar) bg-background print:hidden"
+				className="sticky top-(--below-bar) bg-background empty:hidden print:hidden"
 			>
 				{busy ? "Saving…" : message}
 			</p>
@@ -142,12 +147,12 @@ function links(workspace: Workspace, row: Row) {
 				</button>
 			)}
 			{row.action === "processor" && (
-				<a className={link} href="/app/billing?processor=1">
+				<a className={link} href="/app/billing?view=processor">
 					Processor
 				</a>
 			)}
 			{row.action === "billing" && !row.invoice && (
-				<a className={link} href="/app/billing?payments=1">
+				<a className={link} href="/app/billing?view=payments">
 					Billing
 				</a>
 			)}
@@ -197,15 +202,20 @@ function Table({
 	report,
 	category,
 	archive,
+	sidebar,
 }: {
 	workspace: Workspace;
 	report: Report;
 	category: ReportName;
 	archive?: string;
+	// The sidebar offers the kinds of findings, each at its own address.
+	sidebar?: boolean;
 }) {
-	const [filter, setFilter] = useState("");
+	const [chosen, setFilter] = useState("");
 	const rows = report.reports[category];
 	const groups = [...new Set(rows.map((r) => r.label))];
+	const named = groups.find((label) => label === workspace.show) ?? "";
+	const filter = workspace.tab === "review" ? named : chosen;
 	const visible = filter ? rows.filter((r) => r.label === filter) : rows;
 	const permissions = workspace.data.access;
 	return (
@@ -223,7 +233,29 @@ function Table({
 			<p>
 				{report.filters.from} – {report.filters.to} · accrual basis · USD
 			</p>
-			{category === "exceptions" && (
+			{sidebar && rows.length > 0 && (
+				<SectionMore>
+					<SectionGroup title="Findings">
+						{["", ...groups].map((label) => (
+							<SectionLink
+								key={label}
+								to="/app/accounting"
+								search={{ section: "review", show: label || undefined }}
+								current={filter === label}
+								count={
+									label
+										? rows.filter((r) => r.label === label).length
+										: rows.length
+								}
+								countLabel="findings"
+							>
+								{label || "All"}
+							</SectionLink>
+						))}
+					</SectionGroup>
+				</SectionMore>
+			)}
+			{category === "exceptions" && workspace.tab !== "review" && (
 				<div className="flex flex-wrap gap-2 print:hidden">
 					<button
 						type="button"
@@ -282,10 +314,12 @@ function Table({
 	);
 }
 function Viewer(workspace: Workspace) {
-	const { setup, scope, tab, data } = workspace;
-	const [selected, setSelected] = useState<ReportName>(
-		tab === "review" ? "exceptions" : "balance",
-	);
+	const { setup, scope, tab, data, show } = workspace;
+	const navigate = useNavigate();
+	const selected =
+		tab === "review"
+			? "exceptions"
+			: (categories.find((name) => name === show) ?? "balance");
 	const [filter, setFilter] = useState<Filters>({
 		from: data.access.today.slice(0, 4) + "-01-01",
 		to: data.access.today,
@@ -368,7 +402,12 @@ function Viewer(workspace: Workspace) {
 						<select
 							className={input}
 							value={selected}
-							onChange={(e) => setSelected(e.target.value as ReportName)}
+							onChange={(e) =>
+								navigate({
+									to: "/app/accounting",
+									search: { section: "reports", show: e.target.value },
+								})
+							}
 						>
 							{categories.map((k) => (
 								<option value={k} key={k}>
@@ -394,6 +433,7 @@ function Viewer(workspace: Workspace) {
 							category={selected}
 							report={query.data.result}
 							key={selected}
+							sidebar={tab === "review" && query === report}
 						/>
 					</div>
 				) : (
@@ -407,6 +447,23 @@ function Viewer(workspace: Workspace) {
 		</>
 	);
 }
+type Archive = Workspace["data"]["archive"][number];
+const archiveId = (row: Archive) => row.id;
+const summaryState = (row: Archive) =>
+	row.reopened || row.withdrawn
+		? "Inactive"
+		: row.published
+			? "Published"
+			: row.approved
+				? "Approved"
+				: "Draft";
+const archives: Column<Archive>[] = [
+	{ title: "Through", value: (r) => r.to, opens: true },
+	{ title: "From", value: (r) => r.from, wide: true },
+	{ title: "Period", value: (r) => (r.kind === "year" ? "Year" : "Month") },
+	{ title: "State", value: (r) => (r.reopened ? "Reopened" : "Locked") },
+	{ title: "Member summary", value: summaryState, wide: true },
+];
 function Close(workspace: Workspace) {
 	const { data, scope, save } = workspace;
 	const [period, setPeriod] = useState<{
@@ -538,72 +595,71 @@ function Close(workspace: Workspace) {
 				</>
 			)}
 			<h2 className="font-semibold">Financial archives</h2>
-			{data.archive.map((row) => (
-				<article className={card} key={row.id}>
-					<h3>
-						{row.from} – {row.to} · {row.kind} ·{" "}
-						{row.reopened ? "Reopened" : "Locked"}
-					</h3>
-					{row.reason && <p>{row.reason}</p>}
-					{row.available && (
-						<button
-							type="button"
-							className={button}
-							onClick={() => {
-								setPeriod(undefined);
-								setArchive(row.id);
-							}}
-						>
-							Open board packet
-						</button>
-					)}
-					<details>
-						<summary>
-							Member summary ·{" "}
-							{row.reopened || row.withdrawn
-								? "Inactive"
-								: row.published
-									? "Published"
-									: row.approved
-										? "Approved"
-										: "Draft"}
-						</summary>
-						<Summary totals={row.summary} />
-						{!row.reopened && !row.withdrawn && (
-							<div className="pt-3">
-								{!row.approved && data.access.approve && (
-									<button
-										type="button"
-										className={button}
-										onClick={() => save({ action: "approve", id: row.id })}
-									>
-										Approve these totals
-									</button>
-								)}
-								{row.approved && data.access.publish && (
-									<button
-										type="button"
-										className={button}
-										onClick={() =>
-											save({
-												action: row.published ? "withdraw" : "publish",
-												id: row.id,
-											})
-										}
-									>
-										{row.published
-											? "Withdraw member summary"
-											: "Publish approved summary"}
-									</button>
-								)}
-							</div>
+			<Listing
+				label="Financial archives"
+				rows={data.archive}
+				columns={archives}
+				id={archiveId}
+				sort={{ by: "Through", down: true }}
+				empty="No archives yet."
+				detail={(row) => (
+					<article className={card} key={row.id}>
+						<h4 className="font-semibold">
+							{row.from} – {row.to} · {row.kind} ·{" "}
+							{row.reopened ? "Reopened" : "Locked"}
+						</h4>
+						{row.reason && <p>{row.reason}</p>}
+						{row.available && (
+							<button
+								type="button"
+								className={button}
+								onClick={() => {
+									setPeriod(undefined);
+									setArchive(row.id);
+								}}
+							>
+								Open board packet
+							</button>
 						)}
-					</details>
-					{!row.reopened && data.access.correct && data.access.approve && (
-						<Reopen target="period" id={row.id} save={save} />
-					)}
-				</article>
-			))}
+						<details>
+							<summary>Member summary · {summaryState(row)}</summary>
+							<Summary totals={row.summary} />
+							{!row.reopened && !row.withdrawn && (
+								<div className="pt-3">
+									{!row.approved && data.access.approve && (
+										<button
+											type="button"
+											className={button}
+											onClick={() => save({ action: "approve", id: row.id })}
+										>
+											Approve these totals
+										</button>
+									)}
+									{row.approved && data.access.publish && (
+										<button
+											type="button"
+											className={button}
+											onClick={() =>
+												save({
+													action: row.published ? "withdraw" : "publish",
+													id: row.id,
+												})
+											}
+										>
+											{row.published
+												? "Withdraw member summary"
+												: "Publish approved summary"}
+										</button>
+									)}
+								</div>
+							)}
+						</details>
+						{!row.reopened && data.access.correct && data.access.approve && (
+							<Reopen target="period" id={row.id} save={save} />
+						)}
+					</article>
+				)}
+			/>
 		</>
 	);
 }

@@ -12,6 +12,8 @@ export type Screen = {
 	books: Books;
 	save: (input: unknown) => Promise<boolean>;
 	deliver: (data: Delivery) => Promise<boolean>;
+	// The invoice that the address names.
+	linked?: string;
 };
 export const link = "font-medium text-primary underline underline-offset-2";
 export const card = "surface min-w-0 space-y-3 [overflow-wrap:anywhere]";

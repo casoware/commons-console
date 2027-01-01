@@ -18,6 +18,8 @@ const step =
 /** One column: what it sorts by, and what it shows when that differs. */
 export type Column<T> = {
 	title: string;
+	// What the title does not say.
+	hint?: string;
 	value: (row: T) => string | number;
 	show?: (row: T) => ReactNode;
 	// The name of the record. Choosing it opens the record.
@@ -140,6 +142,7 @@ export function Listing<T>({
 					sortDescFirst: !!column.amount,
 					header: () => (
 						<span
+							title={column.hint}
 							className={`${column.wide ? "wide" : ""} ${column.amount ? "amount" : ""}`}
 						>
 							{column.title}

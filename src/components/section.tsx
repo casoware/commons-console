@@ -1,22 +1,36 @@
 // The parts that a section of the signed-in application is built from. See
 // "Screens of the signed-in application" in docs/ARCHITECTURE.md.
 import { type Icon, IconChevronDown } from "@tabler/icons-react";
-import { createLink, useLocation } from "@tanstack/react-router";
+import { createLink, useLocation, useNavigate } from "@tanstack/react-router";
 import {
 	type ComponentProps,
 	createContext,
 	type ReactNode,
 	use,
+	useEffect,
 	useId,
+	useMemo,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 
+/** A part of a screen that has an address of its own. */
+export type Part = {
+	// Its name in the address, which is also how the page knows it.
+	search: Record<string, string>;
+	label: string;
+	// The heading it stands under in the sidebar.
+	group?: string;
+};
+/** What the address of a part names. */
+export const partId = (part: Part) => Object.values(part.search)[0];
 /** A screen in the menu, with how much waits there. */
 export type Place = {
 	to: string;
 	label: string;
 	current: boolean;
 	count: number;
+	parts?: Part[];
 };
 // The shell names the screens of the section that the page belongs to.
 export const PlacesContext = createContext<{
@@ -134,18 +148,88 @@ export function SectionGroup({
 	);
 }
 
+type Offer = {
+	// The part that is open, as its address names it.
+	at?: string;
+	counts?: Partial<Record<string, number>>;
+	// What the counts mean, for people who cannot see them beside the name.
+	countLabel?: string;
+	// Parts this person cannot open, where only the data tells.
+	without?: string[];
+};
+/** The parts of the open screen that the menu lists, each an address. */
+function Parts({
+	place,
+	at,
+	counts = {},
+	countLabel,
+	without = [],
+}: Offer & { place: Place }) {
+	const parts = (place.parts ?? []).filter(
+		(part) => !without.includes(partId(part)),
+	);
+	const groups = [...new Set(parts.map(({ group }) => group))];
+	return groups.map((group) => (
+		<SectionGroup key={group ?? ""} title={group}>
+			{parts
+				.filter((part) => part.group === group)
+				.map((part) => (
+					<SectionLink
+						key={partId(part)}
+						to={place.to}
+						search={part.search as never}
+						current={partId(part) === at}
+						count={counts[partId(part)]}
+						countLabel={countLabel}
+					>
+						{part.label}
+					</SectionLink>
+				))}
+		</SectionGroup>
+	));
+}
+// The open section: its name for the heading, and room at the end of its
+// sidebar.
+const HereContext = createContext<{ here?: string; slot?: HTMLElement | null }>(
+	{},
+);
 /**
- * One section: its sidebar and the main area. `nav` is what the page itself
- * offers, such as folders, views or saved filters. The other screens of the
- * section are there already. On a small screen the sidebar is a bar above the
+ * Adds entries to the sidebar from inside the page, where the records they
+ * count are at hand.
+ */
+export function SectionMore({ children }: { children: ReactNode }) {
+	const { slot } = use(HereContext);
+	return slot && createPortal(children, slot);
+}
+/** How much waits on the open screen, as the menu counts it. */
+export const useWaiting = () =>
+	use(PlacesContext).places.find(({ current }) => current)?.count ?? 0;
+/**
+ * Opens the part that an older link names after the #. The server never sees
+ * that piece of an address, so the page moves on by itself.
+ */
+export function useOldAnchors(to: string, anchors: Record<string, string>) {
+	const hash = useLocation({ select: (at) => at.hash });
+	const navigate = useNavigate();
+	const view = Object.hasOwn(anchors, hash) ? anchors[hash] : undefined;
+	useEffect(() => {
+		if (view) void navigate({ to, search: { view } as never, replace: true });
+	}, [navigate, to, view]);
+}
+
+/**
+ * One section: its sidebar and the main area. The other screens of the group
+ * and the parts of this one are there already, `at` the open one. `nav` is
+ * what the page adds, such as folders or saved filters. On a small screen the sidebar is a bar above the
  * content that names where you are and opens the choices.
  */
 export function Section({
 	nav,
-	here,
+	here: named,
 	flush,
 	children,
-}: {
+	...offer
+}: Offer & {
 	nav?: ReactNode;
 	// What the page shows now, for the bar on a small screen.
 	here?: string;
@@ -157,10 +241,18 @@ export function Section({
 	const href = useLocation({ select: (at) => at.href });
 	// Going somewhere closes it.
 	const [openAt, setOpenAt] = useState<string>();
+	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	const open = openAt === href;
 	const id = useId();
 	const current = places.find((place) => place.current);
-	const beside = places.length > 1 || !!nav;
+	const parts = current?.parts?.length ? current : undefined;
+	const here =
+		named ??
+		parts?.parts?.find((part) => !!offer.at && partId(part) === offer.at)
+			?.label;
+	const within = useMemo(() => ({ here, slot }), [here, slot]);
+	const own = !!nav || !!parts;
+	const beside = places.length > 1 || own;
 	const list = (
 		<>
 			{places.length > 1 &&
@@ -174,9 +266,11 @@ export function Section({
 						{place.label}
 					</SectionLink>
 				))}
-			{nav && (
+			{own && (
 				<div className={places.length > 1 ? "mt-3 border-t pt-3" : ""}>
+					{parts && <Parts place={parts} {...offer} />}
 					{nav}
+					<div ref={setSlot} className="mt-4 empty:hidden" />
 				</div>
 			)}
 		</>
@@ -227,26 +321,30 @@ export function Section({
 						{notice}
 					</div>
 				)}
-				{children}
+				<HereContext value={within}>{children}</HereContext>
 			</main>
 		</div>
 	);
 }
 
-/** The heading of a page with the actions that belong to all of it. */
+/**
+ * The heading of a page with the actions that belong to all of it. Without a
+ * title it names the open part of the section.
+ */
 export function PageHeader({
 	title,
 	detail,
 	children,
 }: {
-	title: string;
+	title?: string;
 	detail?: ReactNode;
 	children?: ReactNode;
 }) {
+	const { here } = use(HereContext);
 	return (
 		<header className="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<div className="mr-auto min-w-0">
-				<h1 className="text-2xl font-semibold">{title}</h1>
+				<h1 className="text-2xl font-semibold">{title ?? here}</h1>
 				{detail && (
 					<div className="text-sm text-muted-foreground">{detail}</div>
 				)}

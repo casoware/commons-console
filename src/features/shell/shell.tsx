@@ -20,7 +20,7 @@ import { Count, PlacesContext, Section } from "#/components/section";
 import { ThemeSelector } from "#/components/theme-selector";
 import { authClient } from "#/lib/auth-client";
 import { ContextSelector } from "../access/selector";
-import { type Group, placeOf } from "../navigation";
+import { account, type Group, placeOf } from "../navigation";
 import { LimitMark, LimitQuestion } from "../outbound/limited";
 import { menuCounts } from "../overview/overview.functions";
 import { Jump } from "./jump";
@@ -100,11 +100,6 @@ function Menu({
 	);
 }
 
-// Everybody has these, whatever their rights.
-const account = [
-	{ to: "/app/notifications", label: "Notifications" },
-	{ to: "/app/security", label: "Account" },
-];
 /**
  * The frame around every signed-in screen: the top bar and the menu. The page
  * fills the rest. `bare` is for a page that brings its own `Section`.
@@ -140,22 +135,21 @@ export function Shell({
 	});
 	const counts = data?.places ?? {};
 	const notices = data?.notices ?? 0;
-	const here = placeOf(groups, path);
+	// The account is not in the menu. The top bar leads there.
+	const here = placeOf([...groups, account], path);
 	const places = useMemo(
 		() => ({
-			title: here?.group.title ?? "Account",
-			places: (
-				here?.group.items ??
-				(account.some(({ to }) => to === path) ? account : [])
-			).map(({ to, label }) => ({
+			title: here?.group.title ?? "",
+			places: (here?.group.items ?? []).map(({ to, label, parts }) => ({
 				to,
 				label,
-				current: here ? to === here.item.to : to === path,
+				parts,
+				current: to === here?.item.to,
 				count: data?.places[to] ?? 0,
 			})),
 			notice: <LimitQuestion account={user.id} />,
 		}),
-		[here, data, path, user.id],
+		[here, data, user.id],
 	);
 	return (
 		<div className="app min-h-dvh text-foreground">
@@ -187,7 +181,7 @@ export function Shell({
 						<span className="truncate">{name}</span>
 					</Link>
 					<LimitMark account={user.id} />
-					<Jump groups={groups} />
+					<Jump groups={[...groups, account]} />
 					<div className="max-md:hidden">
 						<ContextSelector access={access} />
 					</div>

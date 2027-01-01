@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { HeldNotice } from "#/features/outbound/limited";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -16,6 +17,40 @@ import { collectionAction } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
 
+type Receivable = NonNullable<
+	Awaited<ReturnType<typeof getCollections>>["result"]
+>["list"][number];
+const receivableId = (row: Receivable) => row.id;
+const nextDue = (row: Receivable) => row.parts.find((p) => p.remaining);
+const columns: Column<Receivable>[] = [
+	{ title: "Number", value: (r) => r.number, opens: true },
+	{ title: "Home", value: (r) => r.property ?? "" },
+	{ title: "Due", value: (r) => nextDue(r)?.dueOn ?? "", wide: true },
+	{
+		title: "Age",
+		value: (r) => r.age,
+		show: (r) => nextDue(r)?.bucket ?? "",
+		wide: true,
+	},
+	{
+		title: "Follow-up",
+		value: (r) =>
+			r.excluded
+				? `Excluded · ${r.excluded}`
+				: r.escalate
+					? "Escalation review due"
+					: r.fee > 0
+						? "Late charge proposed"
+						: "",
+		wide: true,
+	},
+	{
+		title: "Open",
+		value: (r) => r.remaining,
+		show: (r) => formatAmount(r.remaining),
+		amount: true,
+	},
+];
 export function Collections({ books }: Screen) {
 	const query = useQuery({
 		queryKey: ["collections"],
@@ -35,6 +70,12 @@ export function Collections({ books }: Screen) {
 				{query.isPending ? "Loading aging…" : "Aging unavailable."}
 			</p>
 		);
+	const scopeName = (scope: string) =>
+		scope === "association"
+			? "Association default"
+			: (chargeKinds[scope as keyof typeof chargeKinds] ??
+				data.list.find((i) => i.id === scope)?.number ??
+				"An earlier invoice");
 	const change = (input: unknown) =>
 		run(() => saveCollections({ data: collectionAction.parse(input) }));
 	const allowed = books.access.correct && books.access.approve;
@@ -55,7 +96,10 @@ export function Collections({ books }: Screen) {
 	const chosen = due.filter((id) => selected.includes(id));
 	return (
 		<fieldset disabled={busy} className="min-w-0 space-y-3">
-			<p className="sticky top-(--below-bar) bg-background" role="status">
+			<p
+				className="sticky top-(--below-bar) bg-background empty:hidden"
+				role="status"
+			>
 				{busy ? "Working…" : message}
 			</p>
 			<h2 className="font-semibold">
@@ -104,11 +148,11 @@ export function Collections({ books }: Screen) {
 					: 0}
 				%
 			</p>
-			<div className="flex flex-wrap gap-2">
+			<div className="flex flex-wrap gap-x-8 gap-y-2">
 				{["Current", "1–29", "30–59", "60–89", "90–119", "120+"].map(
 					(bucket) => (
-						<p key={bucket} className="rounded-lg bg-muted p-2">
-							{bucket} ·{" "}
+						<p key={bucket} className="tabular-nums">
+							<span className="text-muted-foreground">{bucket}</span>{" "}
 							{formatAmount(
 								total(
 									filtered.flatMap((r) =>
@@ -122,6 +166,170 @@ export function Collections({ books }: Screen) {
 					),
 				)}
 			</div>
+			{books.access.send && (
+				<div className="flex flex-wrap items-end gap-3">
+					<button
+						className={button}
+						type="button"
+						onClick={() => setSelected(chosen.length ? [] : due)}
+					>
+						{chosen.length
+							? "Clear selection"
+							: "Select eligible overdue invoices"}
+					</button>
+					<p className="py-2">{chosen.length} selected</p>
+					<HeldNotice
+						separate
+						addresses={books.invoices.flatMap((row) =>
+							chosen.includes(row.id)
+								? (row.snapshot.recipient.email ?? [])
+								: [],
+						)}
+					/>
+					<button
+						type="button"
+						className={button}
+						disabled={!chosen.length}
+						onClick={() =>
+							change({ action: "follow", ids: chosen, method: "email" })
+						}
+					>
+						Email selected
+					</button>
+					<form
+						className="flex flex-wrap items-end gap-3"
+						onSubmit={(event) => {
+							event.preventDefault();
+							void change({
+								action: "follow",
+								ids: chosen,
+								method: "postal",
+								sentOn: value(new FormData(event.currentTarget), "date"),
+							});
+						}}
+					>
+						<label>
+							Actual mailing date
+							<input
+								name="date"
+								type="date"
+								required
+								className={input}
+								max={books.access.today}
+							/>
+						</label>
+						<button className={button} type="submit" disabled={!chosen.length}>
+							Record selected paper deliveries
+						</button>
+					</form>
+				</div>
+			)}
+			<Listing
+				label="Receivables"
+				rows={filtered}
+				columns={columns}
+				id={receivableId}
+				empty="No invoices in this range."
+				pick={
+					books.access.send && due.length
+						? {
+								ids: chosen,
+								change: setSelected,
+								can: (row) => due.includes(row.id),
+								name: (row) => row.number,
+							}
+						: undefined
+				}
+				detail={(row) => (
+					<article className={card} key={row.id}>
+						<h3 className="font-semibold">
+							{row.number} · {row.property} · {formatAmount(row.remaining)}
+						</h3>
+						{row.parts
+							.filter((p) => p.remaining)
+							.map((p) => (
+								<p key={p.dueOn}>
+									{p.dueOn} · {p.bucket} · {formatAmount(p.remaining)}
+								</p>
+							))}
+						<p>{reminderChoices[row.reminderMode]}</p>
+						{row.excluded && <p>Excluded · {row.excluded}</p>}
+						{row.escalate && <p>Escalation review due</p>}
+						{row.fee > 0 && (
+							<p>
+								Proposed late charge {formatAmount(row.fee)} ·{" "}
+								{row.selected?.rule?.authority}{" "}
+								{allowed && books.access.post && (
+									<button
+										className={button}
+										type="button"
+										onClick={() =>
+											change({
+												action: "assess",
+												id: row.id,
+												preview: row.preview,
+											})
+										}
+									>
+										Approve and issue
+									</button>
+								)}
+							</p>
+						)}
+						<details>
+							<summary>Exceptions and deliveries</summary>
+							{allowed && (
+								<form
+									className={grid}
+									onSubmit={(event) => {
+										event.preventDefault();
+										const fields = new FormData(event.currentTarget);
+										void change({
+											action: "hold",
+											id: row.id,
+											kind: value(fields, "kind"),
+											reason: value(fields, "reason"),
+										});
+									}}
+								>
+									<label>
+										Exception
+										<select className={input} name="kind">
+											<option value="waiver">Waiver</option>
+											<option value="plan">Payment plan</option>
+											<option value="dispute">Dispute</option>
+											<option value="release">Release exception</option>
+										</select>
+									</label>
+									<label>
+										Reason or agreement
+										<input className={input} name="reason" required />
+									</label>
+									<button type="submit" className={button}>
+										Record exception
+									</button>
+								</form>
+							)}
+							{row.log.map((e) => (
+								<p key={e.id}>
+									{e.day} ·{" "}
+									{e.kind === "reminder"
+										? `reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
+										: `${e.kind} · ${e.reason}`}
+								</p>
+							))}
+							{books.deliveries
+								.filter((d) => d.invoiceId === row.id)
+								.map((d) => (
+									<p key={d.id}>
+										{d.sentOn ?? d.createdAt.toISOString().slice(0, 10)} ·{" "}
+										{deliveryMethods[d.method]} · {deliveryStates[d.state]}
+									</p>
+								))}
+						</details>
+					</article>
+				)}
+			/>
 			{allowed && (
 				<details className={card}>
 					<summary className="cursor-pointer">
@@ -241,72 +449,14 @@ export function Collections({ books }: Screen) {
 					</form>
 					{data.allRules.map((rule) => (
 						<p key={rule.revision}>
-							Revision {rule.revision} ·{" "}
-							{data.list.find((i) => i.id === rule.scope)?.number ?? rule.scope}{" "}
-							· {rule.reason} ·{" "}
+							Revision {rule.revision} · {scopeName(rule.scope)} · {rule.reason}{" "}
+							·{" "}
 							{rule.rule
 								? `${rule.rule.authority} · ${rule.rule.grace} grace days · ${rule.rule.flat ? formatAmount(rule.rule.flat) : rule.rule.bps ? `${rule.rule.bps} bp` : "No fees"}`
 								: "Disabled"}
 						</p>
 					))}
 				</details>
-			)}
-			{books.access.send && (
-				<div className={card}>
-					<button
-						className={button}
-						type="button"
-						onClick={() => setSelected(chosen.length ? [] : due)}
-					>
-						{chosen.length
-							? "Clear selection"
-							: "Select eligible overdue invoices"}
-					</button>
-					<p>{chosen.length} selected</p>
-					<HeldNotice
-						separate
-						addresses={books.invoices.flatMap((row) =>
-							chosen.includes(row.id)
-								? (row.snapshot.recipient.email ?? [])
-								: [],
-						)}
-					/>
-					<button
-						type="button"
-						className={button}
-						disabled={!chosen.length}
-						onClick={() =>
-							change({ action: "follow", ids: chosen, method: "email" })
-						}
-					>
-						Email selected
-					</button>
-					<form
-						onSubmit={(event) => {
-							event.preventDefault();
-							void change({
-								action: "follow",
-								ids: chosen,
-								method: "postal",
-								sentOn: value(new FormData(event.currentTarget), "date"),
-							});
-						}}
-					>
-						<label>
-							Actual mailing date
-							<input
-								name="date"
-								type="date"
-								required
-								className={input}
-								max={books.access.today}
-							/>
-						</label>
-						<button className={button} type="submit" disabled={!chosen.length}>
-							Record selected paper deliveries
-						</button>
-					</form>
-				</div>
 			)}
 			{allowed && (
 				<details className={card}>
@@ -392,111 +542,6 @@ export function Collections({ books }: Screen) {
 					))}
 				</details>
 			)}
-			{filtered.map((row) => (
-				<article className={card} key={row.id}>
-					<h3 className="font-semibold">
-						{row.number} · {row.property} · {formatAmount(row.remaining)}
-					</h3>
-					{row.parts
-						.filter((p) => p.remaining)
-						.map((p) => (
-							<p key={p.dueOn}>
-								{p.dueOn} · {p.bucket} · {formatAmount(p.remaining)}
-							</p>
-						))}
-					<p>{reminderChoices[row.reminderMode]}</p>
-					{row.excluded && <p>Excluded · {row.excluded}</p>}
-					{row.escalate && <p>Escalation review due</p>}
-					{books.access.send && due.includes(row.id) && (
-						<label>
-							<input
-								type="checkbox"
-								checked={chosen.includes(row.id)}
-								onChange={(e) =>
-									setSelected(
-										e.target.checked
-											? [...chosen, row.id]
-											: chosen.filter((k) => k !== row.id),
-									)
-								}
-							/>{" "}
-							Follow up · {row.number}
-						</label>
-					)}
-					{row.fee > 0 && (
-						<p>
-							Proposed late charge {formatAmount(row.fee)} ·{" "}
-							{row.selected?.rule?.authority}{" "}
-							{allowed && books.access.post && (
-								<button
-									className={button}
-									type="button"
-									onClick={() =>
-										change({
-											action: "assess",
-											id: row.id,
-											preview: row.preview,
-										})
-									}
-								>
-									Approve and issue
-								</button>
-							)}
-						</p>
-					)}
-					<details>
-						<summary>Exceptions and deliveries</summary>
-						{allowed && (
-							<form
-								className={grid}
-								onSubmit={(event) => {
-									event.preventDefault();
-									const fields = new FormData(event.currentTarget);
-									void change({
-										action: "hold",
-										id: row.id,
-										kind: value(fields, "kind"),
-										reason: value(fields, "reason"),
-									});
-								}}
-							>
-								<label>
-									Exception
-									<select className={input} name="kind">
-										<option value="waiver">Waiver</option>
-										<option value="plan">Payment plan</option>
-										<option value="dispute">Dispute</option>
-										<option value="release">Release exception</option>
-									</select>
-								</label>
-								<label>
-									Reason or agreement
-									<input className={input} name="reason" required />
-								</label>
-								<button type="submit" className={button}>
-									Record exception
-								</button>
-							</form>
-						)}
-						{row.log.map((e) => (
-							<p key={e.id}>
-								{e.day} ·{" "}
-								{e.kind === "reminder"
-									? `reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
-									: `${e.kind} · ${e.reason}`}
-							</p>
-						))}
-						{books.deliveries
-							.filter((d) => d.invoiceId === row.id)
-							.map((d) => (
-								<p key={d.id}>
-									{d.sentOn ?? d.createdAt.toISOString().slice(0, 10)} ·{" "}
-									{deliveryMethods[d.method]} · {deliveryStates[d.state]}
-								</p>
-							))}
-					</details>
-				</article>
-			))}
 		</fieldset>
 	);
 }

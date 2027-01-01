@@ -177,197 +177,203 @@ export function Payments({ books, save, deliver }: Screen) {
 	return (
 		<>
 			{(books.access.post || books.access.correct) && (
-				<form
-					className={card}
-					onSubmit={async (event) => {
-						event.preventDefault();
-						const form = event.currentTarget;
-						const fields = new FormData(form);
-						if (
-							await save({
-								action: "receipt",
-								payment: {
-									id: request,
-									kind,
-									payerId: payer,
-									propertyId: property || undefined,
-									fundId: fund,
-									invoiceIds: kind === "refund" ? [] : order,
-									amount: amount(fields, "amount"),
-									receivedOn: value(fields, "receivedOn"),
-									reference: value(fields, "reference"),
-									accountId: value(fields, "accountId") || undefined,
-								},
-							})
-						) {
-							form.reset();
-							setOrder([]);
-							setKind("");
-							setRequest(crypto.randomUUID());
-						}
-					}}
-				>
-					<h2 className="font-semibold">Record payment or correction</h2>
-					<div className={grid}>
-						<label>
-							Method
-							<select
-								className={input}
-								value={kind}
-								required
-								onChange={(event) => setKind(event.target.value)}
-							>
-								<option value="">Choose method</option>
-								{Object.entries(receiptKinds)
-									.filter(([id]) =>
-										["check", "cash", "external", "apply"].includes(id)
-											? books.access.post
-											: books.access.correct,
-									)
-									.map(([id, label]) => (
-										<option key={id} value={id}>
-											{label}
-										</option>
-									))}
-							</select>
-						</label>
-						<label>
-							Payer
-							<select
-								className={input}
-								value={payer}
-								required
-								onChange={(event) => setPayer(event.target.value)}
-							>
-								<option value="">Choose person or entity</option>
-								{books.people.map((row) => (
-									<option key={row.id} value={row.id}>
-										{row.name}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Property
-							<select
-								className={input}
-								value={property}
-								onChange={(event) => {
-									setProperty(event.target.value);
-									setOrder([]);
-								}}
-							>
-								<option value="">External · no property</option>
-								{books.homes.map((row) => (
-									<option key={row.propertyId} value={row.propertyId}>
-										{row.property}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Fund
-							<select
-								className={input}
-								value={fund}
-								required
-								onChange={(event) => {
-									setFund(event.target.value);
-									setOrder([]);
-								}}
-							>
-								<option value="">Choose fund</option>
-								{books.funds
-									.filter((row) => row.active)
-									.map((row) => (
+				<details>
+					<summary className="cursor-pointer font-semibold">
+						Record payment or correction
+					</summary>
+					<form
+						className="space-y-3 pt-3"
+						onSubmit={async (event) => {
+							event.preventDefault();
+							const form = event.currentTarget;
+							const fields = new FormData(form);
+							if (
+								await save({
+									action: "receipt",
+									payment: {
+										id: request,
+										kind,
+										payerId: payer,
+										propertyId: property || undefined,
+										fundId: fund,
+										invoiceIds: kind === "refund" ? [] : order,
+										amount: amount(fields, "amount"),
+										receivedOn: value(fields, "receivedOn"),
+										reference: value(fields, "reference"),
+										accountId: value(fields, "accountId") || undefined,
+									},
+								})
+							) {
+								form.reset();
+								setOrder([]);
+								setKind("");
+								setRequest(crypto.randomUUID());
+							}
+						}}
+					>
+						<div className={grid}>
+							<label>
+								Method
+								<select
+									className={input}
+									value={kind}
+									required
+									onChange={(event) => setKind(event.target.value)}
+								>
+									<option value="">Choose method</option>
+									{Object.entries(receiptKinds)
+										.filter(([id]) =>
+											["check", "cash", "external", "apply"].includes(id)
+												? books.access.post
+												: books.access.correct,
+										)
+										.map(([id, label]) => (
+											<option key={id} value={id}>
+												{label}
+											</option>
+										))}
+								</select>
+							</label>
+							<label>
+								Payer
+								<select
+									className={input}
+									value={payer}
+									required
+									onChange={(event) => setPayer(event.target.value)}
+								>
+									<option value="">Choose person or entity</option>
+									{books.people.map((row) => (
 										<option key={row.id} value={row.id}>
-											{row.code} · {row.name}
+											{row.name}
 										</option>
 									))}
-							</select>
-						</label>
-						<label>
-							Amount (USD)
-							<input
-								className={input}
-								inputMode="decimal"
-								name="amount"
-								required
-							/>
-						</label>
-						<label>
-							Received or effective date
-							<input
-								type="date"
-								className={input}
-								name="receivedOn"
-								required
-								max={books.access.today}
-							/>
-						</label>
-						<label>
-							Check number, reference or correction reason
-							<input
-								className={input}
-								name="reference"
-								required
-								maxLength={160}
-							/>
-						</label>
-						{["writeoff", "credit", "adjustment", "refund"].includes(kind) && (
-							<Account
-								books={books}
-								kind={kind === "refund" ? "bank" : "offset"}
-							/>
+								</select>
+							</label>
+							<label>
+								Property
+								<select
+									className={input}
+									value={property}
+									onChange={(event) => {
+										setProperty(event.target.value);
+										setOrder([]);
+									}}
+								>
+									<option value="">External · no property</option>
+									{books.homes.map((row) => (
+										<option key={row.propertyId} value={row.propertyId}>
+											{row.property}
+										</option>
+									))}
+								</select>
+							</label>
+							<label>
+								Fund
+								<select
+									className={input}
+									value={fund}
+									required
+									onChange={(event) => {
+										setFund(event.target.value);
+										setOrder([]);
+									}}
+								>
+									<option value="">Choose fund</option>
+									{books.funds
+										.filter((row) => row.active)
+										.map((row) => (
+											<option key={row.id} value={row.id}>
+												{row.code} · {row.name}
+											</option>
+										))}
+								</select>
+							</label>
+							<label>
+								Amount (USD)
+								<input
+									className={input}
+									inputMode="decimal"
+									name="amount"
+									required
+								/>
+							</label>
+							<label>
+								Received or effective date
+								<input
+									type="date"
+									className={input}
+									name="receivedOn"
+									required
+									max={books.access.today}
+								/>
+							</label>
+							<label>
+								Check number, reference or correction reason
+								<input
+									className={input}
+									name="reference"
+									required
+									maxLength={160}
+								/>
+							</label>
+							{["writeoff", "credit", "adjustment", "refund"].includes(
+								kind,
+							) && (
+								<Account
+									books={books}
+									kind={kind === "refund" ? "bank" : "offset"}
+								/>
+							)}
+						</div>
+						{fund && payer && <p>Available credit · {formatAmount(credits)}</p>}
+						{kind !== "refund" && (
+							<fieldset className="space-y-2">
+								<legend>
+									Allocate to invoices ·{" "}
+									{books.settings?.settings.order === "oldest"
+										? "Earliest due first"
+										: "Selection order"}
+								</legend>
+								{matching.map((row) => (
+									<label key={row.id} className="flex items-center gap-2">
+										<input
+											type="checkbox"
+											checked={order.includes(row.id)}
+											onChange={(event) =>
+												setOrder(
+													event.target.checked
+														? [...order, row.id]
+														: order.filter((id) => id !== row.id),
+												)
+											}
+										/>
+										{order.includes(row.id) && `${order.indexOf(row.id) + 1}. `}
+										{row.displayNumber} · {row.snapshot.recipient.name} ·{" "}
+										{formatAmount(row.remaining)}
+									</label>
+								))}
+								<p>
+									Selected ·{" "}
+									{formatAmount(
+										total(
+											matching
+												.filter((row) => order.includes(row.id))
+												.map((row) => row.remaining),
+										),
+									)}
+								</p>
+								<p>
+									Unallocated receipts become credit for this payer, property
+									and fund.
+								</p>
+							</fieldset>
 						)}
-					</div>
-					{fund && payer && <p>Available credit · {formatAmount(credits)}</p>}
-					{kind !== "refund" && (
-						<fieldset className="space-y-2">
-							<legend>
-								Allocate to invoices ·{" "}
-								{books.settings?.settings.order === "oldest"
-									? "Earliest due first"
-									: "Selection order"}
-							</legend>
-							{matching.map((row) => (
-								<label key={row.id} className="flex items-center gap-2">
-									<input
-										type="checkbox"
-										checked={order.includes(row.id)}
-										onChange={(event) =>
-											setOrder(
-												event.target.checked
-													? [...order, row.id]
-													: order.filter((id) => id !== row.id),
-											)
-										}
-									/>
-									{order.includes(row.id) && `${order.indexOf(row.id) + 1}. `}
-									{row.displayNumber} · {row.snapshot.recipient.name} ·{" "}
-									{formatAmount(row.remaining)}
-								</label>
-							))}
-							<p>
-								Selected ·{" "}
-								{formatAmount(
-									total(
-										matching
-											.filter((row) => order.includes(row.id))
-											.map((row) => row.remaining),
-									),
-								)}
-							</p>
-							<p>
-								Unallocated receipts become credit for this payer, property and
-								fund.
-							</p>
-						</fieldset>
-					)}
-					<button type="submit" className={primary}>
-						Record transaction
-					</button>
-				</form>
+						<button type="submit" className={primary}>
+							Record transaction
+						</button>
+					</form>
+				</details>
 			)}
 			<Imported books={books} save={save} />
 			<Listing
@@ -591,6 +597,30 @@ function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 	);
 }
 
+type Batch = Books["deposits"][number];
+const depositId = (batch: Batch) => batch.id;
+const depositColumns: Column<Batch>[] = [
+	{ title: "Date", value: (r) => r.depositedOn },
+	{ title: "Reference", value: (r) => r.reference, opens: true },
+	{
+		title: "Status",
+		value: (r) => (r.reversalId ? "Reversed" : "Deposited"),
+		wide: true,
+	},
+	{
+		title: "Fee",
+		value: (r) => r.fee,
+		show: (r) => (r.fee ? formatAmount(r.fee) : ""),
+		amount: true,
+		wide: true,
+	},
+	{
+		title: "Amount",
+		value: (r) => r.totalCents,
+		show: (r) => formatAmount(r.totalCents),
+		amount: true,
+	},
+];
 export function Deposits({ books, save }: Screen) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
 	const [chosen, setChosen] = useState<string[]>([]);
@@ -612,6 +642,30 @@ export function Deposits({ books, save }: Screen) {
 			<h2 className="font-semibold">
 				Undeposited · {formatAmount(total(waiting.map((r) => r.amount)))}
 			</h2>
+			<Listing
+				label="Undeposited payments"
+				rows={waiting}
+				columns={columns}
+				id={receiptId}
+				sort={{ by: "Date", down: true }}
+				empty="Nothing waits for a deposit."
+				pick={
+					books.access.post && waiting.length
+						? {
+								ids: chosen,
+								change: setChosen,
+								can: () => true,
+								name: (row) => `${row.payer.name} ${row.reference}`,
+							}
+						: undefined
+				}
+				detail={(row) => (
+					<p>
+						{row.receivedOn} · {row.payer.name} · {kindOf(row)} ·{" "}
+						{row.reference} · {formatAmount(row.amount)}
+					</p>
+				)}
+			/>
 			{books.access.post && waiting.length > 0 && (
 				<form
 					className={card}
@@ -642,23 +696,6 @@ export function Deposits({ books, save }: Screen) {
 						}
 					}}
 				>
-					{waiting.map((row) => (
-						<label key={row.id} className="flex items-center gap-2">
-							<input
-								type="checkbox"
-								checked={chosen.includes(row.id)}
-								onChange={(event) =>
-									setChosen(
-										event.target.checked
-											? [...chosen, row.id]
-											: chosen.filter((id) => id !== row.id),
-									)
-								}
-							/>
-							{row.receivedOn} · {row.payer.name} · {row.reference} ·{" "}
-							{formatAmount(row.amount)}
-						</label>
-					))}
 					<div className={grid}>
 						<label>
 							Deposit account
@@ -714,95 +751,107 @@ export function Deposits({ books, save }: Screen) {
 					</button>
 				</form>
 			)}
-			{books.deposits.map((batch) => {
-				const held = books.receipts.filter(
-					(r) =>
-						r.depositId === batch.id || batch.reversedReceipts?.includes(r.id),
-				);
-				const back = held.filter((r) => r.returnId);
-				const free = total(
-					held.filter((r) => !r.returnId).map((r) => r.amount),
-				);
-				return (
-					<article key={batch.id} className={card}>
-						<h2 className="font-semibold">
-							{batch.depositedOn} · {batch.reference} ·{" "}
-							{formatAmount(batch.totalCents)}
-							{batch.reversalId && " · Reversed"}
-						</h2>
-						{batch.fee > 0 && (
-							<p className="tabular-nums">
-								Processing fee {formatAmount(batch.fee)} · to the bank{" "}
-								{formatAmount(batch.totalCents - batch.fee)}
-							</p>
-						)}
-						{batch.reversalId && (
-							<p>
-								Reversed on {batch.reversedOn} by {batch.reversedBy} ·{" "}
-								{batch.reason}
-							</p>
-						)}
-						<p className="flex flex-wrap gap-3">
-							<a
-								className={link}
-								href={`/app/accounting?entry=${batch.entryId}`}
-							>
-								Journal entry
-							</a>
+			<h2 className="font-semibold">Deposits</h2>
+			<Listing
+				label="Deposits"
+				rows={books.deposits}
+				columns={depositColumns}
+				id={depositId}
+				sort={{ by: "Date", down: true }}
+				empty="No deposits yet."
+				detail={(batch) => {
+					const held = books.receipts.filter(
+						(r) =>
+							r.depositId === batch.id ||
+							batch.reversedReceipts?.includes(r.id),
+					);
+					const back = held.filter((r) => r.returnId);
+					const free = total(
+						held.filter((r) => !r.returnId).map((r) => r.amount),
+					);
+					return (
+						<article key={batch.id} className={card}>
+							<h2 className="font-semibold">
+								{batch.depositedOn} · {batch.reference} ·{" "}
+								{formatAmount(batch.totalCents)}
+								{batch.reversalId && " · Reversed"}
+							</h2>
+							{batch.fee > 0 && (
+								<p className="tabular-nums">
+									Processing fee {formatAmount(batch.fee)} · to the bank{" "}
+									{formatAmount(batch.totalCents - batch.fee)}
+								</p>
+							)}
 							{batch.reversalId && (
+								<p>
+									Reversed on {batch.reversedOn} by {batch.reversedBy} ·{" "}
+									{batch.reason}
+								</p>
+							)}
+							<p className="flex flex-wrap gap-3">
 								<a
 									className={link}
-									href={`/app/accounting?entry=${batch.reversalId}`}
+									href={`/app/accounting?entry=${batch.entryId}`}
 								>
-									Reversal
+									Journal entry
 								</a>
-							)}
-						</p>
-						{held.map((r) => (
-							<div key={r.id}>
-								<p>
-									{r.payer.name} · {r.reference} · {formatAmount(r.amount)}{" "}
-									{r.returnId && "· Returned"}
-								</p>
-								{books.access.correct && !batch.reversalId && !r.reversalId && (
-									<Returned books={books} row={r} save={save} />
+								{batch.reversalId && (
+									<a
+										className={link}
+										href={`/app/accounting?entry=${batch.reversalId}`}
+									>
+										Reversal
+									</a>
 								)}
-							</div>
-						))}
-						{books.access.export && (
-							<Pdf type="deposit" title="Print deposit batch" id={batch.id} />
-						)}
-						{books.access.correct && !batch.reversalId && (
-							<Undo
-								books={books}
-								action="undeposit"
-								id={batch.id}
-								save={async (input) => {
-									const saved = await save(input);
-									if (saved)
-										setChosen(
-											held.filter((r) => !r.reversalId).map((r) => r.id),
-										);
-									return saved;
-								}}
-								title="Reverse this deposit"
-								button={`Reverse deposit · ${formatAmount(batch.totalCents)}`}
-							>
-								Use this when the batch was recorded in error, for example with
-								a wrong check, date or bank. It takes{" "}
-								{formatAmount(batch.totalCents - batch.fee)} back out of the
-								bank register and returns {formatAmount(free)} in{" "}
-								{held.length - back.length}{" "}
-								{held.length - back.length === 1 ? "payment" : "payments"} to
-								undeposited, selected for a new batch. What owners owe does not
-								change.{" "}
-								{back.length > 0 &&
-									`The bank movement for ${back.length} returned ${back.length === 1 ? "payment" : "payments"} is reversed too. Those stay returned.`}
-							</Undo>
-						)}
-					</article>
-				);
-			})}
+							</p>
+							{held.map((r) => (
+								<div key={r.id}>
+									<p>
+										{r.payer.name} · {r.reference} · {formatAmount(r.amount)}{" "}
+										{r.returnId && "· Returned"}
+									</p>
+									{books.access.correct &&
+										!batch.reversalId &&
+										!r.reversalId && (
+											<Returned books={books} row={r} save={save} />
+										)}
+								</div>
+							))}
+							{books.access.export && (
+								<Pdf type="deposit" title="Print deposit batch" id={batch.id} />
+							)}
+							{books.access.correct && !batch.reversalId && (
+								<Undo
+									books={books}
+									action="undeposit"
+									id={batch.id}
+									save={async (input) => {
+										const saved = await save(input);
+										if (saved)
+											setChosen(
+												held.filter((r) => !r.reversalId).map((r) => r.id),
+											);
+										return saved;
+									}}
+									title="Reverse this deposit"
+									button={`Reverse deposit · ${formatAmount(batch.totalCents)}`}
+								>
+									Use this when the batch was recorded in error, for example
+									with a wrong check, date or bank. It takes{" "}
+									{formatAmount(batch.totalCents - batch.fee)} back out of the
+									bank register and returns {formatAmount(free)} in{" "}
+									{held.length - back.length}{" "}
+									{held.length - back.length === 1 ? "payment" : "payments"} to
+									undeposited, selected for a new batch. What owners owe does
+									not change.{" "}
+									{back.length > 0 &&
+										`The bank movement for ${back.length} returned ${back.length === 1 ? "payment" : "payments"} is reversed too. Those stay returned.`}
+								</Undo>
+							)}
+						</article>
+					);
+				}}
+			/>
 		</>
 	);
 }

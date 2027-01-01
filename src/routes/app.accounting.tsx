@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import {
+	createFileRoute,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
+import { type FormEvent, useEffect, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
+import { PageHeader, Section, useWaiting } from "#/components/section";
 import { FinanceView } from "#/features/accounting/finance-view";
 import { Journal } from "#/features/accounting/journal-view";
 import {
@@ -22,23 +28,30 @@ import { Reports } from "#/features/reports/view";
 
 export const Route = createFileRoute("/app/accounting")({
 	component: Accounting,
+	staticData: { section: true },
 	validateSearch: (
 		params: Record<string, unknown>,
 	): {
 		entry?: string;
 		register?: string;
-		section?: keyof typeof sections;
+		section?: Name;
+		show?: string;
 	} => ({
 		entry: typeof params.entry === "string" ? params.entry : undefined,
 		register: typeof params.register === "string" ? params.register : undefined,
-		// `review=1` is the address earlier links used.
+		// Earlier links named only the entry or the bank, or `review=1`.
 		section:
-			typeof params.section === "string" &&
-			Object.hasOwn(sections, params.section)
-				? (params.section as keyof typeof sections)
-				: params.review === 1
-					? ("review" as const)
-					: undefined,
+			names.find((name) => name === params.section) ??
+			(params.entry
+				? "journal"
+				: params.register
+					? "registers"
+					: params.review === 1
+						? "review"
+						: undefined),
+		// What is picked within a section: a report, a state of the bank lines.
+		show:
+			typeof params.show === "string" ? params.show.slice(0, 80) : undefined,
 	}),
 });
 
@@ -48,27 +61,27 @@ type Submit = (
 	operation: Record<string, unknown>,
 ) => void;
 type EditorProps = { setup: Setup; submit: Submit };
-const sections = {
-	review: "Treasurer review",
-	reconcile: "Reconcile",
-	reports: "Reports",
-	close: "Close and archive",
-	journal: "Journal",
-	registers: "Registers",
-	budgets: "Budgets",
-	statements: "Statements",
-	account: "Accounts",
-	fund: "Funds",
-	map: "Posting mappings",
-	period: "Fiscal periods",
-};
+const names = [
+	"review",
+	"reconcile",
+	"statements",
+	"journal",
+	"registers",
+	"budgets",
+	"reports",
+	"close",
+	"account",
+	"fund",
+	"map",
+	"period",
+] as const;
+type Name = (typeof names)[number];
 function Accounting() {
 	const { user, access } = Route.useRouteContext();
 	const search = Route.useSearch();
-	const [chosen, setSection] = useState<keyof typeof sections | undefined>(
-		search.entry ? "journal" : search.register ? "registers" : search.section,
-	);
-	const [entryId, setEntryId] = useState(search.entry ?? "");
+	const navigate = useNavigate();
+	const record = useLocation({ select: (at) => at.state.record });
+	const entryId = record ?? search.entry ?? "";
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
@@ -81,7 +94,20 @@ function Accounting() {
 	const setup = query.data;
 	// The books open on what needs attention. Before there are accounts, on
 	// setting them up.
-	const section = chosen ?? (setup?.accounts.length ? "review" : "account");
+	const section =
+		search.section ?? (!setup || setup.accounts.length ? "review" : "account");
+	const open = (section: Name, record?: string) =>
+		void navigate({
+			to: "/app/accounting",
+			search: { section },
+			state: { record },
+		});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: what was said belongs to the section that was open
+	useEffect(() => {
+		setMessage("");
+		setError("");
+	}, [section]);
+	const waiting = useWaiting();
 	const submit: Submit = async (event, operation) => {
 		event.preventDefault();
 		setError("");
@@ -114,96 +140,86 @@ function Accounting() {
 		}
 	};
 	return (
-		<section className="space-y-4">
-			<h1 className="text-3xl font-semibold tracking-tight">Accounting</h1>
-			{query.isPending ? (
-				<p role="status">Loading accounts…</p>
-			) : query.isError || !setup ? (
-				<p role="alert">
-					{query.error?.message ?? "The accounts did not load. Try again."}
-				</p>
-			) : (
-				<fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
-					<div className="flex flex-wrap gap-2">
-						{(Object.keys(sections) as (keyof typeof sections)[]).map((key) => (
-							<button
-								type="button"
-								className={section === key ? primary : button}
-								aria-pressed={section === key}
-								key={key}
-								onClick={() => {
-									setEntryId("");
-									setSection(key);
-									setMessage("");
-									setError("");
-								}}
-							>
-								{sections[key]}
-							</button>
-						))}
-					</div>
-					{section !== "journal" && !setup.settings.editable && (
-						<p>Read only</p>
-					)}
-					{(section === "review" ||
-						section === "reports" ||
-						section === "reconcile" ||
-						section === "close") && (
-						<Reports
-							key={section}
-							setup={setup}
-							scope={user.id + "/" + access.officeId}
-							tab={section}
-							journal={(id) => {
-								setEntryId(id);
-								setSection("journal");
-							}}
-							navigate={(tab) => {
-								setEntryId("");
-								setSection(tab);
-							}}
-						/>
-					)}
-					{section === "journal" && (
-						<Journal setup={setup} userId={user.id} entryId={entryId} />
-					)}
-					{(section === "registers" ||
-						section === "budgets" ||
-						section === "statements") && (
-						<FinanceView
-							initialBank={search.register}
-							setup={setup}
-							userId={user.id}
-							tab={section}
-							openJournal={(id) => {
-								setEntryId(id);
-								setSection("journal");
-							}}
-						/>
-					)}
-					<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
-						{error && (
-							<p role="alert" className="border-l-4 border-destructive p-2">
-								{error}
-							</p>
+		<Section
+			at={section}
+			counts={{ statements: waiting }}
+			countLabel="bank lines to match"
+		>
+			<div className="space-y-4">
+				<PageHeader
+					detail={
+						setup &&
+						section !== "journal" &&
+						!setup.settings.editable &&
+						"Read only"
+					}
+				/>
+				{query.isPending ? (
+					<p role="status">Loading accounts…</p>
+				) : query.isError || !setup ? (
+					<p role="alert">
+						{query.error?.message ?? "The accounts did not load. Try again."}
+					</p>
+				) : (
+					<fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
+						{(section === "review" ||
+							section === "reports" ||
+							section === "reconcile" ||
+							section === "close") && (
+							<Reports
+								key={section}
+								setup={setup}
+								scope={user.id + "/" + access.officeId}
+								tab={section}
+								show={search.show}
+								journal={(id) => open("journal", id)}
+								navigate={open}
+							/>
 						)}
-						<p role="status" className="empty:hidden p-2">
-							{busy ? "Saving…" : message}
-						</p>
-					</div>
-					{(section === "account" || section === "fund") && (
-						<Chart
-							key={section}
-							entity={section}
-							setup={setup}
-							submit={submit}
-						/>
-					)}
-					{section === "map" && <Mappings setup={setup} submit={submit} />}
-					{section === "period" && <Periods setup={setup} submit={submit} />}
-				</fieldset>
-			)}
-		</section>
+						{section === "journal" && (
+							<Journal
+								key={entryId}
+								setup={setup}
+								userId={user.id}
+								entryId={entryId}
+							/>
+						)}
+						{(section === "registers" ||
+							section === "budgets" ||
+							section === "statements") && (
+							<FinanceView
+								initialBank={search.register}
+								setup={setup}
+								userId={user.id}
+								tab={section}
+								show={search.show}
+								openJournal={(id) => open("journal", id)}
+							/>
+						)}
+						<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
+							{error && (
+								<p role="alert" className="border-l-4 border-destructive p-2">
+									{error}
+								</p>
+							)}
+							<p role="status" className="empty:hidden p-2">
+								{busy ? "Saving…" : message}
+							</p>
+						</div>
+						{(section === "account" || section === "fund") && (
+							<Chart
+								key={section}
+								entity={section}
+								setup={setup}
+								submit={submit}
+							/>
+						)}
+						{section === "map" && <Mappings setup={setup} submit={submit} />}
+						{section === "period" && <Periods setup={setup} submit={submit} />}
+					</fieldset>
+				)}
+			</div>
+		</Section>
 	);
 }
 
@@ -234,14 +250,30 @@ function Labels({ row }: { row?: { code: string; name: string } }) {
 	);
 }
 
+type Ledger = (Setup["accounts"] | Setup["funds"])[number];
+const ledgerId = (row: Ledger) => row.id;
+const plural = { account: "accounts", fund: "funds" };
+const ledgerColumns = (kinds: Record<string, string>): Column<Ledger>[] => [
+	{ title: "Code", value: (r) => r.code },
+	{ title: "Name", value: (r) => r.name, opens: true },
+	{ title: "Type", value: (r) => kinds[r.kind], wide: true },
+	{
+		title: "State",
+		value: (r) => (r.active ? "Active" : "Retired"),
+		wide: true,
+	},
+];
+const chart = {
+	account: ledgerColumns(accountKinds),
+	fund: ledgerColumns(fundKinds),
+};
 function Chart({
 	entity,
 	setup,
 	submit,
 }: EditorProps & { entity: "account" | "fund" }) {
 	const [filter, setFilter] = useState("");
-	const [edit, setEdit] = useState<string>();
-	const rows = entity === "account" ? setup.accounts : setup.funds;
+	const rows: Ledger[] = entity === "account" ? setup.accounts : setup.funds;
 	const kinds: Record<string, string> =
 		entity === "account" ? accountKinds : fundKinds;
 	const matches = rows.filter((row) =>
@@ -277,7 +309,7 @@ function Chart({
 			)}
 			{rows.length > 0 && (
 				<label className="block max-w-sm">
-					Filter {sections[entity].toLowerCase()}
+					Filter {plural[entity]}
 					<input
 						type="search"
 						className={input}
@@ -286,75 +318,49 @@ function Chart({
 					/>
 				</label>
 			)}
-			{matches.length === 0 ? (
-				<p>
-					No {filter ? "matching " : ""}
-					{sections[entity].toLowerCase()}.
-				</p>
-			) : (
-				<ul className={list}>
-					{matches.map((row) => (
-						<li className="flex flex-wrap items-center gap-3 p-3" key={row.id}>
-							{setup.settings.editable && edit === row.id ? (
-								<form
-									className="flex w-full flex-wrap items-end gap-3"
-									key={row.revision}
-									onSubmit={(event) =>
-										submit(event, {
-											operation: "edit",
-											entity,
-											id: row.id,
-											revision: row.revision,
-											active: new FormData(event.currentTarget).has("active"),
-										})
-									}
-								>
-									<Labels row={row} />
-									<label className="flex items-center gap-2 py-2">
-										<input
-											type="checkbox"
-											name="active"
-											defaultChecked={row.active}
-										/>{" "}
-										Active
-									</label>
-									<button type="submit" className={primary}>
-										Save
-									</button>
-									<button
-										type="button"
-										className={button}
-										onClick={() => setEdit(undefined)}
-									>
-										Done
-									</button>
-								</form>
-							) : (
-								<>
-									<div className="min-w-0 flex-1 break-words">
-										<strong className="tabular-nums">{row.code}</strong> ·{" "}
-										{row.name}
-										<div className="text-muted-foreground">
-											{kinds[row.kind]}
-											{!row.active && " · Retired"}
-										</div>
-									</div>
-									{setup.settings.editable && (
-										<button
-											type="button"
-											className={button}
-											aria-label={`Edit ${row.code}`}
-											onClick={() => setEdit(row.id)}
-										>
-											Edit
-										</button>
-									)}
-								</>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
+			<Listing
+				label={plural[entity]}
+				rows={matches}
+				columns={chart[entity]}
+				id={ledgerId}
+				empty={`No ${filter ? "matching " : ""}${plural[entity]}.`}
+				detail={(row) =>
+					setup.settings.editable ? (
+						<form
+							className="flex flex-wrap items-end gap-3"
+							key={row.id + row.revision}
+							onSubmit={(event) =>
+								submit(event, {
+									operation: "edit",
+									entity,
+									id: row.id,
+									revision: row.revision,
+									active: new FormData(event.currentTarget).has("active"),
+								})
+							}
+						>
+							<Labels row={row} />
+							<label className="flex items-center gap-2 py-2">
+								<input
+									type="checkbox"
+									name="active"
+									defaultChecked={row.active}
+								/>{" "}
+								Active
+							</label>
+							<span className="py-2">{kinds[row.kind]}</span>
+							<button type="submit" className={primary}>
+								Save
+							</button>
+						</form>
+					) : (
+						<p>
+							{row.code} · {row.name} · {kinds[row.kind]}
+							{!row.active && " · Retired"}
+						</p>
+					)
+				}
+			/>
 		</>
 	);
 }

@@ -30,13 +30,7 @@ const dueOn = (row: Invoice) =>
 	row.installments.at(-1)?.dueOn ??
 	"";
 
-export function Invoices({ books, save, deliver }: Screen) {
-	// An invoice named in the address opens, with the others around it.
-	const [linked] = useState(() =>
-		typeof window === "undefined"
-			? ""
-			: (new URLSearchParams(window.location.search).get("invoice") ?? ""),
-	);
+export function Invoices({ books, save, deliver, linked = "" }: Screen) {
 	const [filter, setFilter] = useState("");
 	const found = finder(filter);
 	const [voided, setVoided] = useState(() =>
@@ -680,6 +674,29 @@ export function Policies({ books, save }: Screen) {
 	);
 }
 
+type Run = Screen["books"]["runs"][number];
+const runId = (row: Run) => row.id;
+const runColumns: Column<Run>[] = [
+	{ title: "Year", value: (r) => r.settings.year },
+	{ title: "Run", value: (r) => r.settings.description, opens: true },
+	{
+		title: "State",
+		value: (r) => (r.issuedAt ? "Issued" : "Saved preview"),
+		wide: true,
+	},
+	{
+		title: "Homes",
+		value: (r) => r.preview.count,
+		amount: true,
+		wide: true,
+	},
+	{
+		title: "Total",
+		value: (r) => r.preview.total,
+		show: (r) => formatAmount(r.preview.total),
+		amount: true,
+	},
+];
 export function Runs({ books, save }: Screen) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
 	const [seed, setSeed] = useState("");
@@ -708,352 +725,366 @@ export function Runs({ books, save }: Screen) {
 	const skipped = open.filter((row) => skip.includes(row.propertyId)).length;
 	return (
 		<>
-			<form
-				className={card}
-				key={seed}
-				onSubmit={async (event) => {
-					event.preventDefault();
-					const fields = new FormData(event.currentTarget);
-					if (
-						await save({
-							action: "run",
-							id: request,
-							run: {
-								kind: value(fields, "kind"),
-								year: Number(value(fields, "year")),
-								description: value(fields, "description"),
-								expected: Number(value(fields, "expected")),
-								amount: amount(fields, "amount"),
-								issueDate: value(fields, "issue"),
-								dueDates: dates(fields),
-								accountId: value(fields, "accountId"),
-								fundId: value(fields, "fundId"),
-								delivery: value(fields, "delivery"),
-								reminders: value(fields, "reminders"),
-								exclusions: Object.fromEntries(
-									skip
-										.filter((id) => !billed.has(id))
-										.map((id) => [id, value(fields, id)]),
-								),
-							},
-						})
-					)
-						setRequest(crypto.randomUUID());
-				}}
-			>
-				<h2 className="font-semibold">Assessment wizard</h2>
-				<div className={grid}>
-					<label>
-						Run type
-						<select
-							name="kind"
-							className={input}
-							required
-							defaultValue={previous?.kind ?? ""}
-							onChange={(event) =>
-								setTarget({ ...target, kind: event.target.value })
-							}
-						>
-							<option value="">Choose type</option>
-							<option value="annual">Annual</option>
-							<option value="special">Special</option>
-						</select>
-					</label>
-					<label>
-						Assessment year
-						<input
-							className={input}
-							name="year"
-							required
-							type="number"
-							min="1000"
-							max="9999"
-							defaultValue={previous?.year}
-							onChange={(event) =>
-								setTarget({ ...target, year: event.target.value })
-							}
-						/>
-					</label>
-					<label>
-						Description
-						<input
-							className={input}
-							name="description"
-							required
-							maxLength={160}
-							defaultValue={previous?.description}
-						/>
-					</label>
-					<label>
-						Amount per property (USD)
-						<input
-							className={input}
-							inputMode="decimal"
-							name="amount"
-							required
-							defaultValue={
-								previous
-									? localMoney(previous.amount)
-									: books.access.defaultAmount
-										? localMoney(books.access.defaultAmount)
-										: ""
-							}
-						/>
-					</label>
-					<label>
-						Issue date
-						<input
-							type="date"
-							className={input}
-							name="issue"
-							required
-							defaultValue={previous?.issueDate ?? books.access.issue ?? ""}
-						/>
-					</label>
-					<label>
-						Due dates (YYYY-MM-DD, comma separated)
-						<input
-							className={input}
-							name="due"
-							required
-							defaultValue={
-								previous?.dueDates.join(", ") ?? books.access.due ?? ""
-							}
-						/>
-					</label>
-					<Fund books={books} defaultValue={previous?.fundId} />
-					<Account books={books} defaultValue={previous?.accountId} />
-					<label>
-						Delivery
-						<select
-							required
-							name="delivery"
-							className={input}
-							defaultValue={previous?.delivery ?? ""}
-						>
-							<option value="">Choose delivery</option>
-							<option value="preference">Contact preference</option>
-							<option value="email">Email</option>
-							<option value="postal">Postal</option>
-						</select>
-					</label>
-					<label>
-						Reminder policy
-						<select
-							name="reminders"
-							className={input}
-							required
-							defaultValue={previous?.reminders ?? ""}
-						>
-							<option value="">Choose reminders</option>
-							{Object.entries(reminderChoices).map(([id, label]) => (
-								<option key={id} value={id}>
-									{label}
-								</option>
+			<details open={!!seed} key={`wizard ${seed}`}>
+				<summary className="cursor-pointer font-semibold">
+					Assessment wizard
+				</summary>
+				<form
+					className="space-y-3 pt-3"
+					key={seed}
+					onSubmit={async (event) => {
+						event.preventDefault();
+						const fields = new FormData(event.currentTarget);
+						if (
+							await save({
+								action: "run",
+								id: request,
+								run: {
+									kind: value(fields, "kind"),
+									year: Number(value(fields, "year")),
+									description: value(fields, "description"),
+									expected: Number(value(fields, "expected")),
+									amount: amount(fields, "amount"),
+									issueDate: value(fields, "issue"),
+									dueDates: dates(fields),
+									accountId: value(fields, "accountId"),
+									fundId: value(fields, "fundId"),
+									delivery: value(fields, "delivery"),
+									reminders: value(fields, "reminders"),
+									exclusions: Object.fromEntries(
+										skip
+											.filter((id) => !billed.has(id))
+											.map((id) => [id, value(fields, id)]),
+									),
+								},
+							})
+						)
+							setRequest(crypto.randomUUID());
+					}}
+				>
+					<div className={grid}>
+						<label>
+							Run type
+							<select
+								name="kind"
+								className={input}
+								required
+								defaultValue={previous?.kind ?? ""}
+								onChange={(event) =>
+									setTarget({ ...target, kind: event.target.value })
+								}
+							>
+								<option value="">Choose type</option>
+								<option value="annual">Annual</option>
+								<option value="special">Special</option>
+							</select>
+						</label>
+						<label>
+							Assessment year
+							<input
+								className={input}
+								name="year"
+								required
+								type="number"
+								min="1000"
+								max="9999"
+								defaultValue={previous?.year}
+								onChange={(event) =>
+									setTarget({ ...target, year: event.target.value })
+								}
+							/>
+						</label>
+						<label>
+							Description
+							<input
+								className={input}
+								name="description"
+								required
+								maxLength={160}
+								defaultValue={previous?.description}
+							/>
+						</label>
+						<label>
+							Amount per property (USD)
+							<input
+								className={input}
+								inputMode="decimal"
+								name="amount"
+								required
+								defaultValue={
+									previous
+										? localMoney(previous.amount)
+										: books.access.defaultAmount
+											? localMoney(books.access.defaultAmount)
+											: ""
+								}
+							/>
+						</label>
+						<label>
+							Issue date
+							<input
+								type="date"
+								className={input}
+								name="issue"
+								required
+								defaultValue={previous?.issueDate ?? books.access.issue ?? ""}
+							/>
+						</label>
+						<label>
+							Due dates (YYYY-MM-DD, comma separated)
+							<input
+								className={input}
+								name="due"
+								required
+								defaultValue={
+									previous?.dueDates.join(", ") ?? books.access.due ?? ""
+								}
+							/>
+						</label>
+						<Fund books={books} defaultValue={previous?.fundId} />
+						<Account books={books} defaultValue={previous?.accountId} />
+						<label>
+							Delivery
+							<select
+								required
+								name="delivery"
+								className={input}
+								defaultValue={previous?.delivery ?? ""}
+							>
+								<option value="">Choose delivery</option>
+								<option value="preference">Contact preference</option>
+								<option value="email">Email</option>
+								<option value="postal">Postal</option>
+							</select>
+						</label>
+						<label>
+							Reminder policy
+							<select
+								name="reminders"
+								className={input}
+								required
+								defaultValue={previous?.reminders ?? ""}
+							>
+								<option value="">Choose reminders</option>
+								{Object.entries(reminderChoices).map(([id, label]) => (
+									<option key={id} value={id}>
+										{label}
+									</option>
+								))}
+							</select>
+						</label>
+						<label>
+							Expected active properties
+							<input
+								type="number"
+								min="1"
+								className={input}
+								name="expected"
+								required
+								defaultValue={previous?.expected}
+							/>
+						</label>
+					</div>
+					<details>
+						<summary className="cursor-pointer">
+							Active properties · {books.homes.length} ·{" "}
+							{!!billed.size &&
+								`${books.homes.length - open.length} already billed · `}
+							{open.length - skipped} to bill · {skipped} skipped
+						</summary>
+						{books.homes
+							.filter((row) => billed.has(row.propertyId))
+							.map((row) => (
+								<p className="border-t py-2" key={row.propertyId}>
+									{row.property} · Already billed · {billed.get(row.propertyId)}
+								</p>
 							))}
-						</select>
-					</label>
-					<label>
-						Expected active properties
-						<input
-							type="number"
-							min="1"
-							className={input}
-							name="expected"
-							required
-							defaultValue={previous?.expected}
-						/>
-					</label>
-				</div>
-				<details>
-					<summary className="cursor-pointer">
-						Active properties · {books.homes.length} ·{" "}
-						{!!billed.size &&
-							`${books.homes.length - open.length} already billed · `}
-						{open.length - skipped} to bill · {skipped} skipped
-					</summary>
-					{books.homes
-						.filter((row) => billed.has(row.propertyId))
-						.map((row) => (
-							<p className="border-t py-2" key={row.propertyId}>
-								{row.property} · Already billed · {billed.get(row.propertyId)}
-							</p>
-						))}
-					{open.map((row) => (
-						<div className="border-t py-2" key={row.propertyId}>
-							<label className="flex gap-2">
-								<input
-									type="checkbox"
-									checked={!skip.includes(row.propertyId)}
-									onChange={(event) =>
-										setSkip(
-											event.target.checked
-												? skip.filter((id) => id !== row.propertyId)
-												: [...skip, row.propertyId],
-										)
-									}
-								/>
-								{row.property} ·{" "}
-								{row.recipient?.name ?? "Missing primary recipient"}
-								{previous?.exclusions[row.propertyId] &&
-									!skip.includes(row.propertyId) &&
-									` · Skipped before · ${previous.exclusions[row.propertyId]}`}
-							</label>
-							{skip.includes(row.propertyId) && (
-								<label>
-									Skip reason
+						{open.map((row) => (
+							<div className="border-t py-2" key={row.propertyId}>
+								<label className="flex gap-2">
 									<input
-										name={row.propertyId}
-										required
-										className={input}
-										maxLength={160}
-										defaultValue={previous?.exclusions[row.propertyId]}
+										type="checkbox"
+										checked={!skip.includes(row.propertyId)}
+										onChange={(event) =>
+											setSkip(
+												event.target.checked
+													? skip.filter((id) => id !== row.propertyId)
+													: [...skip, row.propertyId],
+											)
+										}
 									/>
+									{row.property} ·{" "}
+									{row.recipient?.name ?? "Missing primary recipient"}
+									{previous?.exclusions[row.propertyId] &&
+										!skip.includes(row.propertyId) &&
+										` · Skipped before · ${previous.exclusions[row.propertyId]}`}
 								</label>
-							)}
-						</div>
-					))}
-				</details>
-				<button type="submit" className={primary}>
-					Save and preview
-				</button>
-			</form>
-			{books.runs.map((row) => {
-				const { preview, settings } = row;
-				const blocked = preview.rows.some((r) => !r.skip && r.issue);
-				const already = preview.rows.filter((r) => r.billed).length;
-				const covered = billedFor(settings.year);
-				const newest = books.runs.find(
-					(r) =>
-						r.issuedAt &&
-						r.settings.kind === "annual" &&
-						r.settings.year === settings.year,
-				);
-				const missed =
-					newest === row
-						? books.homes.filter((h) => !covered.has(h.propertyId)).length
-						: 0;
-				return (
-					<article key={row.id} className={card}>
-						<h2 className="font-semibold">
-							{settings.year} · {settings.description} ·{" "}
-							{row.issuedAt ? "Issued" : "Saved preview"}
-						</h2>
-						<p>
-							{preview.count} included ·{" "}
-							{!!already && `${already} already billed · `}
-							{preview.rows.length - preview.count - already} skipped or
-							unresolved · {formatAmount(preview.total)}
-						</p>
-						<p>
-							Expected {settings.expected} · Active {preview.rows.length} ·
-							Difference {preview.rows.length - settings.expected}
-						</p>
-						<details>
-							<summary className="cursor-pointer">
-								Sample invoice · {formatAmount(settings.amount)}
-							</summary>
-							<p>
-								{preview.rows.find((r) => !r.skip && !r.issue)?.recipient?.name}{" "}
-								· {settings.description}
-							</p>
-							{preview.installments.map((part) => (
-								<p key={part.dueOn}>
-									{part.dueOn} · {formatAmount(part.cents)}
-								</p>
-							))}
-							<p>
-								{settings.delivery} ·{" "}
-								{reminderChoices[settings.reminders] ?? settings.reminders}
-							</p>
-						</details>
-						<details>
-							<summary className="cursor-pointer">
-								Review recipients and exceptions
-							</summary>
-							{preview.rows.map((r) => (
-								<p key={r.propertyId}>
-									{r.property} ·{" "}
-									{r.billed
-										? `Already billed · ${r.billed}`
-										: r.skip
-											? `Skipped · ${r.skip}`
-											: (r.issue ?? `${r.recipient?.name} · ${r.delivery}`)}
-								</p>
-							))}
-						</details>
-						{row.issuedAt ? (
-							<>
-								<DeliveryProgress books={books} runId={row.id} />
-								<SendInvoices
-									books={books}
-									save={save}
-									runId={row.id}
-									rows={books.undelivered.filter((r) => r.runId === row.id)}
-								/>
-								<div className="flex flex-wrap items-center gap-3">
-									{books.access.export && (
-										<Pdf type="pack" id={row.id} title="Print mailing pack" />
-									)}
-									{!!missed && (
-										<button
-											type="button"
-											className={button}
-											onClick={() => seedFrom(row, [])}
-										>
-											Bill {missed} missed{" "}
-											{missed === 1 ? "property" : "properties"}
-										</button>
-									)}
-								</div>
-							</>
-						) : (
-							<>
-								<button
-									className={button}
-									type="button"
-									onClick={() =>
-										seedFrom(row, Object.keys(settings.exclusions))
-									}
-								>
-									Revise in new preview
-								</button>
-								{blocked ? (
-									<p>Resolve or skip missing recipients.</p>
-								) : (
-									<form
-										className="space-y-2"
-										onSubmit={(event) => {
-											event.preventDefault();
-											void save({
-												action: "issueRun",
-												id: row.id,
-												fingerprint: preview.fingerprint,
-											});
-										}}
-									>
-										<label className="flex items-center gap-2">
-											<input type="checkbox" required /> I reviewed the roster,
-											exceptions and total.
-										</label>
-										<button
-											className={primary}
-											type="submit"
-											disabled={!preview.count}
-										>
-											Issue {preview.count} invoices
-										</button>
-										<p>
-											Issuing posts receivables. Delivery and collection are
-											separate.
-										</p>
-									</form>
+								{skip.includes(row.propertyId) && (
+									<label>
+										Skip reason
+										<input
+											name={row.propertyId}
+											required
+											className={input}
+											maxLength={160}
+											defaultValue={previous?.exclusions[row.propertyId]}
+										/>
+									</label>
 								)}
-							</>
-						)}
-					</article>
-				);
-			})}
+							</div>
+						))}
+					</details>
+					<button type="submit" className={primary}>
+						Save and preview
+					</button>
+				</form>
+			</details>
+			<Listing
+				label="Assessment runs"
+				rows={books.runs}
+				columns={runColumns}
+				id={runId}
+				empty="No assessment runs yet."
+				detail={(row) => {
+					const { preview, settings } = row;
+					const blocked = preview.rows.some((r) => !r.skip && r.issue);
+					const already = preview.rows.filter((r) => r.billed).length;
+					const covered = billedFor(settings.year);
+					const newest = books.runs.find(
+						(r) =>
+							r.issuedAt &&
+							r.settings.kind === "annual" &&
+							r.settings.year === settings.year,
+					);
+					const missed =
+						newest === row
+							? books.homes.filter((h) => !covered.has(h.propertyId)).length
+							: 0;
+					return (
+						<article key={row.id} className={card}>
+							<h2 className="font-semibold">
+								{settings.year} · {settings.description} ·{" "}
+								{row.issuedAt ? "Issued" : "Saved preview"}
+							</h2>
+							<p>
+								{preview.count} included ·{" "}
+								{!!already && `${already} already billed · `}
+								{preview.rows.length - preview.count - already} skipped or
+								unresolved · {formatAmount(preview.total)}
+							</p>
+							<p>
+								Expected {settings.expected} · Active {preview.rows.length} ·
+								Difference {preview.rows.length - settings.expected}
+							</p>
+							<details>
+								<summary className="cursor-pointer">
+									Sample invoice · {formatAmount(settings.amount)}
+								</summary>
+								<p>
+									{
+										preview.rows.find((r) => !r.skip && !r.issue)?.recipient
+											?.name
+									}{" "}
+									· {settings.description}
+								</p>
+								{preview.installments.map((part) => (
+									<p key={part.dueOn}>
+										{part.dueOn} · {formatAmount(part.cents)}
+									</p>
+								))}
+								<p>
+									{settings.delivery} ·{" "}
+									{reminderChoices[settings.reminders] ?? settings.reminders}
+								</p>
+							</details>
+							<details>
+								<summary className="cursor-pointer">
+									Review recipients and exceptions
+								</summary>
+								{preview.rows.map((r) => (
+									<p key={r.propertyId}>
+										{r.property} ·{" "}
+										{r.billed
+											? `Already billed · ${r.billed}`
+											: r.skip
+												? `Skipped · ${r.skip}`
+												: (r.issue ?? `${r.recipient?.name} · ${r.delivery}`)}
+									</p>
+								))}
+							</details>
+							{row.issuedAt ? (
+								<>
+									<DeliveryProgress books={books} runId={row.id} />
+									<SendInvoices
+										books={books}
+										save={save}
+										runId={row.id}
+										rows={books.undelivered.filter((r) => r.runId === row.id)}
+									/>
+									<div className="flex flex-wrap items-center gap-3">
+										{books.access.export && (
+											<Pdf type="pack" id={row.id} title="Print mailing pack" />
+										)}
+										{!!missed && (
+											<button
+												type="button"
+												className={button}
+												onClick={() => seedFrom(row, [])}
+											>
+												Bill {missed} missed{" "}
+												{missed === 1 ? "property" : "properties"}
+											</button>
+										)}
+									</div>
+								</>
+							) : (
+								<>
+									<button
+										className={button}
+										type="button"
+										onClick={() =>
+											seedFrom(row, Object.keys(settings.exclusions))
+										}
+									>
+										Revise in new preview
+									</button>
+									{blocked ? (
+										<p>Resolve or skip missing recipients.</p>
+									) : (
+										<form
+											className="space-y-2"
+											onSubmit={(event) => {
+												event.preventDefault();
+												void save({
+													action: "issueRun",
+													id: row.id,
+													fingerprint: preview.fingerprint,
+												});
+											}}
+										>
+											<label className="flex items-center gap-2">
+												<input type="checkbox" required /> I reviewed the
+												roster, exceptions and total.
+											</label>
+											<button
+												className={primary}
+												type="submit"
+												disabled={!preview.count}
+											>
+												Issue {preview.count} invoices
+											</button>
+											<p>
+												Issuing posts receivables. Delivery and collection are
+												separate.
+											</p>
+										</form>
+									)}
+								</>
+							)}
+						</article>
+					);
+				}}
+			/>
 		</>
 	);
 }

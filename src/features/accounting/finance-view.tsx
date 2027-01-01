@@ -15,7 +15,7 @@ import { getFinance, saveFinance } from "./finance.functions";
 import { entryKinds, formatAmount, parseAmount } from "./journal";
 import { getJournal } from "./journal.functions";
 import { Statements } from "./statement-view";
-import { button, input, list, panel, primary } from "./style";
+import { button, input, panel, primary } from "./style";
 
 export type FinanceProps = {
 	setup: Setup;
@@ -28,6 +28,8 @@ type ViewProps = {
 	setup: Setup;
 	userId: string;
 	tab: "registers" | "statements" | "budgets";
+	// Which bank lines the address asks for.
+	show?: string;
 	openJournal: (id: string) => void;
 };
 
@@ -37,6 +39,7 @@ export function FinanceView({
 	tab,
 	openJournal,
 	initialBank,
+	show,
 }: ViewProps) {
 	const query = useQuery({
 		queryKey: ["finance", userId],
@@ -141,7 +144,7 @@ export function FinanceView({
 									openJournal={openJournal}
 								/>
 							) : (
-								<Statements {...props} key={bank.id} bank={bank} />
+								<Statements {...props} key={bank.id} bank={bank} show={show} />
 							)}
 						</>
 					)}
@@ -476,6 +479,44 @@ function Register({
 	);
 }
 
+const amounts = [
+	["Prior budget", "priorBudget"],
+	["Prior actual", "priorActual"],
+	["Budget", "budget"],
+	["Actual", "actual"],
+	["Remaining", "remaining"],
+	["Variance", "variance"],
+] as const;
+type BudgetLine = {
+	account: Setup["accounts"][number];
+	history: Finance["budgets"];
+} & Record<(typeof amounts)[number][1], bigint | null>;
+const shown = (total: bigint | null) =>
+	total === null ? "—" : formatAmount(total);
+const budgetId = (line: BudgetLine) => line.account.id;
+const explained: Partial<Record<(typeof amounts)[number][0], string>> = {
+	Remaining: "Budget less actual",
+	Variance: "Positive is favorable",
+};
+const budgetColumns: Column<BudgetLine>[] = [
+	{
+		title: "Account",
+		value: ({ account }) => `${account.code} · ${account.name}`,
+		opens: true,
+	},
+	{ title: "Type", value: ({ account }) => account.kind, wide: true },
+	...amounts.map(
+		([title, key], index): Column<BudgetLine> => ({
+			title,
+			hint: explained[title],
+			value: (line) => Number(line[key] ?? 0),
+			show: (line) => shown(line[key]),
+			amount: true,
+			// A phone shows the budget and the actual amount.
+			...(index === 2 || index === 3 ? {} : { wide: true }),
+		}),
+	),
+];
 function Budgets({
 	data,
 	setup,
@@ -505,6 +546,32 @@ function Budgets({
 		["Equity changes", current.adjustments],
 		["Closing", current.hasOpening ? current.closing : null],
 	] as const;
+	const lines = setup.accounts
+		.filter((a) => a.kind === "income" || a.kind === "expense")
+		.map((account): BudgetLine => {
+			const history = records.filter(
+				(r) => r.yearEnd === yearEnd && r.accountId === account.id,
+			);
+			const latest = history[0];
+			const actual = current.actuals.get(account.id) ?? 0n;
+			const remaining = latest ? BigInt(latest.cents) - actual : null;
+			const before = records.find(
+				(r) => r.accountId === account.id && r.yearEnd === prior,
+			);
+			return {
+				account,
+				history,
+				priorBudget: before ? BigInt(before.cents) : null,
+				priorActual: previous.actuals.get(account.id) ?? 0n,
+				budget: latest ? BigInt(latest.cents) : null,
+				actual,
+				remaining,
+				variance:
+					remaining === null || account.kind === "expense"
+						? remaining
+						: -remaining,
+			};
+		});
 	return (
 		<>
 			<div className={panel}>
@@ -549,131 +616,109 @@ function Budgets({
 			<h2 className="font-semibold">
 				{fund.kind === "reserve" ? "Reserve activity" : "Fund activity"}
 			</h2>
-			<dl className="grid gap-3 sm:grid-cols-3">
+			<dl className="flex flex-wrap gap-x-8 gap-y-3">
 				{balances.map(([label, amount]) => (
-					<div key={label} className="rounded-lg border bg-card p-3">
-						<dt>{label}</dt>
-						<dd className="text-right font-semibold tabular-nums">
+					<div key={label}>
+						<dt className="text-muted-foreground">{label}</dt>
+						<dd className="font-semibold tabular-nums">
 							{amount === null ? "Unset" : formatAmount(amount)}
 						</dd>
 					</div>
 				))}
 			</dl>
-			<p>Remaining is budget less actual. Positive variance is favorable.</p>
-			<ul className={list}>
-				{setup.accounts
-					.filter((a) => a.kind === "income" || a.kind === "expense")
-					.map((account) => {
-						const history = records.filter(
-							(r) => r.yearEnd === yearEnd && r.accountId === account.id,
-						);
-						const latest = history[0];
-						const actual = current.actuals.get(account.id) ?? 0n;
-						const remaining = latest ? BigInt(latest.cents) - actual : null;
-						const priorBudget = records.find(
-							(r) => r.accountId === account.id && r.yearEnd === prior,
-						);
-						const comparisons = [
-							["Prior budget", priorBudget?.cents],
-							["Prior actual", previous.actuals.get(account.id) ?? 0n],
-							["Budget", latest?.cents],
-							["Actual", actual],
-							["Remaining", remaining],
-							[
-								"Variance",
-								remaining === null
-									? null
-									: account.kind === "expense"
-										? remaining
-										: -remaining,
-							],
-						] as const;
-						return (
-							<li
-								key={`${yearEnd}/${fundId}/${account.id}/${latest?.revision}`}
-								className="space-y-2 p-3"
-							>
-								<strong className="break-words">
-									{account.code} · {account.name} · {account.kind}
-								</strong>
-								<dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-									{comparisons.map(([label, total]) => (
-										<div key={label}>
-											<dt className="text-muted-foreground">{label}</dt>
-											<dd className="text-right tabular-nums [overflow-wrap:anywhere]">
-												{total == null ? "—" : formatAmount(total)}
-											</dd>
-										</div>
+			<Listing
+				label="Budget"
+				rows={lines}
+				columns={budgetColumns}
+				id={budgetId}
+				empty="No income or expense accounts."
+				detail={(line) => {
+					const { account, history } = line;
+					const latest = history[0];
+					return (
+						<div
+							key={`${yearEnd}/${fundId}/${account.id}/${latest?.revision}`}
+							className="space-y-2"
+						>
+							<h4 className="font-semibold break-words">
+								{account.code} · {account.name} · {account.kind}
+							</h4>
+							<dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+								{amounts.map(([label, key]) => (
+									<div key={label}>
+										<dt className="text-muted-foreground">{label}</dt>
+										<dd className="tabular-nums [overflow-wrap:anywhere]">
+											{shown(line[key])}
+										</dd>
+									</div>
+								))}
+							</dl>
+							{history.length > 0 && (
+								<details>
+									<summary className="cursor-pointer underline">
+										Revision history
+									</summary>
+									{history.map((r) => (
+										<p key={r.id} className="[overflow-wrap:anywhere]">
+											{r.revision === 1 ? "Original" : `Revision ${r.revision}`}{" "}
+											· {formatAmount(r.cents)} · {r.reason}
+										</p>
 									))}
-								</dl>
-								{history.length > 0 && (
-									<details>
-										<summary className="cursor-pointer underline">
-											Revision history
-										</summary>
-										{history.map((r) => (
-											<p key={r.id} className="[overflow-wrap:anywhere]">
-												{r.revision === 1
-													? "Original"
-													: `Revision ${r.revision}`}{" "}
-												· {formatAmount(r.cents)} · {r.reason}
-											</p>
-										))}
-									</details>
-								)}
-								{editable && (account.active || latest) && (
-									<details className="print:hidden">
-										<summary className="cursor-pointer underline">
-											{latest ? "Amend budget" : "Set budget"}
-										</summary>
-										<form
-											className="flex flex-wrap items-end gap-2"
-											onSubmit={(event) => {
-												event.preventDefault();
-												const fields = new FormData(event.currentTarget);
-												const amount = String(fields.get("amount")).trim();
-												const cents = /^0+(\.0{1,2})?$/.test(amount)
-													? 0
-													: parseAmount(amount);
-												void save({
-													action: "budget",
-													yearEnd,
-													fundId,
-													accountId: account.id,
-													cents: cents ?? -1,
-													revision: latest?.revision ?? 0,
-													reason: String(fields.get("reason")),
-												});
-											}}
-										>
-											<label className="min-w-0">
-												Amount (USD)
-												<input
-													className={input}
-													name="amount"
-													inputMode="decimal"
-													required
-												/>
-											</label>
-											<label className="min-w-0 flex-1">
-												Reason
-												<input
-													className={input}
-													name="reason"
-													required
-													maxLength={300}
-												/>
-											</label>
-											<button type="submit" className={button}>
-												Save budget
-											</button>
-										</form>
-									</details>
-								)}
-							</li>
-						);
-					})}
-			</ul>
+								</details>
+							)}
+							{editable && (account.active || latest) && (
+								<details className="print:hidden">
+									<summary className="cursor-pointer underline">
+										{latest ? "Amend budget" : "Set budget"}
+									</summary>
+									<form
+										className="flex flex-wrap items-end gap-2"
+										onSubmit={(event) => {
+											event.preventDefault();
+											const fields = new FormData(event.currentTarget);
+											const amount = String(fields.get("amount")).trim();
+											const cents = /^0+(\.0{1,2})?$/.test(amount)
+												? 0
+												: parseAmount(amount);
+											void save({
+												action: "budget",
+												yearEnd,
+												fundId,
+												accountId: account.id,
+												cents: cents ?? -1,
+												revision: latest?.revision ?? 0,
+												reason: String(fields.get("reason")),
+											});
+										}}
+									>
+										<label className="min-w-0">
+											Amount (USD)
+											<input
+												className={input}
+												name="amount"
+												inputMode="decimal"
+												required
+											/>
+										</label>
+										<label className="min-w-0 flex-1">
+											Reason
+											<input
+												className={input}
+												name="reason"
+												required
+												maxLength={300}
+											/>
+										</label>
+										<button type="submit" className={button}>
+											Save budget
+										</button>
+									</form>
+								</details>
+							)}
+						</div>
+					);
+				}}
+			/>
 		</>
 	);
 }

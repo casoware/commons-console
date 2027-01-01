@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
+import { SectionGroup, SectionLink, SectionMore } from "#/components/section";
 import type { BankLine } from "#/features/reports/model";
 import { type Comparison, explain } from "./bank-balance";
 import { FeedControls } from "./feed-view";
@@ -43,11 +45,13 @@ const filters = {
 	aside: "Set aside",
 	all: "All lines",
 };
+const keys = Object.keys(filters) as (keyof typeof filters)[];
 
-export function Statements(props: Props) {
+const rowId = (row: Row) => row.id;
+export function Statements(props: Props & { show?: string }) {
 	const { data, bank, save } = props;
-	const [filter, setFilter] = useState<keyof typeof filters>("todo");
-	const [shown, setShown] = useState(50);
+	const filter = keys.find((key) => key === props.show) ?? "todo";
+	const [picked, setPicked] = useState<string[]>([]);
 	const imports = data.imports.filter((row) => row.bankId === bank.id);
 	const formats = new Map(imports.map((row) => [row.id, row.format]));
 	const rows = data.transactions.filter((row) => row.bankId === bank.id);
@@ -85,150 +89,197 @@ export function Statements(props: Props) {
 		};
 	};
 	const through = data.reconciled.find((r) => r.bankId === bank.id)?.through;
+	const closed = (row: Row) => !!through && row.occurredOn <= through;
+	// Lines that somebody may set aside, one or many at a time.
+	const loose = (row: Row) =>
+		data.access.correct && isOpen(row) && !explained.has(row.id);
+	const chosen = visible.filter((row) => loose(row) && picked.includes(row.id));
+	const sourceOf = (row: Row) => describe(row).sources?.join(", ") ?? "";
+	const stateOf = (row: Row) => {
+		const match = data.matches.find((item) => item.transactionId === row.id);
+		if (match)
+			return match.recorded
+				? `Recorded as ${recordKinds[match.recorded].toLowerCase()}`
+				: "Matched";
+		if (isUndecided(row)) return "Possible copy";
+		if (isMerged(row)) return "Copy";
+		if (row.resolution === "excluded") return "Not counted";
+		if (explained.has(row.id)) return "Payout";
+		return row.pending ? "Pending" : "To match";
+	};
+	const live = useRef({ stateOf, sourceOf });
+	live.current = { stateOf, sourceOf };
+	const [columns] = useState((): Column<Row>[] => [
+		{ title: "Date", value: (r) => r.occurredOn },
+		{ title: "Description", value: (r) => r.description, opens: true },
+		{ title: "State", value: (r) => live.current.stateOf(r), wide: true },
+		{ title: "Source", value: (r) => live.current.sourceOf(r), wide: true },
+		{
+			title: "Amount",
+			value: (r) => r.cents,
+			show: (r) => formatAmount(r.cents),
+			amount: true,
+		},
+	]);
 	return (
 		<>
+			<SectionMore>
+				<SectionGroup title="Bank lines">
+					{keys.map((key) => (
+						<SectionLink
+							key={key}
+							to="/app/accounting"
+							search={{ section: "statements", show: key }}
+							current={filter === key}
+							count={groups[key].length}
+							countLabel="lines"
+						>
+							{filters[key]}
+						</SectionLink>
+					))}
+				</SectionGroup>
+			</SectionMore>
 			{data.balances[bank.id] && (
 				<BankBalance comparison={data.balances[bank.id]} />
 			)}
-			{data.access.correct && <FeedControls {...props} />}
-			{data.access.correct && <Uploader {...props} />}
-			{data.access.correct && <EnterLine bankId={bank.id} save={save} />}
 			<Exceptions
 				rows={data.exceptions.filter((row) => row.bankId === bank.id)}
 				save={save}
 			/>
-			<h2 className="font-semibold">Bank lines</h2>
-			<p>
-				A bank line never posts by itself. Match it to the register, record it
-				or set it aside.
-			</p>
-			<div className="flex flex-wrap gap-2">
-				{(Object.keys(filters) as (keyof typeof filters)[]).map((key) => (
-					<button
-						type="button"
-						key={key}
-						aria-pressed={filter === key}
-						className={filter === key ? primary : button}
-						onClick={() => {
-							setFilter(key);
-							setShown(50);
-						}}
-					>
-						{filters[key]} · {groups[key].length}
-					</button>
-				))}
-			</div>
-			{!visible.length ? (
-				<p>{filter === "todo" ? "Nothing is waiting." : "No lines."}</p>
-			) : (
-				<ul className={list}>
-					{visible.slice(0, shown).map((row) => {
-						const line = describe(row);
-						const other = rows.find((item) => item.id === row.candidateId);
-						const match = data.matches.find(
-							(item) => item.transactionId === row.id,
-						);
-						return (
-							<li className="space-y-2 p-3" key={row.id}>
-								{isUndecided(row) && data.access.correct ? (
-									<Decision
+			<h2
+				className="font-semibold"
+				title="A bank line never posts by itself. Match it to the register, record it or set it aside."
+			>
+				{filters[filter]} · {visible.length}
+			</h2>
+			{chosen.length > 0 && (
+				<div className="max-w-xl space-y-1">
+					<p role="status">{chosen.length} chosen</p>
+					<Aside ids={chosen.map(rowId)} save={save} />
+				</div>
+			)}
+			<Listing
+				key={filter}
+				label="Bank lines"
+				rows={visible}
+				columns={columns}
+				id={rowId}
+				empty={filter === "todo" ? "Nothing is waiting." : "No lines."}
+				pick={
+					visible.some(loose)
+						? {
+								ids: picked,
+								change: setPicked,
+								can: loose,
+								name: (row) => `${row.occurredOn} ${row.description}`,
+							}
+						: undefined
+				}
+				detail={(row) => {
+					const line = describe(row);
+					const other = rows.find((item) => item.id === row.candidateId);
+					const match = data.matches.find(
+						(item) => item.transactionId === row.id,
+					);
+					return (
+						<div className="space-y-2" key={row.id}>
+							{isUndecided(row) && data.access.correct ? (
+								<Decision
+									line={line}
+									other={other && describe(other)}
+									save={save}
+								/>
+							) : (
+								<Amount day={row.occurredOn} amount={row.cents}>
+									{row.description}
+								</Amount>
+							)}
+							<p className="text-muted-foreground">
+								{row.pending
+									? row.resolution
+										? "Was pending"
+										: "Pending, not counted until the bank posts it"
+									: "Posted"}{" "}
+								· {line.sources?.join(", ")}
+								{match &&
+									` · ${match.recorded ? `Recorded as ${recordKinds[match.recorded].toLowerCase()}` : "Matched"}`}
+								{isMerged(row) &&
+									other &&
+									` · Copy of ${other.occurredOn} ${other.description}`}
+								{row.resolution === "excluded" && " · Not counted"}
+								{row.reason && ` · ${row.reason}`}
+							</p>
+							{data.access.correct &&
+								!row.pending &&
+								isOpen(row) &&
+								!explained.has(row.id) &&
+								(closed(row) ? (
+									<>
+										<p>
+											This account is reconciled through {through}. Set the line
+											aside, or reopen that reconciliation.
+										</p>
+										<Aside ids={[row.id]} save={save} />
+									</>
+								) : (
+									<LineActions
+										setup={props.setup}
+										finance={data}
+										bankId={bank.id}
 										line={line}
-										other={other && describe(other)}
+										options={data.book[bank.id] ?? []}
 										save={save}
 									/>
-								) : (
-									<Amount day={row.occurredOn} amount={row.cents}>
-										{row.description}
-									</Amount>
-								)}
-								<p className="text-muted-foreground">
-									{row.pending
-										? row.resolution
-											? "Was pending"
-											: "Pending, not counted until the bank posts it"
-										: "Posted"}{" "}
-									· {line.sources?.join(", ")}
-									{match &&
-										` · ${match.recorded ? `Recorded as ${recordKinds[match.recorded].toLowerCase()}` : "Matched"}`}
-									{isMerged(row) &&
-										other &&
-										` · Copy of ${other.occurredOn} ${other.description}`}
-									{row.resolution === "excluded" && " · Not counted"}
-									{row.reason && ` · ${row.reason}`}
-								</p>
-								{data.access.correct &&
-									!row.pending &&
-									isOpen(row) &&
-									!explained.has(row.id) &&
-									(through && row.occurredOn <= through ? (
-										<>
-											<p>
-												This account is reconciled through {through}. Set the
-												line aside, or reopen that reconciliation.
-											</p>
-											<Aside ids={[row.id]} save={save} />
-										</>
-									) : (
-										<LineActions
-											setup={props.setup}
-											finance={data}
-											bankId={bank.id}
-											line={line}
-											options={data.book[bank.id] ?? []}
-											save={save}
-										/>
-									))}
-								{data.access.correct && row.pending && isOpen(row) && (
-									<details>
-										<summary className="cursor-pointer underline">
-											Set aside
-										</summary>
-										<Aside ids={[row.id]} save={save} />
-									</details>
-								)}
-								{data.access.correct && (
-									<div className="flex flex-wrap gap-2">
-										{match && !(through && row.occurredOn <= through) && (
+								))}
+							{data.access.correct && row.pending && isOpen(row) && (
+								<details>
+									<summary className="cursor-pointer underline">
+										Set aside
+									</summary>
+									<Aside ids={[row.id]} save={save} />
+								</details>
+							)}
+							{data.access.correct && (
+								<div className="flex flex-wrap gap-2">
+									{match && !closed(row) && (
+										<button
+											type="button"
+											className={button}
+											onClick={() =>
+												save({ action: "unmatch", transactionId: row.id })
+											}
+										>
+											{match.recorded ? "Reverse the entry" : "Undo match"}
+										</button>
+									)}
+									{(row.resolution === "duplicate" ||
+										row.resolution === "excluded") &&
+										!closed(row) && (
 											<button
 												type="button"
 												className={button}
 												onClick={() =>
-													save({ action: "unmatch", transactionId: row.id })
+													save({ action: "restore", transactionId: row.id })
 												}
 											>
-												{match.recorded ? "Reverse the entry" : "Undo match"}
+												{row.resolution === "duplicate"
+													? "Split into two lines"
+													: "Count it again"}
 											</button>
 										)}
-										{(row.resolution === "duplicate" ||
-											row.resolution === "excluded") &&
-											!(through && row.occurredOn <= through) && (
-												<button
-													type="button"
-													className={button}
-													onClick={() =>
-														save({ action: "restore", transactionId: row.id })
-													}
-												>
-													{row.resolution === "duplicate"
-														? "Split into two lines"
-														: "Count it again"}
-												</button>
-											)}
-									</div>
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			{visible.length > shown && (
-				<button
-					type="button"
-					className={button}
-					onClick={() => setShown(shown + 100)}
-				>
-					Show more
-				</button>
+								</div>
+							)}
+						</div>
+					);
+				}}
+			/>
+			{data.access.correct && (
+				<>
+					<h2 className="font-semibold">Add lines</h2>
+					<FeedControls {...props} />
+					<Uploader {...props} />
+					<EnterLine bankId={bank.id} save={save} />
+				</>
 			)}
 			<h2 className="font-semibold">Source history</h2>
 			{imports.length === 0 ? (
