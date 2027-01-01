@@ -27,18 +27,20 @@ const made: [keyof Created, string][] = [
 	["credits", "Credits"],
 	["entries", "Journal entries"],
 ];
+const counted = (n: number, one: string, many = `${one}s`) =>
+	`${n} ${n === 1 ? one : many}`;
 const amount = (value = "0") => formatAmount(BigInt(value));
 
 export function Summary({ totals: t }: { totals: Totals }) {
 	return (
 		<p className="tabular-nums">
 			{[
-				`${t.rows} rows`,
+				counted(t.rows, "row"),
 				t.skipped ? `${t.skipped} left out` : "",
-				t.lots ? `${t.lots} homes` : "",
-				t.people ? `${t.people} people` : "",
-				t.unowned ? `${t.unowned} homes with no owner` : "",
-				t.attachments ? `${t.attachments} supporting files` : "",
+				t.lots ? counted(t.lots, "home") : "",
+				t.people ? counted(t.people, "person", "people") : "",
+				t.unowned ? `${counted(t.unowned, "home")} with no owner` : "",
+				t.attachments ? counted(t.attachments, "supporting file") : "",
 				BigInt(t.debits) ? `Posted ${amount(t.debits)}` : "",
 				BigInt(t.archived ?? 0) ? `Payment history ${amount(t.archived)}` : "",
 				...Object.entries(t.counts).flatMap(([kind, count]) =>

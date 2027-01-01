@@ -138,7 +138,7 @@ export function Batches({
 	sources: Data["list"];
 	act: Act;
 }) {
-	const { runs, latest } = archive;
+	const { runs, latest, opening } = archive;
 	const names = new Map(sources.map((s) => [s.id, `${s.label} · ${s.name}`]));
 	return (
 		<section className={card}>
@@ -171,7 +171,9 @@ export function Batches({
 								Undone {day(run.undoneAt)} · {run.undoReason}
 							</p>
 						)}
-						{run.id === latest && <Undo run={run} act={act} />}
+						{run.id === latest && !(run.financial && opening) && (
+							<Undo run={run} act={act} />
+						)}
 					</li>
 				))}
 			</ul>

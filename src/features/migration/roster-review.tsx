@@ -6,6 +6,7 @@ import { type Edit, kinds, relations } from "./input";
 
 type Review = NonNullable<Data["review"]>;
 type Row = Review["rows"][number];
+type Version = { id: string; revision: number };
 type Save = (value: Edit) => Promise<void>;
 const line = "flex min-w-0 flex-wrap items-center gap-3";
 const size = 20;
@@ -125,7 +126,7 @@ export function RosterReview({
 							row={r}
 							contacts={review.contacts}
 							save={save}
-							{...version}
+							version={version}
 						/>
 					)}
 				</article>
@@ -170,7 +171,7 @@ export function RosterReview({
 					</button>
 				</div>
 			) : (
-				<Confirm review={review} save={save} {...version} />
+				<Confirm review={review} save={save} version={version} />
 			)}
 		</section>
 	);
@@ -180,13 +181,12 @@ function Decide({
 	row: r,
 	contacts,
 	save,
-	...version
+	version,
 }: {
 	row: Row;
 	contacts: Review["contacts"];
 	save: Save;
-	id: string;
-	revision: number;
+	version: Version;
 }) {
 	const [skip, setSkip] = useState(r.decision?.kind === "skip");
 	return (
@@ -340,12 +340,11 @@ function Decide({
 function Confirm({
 	review,
 	save,
-	...version
+	version,
 }: {
 	review: Review;
 	save: Save;
-	id: string;
-	revision: number;
+	version: Version;
 }) {
 	const { controls } = review;
 	const [notice, setNotice] = useState("");

@@ -276,7 +276,6 @@ export async function evaluate(
 		(r) => streetKey(r.street),
 		(r) => key(r.lot),
 	);
-	const named = group((r) => (r.name ? key(r.lot) : ""), person);
 	const repeated = group(
 		(r) => JSON.stringify([key(r.lot), person(r)]),
 		position,
@@ -290,6 +289,10 @@ export async function evaluate(
 		(r.relationText
 			? (choose("relation", r.relationText) as Relation | null)
 			: "owner");
+	const coOwners = group(
+		(r) => (r.name && role(r) === "owner" ? key(r.lot) : ""),
+		person,
+	);
 	const party = (r: Mapped): Kind | null =>
 		r.party ??
 		(r.kindText ? (choose("kind", r.kindText) as Kind | null) : "individual");
@@ -441,7 +444,7 @@ export async function evaluate(
 			preference,
 			present,
 			numbered: numbered.has(row),
-			coOwner: relation === "owner" && !!row.name && named(row) > 1,
+			coOwner: relation === "owner" && !!row.name && coOwners(row) > 1,
 			startsOn,
 			propertyId: known?.id ?? null,
 			owners: owners.map((p) => p.name),

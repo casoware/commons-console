@@ -433,7 +433,8 @@ export function FieldPicker({
 			)}
 			{mode !== "" &&
 				mode !== "fixed" &&
-				(current.otherwise || (check?.blank ?? 0) > 0) && (
+				(current.otherwise ||
+					((options || type) && (check?.blank ?? 0) > 0)) && (
 					<Value
 						label={`For ${check?.blank || "the"} blank ${check?.blank === 1 ? "cell" : "cells"}, use`}
 						value={current.otherwise ?? ""}
@@ -488,11 +489,13 @@ export function FieldPicker({
 						)}
 						{check.failed > 0 && (
 							<p className="font-medium text-destructive">
-								{check.failed} {check.failed === 1 ? "row fails" : "rows fail"}.{" "}
-								{check.failures
-									.slice(0, 3)
-									.map((f) => `Row ${f.row}: ${f.problem}`)
-									.join(". ")}
+								{check.failed}{" "}
+								{words && options
+									? `${check.failed === 1 ? "row needs" : "rows need"} a choice above.`
+									: `${check.failed === 1 ? "row fails" : "rows fail"}. ${check.failures
+											.slice(0, 3)
+											.map((f) => `Row ${f.row}: ${f.problem}`)
+											.join(". ")}`}
 							</p>
 						)}
 					</>

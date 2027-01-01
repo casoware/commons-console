@@ -308,6 +308,7 @@ const guesses: Record<"roster" | "records" | "accounts", Guess> = {
 			"Effective date",
 			"Ownership start",
 			"Owner since",
+			"Member since",
 			"Start date",
 			"Closing date",
 			"Purchase date",

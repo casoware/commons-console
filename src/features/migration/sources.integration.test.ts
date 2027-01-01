@@ -398,6 +398,49 @@ it("posts several worksheets, ties the opening to outside balances, then closes 
 			[],
 		);
 		expect(await importedPayments(db, ownImported(visitor))).toEqual([]);
+		// Each approved owner sees only the payments of their own profile.
+		const resident = async (name: string) => {
+			const actor = await kit.operator([]);
+			const [link] = await db
+				.select({
+					id: schema.propertyRelationships.id,
+					property: schema.propertyRelationships.propertyId,
+				})
+				.from(schema.propertyRelationships)
+				.innerJoin(
+					schema.people,
+					eq(schema.people.id, schema.propertyRelationships.personId),
+				)
+				.where(eq(schema.people.name, name));
+			const [grant] = await db
+				.insert(schema.accessGrants)
+				.values({
+					userId: actor.userId,
+					role: "resident",
+					action: "home.view",
+					propertyId: link.property,
+				})
+				.returning();
+			await db.insert(schema.invitations).values({
+				relationshipId: link.id,
+				userId: actor.userId,
+				email: `${actor.userId}@example.test`,
+				expiresOn: "2099-01-01",
+				claimedAt: new Date(),
+				approvedAt: new Date(),
+				approvedBy: a.userId,
+				grantId: grant.id,
+				createdBy: a.userId,
+			});
+			return actor;
+		};
+		const ada = await resident("Ada Birch");
+		const seen = () => importedPayments(db, ownImported(ada));
+		expect((await seen()).map((p) => p.amount)).toEqual([17834]);
+		for (const name of ["Ben Birch", "Cedar Family Trust"])
+			expect(
+				await importedPayments(db, ownImported(await resident(name))),
+			).toEqual([]);
 
 		const declaration = {
 			kind: "declare",
@@ -431,6 +474,7 @@ it("posts several worksheets, ties the opening to outside balances, then closes 
 			"declared complete",
 		);
 		await act({ kind: "undo", id: payments, reason: "Wrong file" });
+		expect(await seen()).toEqual([]);
 		const [posted] = await db
 			.select()
 			.from(schema.migrationRuns)
