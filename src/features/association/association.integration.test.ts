@@ -1,23 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { createAssociation } from "./association.server";
 import { provision } from "./provision.server";
 import { settings } from "./settings";
 
 it("allows one verified handover and rejects stale writes without disclosing contact details", async () => {
-	const name = `assoc_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const database = drizzle(pool, { schema });
+	const scratch = scratchDatabase("assoc");
+	const database = drizzle(scratch.pool, { schema });
 	try {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(database, { migrationsFolder: "drizzle" });
 		const service = createAssociation(database);
 		const nominate = () =>
@@ -90,11 +85,6 @@ it("allows one verified handover and rejects stale writes without disclosing con
 		).toBe(true);
 		expect(JSON.stringify(log)).not.toContain(data.contactAddress);
 	} finally {
-		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		} finally {
-			await admin.end();
-		}
+		await scratch.drop();
 	}
 });

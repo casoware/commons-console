@@ -5,20 +5,15 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { recordDue } from "./expiry.server";
 
-const name = `documents_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.toString() });
-const database = drizzle(pool, { schema });
+const scratch = scratchDatabase("documents");
+const database = drizzle(scratch.pool, { schema });
 const actor = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const owner = actor();
 const other = actor();
@@ -71,7 +66,7 @@ let editor: string;
 describe("private document access", () => {
 	beforeAll(async () => {
 		directory = await mkdtemp(join(tmpdir(), "document-test-"));
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(database, { migrationsFolder: "drizzle" });
 		library = createDocuments(
 			database,
@@ -97,10 +92,8 @@ describe("private document access", () => {
 	});
 	afterAll(async () => {
 		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+			await scratch.drop();
 		} finally {
-			await admin.end();
 			await rm(directory, { recursive: true, force: true });
 		}
 	});

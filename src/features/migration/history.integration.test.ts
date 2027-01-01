@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { unzipSync } from "fflate";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
+import { scratchDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { allocateReceipt } from "../billing/settlement.server";
@@ -19,16 +19,12 @@ import { loadMigration, updateMigration } from "./preview.server";
 
 for (const strategy of ["opening", "full"] as const)
 	it(`protects ${strategy} balances and source identities across interrupted and repeated imports`, async () => {
-		const name = `preview_${randomUUID().replaceAll("-", "")}`;
-		const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-		const url = new URL(env.DATABASE_URL);
-		url.pathname = `/${name}`;
-		const pool = new pg.Pool({ connectionString: url.toString() });
-		const db = drizzle(pool, { schema });
+		const scratch = scratchDatabase("preview");
+		const db = drizzle(scratch.pool, { schema });
 		const root = await mkdtemp(join(tmpdir(), "preview-"));
 		const files = sourceStore(root);
 		try {
-			await admin.query(`create database "${name}"`);
+			await scratch.create();
 			await migrate(db, { migrationsFolder: "drizzle" });
 			const a = { userId: randomUUID(), sessionId: randomUUID() };
 			await db.insert(schema.user).values({
@@ -411,11 +407,9 @@ for (const strategy of ["opening", "full"] as const)
 			await db.update(schema.accessGrants).set({ revokedAt: new Date() });
 			await expect(apply(action)).rejects.toThrow();
 		} finally {
-			await pool.end();
 			try {
-				await admin.query(`drop database if exists "${name}"`);
+				await scratch.drop();
 			} finally {
-				await admin.end();
 				await rm(root, { recursive: true, force: true });
 			}
 		}

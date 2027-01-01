@@ -5,10 +5,9 @@ import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import type { Actor } from "../access/access.server";
 import { calculate, isBalanced } from "../reports/model";
 import { buildReport } from "../reports/reports.server";
@@ -18,16 +17,12 @@ import { changeVendor } from "./payables.server";
 import { readVendors } from "./read.server";
 
 it("isolates vendor details, enforces approval limits, and ties advances, credits and reimbursements to journal lines", async () => {
-	const name = `payables_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const db = drizzle(pool, { schema: s });
+	const scratch = scratchDatabase("payables");
+	const db = drizzle(scratch.pool, { schema: s });
 	const directory = await mkdtemp(join(tmpdir(), "vendor-test-"));
 	const store = evidenceStore(directory);
 	try {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		async function person(actions: string[]) {
 			const actor = { userId: randomUUID(), sessionId: randomUUID() };
@@ -515,9 +510,7 @@ it("isolates vendor details, enforces approval limits, and ties advances, credit
 			JSON.stringify(await db.select().from(s.auditEvents)).includes(secret),
 		).toBe(false);
 	} finally {
-		await pool.end();
-		await admin.query(`drop database if exists "${name}"`);
-		await admin.end();
+		await scratch.drop();
 		await rm(directory, { recursive: true, force: true });
 	}
 }, 20000);

@@ -2,24 +2,19 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import type { EntryInput } from "./journal";
 import { postEntry, reverseEntry } from "./journal.server";
 import type { SetupChange } from "./setup";
 import { changeSetup } from "./setup.server";
 
 it("guards chart changes and posts each balanced source once with an immutable history", async () => {
-	const name = `journal_${randomUUID().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.toString() });
-	const db = drizzle(pool, { schema });
+	const scratch = scratchDatabase("journal");
+	const db = drizzle(scratch.pool, { schema });
 	try {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		const actor = { userId: randomUUID(), sessionId: randomUUID() };
 		await db.insert(schema.user).values({
@@ -170,8 +165,6 @@ it("guards chart changes and posts each balanced source once with an immutable h
 		);
 		expect(await db.select().from(schema.journalEntries)).toHaveLength(2);
 	} finally {
-		await pool.end();
-		await admin.query(`drop database if exists "${name}" with (force)`);
-		await admin.end();
+		await scratch.drop();
 	}
 });

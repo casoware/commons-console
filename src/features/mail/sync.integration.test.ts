@@ -6,10 +6,9 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { simpleParser } from "mailparser";
-import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { dispatch, plan } from "../communications/delivery.server";
 import { attachmentStore } from "./attachments.server";
 import { noticeMessageId } from "./bounces.server";
@@ -180,12 +179,8 @@ const report = (
 		"",
 	].join("\r\n");
 
-const name = `mail_sync_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.toString() });
-const db = drizzle(pool, { schema });
+const scratch = scratchDatabase("mail_sync");
+const db = drizzle(scratch.pool, { schema });
 let directory: string;
 let files: ReturnType<typeof attachmentStore>;
 const signal = new AbortController().signal;
@@ -287,15 +282,13 @@ const view = (actor: Actor, threadId?: string) =>
 	inbox(db, actor, { view: "all", page: 0, q: "", mailboxId: box, threadId });
 
 beforeAll(async () => {
-	await admin.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	await migrate(db, { migrationsFolder: "drizzle" });
 	directory = await mkdtemp(join(tmpdir(), "mail-sync-"));
 	files = attachmentStore(directory);
 }, 60000);
 afterAll(async () => {
-	await pool.end();
-	await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-	await admin.end();
+	await scratch.drop();
 	await rm(directory, { recursive: true, force: true });
 });
 beforeEach(async () => {

@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { can } from "./access-sql.server";
 import {
 	actions,
@@ -17,12 +16,8 @@ import {
 import { applyPreset, changePreset, previewPreset } from "./presets.server";
 import { createRegister } from "./register.server";
 
-const name = `presets_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
-const db = drizzle(pool, { schema: s });
+const scratch = scratchDatabase("presets");
+const db = drizzle(scratch.pool, { schema: s });
 const register = createRegister(db);
 type Person = { userId: string; sessionId: string; officeId?: string };
 async function person(): Promise<Person> {
@@ -88,7 +83,7 @@ const day = (n: number) =>
 
 describe("office presets", () => {
 	beforeAll(async () => {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		chief = await person();
 		await db.insert(s.accessGrants).values({
@@ -98,9 +93,7 @@ describe("office presets", () => {
 		});
 	});
 	afterAll(async () => {
-		await pool.end();
-		await admin.query(`drop database if exists "${name}"`);
-		await admin.end();
+		await scratch.drop();
 	});
 
 	it("ships starting points that hold nothing and ask for nothing forbidden", async () => {

@@ -5,21 +5,17 @@ import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { attach } from "./evidence.fixture";
 import type { EvidenceKind } from "./input";
 import { attachable, visibleVersion } from "./publications.server";
 
-const name = `document_evidence_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+const scratch = scratchDatabase("document_evidence");
+const { pool } = scratch;
 const db = drizzle(pool, { schema: s });
 const soon = () => new Date(Date.now() + 300000);
 let directory: string;
@@ -192,16 +188,14 @@ async function expectHidden(
 describe("evidence for a record", () => {
 	beforeAll(async () => {
 		directory = await mkdtemp(join(tmpdir(), "document-evidence-"));
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		library = createDocuments(db, createPrivateFiles(["documents"], directory));
 	});
 	afterAll(async () => {
 		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+			await scratch.drop();
 		} finally {
-			await admin.end();
 			await rm(directory, { recursive: true, force: true });
 		}
 	});

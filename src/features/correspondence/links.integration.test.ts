@@ -2,22 +2,17 @@ import { randomUUID as uid } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import type { Anchor } from "./input";
 import { change, panel } from "./links.server";
 
 it("requires current grants at both ends of correspondence and opens evidence with the record", async () => {
-	const name = `links_${uid().replaceAll("-", "")}`,
-		admin = new pg.Pool({ connectionString: env.DATABASE_URL }),
-		url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.href }),
-		db = drizzle(pool, { schema: s });
+	const scratch = scratchDatabase("links");
+	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		async function account() {
 			const id = uid(),
@@ -272,8 +267,6 @@ it("requires current grants at both ends of correspondence and opens evidence wi
 			.where(eq(s.officeTerms.officeId, office.id));
 		await expect(read(committee, mail)).rejects.toThrow();
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		await admin.end();
+		await scratch.drop();
 	}
 }, 30000);

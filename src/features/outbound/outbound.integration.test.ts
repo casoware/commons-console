@@ -6,11 +6,10 @@ import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import nodemailer from "nodemailer";
-import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db as shared } from "#/db";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { notificationValues } from "#/integrations/notifications/notifications.server";
 import { closeApplicationEmail, getApplicationEmail } from "#/lib/email.server";
 import { notificationEmailAdapter } from "#/lib/notification-email.server";
@@ -63,11 +62,8 @@ import {
 } from "./limits.server";
 import type { HeldKind } from "./model";
 
-const name = `outbound_${uid().replaceAll("-", "")}`;
-const control = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+const scratch = scratchDatabase("outbound");
+const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const person = () => ({ userId: uid(), sessionId: uid() });
 // The administrator also does the work here. The treasurer has an office's
@@ -75,7 +71,7 @@ const person = () => ({ userId: uid(), sessionId: uid() });
 const admin = person(),
 	treasurer = person(),
 	owner = person();
-const mail = (label: string) => `${label}-${name}@example.test`;
+const mail = (label: string) => `${label}-${scratch.name}@example.test`;
 const allowed = mail("allowed"),
 	second = mail("second"),
 	outside = mail("outside");
@@ -120,7 +116,7 @@ const heldRows = async () =>
 					.select()
 					.from(s.heldMail)
 					.where(
-						sql`array_to_string(${s.heldMail.recipients},' ') like ${`%${name}%`}`,
+						sql`array_to_string(${s.heldMail.recipients},' ') like ${`%${scratch.name}%`}`,
 					),
 			),
 		)
@@ -404,7 +400,7 @@ beforeAll(async () => {
 	vi.stubEnv("EMAIL_FROM_ADDRESS", "office@example.test");
 	closeApplicationEmail();
 	[original] = await shared.select().from(s.mailRestriction);
-	await control.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [admin, treasurer, owner]) {
 		await db.insert(s.user).values({
@@ -540,7 +536,7 @@ beforeEach(async () => {
 		await each
 			.delete(s.heldMail)
 			.where(
-				sql`array_to_string(${s.heldMail.recipients},' ') like ${`%${name}%`}`,
+				sql`array_to_string(${s.heldMail.recipients},' ') like ${`%${scratch.name}%`}`,
 			);
 	await limit({});
 });
@@ -551,7 +547,7 @@ afterAll(async () => {
 	await shared
 		.delete(s.heldMail)
 		.where(
-			sql`array_to_string(${s.heldMail.recipients},' ') like ${`%${name}%`}`,
+			sql`array_to_string(${s.heldMail.recipients},' ') like ${`%${scratch.name}%`}`,
 		);
 	for (const { key } of await db
 		.select({ key: s.invoices.pdfKey })
@@ -560,9 +556,7 @@ afterAll(async () => {
 		if (key) await originals.deleteObject(key);
 	await rm(directory, { recursive: true, force: true });
 	await server.close();
-	await pool.end();
-	await control.query(`DROP DATABASE IF EXISTS "${name}"`);
-	await control.end();
+	await scratch.drop();
 });
 
 // Every kind of message, sent the way the application sends it.

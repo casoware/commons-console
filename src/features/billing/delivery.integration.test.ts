@@ -2,10 +2,9 @@ import { randomUUID as uid } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import {
 	type EmailMessage,
 	emailError,
@@ -31,11 +30,8 @@ import type { Draft, Run } from "./model";
 import { originals } from "./paper.server";
 import { allocateReceipt } from "./settlement.server";
 
-const name = `billing_${uid().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+const scratch = scratchDatabase("billing");
+const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const actor = { userId: uid(), sessionId: uid() };
 const reader = { userId: uid(), sessionId: uid() };
@@ -185,7 +181,7 @@ const deliveries = (id: string) =>
 		.where(eq(s.billingDeliveries.invoiceId, id));
 
 beforeAll(async () => {
-	await admin.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [actor, reader]) {
 		await db.insert(s.user).values({
@@ -267,9 +263,7 @@ afterAll(async () => {
 		.from(s.invoices)
 		.catch(() => []);
 	for (const { key } of files) if (key) await originals.deleteObject(key);
-	await pool.end();
-	await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-	await admin.end();
+	await scratch.drop();
 });
 
 it("states the open balance in a reminder and never logs a failed send as sent", async () => {

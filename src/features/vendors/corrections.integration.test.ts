@@ -5,10 +5,9 @@ import { join } from "node:path";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import type { Actor } from "../access/access.server";
 import { changeFinance } from "../accounting/finance.server";
 import { changeLine } from "../accounting/statement-lines.server";
@@ -24,11 +23,8 @@ import { type Command, command } from "./input";
 import { changeVendor } from "./payables.server";
 import { readVendors } from "./read.server";
 
-const name = `corrections_${uid().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+const scratch = scratchDatabase("corrections");
+const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 let directory = "";
 let store: ReturnType<typeof evidenceStore>;
@@ -275,7 +271,7 @@ const bankLine = async (entryId: string) => {
 };
 
 beforeAll(async () => {
-	await admin.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	await migrate(db, { migrationsFolder: "drizzle" });
 	directory = await mkdtemp(join(tmpdir(), "corrections-"));
 	store = evidenceStore(directory);
@@ -346,9 +342,7 @@ beforeAll(async () => {
 		);
 }, 60000);
 afterAll(async () => {
-	await pool.end();
-	await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-	await admin.end();
+	await scratch.drop();
 	await rm(directory, { recursive: true, force: true });
 });
 

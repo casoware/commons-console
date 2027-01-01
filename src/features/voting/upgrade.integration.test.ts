@@ -4,29 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { rules } from "./model";
 
-const name = `voting_upgrade_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+const scratch = scratchDatabase("voting_upgrade");
+const { pool } = scratch;
 let folder: string;
 beforeAll(async () => {
-	await admin.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	folder = await mkdtemp(join(tmpdir(), "voting-upgrade-"));
 });
 afterAll(async () => {
-	try {
-		await rm(folder, { recursive: true, force: true });
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-	} finally {
-		await admin.end();
-	}
+	await rm(folder, { recursive: true, force: true });
+	await scratch.drop();
 });
 it("keeps the meaning of saved thresholds, proxies and schedules", async () => {
 	await cp("drizzle", folder, { recursive: true });

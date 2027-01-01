@@ -2,10 +2,9 @@ import { randomUUID as uid } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { reverseFromJournal } from "../accounting/corrections.server";
 import type { LineChange } from "../accounting/finance";
 import { readFinance } from "../accounting/finance.server";
@@ -23,11 +22,8 @@ import {
 } from "./reconciliation.server";
 import { buildReport } from "./reports.server";
 
-const name = `reconcile_${uid().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
+const scratch = scratchDatabase("reconcile");
+const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const actor = { userId: uid(), sessionId: uid() };
 const reader = { userId: uid(), sessionId: uid() };
@@ -187,7 +183,7 @@ const entriesFor = async (transactionId: string) =>
 	);
 
 beforeAll(async () => {
-	await admin.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [actor, reader]) {
 		await db.insert(s.user).values({
@@ -245,9 +241,7 @@ beforeAll(async () => {
 	]);
 }, 60000);
 afterAll(async () => {
-	await pool.end();
-	await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-	await admin.end();
+	await scratch.drop();
 });
 
 describe("statements from any source", () => {

@@ -7,9 +7,10 @@ import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { PgTable } from "drizzle-orm/pg-core";
-import pg from "pg";
+import type pg from "pg";
 import { afterAll, beforeAll } from "vitest";
 import * as schema from "#/db/schema";
+import { scratchDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { sourceStore } from "./files.server";
@@ -18,20 +19,6 @@ import { historyAction, type Options } from "./history-model";
 import { type Edit, edit, type Layout } from "./input";
 import { loadMigration, updateMigration } from "./preview.server";
 
-async function manage(statement: string) {
-	const admin = new pg.Client({ connectionString: env.DATABASE_URL });
-	await admin.connect();
-	try {
-		await admin.query(statement);
-	} finally {
-		await admin.end();
-	}
-}
-function connect(name: string) {
-	const url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	return new pg.Pool({ connectionString: url.toString() });
-}
 // An upgrade test writes its earlier records with the code of today, which
 // reads and writes every column of a table, here of an account. Adds those that
 // a later migration brings, and returns what removes them before it runs.
@@ -59,23 +46,23 @@ export async function borrowColumns(pool: pg.Pool, table: PgTable) {
 // and each test gets a copy of the result. Call this at the top of the file: the
 // hooks belong to the file that calls it.
 export function associations() {
-	const template = `sources_${randomUUID().replaceAll("-", "")}`;
+	const template = scratchDatabase("sources");
 	beforeAll(async () => {
-		await manage(`create database "${template}"`);
-		const pool = connect(template);
+		await template.create();
 		try {
-			await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+			await migrate(drizzle(template.pool), { migrationsFolder: "drizzle" });
 		} finally {
-			await pool.end();
+			await template.close();
 		}
 		// Dropping a database waits until the server has written everything to disk,
 		// here the tables of all migrations. Without this the first test of the file
 		// would wait for it when it drops its copy.
-		await manage(`create database "${template}_spare"`);
-		await manage(`drop database "${template}_spare"`);
+		const spare = scratchDatabase("sources_spare");
+		await spare.create();
+		await spare.drop();
 	}, 30000);
-	afterAll(() => manage(`drop database if exists "${template}"`));
-	return (work: Work) => association(work, undefined, template);
+	afterAll(template.drop);
+	return (work: Work) => association(work, undefined, template.name);
 }
 
 type Work = (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>;
@@ -85,18 +72,14 @@ export async function association(
 	before?: string,
 	template?: string,
 ) {
-	const name = `sources_${randomUUID().replaceAll("-", "")}`;
-	const pool = connect(name);
+	const scratch = scratchDatabase("sources");
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
-		await manage(
-			`create database "${name}"${template ? ` template "${template}"` : ""}`,
-		);
-		await work(await prepare(pool, root, before, template));
+		await scratch.create(template);
+		await work(await prepare(scratch.pool, root, before, template));
 	} finally {
-		await pool.end();
 		try {
-			await manage(`drop database if exists "${name}"`);
+			await scratch.drop();
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

@@ -2,22 +2,17 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import type { AccountMail } from "../account/mail.server";
 import { can, signedIn } from "./access-sql.server";
 import { change } from "./permissions";
 import { createRegister } from "./register.server";
 import { restoreAdministrator } from "./restore.server";
 
-const name = `restore_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
-const db = drizzle(pool, { schema: s });
+const scratch = scratchDatabase("restore");
+const db = drizzle(scratch.pool, { schema: s });
 const old = new Date(Date.now() - 72 * 3600_000);
 async function create(factor = true) {
 	const actor = { userId: randomUUID(), sessionId: randomUUID() };
@@ -39,13 +34,11 @@ async function create(factor = true) {
 }
 describe("administrator restore and invitations", () => {
 	beforeAll(async () => {
-		await admin.query(`create database "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 	});
 	afterAll(async () => {
-		await pool.end();
-		await admin.query(`drop database if exists "${name}"`);
-		await admin.end();
+		await scratch.drop();
 	});
 
 	it("restores a named account only when no administrator was active, and records it", async () => {

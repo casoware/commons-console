@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import { dispatch, plan } from "../communications/delivery.server";
 import {
 	desk,
@@ -23,12 +22,8 @@ import {
 import { packet } from "./packet.server";
 import { reminders } from "./reminders.server";
 
-const name = `events_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.href });
-const db = drizzle(pool, { schema: s });
+const scratch = scratchDatabase("events");
+const db = drizzle(scratch.pool, { schema: s });
 const account = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const board = account(),
 	first = account(),
@@ -38,7 +33,7 @@ const future = (minutes: number) =>
 	new Date(Date.now() + minutes * 60000).toISOString();
 describe("private audiences and delivery authority", () => {
 	beforeAll(async () => {
-		await admin.query(`CREATE DATABASE "${name}"`);
+		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
 		for (const { userId, sessionId } of [board, first, second]) {
 			await db.insert(s.user).values({
@@ -80,12 +75,7 @@ describe("private audiences and delivery authority", () => {
 			.values({ role: "visitor", action: "site.view" });
 	});
 	afterAll(async () => {
-		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		} finally {
-			await admin.end();
-		}
+		await scratch.drop();
 	});
 	it("hides unreleased records, attendance, recusal details and private downloads across rescheduling", async () => {
 		const documentId = randomUUID(),

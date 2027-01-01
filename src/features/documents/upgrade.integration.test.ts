@@ -5,10 +5,9 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { scratchDatabase } from "#/db/testing";
 import type { Actor } from "../access/access-sql.server";
 import { attach } from "./evidence.fixture";
 import {
@@ -18,29 +17,18 @@ import {
 	visibleVersion,
 } from "./publications.server";
 
-const name = `document_upgrade_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
 // Compiling the plans would take longer than running them on so few rows.
-const pool = new pg.Pool({
-	connectionString: url.href,
-	options: "-c jit=off",
-});
+const scratch = scratchDatabase("document_upgrade", { options: "-c jit=off" });
+const { pool } = scratch;
 const db = drizzle(pool, { schema: s });
 let folder: string;
 beforeAll(async () => {
-	await admin.query(`CREATE DATABASE "${name}"`);
+	await scratch.create();
 	folder = await mkdtemp(join(tmpdir(), "document-upgrade-"));
 });
 afterAll(async () => {
-	try {
-		await rm(folder, { recursive: true, force: true });
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-	} finally {
-		await admin.end();
-	}
+	await rm(folder, { recursive: true, force: true });
+	await scratch.drop();
 });
 
 it("opens no earlier file for anyone new, and lets an administrator hand it over", async () => {
