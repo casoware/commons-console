@@ -10,11 +10,13 @@ Who the association hires, what was agreed, and how each bill was approved and p
 | Edit vendors | `vendors · correct` |
 | Tax and payment details | `vendors · private` |
 | Draft bills | `payables · view`, `payables · draft` and `accounting · view` |
-| Approve and post | `accounting · approve` within an enabled limit, and `accounting · post` |
+| Approve and post | `payables · view`, `accounting · view` and `accounting · approve`, with a limit that covers the amount |
 | Record a payment | `payables · pay` and `accounting · post` |
 | Void a posted payment, bill or credit | `accounting · correct` |
 
-Nobody can approve a bill until an administrator enables a limit under **Vendors → Authority**. The same place sets conflicts of interest. You cannot review your own reimbursement.
+Nobody can approve a bill until an administrator sets and enables a limit for their office, or for them, under **Vendors → Authority**. Until then the bill names the office that has none. Approving posts the bill, and needs no right to post.
+
+Whoever entered a bill does not approve it. Under **Authority** an administrator can allow it for an office or a person, if the association decides so. The same place sets conflicts of interest. You cannot review your own reimbursement.
 
 ## Pay a bill
 

@@ -70,13 +70,25 @@ The one public page of earlier versions becomes the home page when you update. I
 ## Publish a form
 
 1. Open **Forms**. Under **Form editor** press **New form**, or **Start from a template**: contact the board, new owner registration, contact correction, electronic notice preference, closing information, property modification, complaint, service issue, reimbursement, board nomination, volunteer interest or advisory survey.
-2. Choose the audience, the fields, who it is routed to and an optional [fee](../CLOSINGS.md).
-3. Under **Tell by email when a submission arrives**, select reviewers. Only people who may review the form are listed: the person it is routed to, or everybody who holds `forms · review` and can read the inbox. The right is checked again for each message, and the message holds no answers.
+2. Choose the audience, the fields and an optional [fee](../CLOSINGS.md).
+3. Under **Route to**, choose who works the submissions:
+
+    | Route | Who sees them | Who gets an email |
+    |---|---|---|
+    | **Everyone who may review submissions** | Everybody who holds `forms · review` at that moment | All of them |
+    | An office | Whoever holds the office at that moment, with `forms · review` from it | All of them |
+    | A person | That person | The ones you select |
+    | An inbox | Everybody who holds `forms · review` and can read the inbox | The ones you select |
+    | **Unassigned queue** | Only those who assign submissions, without the answers | Nobody |
+
+    The screen names the people it means now. A right is checked again for each message, and the message holds no answers.
 4. Save, review and publish, as for a post.
 
 ## Work the submissions
 
-Under **Submissions**, assign each one with a due date, then approve, deny or ask for information. The person gets an email receipt and can follow the status. The link for somebody without an account lasts 24 hours and shows that one submission.
+When several people see a submission, the first to press **I will handle this** is shown on it, so that two people do not do the same work. Somebody else can take it over, and **Hand it back** clears the name. It limits nobody.
+
+Under **Submissions**, assign each one with a due date if you want to, then approve, deny or ask for information. The person gets an email receipt and can follow the status. The link for somebody without an account lasts 24 hours and shows that one submission.
 
 ## Submissions to check
 

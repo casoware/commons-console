@@ -18,7 +18,11 @@ A server function that answers with an error text uses `refusalText(error, "..."
 
 ## Dated authority
 
-Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and selected office. The office comes from the session, never a form. Personal grants and an office's grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and ends with either. All intervals include the start and exclude the end.
+Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and the offices it acts for. They come from the session, never a form. Personal grants and office grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and ends with either. All intervals include the start and exclude the end.
+
+**A session acts for every office its person holds**, for exactly one that they chose, or for the personal account. `session_office` has no row for the personal account, and a row without an office stands for all of them. `can()` then asks in SQL for a grant to any office whose term or delegation is in force at that moment, so the rights are the union of these offices and lose an office the moment its term ends. A session that chose all offices and has none left acts for the personal account.
+
+Each record still names one office. Call `under(actor, action, scope, named)` before writing: it returns the same person under the office that gives the right. An office that the record belongs to goes first, then a grant for exactly this scope, then a fixed order. It decides what is recorded, never whether something is allowed. For a record of one office use `within()` or `reaches()`, which check that the right comes from that office. Compare `userId`, never the office, in a rule that needs two people.
 
 **Only a person ends access.** `ends_at`, `ends_on` and `revoked_at` say that somebody did, or chose an end on purpose, and every check follows them. `expected_end` says when somebody expects a term or a relationship to end. No check of access, membership or eligibility reads it.
 
@@ -36,7 +40,7 @@ Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.
 
 Include `can(actor, "properties.view", { propertyId: properties.id })` or the corresponding action and scope directly in the SQL predicate. A property check matches that property or association-wide permission. A mailbox always requires an exact match. Omitting scope only checks association-wide permission. Enforce any additional record-level rules in the same operation. For inserts, authorize and audit within the write transaction. Keep the signed-in actor ID and effective office ID distinct. Navigation uses `access.actions` as a display hint only. An action in this list may apply to a single record.
 
-Queue handlers import the SQL helpers from `src/features/access/access-sql.server.ts` without loading Start. Only trusted handlers use `canQueued({userId, officeId}, action, scope)` with the original actor and office persisted by the authorized enqueue operation. Apply it again at execution and before delivery. Never accept a job actor from a public request. For visitors, `publicSiteEnabled()` only enables site access. Public content still requires an approved release.
+Queue handlers import the SQL helpers from `src/features/access/access-sql.server.ts` without loading Start. Only trusted handlers use `canQueued({userId, officeId}, action, scope)` with the original actor and office persisted by the authorized enqueue operation. The work stops when the person leaves that office. Until then any of their offices may give the right. Apply it again at execution and before delivery. Never accept a job actor from a public request. For visitors, `publicSiteEnabled()` only enables site access. Public content still requires an approved release.
 
 Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights. Give each new action its words and area in `src/features/access/rights.ts`. The type check fails without them.
 
@@ -69,6 +73,12 @@ A manual grant must name a property in the register. One that adds no time to an
 | Meetings and voting | [Meeting](MEETINGS.md) attendance and [voting](VOTING.md) entitlement are separate records. A contest freezes the register and rules. Paper, online and in-person channels share a transactional check against repeat voting. Ballots cast here are recorded. A contest counted outside keeps participation and a certificate that two people entered and confirmed. Composite foreign keys on the method of the contest make a stored choice impossible there. |
 | Migration and custody | [Migration](MIGRATION-PREVIEWS.md) separates immutable originals, reviewed mappings and applied batches. A custody export includes a digest manifest. Download checks current source authority. Holds and disposition apply to saved packages. |
 
+### Two records of one person
+
+`src/features/properties/merge.server.ts` lists every column that refers to a person. A merge points them at the record that stays, folds the rows that would collide, deletes the other record and writes `person_merge`, all in one transaction. A column missing from the list makes the database refuse the deletion, so a new reference to `person` needs a line there. `person_merge.moved` holds the IDs by column and `kept` the rows that were folded. The undo puts exactly these back and refuses when a later record depends on the merge.
+
+A posted `journal_line` cannot change, with one exception in its trigger: in the transaction that records a merge or its undo, `payer_id` may change between these two records. Snapshots inside issued invoices, receipts and notices keep the original ID and name.
+
 ## Private storage
 
 The server creates opaque file names under `private/` outside the web root. The database retains references and metadata. Downloads use domain handlers that check current access. Back up the database, private files and configuration together. [Deployment and recovery](DEPLOYMENT.md) covers the coordinated procedure and isolated restore checks.
@@ -89,7 +99,7 @@ The intake endpoint accepts one bounded multipart submission. Each upload is lim
 
 `abuse.ts` decides whether a visitor's submission looks like a robot's. Such a one goes to `form_quarantine`, a table that no list, review, receipt or link reads. A release inserts it as a submission under the same reference, queues the receipt and the alerts and deletes the row in one transaction. Access follows the form's route, as for submissions.
 
-A form revision can route submissions to a named reviewer or a managed mailbox. `forms.assign` permits dispatch and due dates. Reading an assigned submission requires `forms.review` and either the named personal account or access to its mailbox. Decisions additionally require `forms.decide`, and record export requires `forms.export`. A submitter can review personal records and download the original response PDF. Assigning a submission confers no account or property access.
+A form revision routes submissions to a named reviewer, a managed mailbox, an office or everyone who may review. `forms.assign` permits dispatch and due dates. Reading an assigned submission requires `forms.review` and one of these: the named personal account, access to the mailbox, the right through that office, or for the last route nothing more. `routing.server.ts` holds the one rule for lists, answers, files and the emails. `handler_id` names who took a submission. It informs and gives or limits no access. A new route clears it. Decisions additionally require `forms.decide`, and record export requires `forms.export`. A submitter can review personal records and download the original response PDF. Assigning a submission confers no account or property access.
 
 Receipts and status changes enqueue transactional email in the submission transaction. Delivery records include uncertain outcomes. A reviewer can explicitly resend a receipt. An external link is limited to one submission and its current version for 24 hours. It can show status and a current question. For a verified closing request, a released [closing statement](CLOSINGS.md) can also be retrieved. Replying invalidates the link. Templates start as editable, unpublished drafts. Advisory surveys record identified responses and have no election behavior.
 
@@ -104,7 +114,7 @@ Uploading a file gives the uploader's account nothing. Access ends with the term
 
 ### The office that keeps a document
 
-Each document names the office that keeps it, or none when it is shared by every office that manages documents. The uploader chooses, and the acting office is the default. Only that office can open its drafts, add versions, publish or withdraw, apart from the emergency withdrawal below. Use a shared document when several offices work on it.
+Each document names the office that keeps it, or none when it is shared by every office that manages documents. The uploader chooses among the offices they act for. Only that office can open its drafts, add versions, publish or withdraw, apart from the emergency withdrawal below. Use a shared document when several offices work on it.
 
 | Right | Allows, for documents within reach |
 |---|---|
