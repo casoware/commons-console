@@ -146,6 +146,7 @@ it("checks version and mailbox access on every delivery and holds packages until
 		expect(Object.keys(pack).sort()).toEqual([
 			`files/${selected}`,
 			"manifest.json",
+			"places.json",
 			"versions.json",
 		]);
 		expect(Buffer.from(pack[`files/${selected}`]).toString()).toBe("version-2");

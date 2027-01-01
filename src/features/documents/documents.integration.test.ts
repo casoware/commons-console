@@ -27,7 +27,9 @@ function upload(data: string | Uint8Array<ArrayBuffer>, documentId?: string) {
 		headers: {
 			"Content-Type": "text/html",
 			"X-File-Name": "minutes.html",
-			...(documentId ? { "X-Document-Id": documentId } : {}),
+			...(documentId
+				? { "X-Document-Id": documentId }
+				: { "X-Keep-Both": "1" }),
 		},
 	});
 }
@@ -159,9 +161,9 @@ describe("private document access", () => {
 			(await library.list(owner, { page: 0, documentId })).rows,
 		).toHaveLength(1);
 	});
-	it("requires approval and publication for each version and audience", async () => {
+	it("opens a version only to the audience somebody confirmed", async () => {
 		await grant("documents.publish", "board", owner.userId);
-		await grant("documents.export", "board", other.userId);
+		await grant("documents.export", "administrator", other.userId);
 		const request = upload("sample");
 		request.headers.set("X-File-Name", "annual%20minutes.txt");
 		request.headers.set(
@@ -169,7 +171,6 @@ describe("private document access", () => {
 			encodeURIComponent(
 				JSON.stringify({
 					category: "minutes",
-					folder: "Meetings",
 					effectiveOn: "2000-01-01",
 					expiresOn: "2099-01-01",
 					remindOn: "2001-01-01",
@@ -182,46 +183,34 @@ describe("private document access", () => {
 			documentId: string;
 			versionId: string;
 		};
-		const search = { page: 0, query: "minutes" };
-		const approve = (audience: string, email = "") =>
-			library.release(owner, { action: "approve", versionId, audience, email });
-		const publish = (releaseId: string) =>
-			library.release(owner, { action: "publish", releaseId, versionId });
-		const withdraw = (releaseId: string) =>
-			library.release(owner, { action: "withdraw", releaseId, versionId });
+		const search = { page: 0, query: "annual" };
+		const open = async (audience: "public" | "member" | "board") => {
+			const input = { audience, documentIds: [documentId] };
+			const { digest } = await library.review(owner, input);
+			await library.open(owner, { ...input, digest });
+		};
 		expect((await library.list(other, search, true)).total).toBe(0);
-		const board = await approve("board");
-		await grant("documents.view", "board", other.userId);
 		expect((await library.handle(other, download(versionId))).status).toBe(404);
-		await publish(board);
-		expect((await library.list(other, search, true)).total).toBe(1);
-		expect((await library.handle(other, download(versionId))).status).toBe(200);
+		await open("public");
+		expect((await library.list(null, search)).total).toBe(0);
 		expect((await library.handle(null, download(versionId))).status).toBe(401);
+		await grant("site.view", "visitor");
+		expect((await library.list(null, search)).total).toBe(1);
+		expect((await library.list(other, search, true)).total).toBe(1);
+		expect((await library.handle(null, download(versionId))).status).toBe(200);
 		await save(owner, "private revision", documentId);
 		const exposed = await library.list(other, { page: 0, documentId });
 		expect(exposed.total).toBe(1);
 		expect(exposed.rows[0].versionId).toBe(versionId);
 		expect(exposed.rows[0].history[0].approver).toBeNull();
-		await withdraw(board);
+		await open("board");
+		expect((await library.list(null, search)).total).toBe(0);
 		expect((await library.list(other, search, true)).total).toBe(0);
 		expect((await library.handle(other, download(versionId))).status).toBe(404);
-		const publicRelease = await approve("public");
-		await publish(publicRelease);
-		expect((await library.list(null, search)).total).toBe(0);
-		await grant("site.view", "visitor");
-		expect((await library.list(null, search)).total).toBe(1);
-		expect((await library.handle(null, download(versionId))).status).toBe(200);
-		await withdraw(publicRelease);
-		expect((await library.list(null, search)).total).toBe(0);
-		const recipient = await approve(
-			"individual",
-			`${other.userId}@example.test`,
-		);
-		await publish(recipient);
-		expect((await library.handle(other, download(versionId))).status).toBe(200);
-		await withdraw(recipient);
-		const member = await approve("member");
-		await publish(member);
+		// The newest version goes out next, which is the private revision.
+		await open("member");
+		const latest = (await library.list(owner, { page: 0, documentId })).rows[0]
+			.versionId;
 		const createdBy = owner.userId;
 		const [propertyId, personId, relationshipId] = [
 			randomUUID(),
@@ -259,9 +248,10 @@ describe("private document access", () => {
 			approvedBy: createdBy,
 			expiresOn: "2099-01-01",
 		});
-		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		expect((await library.handle(other, download(latest))).status).toBe(404);
 		await grant("documents.view", "owner", other.userId, propertyId);
-		expect((await library.handle(other, download(versionId))).status).toBe(200);
+		expect((await library.handle(other, download(latest))).status).toBe(200);
+		expect((await library.handle(other, download(versionId))).status).toBe(404);
 		await revoke(grantId);
 		expect((await library.list(other, search)).total).toBe(0);
 		expect((await recordDue(database)).recorded).toBe(1);
@@ -272,7 +262,7 @@ describe("private document access", () => {
 			(await library.list(owner, { page: 0, documentId })).rows.find(
 				(row) => row.versionId === versionId,
 			)?.history,
-		).toHaveLength(4);
+		).toHaveLength(1);
 	});
 	it("rejects oversize input and unverified sessions before publishing", async () => {
 		const tooLarge = upload(new Uint8Array(16 * 1024 * 1024 + 1));

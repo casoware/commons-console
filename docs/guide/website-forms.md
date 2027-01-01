@@ -23,7 +23,7 @@ Visitors see nothing until the role **visitor** has [**site · view**](../first-
 | About the community | `/about` | How the association works, and your FAQ |
 | News | `/news` | Public announcements and news posts |
 | Events and meetings | `/events` | Public meetings, with agenda, calendar file and approved minutes |
-| Documents | `/documents` | Documents released to the public, by kind |
+| Documents | `/documents` | Public documents, by folder |
 | Buying and selling | `/resale` | The closing request, new owner registration, closing information and budgets |
 | Contact | `/contact` | The contact forms, the mailing address and your board contacts |
 

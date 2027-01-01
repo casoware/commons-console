@@ -190,7 +190,7 @@ Grant `custody.export` and the applicable source actions in the same context. Ch
 | Scope | Additional authority and content |
 | --- | --- |
 | Journal and billing | accounting.view and accounting.export. Posted entries, journal lines, billing records and PDFs, payments, bank transactions and statements, budgets and current chart. |
-| Document versions | documents.export and current visibility of each revision, including any applicable publication controls. Withdrawal of access to one version blocks the saved copy. |
+| Document versions | documents.export and current visibility of each revision, including any applicable publication controls. `places.json` names the folder path and audience of each document. Withdrawal of access to one version blocks the saved copy. |
 | Mailbox | mailbox.view and mailbox.export for the same mailbox. Received, sent and partially delivered correspondence with attachments. |
 | Migration | migration.manage and properties.view. Applied batches in the range with original sources, attachments, mappings and decisions. |
 | Ownership and public records | properties.view for all properties. Transfers with their sources, roster decisions, recorded documents and state filings dated in the range, assessments of its roll years, and every home, parcel and the association record. Copies of documents belong to their own scope, and original files to the migration scope. |

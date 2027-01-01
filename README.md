@@ -22,7 +22,7 @@ The screenshots show a made-up association.
 | [Shared mail](docs/SHARED-MAIL.md) | Sync Inbox and Sent, assign conversations, record calls or letters and link correspondence to authorized records. |
 | [Website and forms](docs/ARCHITECTURE.md#website-and-forms) | Publish sections, collect submissions, route reviews and follow up privately. Handle [fees, closing statements and title changes](docs/CLOSINGS.md) separately. |
 | [Meetings](docs/MEETINGS.md) | Publish announcements, manage agendas and minutes, assign annual tasks and run [votes](docs/VOTING.md). |
-| [Documents](#document-library) | Preserve revisions, publish to selected audiences and track expiry. |
+| [Documents](#document-library) | Keep every version in folders, show who can open each one, share with one home and track expiry. |
 | [Migration and records custody](docs/MIGRATION-PREVIEWS.md) | Reconcile source files, apply confirmed batches and export scoped records with attachments and checksums. |
 
 **Operating limits.** The ledger uses USD and accrual accounting. Bank feeds and direct Stripe payments are optional. Manual entry, statement imports and paper receipts work independently. Charges, penalties and automatic payments require explicit setup. Binding votes require adopted rules and approval. Ballots cast in the application are attributable in the database. Secret ballots are cast and counted outside it.
@@ -75,9 +75,9 @@ Use **Properties** to invite residents. A recipient follows the setup email if n
 
 ## Document library
 
-After sign-in, open **Documents** and select one or more files up to 16 MiB each. Choose a category and optional folder, dates and reminder. Only the office under **Kept by** can open them until they are released. Uploading needs the `documents.correct` right in the office you act in. Open **Versions** to add a revision. Reusing a filename on the main list creates a separate document.
+After sign-in, open **Documents** and drop files of up to 16 MiB each on a folder. A mark on every folder and document shows whether the board, the members or the public can open it. New files are for the board only. Opening something to more people is a separate step that names how many documents it opens. Moving and renaming never change access.
 
-Anyone acting in that office with `documents.publish` can approve a version for an audience, then publish or withdraw it. A successor takes over with the office. A release can name one committee or officer, or all of them. A new draft leaves the previous release available. **Public records** lists effective public releases while visitor access is enabled. **Only due reminders** shows reminders for documents you can manage. An administrator can move documents to another office under **Which office keeps each document**. The checklist tracks current releases by category.
+One document can also be shared with one home, such as a letter or a payment plan. **Public records** lists the public folders while visitor access is enabled. [Documents](docs/guide/documents.md) explains folders, versions, reminders and the checklist.
 
 See [Document access](docs/ARCHITECTURE.md#document-access) for publishing permissions, search, previews and exports. Back up the private files and database together.
 

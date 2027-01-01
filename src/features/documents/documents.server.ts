@@ -4,7 +4,7 @@ import { bareContentType, fileDelivery } from "@formless63/file-delivery";
 import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
-import { documents, documentVersions } from "#/db/schema";
+import { documentFolders, documents, documentVersions } from "#/db/schema";
 import {
 	can,
 	type Actor as DocumentActor,
@@ -17,32 +17,44 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { PublicError } from "#/lib/public-error";
+import { browse, exportIndex, versionAt } from "./browse.server";
 import { addingEvidence, canAddEvidence } from "./evidence.server";
-import { details, evidenceKinds, type LibraryInput, ownerInput } from "./input";
 import {
-	canKeep,
-	documentOptions,
+	details,
+	evidenceKinds,
+	type LibraryInput,
+	name as plainName,
+} from "./input";
+import { maxBytes } from "./names";
+import {
 	editable,
 	holdRight,
 	libraryVersion,
-	listKeepers,
 	listLibrary,
-	listOpenReleases,
 	openEvidence,
-	reassign,
-	release,
+	reaches,
 	visibleVersion,
 } from "./publications.server";
+import {
+	changeAudience,
+	findHomes,
+	reviewAudience,
+	share,
+} from "./sharing.server";
+import { changeTree, freeName, sameName } from "./tree.server";
 
 export type { DocumentActor };
 
 type Database = NodePgDatabase<typeof import("#/db/schema")>;
-const maxBytes = 16 * 1024 * 1024;
 const sha256 = (bytes: Uint8Array) =>
 	createHash("sha256").update(bytes).digest("hex");
 const headers = { "Cache-Control": "private, no-store" };
 class DocumentError extends PublicError {
-	constructor(readonly status: number) {
+	constructor(
+		readonly status: number,
+		// 409: the document of this name that is in the folder already.
+		readonly documentId?: string,
+	) {
 		super("Document unavailable");
 	}
 }
@@ -107,27 +119,25 @@ export function createDocuments(
 		const target = request.headers.get("X-Document-Id");
 		if (target !== null && !z.uuid().safeParse(target).success)
 			throw new DocumentError(400);
-		const owner = request.headers.get("X-Owning-Office");
+		// The folder of a new document. Without one it goes to the top.
+		const folder = request.headers.get("X-Folder");
+		if (folder !== null && !z.uuid().safeParse(folder).success)
+			throw new DocumentError(400);
+		const again = request.headers.get("X-Keep-Both") !== null;
 		const wanted = request.headers.get("X-Evidence");
 		const evidence = evidenceKinds.find((kind) => kind === wanted) ?? null;
-		if (wanted !== null && (!evidence || target || owner !== null))
+		if (
+			(wanted !== null && (!evidence || target || folder !== null)) ||
+			(target && folder !== null)
+		)
 			throw new DocumentError(400);
 		// Evidence needs the right to add it to such a record, and no library right.
 		const right = evidence
 			? canAddEvidence(actor, evidence)
 			: can(actor, "documents.correct");
-		const chosen = ownerInput.safeParse(owner);
-		if (owner !== null && (target || !chosen.success))
-			throw new DocumentError(400);
-		// Without a choice, the office that uploads a document keeps it.
-		const officeId = evidence
-			? null
-			: owner !== null && chosen.success
-				? chosen.data
-				: (under(actor, "documents.correct").officeId ?? null);
-		let acting = evidence
+		const acting = evidence
 			? addingEvidence(actor, evidence)
-			: under(actor, "documents.correct", undefined, officeId);
+			: under(actor, "documents.correct");
 		let metadata: z.output<typeof details> | undefined;
 		const raw = request.headers.get("X-File-Details");
 		if (raw !== null) {
@@ -148,19 +158,37 @@ export function createDocuments(
 		// upload may outlive a session, a term or a grant.
 		if (target) {
 			const [allowed] = await db
-				.select({ officeId: documents.officeId })
+				.select({ id: documents.id })
 				.from(documents)
 				.where(and(eq(documents.id, target), editable(actor)));
 			if (!allowed) throw new DocumentError(404);
-			acting = under(actor, "documents.correct", undefined, allowed.officeId);
 		} else {
 			const [allowed] = await db
 				.select({ ok: sql<boolean>`${right}` })
 				.from(sql`(values(1)) as scope`);
 			if (!allowed?.ok) throw new DocumentError(403);
 		}
-		if (owner !== null && officeId && !(await canKeep(db, officeId)))
-			throw new DocumentError(400);
+		// Only into a folder that the person sees.
+		const into = async (reader: Pick<Database, "select">) => {
+			if (!folder) return "other" as const;
+			const [row] = await reader
+				.select({ category: documentFolders.category })
+				.from(documentFolders)
+				.where(
+					and(
+						eq(documentFolders.id, folder),
+						reaches(actor, documentFolders.audience),
+					),
+				);
+			if (!row) throw new DocumentError(404);
+			return row.category;
+		};
+		if (!target && !evidence) {
+			if (!plainName.safeParse(name).success) throw new DocumentError(400);
+			await into(db);
+			const same = again ? undefined : await sameName(db, actor, folder, name);
+			if (same) throw new DocumentError(409, same);
+		}
 		const source = Readable.fromWeb(
 			request.body as Parameters<typeof Readable.fromWeb>[0],
 		);
@@ -176,6 +204,7 @@ export function createDocuments(
 				signal.throwIfAborted();
 				const id = target ?? randomUUID();
 				let version = 1;
+				let category = "other";
 				if (target) {
 					const held = await holdRight(tx, actor, "documents.correct");
 					const [updated] = await tx
@@ -188,6 +217,16 @@ export function createDocuments(
 						.returning({ version: documents.currentVersion });
 					if (!held || !updated) throw new DocumentError(404);
 					version = updated.version;
+					const [before] = await tx
+						.select({ category: documentVersions.category })
+						.from(documentVersions)
+						.where(
+							and(
+								eq(documentVersions.documentId, id),
+								eq(documentVersions.version, version - 1),
+							),
+						);
+					category = before?.category ?? category;
 				} else {
 					const [allowed] = await tx
 						.select({ ok: sql<boolean>`${right}` })
@@ -197,19 +236,30 @@ export function createDocuments(
 						(!evidence && !(await holdRight(tx, actor, "documents.correct")))
 					)
 						throw new DocumentError(403);
-					if (owner !== null && officeId && !(await canKeep(tx, officeId)))
-						throw new DocumentError(400);
+					// A new document is for the board, whatever the folder is. Only
+					// `changeAudience` opens it to more people.
+					let place = {};
+					if (!evidence) {
+						category = await into(tx);
+						const same = again
+							? undefined
+							: await sameName(tx, actor, folder, name);
+						if (same) throw new DocumentError(409, same);
+						place = { folderId: folder, ...(await freeName(tx, folder, name)) };
+					}
 					await tx.insert(documents).values({
 						id,
 						createdBy: actor.userId,
 						currentVersion: version,
-						officeId,
+						officeId: evidence ? null : (acting.officeId ?? null),
 						evidence,
+						...place,
 					});
 				}
 				const versionId = randomUUID();
 				await tx.insert(documentVersions).values({
 					id: versionId,
+					category,
 					...metadata,
 					documentId: id,
 					version,
@@ -237,7 +287,17 @@ export function createDocuments(
 		request: Request,
 		signal: AbortSignal,
 	) {
-		const id = new URL(request.url).searchParams.get("version");
+		const query = new URL(request.url).searchParams;
+		// By its address in the library, or by the ID that older links carry.
+		const path = query.get("file");
+		const number = query.get("v");
+		if (number !== null && !/^[1-9]\d{0,8}$/.test(number))
+			throw new DocumentError(400);
+		const id =
+			path === null
+				? query.get("version")
+				: await versionAt(db, actor, path, Number(number) || undefined);
+		if (path !== null && !id) throw new DocumentError(actor ? 404 : 401);
 		if (!id || !z.uuid().safeParse(id).success) throw new DocumentError(400);
 		// The kind never leaves the server. It only picks the rule to check.
 		const [file] = await db
@@ -302,23 +362,30 @@ export function createDocuments(
 				? await upload(actor, request, signal)
 				: await download(actor, request, signal);
 		} catch (error) {
+			const known = error instanceof DocumentError ? error : undefined;
 			return new Response(null, {
-				status: error instanceof DocumentError ? error.status : 503,
-				headers,
+				status: known?.status ?? 503,
+				headers: {
+					...headers,
+					...(known?.documentId ? { "X-Document-Id": known.documentId } : {}),
+				},
 			});
 		}
 	}
 	return {
 		list,
 		handle,
-		release: (actor: DocumentActor, raw: unknown) => release(db, actor, raw),
-		options: (actor: DocumentActor) => documentOptions(db, actor),
-		openReleases: (actor: DocumentActor, raw: unknown) =>
-			listOpenReleases(db, actor, raw),
+		browse: (actor: DocumentActor | null, raw: unknown) =>
+			browse(db, actor, raw),
+		index: (actor: DocumentActor) => exportIndex(db, actor),
+		change: (actor: DocumentActor, raw: unknown) => changeTree(db, actor, raw),
+		review: (actor: DocumentActor, raw: unknown) =>
+			reviewAudience(db, actor, raw),
+		open: (actor: DocumentActor, raw: unknown) =>
+			changeAudience(db, actor, raw),
+		homes: (actor: DocumentActor, raw: unknown) => findHomes(db, actor, raw),
+		share: (actor: DocumentActor, raw: unknown) => share(db, actor, raw),
 		openEvidence: (actor: DocumentActor, raw: unknown) =>
 			openEvidence(db, actor, raw),
-		keepers: (actor: DocumentActor, raw: unknown) =>
-			listKeepers(db, actor, raw),
-		reassign: (actor: DocumentActor, raw: unknown) => reassign(db, actor, raw),
 	};
 }

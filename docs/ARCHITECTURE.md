@@ -26,7 +26,7 @@ A route builds its page from these parts:
 
 | Part | Use |
 |---|---|
-| `Section` in `src/components/section.tsx` | Sidebar and main area. `at` names the open part, `counts` the numbers beside the parts, and `without` the parts that the loaded data rules out. `nav` adds what the page itself offers, such as folders or saved filters. `flush` lets the page run to the edges. |
+| `Section` in `src/components/section.tsx` | Sidebar and main area. `at` names the open part, `counts` the numbers beside the parts, and `without` the parts that the loaded data rules out. `nav` adds what the page itself offers, such as folders or saved filters. `flush` lets the page run to the edges. `wide` gives names in the sidebar more room. |
 | `SectionMore` | Adds groups to the sidebar from inside the page, where their counts are loaded |
 | `useOldAnchors` | Leads an older link with a `#` to the part that holds it now |
 | `SectionGroup`, `SectionLink`, `SectionButton` | Entries of the sidebar, with an icon and a count |
@@ -39,7 +39,7 @@ A route that uses `Section` itself sets `staticData: { section: true }`. Every o
 
 A part is an address: `validateSearch` reads it from `view`, and an address from before keeps opening its part.
 
-Put nothing in the sidebar that changes data. Put no internal identifier in an address or on the screen. To open a record from another page, hand its ID over in the history state, as `threadLink` does. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
+Put nothing in the sidebar that changes data. The folders of the library are the exception, because they take what is dropped on them. Put no internal identifier in an address or on the screen. To open a record from another page, hand its ID over in the history state, as `threadLink` does. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
 
 ## Dated authority
 
@@ -172,33 +172,51 @@ Receipts and status changes enqueue transactional email in the submission transa
 
 ## Document access
 
-The Documents page calls a server function for paginated listings and version history. One SQL rule decides who can open a version. It covers filenames, counts, search, checklist entries, previews, downloads and exports. [Evidence for a record](#evidence-for-a-record) follows its record instead. A session can open a library version when either of these holds at that moment:
+The library is a tree of folders in `document_folder`. Each document has one folder, a name and a slug. SQL decides who can open a version, in `src/features/documents/publications.server.ts`. The same rule covers folders, names, counts, search, the checklist, previews, downloads and exports. [Evidence for a record](#evidence-for-a-record) follows its record instead. A session can open a library version when one of these holds at that moment:
 
-- It acts with `documents.correct` or `documents.publish` and can reach the document. An office reaches the documents it keeps and the shared ones. A personal board or administrator grant reaches only the shared ones.
-- The version is within its effective dates and has a published, unwithdrawn release whose audience includes the session. Only an effective public release can be read anonymously.
+- It belongs to the board: an association-wide `documents.view` grant of an officer or board member, or `documents.correct` or `documents.publish` of an officer, board member or administrator. The board opens every version.
+- It acts for a committee with `documents.correct` or `documents.publish`, and the committee added the document.
+- The version is within its dates and has a published, unwithdrawn release that reaches the session. Only a public release can be read anonymously.
 
 Uploading a file gives the uploader's account nothing. Access ends with the term, delegation or grant, and a successor has it from the first day.
 
-### The office that keeps a document
-
-Each document names the office that keeps it, or none when it is shared by every office that manages documents. The uploader chooses among the offices they act for. Only that office can open its drafts, add versions, publish or withdraw, apart from the emergency withdrawal below. Use a shared document when several offices work on it.
-
 | Right | Allows, for documents within reach |
 |---|---|
-| `documents.correct` | Open every version, upload documents and add versions |
-| `documents.publish` | Open every version, approve, publish and withdraw |
-| `documents.view` | Open releases to the board, a committee, an officer or members |
+| `documents.correct` | Upload documents and add versions. On the board also make, rename, order, move and remove folders. |
+| `documents.publish` | Change audiences, share with a home, withdraw |
+| `documents.view` | On the board, open everything |
 | `documents.export` | Export the index of the versions the session can open |
 
-On another office's document, an office with `documents.publish` can do one thing: withdraw a published public or member release in an emergency. It must give a reason. The release keeps the person, office and reason, the keeping office sees them on the document, and the `document.withdraw` audit event names both offices. The office cannot open drafts, add versions, approve or publish there. The list for this under **Withdraw another office's release** names the released files and does not change who can open them.
+### Audiences
 
-An account with `access.manage` can move a document to another office that holds `documents.correct` or `documents.publish`, or make it shared. The list shows it filenames and keepers only and opens no file. Each move writes a `document.reassign` audit event with both offices. Documents whose office has no current holder or no document right are listed first.
+`src/features/documents/audience.ts` holds the three audiences in order: `board`, `member`, `public`. A folder stores its audience. That of a document is the widest of its releases in force, or `board` without one, so there is no second value that could differ from what delivery checks.
 
-Each version records its author and acting office. Each release records the same for its approval, publication and withdrawal. Versions and releases from before this was recorded show the person only.
+**A document takes nothing from its folder.** The audience of a folder decides who knows its name and is the yardstick for what is in it. That makes these rules hold without a special case:
+
+- Upload, move, rename and reorder never change who can open something. None of them writes a release.
+- Widening is always the separate step `changeAudience`. It needs the digest from `reviewAudience`, which covers the exact documents, versions and releases on the screen. Anything that changed in between is refused and reviewed again.
+- With a folder go the folders and documents that have its present audience, when the person asks for that. Folders set apart stop the walk, with all they hold.
+- Opening to members or the public releases the newest version. A document that already has a release keeps the version that is open when it becomes narrower. A later version stays with the board until `renew`.
+
+To add an audience, such as one committee, add the value with its width in `audience.ts` and to the folder, and a branch to `reaches`. The tree, the list and the confirmation read both.
+
+`arrange.ts` builds the tree for a reader. A folder they may not know about is left out, and a document in it that they can open moves up to the nearest folder they see. Folders with nothing for the reader are left out, except for the board. Counts cover only what the reader can open.
+
+### Share with one home
+
+A release with the audience `household` names a `property_id`. It reaches people with an owner or resident `documents.view` grant and a current approved relationship for that property, acting as themselves. It ends with a withdrawal, and for everybody when a title change for the home is recorded after the release. Only Board documents can be shared. The document appears under **Shared with my home** without its folder.
+
+Releases to the board, all officers, one committee or one person come from before the tree. They stay in force and can be withdrawn, but not made.
+
+### Addresses
+
+`/app/documents/<path>` and `/records/<path>` name folders and documents by their slugs. Each rename or move keeps the earlier address in `document_alias`, which leads to the present one. A path that leads to something the reader may not open gives the same answer as one that never existed. `GET /api/documents?file=<path>&v=<version>` delivers a file, and links with `?version=<id>` still work.
+
+Every change writes an audit event with the person and the office: `document-folder.*` for the tree, `document.move`, `document.rename` and `document.details`, and one `document.publish` or `document.withdraw` for each release. File names and contents are never logged.
 
 ### Evidence for a record
 
-A file added as evidence belongs to one kind of record, not to the library. `documents.correct` and `documents.publish` do not open it. It appears in no library list, search, count, checklist, reassignment list or documents export, and it cannot be released or revised.
+A file added as evidence belongs to one kind of record, not to the library. `documents.correct` and `documents.publish` do not open it. It appears in no library list, search, count, checklist or documents export, and it cannot be released or revised.
 
 | Evidence for | Who can open it | Who can add it |
 |---|---|---|
@@ -215,35 +233,28 @@ A file added as evidence belongs to one kind of record, not to the library. `doc
 
 Until a record refers to the file, only its author can open it, while they can still add such evidence. Recovery evidence is open to every current custodian from the start. Records other than a recovery can also refer to a library document that is already released to the person. That document stays under library rules. A meeting always refers to a library document.
 
-### Documents from before the upgrade
+### Documents from before the tree
 
-Earlier releases let only the uploader open an unreleased file. The upgrade opens no file for an account that could not open it before.
+Migration `0070` gives each library document a folder from its category and its old folder text. It changes no version, no release and no file.
 
-- A document goes to the one office its uploader held at the time, by term or delegation, if that office still holds a document right and everyone who acts in it now could already open the file. A vacant office qualifies.
-- Every other document is held. Only its uploader can open it. If they uploaded it while in office, they must currently act in an office.
-- A file that a record refers to becomes evidence for that record. Its uploader can open it if they also have the right to see the record. A library file with a release that is not withdrawn stays in the library. Recovery evidence never does, and its releases stop working.
+- The place and the name come from the version that most people can open, so a draft reveals nothing.
+- A folder gets the widest audience among the documents it is made for. The migration opens nothing to members or visitors. The new rule opens one thing: public releases reach members while the visitor site is closed.
+- Documents that one office or one uploader kept are open to the whole board.
+- Without documents, the migration adds six folders for the board.
 
-An account with `access.manage` sees held documents by name under **Which office keeps each document** and moves them to an office. There it can also let earlier evidence follow its records, one kind at a time, which writes a `document.open-evidence` audit event for each file. Earlier committee and officer releases still reach all committees or all officers.
+Evidence from before it followed its record opens only for its uploader, who also needs the right to see the record. An account with `access.manage` can let it follow its records under **Earlier evidence**, one kind at a time, which writes a `document.open-evidence` audit event for each file.
 
 ### Transfer and delivery
 
-`POST /api/documents` requires a configured origin and a session that currently holds `documents.correct`, or the right to add that kind of evidence. An account without it is refused before the file is read. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata, the office that keeps a new document, the kind of record it is evidence for, or a document ID to append a version. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author, acting office and timestamp. The transaction locks the grant and checks the right again before assigning the next version number. Prior versions remain available.
+`POST /api/documents` requires a configured origin and a session that currently holds `documents.correct`, or the right to add that kind of evidence. An account without it is refused before the file is read. It accepts at most 16 MiB of file bytes within a 60-second transfer window. The client supplies the original filename as encoded metadata, and the folder, the kind of record it is evidence for, or a document ID to append a version. A name that is taken in the folder gives status 409 without a change. The server generates an opaque key and writes the bytes to `private/` with exclusive creation. PostgreSQL stores the version number, original name, declared type, length, digest, author, acting office and timestamp. The transaction locks the grant and checks the right again before assigning the next version number. Prior versions remain available.
 
-`GET /api/documents?version=<id>` checks access to the exact version, verifies the stored length and SHA-256 digest, and rechecks access before delivering the attachment. The response disables caching and content sniffing. The browser never receives a filesystem path.
+`GET /api/documents` checks access to the exact version, verifies the stored length and SHA-256 digest, and rechecks access before delivering the attachment. The response disables caching and content sniffing. The browser never receives a filesystem path.
 
-### Release controls
+### Dates and search
 
-Each upload freezes the category, folder, dates and original file. Search uses a PostgreSQL full-text index over filename, category and folder. The latest visible version is selected before filtering. **Versions** shows all accessible revisions. PDF previews render locally in a canvas. Text previews show up to 128 KiB. Exporting the visible page index as JSON also requires `documents.export`.
+Each version has its own kind, dates and file. Search uses a PostgreSQL full-text index over the name of the document, the file name and the kind, and gives the 100 best matches. Each reader searches the latest version they can open. PDF previews render locally in a canvas. Text previews show up to 128 KiB. Exporting the visible page index as JSON also requires `documents.export`.
 
-Approval and publication are separate actions. Both require `documents.publish` and reach of the document. Each approval records the exact version, approver, audience and dates. Withdrawal retains the history for the offices that manage the document. Publishing a new version leaves older releases available until their own expiry or withdrawal. The start date is inclusive and the expiration date exclusive in the association timezone. An hourly queue job records due reminders once. Only those who can currently manage the document see reminders.
-
-| Audience | Additional condition for released versions |
-|---|---|
-| Public | Active visitor `site.view` grant. The public listing is at `/records`. |
-| Member | An owner or resident `documents.view` grant for a specific property and a current approved home relationship and grant for the same property |
-| Board | Active association-wide board `documents.view` grant |
-| Committee or officer | The named office, or any committee or officer when the release names none, with an active association-wide `documents.view` grant and current term or delegation |
-| Individual | The verified personal account selected at approval |
+The start date is inclusive and the expiration date exclusive in the association timezone. An hourly queue job records due reminders once. Only those who can open every version of the document see reminders.
 
 Access to a published version does not grant access to the associated correspondence, property, journal entry or other source records.
 

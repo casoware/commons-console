@@ -51,7 +51,7 @@ With `operations · view`, **Operations** shows background work, integrations an
 
 ## Limits
 
-- [Documents](documents.md) pass to the next holder of the office that keeps them. Evidence stays with its record. Before you retire an office, have a superuser move its documents.
+- [Documents](documents.md) belong to the whole board, so nothing has to be handed over. Evidence stays with its record.
 - An export covers the scope you chose. It is not a backup of the installation.
 - Imported invoices get no automatic reminders, penalties or payments.
 

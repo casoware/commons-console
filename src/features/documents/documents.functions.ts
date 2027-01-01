@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { PublicError, refused } from "#/lib/public-error";
 import {
-	keeperInput,
-	listInput,
+	audienceInput,
+	browseInput,
+	homesInput,
 	openEvidenceInput,
-	openReleasesInput,
-	reassignInput,
-	releaseInput,
+	shareInput,
+	treeInput,
 } from "./input";
 
 async function context() {
@@ -17,89 +17,83 @@ async function context() {
 	const { documentActor, explain, library } = await import("./request.server");
 	return { actor: await documentActor(getRequestHeaders()), explain, library };
 }
-export const listDocuments = createServerFn({ method: "POST" })
-	.validator(listInput)
-	.handler(async ({ data }) => {
-		try {
-			const { actor, library } = await context();
-			if (actor) return await library.list(actor, data);
-		} catch (error) {
-			throw refused(error, "Documents unavailable");
-		}
-		throw new PublicError("Documents unavailable");
-	});
-export const listPublicDocuments = createServerFn({ method: "POST" })
-	.validator(listInput)
+type Context = Awaited<ReturnType<typeof context>>;
+// For somebody signed in, with a refusal they can read.
+async function read<T>(
+	text: string,
+	work: (
+		actor: NonNullable<Context["actor"]>,
+		library: Context["library"],
+	) => Promise<T>,
+) {
+	try {
+		const { actor, library } = await context();
+		if (actor) return await work(actor, library);
+	} catch (error) {
+		throw refused(error, text);
+	}
+	throw new PublicError(text);
+}
+const signedOut = { ok: false as const, message: "Sign in again." };
+async function change(
+	work: (
+		actor: NonNullable<Context["actor"]>,
+		library: Context["library"],
+	) => Promise<unknown>,
+) {
+	const { actor, explain, library } = await context();
+	return actor ? explain(() => work(actor, library)) : signedOut;
+}
+
+export const browseLibrary = createServerFn({ method: "POST" })
+	.validator(browseInput)
+	.handler(({ data }) =>
+		read("Documents unavailable", (actor, library) =>
+			library.browse(actor, data),
+		),
+	);
+export const browsePublicLibrary = createServerFn({ method: "POST" })
+	.validator(browseInput)
 	.handler(async ({ data }) => {
 		const { gate } = await import("../protection/guard.server");
 		await gate("lookup");
 		try {
 			const { library } = await context();
-			return await library.list(null, data);
+			return await library.browse(null, data);
 		} catch (error) {
 			throw new PublicError("Documents unavailable", { cause: error });
 		}
 	});
-export const exportDocuments = createServerFn({ method: "POST" })
-	.validator(listInput)
-	.handler(async ({ data }) => {
-		try {
-			const { actor, library } = await context();
-			if (actor) return await library.list(actor, data, true);
-		} catch (error) {
-			throw refused(error, "Export unavailable");
-		}
-		throw new PublicError("Export unavailable");
-	});
-export const readOptions = createServerFn({ method: "POST" }).handler(
-	async () => {
-		try {
-			const { actor, library } = await context();
-			if (actor) return await library.options(actor);
-		} catch (error) {
-			throw refused(error, "Documents unavailable");
-		}
-		throw new PublicError("Documents unavailable");
-	},
+export const exportDocuments = createServerFn({ method: "POST" }).handler(() =>
+	read("Export unavailable", (actor, library) => library.index(actor)),
 );
-export const listDocumentKeepers = createServerFn({ method: "POST" })
-	.validator(keeperInput)
-	.handler(async ({ data }) => {
-		try {
-			const { actor, library } = await context();
-			if (actor) return await library.keepers(actor, data);
-		} catch (error) {
-			throw refused(error, "Documents unavailable");
-		}
-		throw new PublicError("Documents unavailable");
-	});
-export const listOtherReleases = createServerFn({ method: "POST" })
-	.validator(openReleasesInput)
-	.handler(async ({ data }) => {
-		try {
-			const { actor, library } = await context();
-			if (actor) return await library.openReleases(actor, data);
-		} catch (error) {
-			throw refused(error, "Documents unavailable");
-		}
-		throw new PublicError("Documents unavailable");
-	});
-const signedOut = { ok: false as const, message: "Sign in again." };
-export const changeRelease = createServerFn({ method: "POST" })
-	.validator(releaseInput)
-	.handler(async ({ data }) => {
-		const { actor, explain, library } = await context();
-		return actor ? explain(() => library.release(actor, data)) : signedOut;
-	});
+export const reviewDocumentAudience = createServerFn({ method: "POST" })
+	.validator(audienceInput)
+	.handler(({ data }) =>
+		read("The library is unavailable. Refresh the page.", (actor, library) =>
+			library.review(actor, data),
+		),
+	);
+export const findDocumentHomes = createServerFn({ method: "POST" })
+	.validator(homesInput)
+	.handler(({ data }) =>
+		read("Homes unavailable", (actor, library) => library.homes(actor, data)),
+	);
+export const changeLibrary = createServerFn({ method: "POST" })
+	.validator(treeInput)
+	.handler(({ data }) =>
+		change((actor, library) => library.change(actor, data)),
+	);
+export const changeDocumentAudience = createServerFn({ method: "POST" })
+	.validator(audienceInput)
+	.handler(({ data }) => change((actor, library) => library.open(actor, data)));
+export const shareDocument = createServerFn({ method: "POST" })
+	.validator(shareInput)
+	.handler(({ data }) =>
+		change((actor, library) => library.share(actor, data)),
+	);
 export const openEarlierEvidence = createServerFn({ method: "POST" })
 	.validator(openEvidenceInput)
-	.handler(async ({ data }) => {
-		const { actor, explain, library } = await context();
-		return actor ? explain(() => library.openEvidence(actor, data)) : signedOut;
-	});
-export const reassignDocuments = createServerFn({ method: "POST" })
-	.validator(reassignInput)
-	.handler(async ({ data }) => {
-		const { actor, explain, library } = await context();
-		return actor ? explain(() => library.reassign(actor, data)) : signedOut;
-	});
+	.handler(({ data }) =>
+		change((actor, library) => library.openEvidence(actor, data)),
+	);

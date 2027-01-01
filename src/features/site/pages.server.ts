@@ -28,8 +28,8 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
 import { feed } from "../communications/notices.server";
-import { categories } from "../documents/input";
-import { listLibrary } from "../documents/publications.server";
+import { publicShelves } from "../documents/browse.server";
+import { fileAddress, kindOf, sizeOf } from "../documents/names";
 import { calendar } from "../meetings/meetings.server";
 import { excerpt } from "./excerpt";
 import { communityName, fullName, newest } from "./name.server";
@@ -88,16 +88,6 @@ function meetingTime(from: Date, to: Date, zone: string) {
 		}${write(to, zone, { ...time, timeZoneName: "short" })}`,
 	};
 }
-const categoryNames: Record<(typeof categories)[number], string> = {
-	rules: "Rules and governing documents",
-	policies: "Policies and guidelines",
-	minutes: "Meeting minutes",
-	budgets: "Budgets",
-	insurance: "Insurance",
-	contracts: "Contracts",
-	forms: "Printable forms",
-	other: "Other documents",
-};
 
 async function frame(db: Database) {
 	const [identity] = await db
@@ -282,28 +272,29 @@ async function fill(
 				};
 			}
 			case "documents": {
-				const chosen = row.categories.length ? row.categories : categories;
 				const groups = [];
-				for (const category of chosen) {
-					const { rows, total } = await listLibrary(db, null, {
-						page: 0,
-						category,
-					});
+				// By folder, in the order of the library. The newest come first.
+				for (const shelf of await publicShelves(db)) {
+					const rows = shelf.rows
+						.filter(
+							({ category }) =>
+								!row.categories.length ||
+								row.categories.some((one) => one === category),
+						)
+						.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 					if (rows.length)
 						groups.push({
-							category,
-							name: categoryNames[category],
-							more: total > Math.min(rows.length, row.count),
+							path: shelf.path,
+							name: shelf.name,
+							more: rows.length > row.count,
 							items: rows.slice(0, row.count).map((item) => ({
-								version: item.versionId,
+								href: fileAddress(item.path),
 								name: item.name.replace(/\.[a-z0-9]{1,5}$/i, ""),
 								detail: [
-									/\.([a-z0-9]{1,5})$/i.exec(item.name)?.[1].toUpperCase(),
-									`${Math.ceil(item.byteCount / 1024)} KB`,
+									kindOf(item.name),
+									sizeOf(item.byteCount),
 									day(new Date(item.createdAt), zone),
-								]
-									.filter(Boolean)
-									.join(" · "),
+								].join(" · "),
 							})),
 						});
 				}

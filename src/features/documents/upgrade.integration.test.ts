@@ -10,12 +10,7 @@ import * as s from "#/db/schema";
 import { scratchDatabase } from "#/db/testing";
 import type { Actor } from "../access/access-sql.server";
 import { attach } from "./evidence.fixture";
-import {
-	listKeepers,
-	openEvidence,
-	reassign,
-	visibleVersion,
-} from "./publications.server";
+import { openEvidence, visibleVersion } from "./publications.server";
 
 // Compiling the plans would take longer than running them on so few rows.
 const scratch = scratchDatabase("document_upgrade", { options: "-c jit=off" });
@@ -31,7 +26,7 @@ afterAll(async () => {
 	await scratch.drop();
 });
 
-it("opens no earlier file for anyone new, and lets an administrator hand it over", async () => {
+it("opens no earlier file for anyone but the board, and no evidence", async () => {
 	await cp("drizzle", folder, { recursive: true });
 	const path = join(folder, "meta/_journal.json");
 	const journal = JSON.parse(await readFile(path, "utf8"));
@@ -227,93 +222,59 @@ it("opens no earlier file for anyone new, and lets an administrator hand it over
 		return all;
 	};
 	const after = await reach(now());
+	// Later the board got every document of the library. Nobody else gained any.
+	const board = [
+		"both",
+		"deputy",
+		"director",
+		"registrar",
+		"secretary",
+		"treasurer",
+	];
+	const evidence = ["identity", "receipt", "letter"];
 	for (const file of files.keys())
 		expect(
-			after[file].filter((id) => !before[file].includes(id)),
+			after[file].filter(
+				(id) =>
+					!before[file].includes(id) &&
+					(evidence.includes(file) || !board.includes(id)),
+			),
 			file,
 		).toEqual([]);
 	expect(await seen(null)).toEqual([]);
-	expect(after).toEqual({
-		current: ["secretary"],
-		// Its author has left the office, and somebody else holds it.
-		predecessor: [],
-		"after-term": ["former"],
-		finance: ["treasurer"],
-		"two-offices": ["both"],
-		delegated: ["deputy"],
-		"committee-own": ["chair"],
-		"board-own": ["director"],
-		personal: ["resident"],
-		committees: ["chair", "designer", "secretary"],
-		officers: ["both", "secretary", "treasurer"],
-		register: ["registrar"],
-		// The office is vacant. Its next holder gets the file.
-		archive: [],
+	for (const file of files.keys())
+		if (!evidence.includes(file))
+			expect(
+				after[file].filter((id) => board.includes(id)),
+				file,
+			).toEqual(board);
+	// A committee still opens what was released to it. Its member has no more
+	// than that in a file they added themselves.
+	expect(after.committees).toEqual([...board, "chair", "designer"].sort());
+	expect(after["committee-own"]).toEqual(board);
+	expect(after.officers).toEqual(board);
+	expect(after).toMatchObject({
 		// The release no longer opens recovery evidence.
 		identity: ["custodian"],
 		receipt: ["director"],
 		// Its author has no right to see the property record.
 		letter: [],
-		bylaws: ["chair", "designer", "director"],
 	});
 	const state = await pool.query(
-		"select v.name, d.held, d.evidence, o.title from document d join document_version v on v.document_id=d.id left join office o on o.id=d.office_id",
+		"select v.name, d.name as title, d.held, d.evidence, f.name as folder from document d join document_version v on v.document_id=d.id left join document_folder f on f.id=d.folder_id",
 	);
 	const marked = (test: (row: (typeof state.rows)[number]) => unknown) =>
 		state.rows
 			.filter(test)
 			.map((row) => row.name)
 			.sort();
-	expect(marked((row) => !row.held)).toEqual(["archive", "register"]);
-	expect(marked((row) => row.evidence)).toEqual([
-		"identity",
-		"letter",
-		"receipt",
-	]);
-	expect(marked((row) => row.title === "Secretary")).toEqual([
-		"committees",
-		"current",
-		"delegated",
-		"officers",
-		"predecessor",
-	]);
+	expect(marked((row) => row.held)).toEqual([...evidence].sort());
+	expect(marked((row) => row.evidence)).toEqual([...evidence].sort());
+	expect(marked((row) => row.folder !== "Other documents")).toEqual(
+		[...evidence].sort(),
+	);
 	const releases = await db.select().from(s.documentReleases);
 	expect(releases.every((r) => r.audienceOfficeId === null)).toBe(true);
-
-	await pool.query(
-		"insert into office_term(office_id,user_id,ends_at) values ($1,'successor',now()+interval '1 day')",
-		[offices.Archive],
-	);
-	expect(await seen(await as("successor", "Archive"))).toEqual(["archive"]);
-
-	// Nothing is orphaned. An administrator reaches every held document, by name
-	// only, and evidence by kind.
-	const administrator = await as("administrator");
-	const waiting = await listKeepers(db, administrator, {
-		page: 0,
-		office: "held",
-	});
-	expect(waiting.rows.map((row) => row.name).sort()).toEqual(
-		marked((row) => row.held && !row.evidence),
-	);
-	expect(waiting.evidence).toEqual([
-		{ kind: "journal", count: 1 },
-		{ kind: "property", count: 1 },
-		{ kind: "recovery", count: 1 },
-	]);
-	expect(JSON.stringify(waiting)).not.toMatch(/identity|letter|receipt/);
-	const predecessor = waiting.rows.filter((row) => row.name === "predecessor");
-	expect(predecessor[0]).toMatchObject({
-		author: "former",
-		office: "Secretary",
-	});
-	await reassign(db, administrator, {
-		documentIds: predecessor.map((row) => row.documentId),
-		officeId: offices.Secretary,
-	});
-	expect(await seen(await as("secretary", "Secretary"))).toContain(
-		"predecessor",
-	);
 	await expect(
 		openEvidence(db, await as("bookkeeper"), { kind: "journal" }),
 	).rejects.toThrow("Only a superuser");

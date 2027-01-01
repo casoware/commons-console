@@ -11,7 +11,7 @@ What Commons Console does not do, and the sizes it accepts.
 
 ## Accounts
 
-- A document is managed by one office or by every office that manages documents. There is no sharing with a chosen few.
+- The board opens every library document. A document is for the board, for all members or public, and can be shared with single homes. There is no audience for one committee or one officer.
 - There is no public sign-up. Accounts come from a command on the server or from an invitation.
 - Everybody with an office or a right beyond their own home needs a second factor at every sign-in. There is no "trust this device".
 - Google and Facebook sign-in are optional and have to be linked first.
