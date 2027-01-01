@@ -236,6 +236,7 @@ export function fit(saved: Preset, headings: readonly string[]) {
 export const publicCounts: Record<string, string> = {
 	parcel: "New parcels",
 	assessment: "New assessments",
+	sold: "Owners changed since the earlier roll",
 	transfer: "New transfers",
 	joined: "Joined to a known transfer",
 	instrument: "New recorded documents",

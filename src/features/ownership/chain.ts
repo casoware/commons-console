@@ -350,7 +350,8 @@ export function examine(
 				.map((name) => joined(name).day)
 				.sort()
 				.at(-1) ?? last.day,
-		householdSince: chain[first].day,
+		// A household that only passes the title on came before the first deed here.
+		householdSince: continues(chain[first].kind) ? null : chain[first].day,
 		last,
 		state,
 		spelled,

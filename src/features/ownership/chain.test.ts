@@ -161,6 +161,8 @@ it("proposes roster changes from the record of title", () => {
 			starts: [{ name: "Rivera Family Trust", on: "2024-06-01" }],
 		},
 	});
+	// Without the deed before it, nobody knows when the household came.
+	expect(examine([trust], roster).householdSince).toBeNull();
 	expect(moved.proposal?.ends).toMatchObject([
 		{ name: "Ana Rivera", on: "2024-06-01", stays: true },
 		{ name: "Luis Rivera", on: "2024-06-01", stays: true },

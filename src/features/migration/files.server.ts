@@ -299,6 +299,13 @@ const parcel = [
 	"PIN",
 	"Map number",
 ];
+const place = [
+	...street,
+	"Property location",
+	"Location",
+	"Situs address",
+	"Parcel address",
+];
 const mapLot = ["Lot", "Lot number", "Subdivision lot"];
 const instrument = [
 	"Instrument",
@@ -334,7 +341,7 @@ const guesses: Record<
 > = {
 	parcels: {
 		parcel,
-		street,
+		street: place,
 		lot: mapLot,
 		taxOwner: [
 			"Owner",
@@ -367,12 +374,13 @@ const guesses: Record<
 			"Assessment",
 			"Total assessment",
 			"Assessed total",
+			"Total assessed",
 		],
 		year: ["Roll year", "Year", "Assessment year", "Tax year"],
 	},
 	transfers: {
 		parcel,
-		street,
+		street: place,
 		lot: mapLot,
 		recorded,
 		closed: ["Closing date", "Sale date", "Date of sale", "Transfer date"],
@@ -399,7 +407,7 @@ const guesses: Record<
 		grantee: ["Grantee", "To", "Second party", "Party 2"],
 		subject: ["Subject", "Title", "Description"],
 		parcel,
-		street,
+		street: place,
 		lot: mapLot,
 		related: [
 			"Related instrument",
@@ -596,7 +604,7 @@ const guesses: Record<
 };
 // "Owner_Name", "OWNER-NAME" and "Owner name:" are one heading.
 const plainHeading = (text: string) =>
-	normalize(text.replace(/[_:*\-\u2010-\u2015]+/g, " "));
+	normalize(text.replace(/[_:*.\-\u2010-\u2015]+/g, " "));
 export function suggested(data: string[][], use: keyof typeof guesses) {
 	const table = findHeader(
 		data.slice(0, 50).map((row) => row.map(plainHeading)),

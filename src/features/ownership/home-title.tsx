@@ -171,7 +171,8 @@ export function HomeTitle({
 										{h.action === "applied"
 											? "Roster changed"
 											: `Roster kept: ${h.reason}`}{" "}
-										· {h.by} · {h.at.toLocaleDateString("en-US")}
+										· {h.by} ·{" "}
+										{h.at.toLocaleDateString("en-US", { dateStyle: "medium" })}
 									</p>
 								))}
 						</li>

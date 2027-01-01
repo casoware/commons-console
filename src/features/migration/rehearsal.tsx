@@ -351,7 +351,7 @@ function Row({
 				</p>
 			))}
 			{r.issues.length > 0 && (
-				<p className="font-medium text-destructive">{r.issues.join(" ")}</p>
+				<p className="font-medium text-destructive">{r.issues.join(" · ")}</p>
 			)}
 			{children}
 			{adjust &&

@@ -335,7 +335,8 @@ export function MatterPage({
 							<p className="whitespace-pre-line">{m.closingNote}</p>
 						)}
 						<p className={small}>
-							Closed {m.closedAt?.toLocaleDateString("en-US")}
+							Closed{" "}
+							{m.closedAt?.toLocaleDateString("en-US", { dateStyle: "medium" })}
 						</p>
 					</div>
 				)}
@@ -477,8 +478,10 @@ export function MatterPage({
 			<div className={card}>
 				<Correspondence kind="matter" id={m.id} />
 				<p className={small}>
-					Opened {m.createdAt.toLocaleDateString("en-US")} by {m.opener}. Each
-					time somebody opens this matter, the audit log records it.
+					Opened{" "}
+					{m.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })} by{" "}
+					{m.opener}. Each time somebody opens this matter, the audit log
+					records it.
 				</p>
 			</div>
 		</div>

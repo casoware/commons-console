@@ -102,78 +102,91 @@ export function Homes({ data }: { data: Ownership }) {
 					</button>
 				))}
 			</fieldset>
-			<table className="w-full rounded-xl border bg-card text-sm [overflow-wrap:anywhere]">
-				<thead className="hidden lg:table-header-group">
-					<tr className="border-b text-left">
-						<th className="p-3">Home</th>
-						<th className="p-3">Owners of record</th>
-						<th className="p-3">Since</th>
-						<th className="p-3">Household since</th>
-						<th className="p-3">Last transfer</th>
-						<th className="p-3">Owners on the roster</th>
-					</tr>
-				</thead>
-				<tbody className="divide-y">
-					{shown.map((h) => (
-						<tr
-							key={h.id}
-							className="grid gap-1 p-3 align-top lg:table-row lg:p-0"
-						>
-							<td className="lg:p-3">
-								<Link
-									to="/app/properties"
-									search={{ property: h.id }}
-									className="font-medium underline"
-								>
-									{h.street}
-								</Link>
-							</td>
-							<td className="lg:p-3">
-								{h.owners.join(", ") || (
-									<span className="text-muted-foreground">
-										No public record
-									</span>
-								)}
-								{h.source === "roll" && (
-									<span className={`block ${small}`}>Assessment roll</span>
-								)}
-							</td>
-							<td className="whitespace-nowrap lg:p-3">
-								{h.since && (
-									<span className={`${small} lg:hidden`}>Owner since </span>
-								)}
-								{displayDay(h.since)}
-							</td>
-							<td className="whitespace-nowrap lg:p-3">
-								{h.householdSince && h.householdSince !== h.since && (
-									<span className={`${small} lg:hidden`}>Household since </span>
-								)}
-								<span
-									className={
-										h.householdSince === h.since ? "hidden lg:inline" : ""
-									}
-								>
-									{displayDay(h.householdSince)}
-								</span>
-							</td>
-							<td className="lg:p-3">{lastOf(h)}</td>
-							<td className="lg:p-3">
-								<span
-									className={
-										h.state === "agrees" && !h.spelled
-											? "hidden text-muted-foreground lg:inline"
-											: ""
-									}
-								>
-									{h.roster.join(", ") || "No owner"}
-								</span>{" "}
-								<State home={h} />
-							</td>
+			<div className={`${card} lg:p-2`}>
+				<table className="w-full text-sm [overflow-wrap:anywhere]">
+					<thead className="hidden lg:table-header-group">
+						<tr className="border-b text-left">
+							<th className="p-3">Home</th>
+							<th className="p-3">Owners of record</th>
+							<th className="p-3">Since</th>
+							<th className="p-3">Household since</th>
+							<th className="p-3">Last transfer</th>
+							<th className="p-3">Owners on the roster</th>
 						</tr>
-					))}
-				</tbody>
-			</table>
-			{!shown.length && <p>No home matches.</p>}
+					</thead>
+					<tbody className="divide-y">
+						{shown.map((h) => (
+							<tr
+								key={h.id}
+								className="grid gap-1 py-3 align-top lg:table-row lg:p-0"
+							>
+								<td className="lg:whitespace-nowrap lg:p-3">
+									<Link
+										to="/app/properties"
+										search={{ property: h.id }}
+										className="font-medium underline"
+									>
+										{h.street}
+									</Link>
+								</td>
+								<td className="lg:p-3">
+									{h.owners.join(", ") || (
+										<span className="text-muted-foreground">
+											No public record
+										</span>
+									)}
+									{h.source === "roll" && (
+										<span className={`block ${small}`}>Assessment roll</span>
+									)}
+								</td>
+								<td className="whitespace-nowrap lg:p-3">
+									{h.since && (
+										<span className={`${small} lg:hidden`}>Owner since </span>
+									)}
+									{displayDay(h.since)}
+								</td>
+								<td className="whitespace-nowrap lg:p-3">
+									{h.since && h.householdSince !== h.since && (
+										<span className={`${small} lg:hidden`}>
+											Household since{" "}
+										</span>
+									)}
+									<span
+										className={
+											h.householdSince === h.since ? "hidden lg:inline" : ""
+										}
+									>
+										{h.since && !h.householdSince ? (
+											<span title="The first deed on file already has this household">
+												Not on file
+											</span>
+										) : (
+											displayDay(h.householdSince)
+										)}
+									</span>
+								</td>
+								<td className="lg:p-3">{lastOf(h)}</td>
+								<td className="lg:p-3">
+									{(h.state !== "agrees" || h.spelled) && (
+										<span className={`${small} lg:hidden`}>On the roster </span>
+									)}
+									<span
+										className={
+											h.state === "agrees" && !h.spelled
+												? "hidden text-muted-foreground lg:inline"
+												: ""
+										}
+									>
+										{h.roster.join(", ") || "No owner"}
+									</span>{" "}
+									<State home={h} />
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+				{!shown.length && <p>No home matches.</p>}
+			</div>
 			{data.years.length > 0 && (
 				<section className={card}>
 					<h2 className="font-semibold">Transfers by year</h2>

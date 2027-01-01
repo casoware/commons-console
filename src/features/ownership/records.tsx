@@ -42,9 +42,12 @@ export function InstrumentRow({ item: i }: { item: Instrument }) {
 			</p>
 			{(i.grantors.length > 0 || i.grantees.length > 0) && (
 				<p>
-					{[i.grantors.join(", "), i.grantees.join(", ")]
+					{[
+						i.grantors.length && `From ${i.grantors.join(", ")}`,
+						i.grantees.length && `To ${i.grantees.join(", ")}`,
+					]
 						.filter(Boolean)
-						.join(" to ")}
+						.join(" · ")}
 				</p>
 			)}
 			{i.related && (
@@ -310,7 +313,7 @@ export function Years({ parcel }: { parcel: Parcel }) {
 		return <p className={small}>No assessment on file.</p>;
 	return (
 		<div className="overflow-x-auto">
-			<table className="w-full tabular-nums">
+			<table className="w-full tabular-nums [overflow-wrap:normal]">
 				<thead>
 					<tr className="border-b text-left">
 						<th className="py-1 pr-3">Year</th>

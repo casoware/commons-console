@@ -11,6 +11,7 @@ import {
 	titleSources,
 	titleTransfers,
 } from "#/db/schema";
+import { formatAmount } from "../accounting/journal";
 import { fingerprint } from "../billing/context.server";
 import { libraryVersion } from "../documents/publications.server";
 import {
@@ -32,7 +33,13 @@ import {
 	type TransferKind,
 	transferKinds,
 } from "../ownership/model";
-import { isOrganization, parties, sameName, union } from "../ownership/names";
+import {
+	isOrganization,
+	listed,
+	parties,
+	sameName,
+	union,
+} from "../ownership/names";
 import { readTitles } from "../ownership/titles.server";
 import { shortAddress } from "../properties/address";
 import { type Batch, type Context, empty } from "./batch.server";
@@ -199,7 +206,9 @@ function report(
 	const rows = lines.map(
 		(line): Outcome => ({
 			row: line.row,
-			label: "",
+			label: [line.read("street"), line.read("parcel")]
+				.filter(Boolean)
+				.join(" · "),
 			outcome: line.skip === undefined ? "" : `Left out · ${line.skip}`,
 			notes: line.notes,
 			issues: line.skip === undefined ? [...new Set(line.issues)] : [],
@@ -339,6 +348,16 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 	const totals = empty();
 	const count = counter(totals);
 	const outcomes = new Map<number, Partial<Outcome>>();
+	// The newest roll before a year, to say what the next one changes.
+	const rolls = groupBy(
+		[...earlier.values()].flatMap((list) => list.slice(-1)),
+		(r) => r.parcelId,
+	);
+	const prior = (parcelId: string | undefined, year: number) =>
+		(parcelId ? (rolls.get(parcelId) ?? []) : [])
+			.filter((r) => r.year < year)
+			.sort((x, y) => x.year - y.year)
+			.at(-1);
 	const seen = new Set<string>();
 	const homes = new Set<string>();
 	const rows: (typeof assessments.$inferInsert)[] = [];
@@ -411,6 +430,23 @@ async function roll(c: Context, plan: PublicPlan): Promise<Batch> {
 			outcomes.set(line.row, { label, ask, outcome: "Already recorded" });
 			continue;
 		}
+		const last = before ? undefined : prior(parcelId, year);
+		if (
+			last &&
+			!(
+				last.owners.length === owners.length &&
+				owners.every((name) => listed(name, last.owners))
+			)
+		) {
+			count("sold");
+			line.notes.push(
+				`The ${last.year} roll named ${last.owners.join(", ")} as owner`,
+			);
+		}
+		if (last && last.cents !== cents)
+			line.notes.push(
+				`Assessed value was ${last.cents === null ? "not given" : formatAmount(BigInt(last.cents))} in ${last.year}`,
+			);
 		count(before ? "changed" : "assessment");
 		outcomes.set(line.row, {
 			label,
@@ -576,7 +612,7 @@ async function deeds(c: Context, plan: PublicPlan): Promise<Batch> {
 			outcomes.set(line.row, { label, ask });
 			continue;
 		}
-		if (!recordedOn && !closedOn)
+		if (!recordedOn && !closedOn && !line.issues.length)
 			line.issues.push("No recording or closing date");
 		if (!grantees.length) line.issues.push("No buyer");
 		if (line.issues.length) {
