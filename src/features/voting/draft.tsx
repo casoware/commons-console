@@ -4,8 +4,12 @@ import { button, field } from "../site/published";
 import { type Contest, type Data, Save, value } from "./controls";
 import {
 	bases,
+	channels,
 	type Fraction,
+	type Method,
 	named,
+	noMinimum,
+	papers,
 	type Question,
 	type Rules,
 	thresholds,
@@ -83,6 +87,10 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 	const q = prior?.question,
 		r = prior?.rules;
 	const [kind, setKind] = useState<Question["kind"]>(q?.kind ?? "resolution");
+	const [method, setMethod] = useState<Method>(prior?.method ?? "recorded");
+	const [wanted, setCumulative] = useState(!!q?.cumulative);
+	const outside = method === "outside";
+	const cumulative = wanted && kind === "election";
 	const [keys] = useState(() =>
 		Array.from({ length: 40 }, () => crypto.randomUUID()),
 	);
@@ -90,11 +98,13 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 	return (
 		<details className="space-y-3">
 			<summary className="cursor-pointer font-semibold">
-				{prior ? "Replace with a new draft revision" : "New recorded ballot"}
+				{prior ? "Replace with a new draft revision" : "New contest"}
 			</summary>
 			<p>
 				Use adopted rules for binding business. Each home has one entitlement.
 				Board questions use the named board register. Times in {timezone()}.
+				{outside &&
+					" The application keeps who received and returned a ballot, and the tellers' certificate. It never asks for a choice."}
 			</p>
 			<Save
 				grid
@@ -103,7 +113,7 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 					const text = (key: string) => value(d, key);
 					return {
 						action: "draft",
-						mode: "recorded",
+						mode: method,
 						binding: text("binding") === "binding",
 						meetingId: text("meetingId"),
 						replaces: prior?.id,
@@ -112,7 +122,13 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 							description: text("description"),
 							kind,
 							seats: kind === "election" ? Number(text("seats")) : 1,
-							limit: kind === "resolution" ? 1 : Number(text("limit")),
+							limit:
+								kind === "resolution"
+									? 1
+									: cumulative
+										? options
+										: Number(text("limit")),
+							cumulative: cumulative || undefined,
 							options:
 								kind === "resolution"
 									? [
@@ -132,15 +148,20 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 							closes: time(text("closes")),
 							quorum: Number(text("quorum")),
 							presence: text("presence") as Rules["presence"],
-							abstentionCounts: text("abstain") === "include",
-							threshold: thresholds.find((t) => t.name === text("approval"))
-								?.rule ?? {
-								numerator: Number(text("numerator")),
-								denominator: Number(text("denominatorOf")),
-								comparison: text("comparison") as Fraction["comparison"],
-							},
-							denominator: text("denominator") as Rules["denominator"],
-							tie: text("tie") as Rules["tie"],
+							abstentionCounts: outside || text("abstain") === "include",
+							standing: text("standing") === "review" ? "review" : undefined,
+							threshold: cumulative
+								? noMinimum
+								: (thresholds.find((t) => t.name === text("approval"))
+										?.rule ?? {
+										numerator: Number(text("numerator")),
+										denominator: Number(text("denominatorOf")),
+										comparison: text("comparison") as Fraction["comparison"],
+									}),
+							denominator: cumulative
+								? "decisive"
+								: (text("denominator") as Rules["denominator"]),
+							tie: cumulative ? "chair" : (text("tie") as Rules["tie"]),
 							proxy: text("proxy") as Rules["proxy"],
 							joint: text("joint") as Rules["joint"],
 							representatives: text("reps") === "allow",
@@ -167,6 +188,19 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 					</select>
 				</label>
 				<label>
+					Ballots
+					<select
+						className={field}
+						value={method}
+						onChange={(e) => setMethod(e.target.value as Method)}
+					>
+						<option value="recorded">Recorded here, can be traced</option>
+						<option value="outside">
+							Secret, cast and counted outside the application
+						</option>
+					</select>
+				</label>
+				<label>
 					Effect
 					<select
 						name="binding"
@@ -174,7 +208,7 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 						defaultValue={prior?.binding ? "binding" : "poll"}
 					>
 						<option value="poll">Nonbinding poll</option>
-						<option value="binding">Binding recorded vote</option>
+						<option value="binding">Binding vote</option>
 					</select>
 				</label>
 				<label>
@@ -224,18 +258,37 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 								/>
 							</label>
 						)}
-						<label>
-							Selection limit
-							<input
-								className={field}
-								name="limit"
-								type="number"
-								min={1}
-								max={options}
-								required
-								defaultValue={q?.limit}
-							/>
-						</label>
+						{kind === "election" && (
+							<label>
+								Votes per ballot
+								<select
+									className={field}
+									value={cumulative ? "cumulative" : "each"}
+									onChange={(e) =>
+										setCumulative(e.target.value === "cumulative")
+									}
+								>
+									<option value="each">One for each nominee chosen</option>
+									<option value="cumulative">
+										Cumulative · one per open seat, spread freely
+									</option>
+								</select>
+							</label>
+						)}
+						{!cumulative && (
+							<label>
+								Selection limit
+								<input
+									className={field}
+									name="limit"
+									type="number"
+									min={1}
+									max={options}
+									required
+									defaultValue={q?.limit}
+								/>
+							</label>
+						)}
 						{Array.from({ length: options }, (_, i) => (
 							<div key={keys[i]} className="space-y-1">
 								<label>
@@ -348,44 +401,62 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 						<option>either</option>
 					</select>
 				</label>
-				<label>
-					Abstention as participation
-					<select
-						className={field}
-						name="abstain"
-						required
-						defaultValue={r ? (r.abstentionCounts ? "include" : "exclude") : ""}
-					>
-						<option value="">Select</option>
-						<option>include</option>
-						<option>exclude</option>
-					</select>
-				</label>
-				<Threshold rule={r?.threshold} />
-				<label>
-					Share of
-					<select
-						required
-						name="denominator"
-						className={field}
-						defaultValue={r?.denominator}
-					>
-						<option value="">Select</option>
-						{Object.entries(bases).map(([key, name]) => (
-							<option key={key} value={key}>
-								{name}
-							</option>
-						))}
-					</select>
-				</label>
-				<label>
-					Tied positions
-					<select required name="tie" className={field} defaultValue={r?.tie}>
-						<option value="">Select</option>
-						<option>runoff</option>
-						<option>no decision</option>
-					</select>
-				</label>
+				{!outside && (
+					<label>
+						Abstention as participation
+						<select
+							className={field}
+							name="abstain"
+							required
+							defaultValue={
+								r ? (r.abstentionCounts ? "include" : "exclude") : ""
+							}
+						>
+							<option value="">Select</option>
+							<option>include</option>
+							<option>exclude</option>
+						</select>
+					</label>
+				)}
+				{cumulative ? (
+					<p className="self-end rounded-lg bg-muted p-3">
+						Most votes win. The chair decides a tie.
+					</p>
+				) : (
+					<>
+						<Threshold rule={r?.threshold} />
+						<label>
+							Share of
+							<select
+								required
+								name="denominator"
+								className={field}
+								defaultValue={r?.denominator}
+							>
+								<option value="">Select</option>
+								{Object.entries(bases).map(([key, name]) => (
+									<option key={key} value={key}>
+										{name}
+									</option>
+								))}
+							</select>
+						</label>
+						<label>
+							Tied positions
+							<select
+								required
+								name="tie"
+								className={field}
+								defaultValue={r?.tie}
+							>
+								<option value="">Select</option>
+								<option>runoff</option>
+								<option>no decision</option>
+								<option value="chair">The chair decides</option>
+							</select>
+						</label>
+					</>
+				)}
 				<label>
 					Proxies (disable for board)
 					<select
@@ -426,9 +497,23 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 						<option>exclude</option>
 					</select>
 				</label>
+				<label>
+					Homes with a past-due balance
+					<select
+						name="standing"
+						className={field}
+						defaultValue={r?.standing ?? "any"}
+						title="Hold them only if an adopted rule makes voting depend on standing"
+					>
+						<option value="any">Vote like every other home</option>
+						<option value="review">
+							Held until the registrar decides each one
+						</option>
+					</select>
+				</label>
 				<fieldset className="flex flex-wrap gap-3">
-					<legend>Channels</legend>
-					{(["online", "paper", "in person"] as const).map((c) => (
+					<legend>{outside ? "Ballots go out as" : "Channels"}</legend>
+					{channels.map((c) => (
 						<label key={c}>
 							<input
 								type="checkbox"
@@ -436,7 +521,7 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 								value={c}
 								defaultChecked={r?.channels.includes(c)}
 							/>{" "}
-							{c}
+							{outside ? papers[c] : c}
 						</label>
 					))}
 				</fieldset>

@@ -1,13 +1,15 @@
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { renderPdf } from "#/lib/pdf.server";
 import { type Actor, requireActor } from "../access/access.server";
-import type { Database } from "../properties/access.server";
-import { describeThreshold } from "./model";
+import { type Database, zone } from "../properties/access.server";
+import { describeThreshold, settled, ties } from "./model";
+import { chairDecisions } from "./outcome.server";
 import { right, visible } from "./rights.server";
-import { voteTallies as t, votes as v } from "./schema";
+import { voteTallies as t, votes as v, voteCertificates } from "./schema";
+
 export async function results(database: Database, a: Actor, id: string) {
 	const [row] = await database
 		.select({
@@ -16,11 +18,15 @@ export async function results(database: Database, a: Actor, id: string) {
 			rules: v.rules,
 			binding: v.binding,
 			certifiedAt: v.certifiedAt,
+			zone: sql<string>`${zone}`,
 			at: t.createdAt,
 			result: t.result,
+			certificate: voteCertificates,
+			decisions: chairDecisions,
 		})
 		.from(t)
 		.innerJoin(v, eq(v.id, t.contestId))
+		.leftJoin(voteCertificates, eq(voteCertificates.id, t.certificateId))
 		.where(
 			and(
 				eq(v.id, id),
@@ -38,7 +44,8 @@ export async function results(database: Database, a: Actor, id: string) {
 		.orderBy(desc(t.createdAt))
 		.limit(1);
 	if (!row) return null;
-	const { title: q, result: r, rules } = row;
+	const { title: q, result: r, rules, certificate: c } = row;
+	const { selected, undecided, decision } = settled(r, row.decisions);
 	const status = row.binding
 		? row.certifiedAt
 			? "Certified results"
@@ -47,9 +54,14 @@ export async function results(database: Database, a: Actor, id: string) {
 	const bytes = await renderPdf({
 		title: q.title,
 		reference: `${status} · v${row.revision}`,
-		issuedAt: row.certifiedAt ?? row.at,
+		issuedAt: c?.confirmedAt ?? row.certifiedAt ?? row.at,
 		sections: [
-			{ heading: "Recorded ballot", body: q.description },
+			{
+				heading: c
+					? "Secret ballot, counted outside the application"
+					: "Recorded ballot",
+				body: q.description,
+			},
 			{
 				heading: "Quorum",
 				body: `${rules.electorate} · ${r.represented} represented of ${r.eligible} eligible · ${rules.quorum} required · ${r.quorum ? "Reached" : "Not reached"}`,
@@ -57,7 +69,9 @@ export async function results(database: Database, a: Actor, id: string) {
 			{
 				heading: "Count",
 				body: [
-					`${r.voted} cast · ${r.abstentions} abstentions`,
+					c
+						? `${c.issued} ballots issued · ${c.returned} returned · ${c.spoiled} spoiled · ${c.abstained} blank or abstaining`
+						: `${r.voted} cast · ${r.abstentions} abstentions`,
 					...r.totals.map((t) => `${t.name} · ${t.votes}`),
 				].join("\n"),
 			},
@@ -65,12 +79,32 @@ export async function results(database: Database, a: Actor, id: string) {
 				heading: "Outcome",
 				body: [
 					`Threshold ${describeThreshold(rules)} (${r.base})`,
-					`Selected · ${r.winners.join(", ") || "None"}`,
-					r.tie.length ? `Tie · ${r.tie.join(", ")} · ${rules.tie}` : "",
+					`Selected · ${selected.join(", ") || "None"}`,
+					undecided.length
+						? `Tie · ${undecided.join(", ")} · ${ties[rules.tie]}`
+						: "",
+					decision
+						? `Tie of ${r.tie.join(", ")} decided by ${decision.decidedBy} · ${decision.note}`
+						: "",
 				]
 					.filter(Boolean)
 					.join("\n"),
 			},
+			...(c
+				? [
+						{
+							heading: c.correctsId ? "Corrected certificate" : "Certificate",
+							body: [
+								`Counted ${c.countedAt.toLocaleString("en-US", { timeZone: row.zone, timeZoneName: "short" })}`,
+								c.procedure,
+								...c.tellers.map((teller) => `${teller.name} · ${teller.role}`),
+								c.note ?? "",
+							]
+								.filter(Boolean)
+								.join("\n"),
+						},
+					]
+				: []),
 		],
 	});
 	const file = fileDelivery({

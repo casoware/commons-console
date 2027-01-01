@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	ne,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import { documentVersions as files } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import { confirmFirst } from "../account/step-up";
@@ -14,7 +24,15 @@ import {
 	today,
 	zone,
 } from "../properties/access.server";
-import { input, type Rules, tally, turnout, validSelection } from "./model";
+import {
+	input,
+	type Method,
+	type Reason,
+	shareKnown,
+	tally,
+	validSelection,
+} from "./model";
+import { breakTie, outsideAction } from "./outside.server";
 import {
 	currentMeeting,
 	designated,
@@ -26,7 +44,6 @@ import {
 	proxyRight,
 	recordable,
 	right,
-	staff,
 	standing,
 	upcoming,
 	visible,
@@ -34,6 +51,7 @@ import {
 import { entitlement, snapshot } from "./roll.server";
 import {
 	votingAuthorities as auth,
+	ballotIssues,
 	votingCheckins as checked,
 	voteTallies as counts,
 	votingDelegates as delegates,
@@ -44,33 +62,15 @@ import {
 	votingParticipation as used,
 	votes as v,
 } from "./schema";
+import { counted, participation } from "./turnout.server";
 
-const counted = and(eq(used.seatId, s.id), isNull(used.voidedAt));
-
-async function participation(tx: Database, a: Actor, id: string) {
-	return tx
-		.select({
-			voted: sql<boolean>`${used.id} is not null`,
-			present: sql<boolean>`${checked.seatId} is not null`,
-			contested: sql<boolean>`${s.state}='contested'`,
-			abstain: sql<boolean>`coalesce(${records.choices}=array[-1],false)`,
-		})
-		.from(s)
-		.innerJoin(v, eq(v.id, s.contestId))
-		.leftJoin(used, counted)
-		.leftJoin(checked, eq(checked.seatId, s.id))
-		.leftJoin(records, eq(records.participationId, used.id))
-		.where(and(eq(s.contestId, id), staff(a), sql`${s.state}<>'excluded'`));
-}
-export async function progress(tx: Database, a: Actor, id: string, r: Rules) {
-	return turnout(r, await participation(tx, a, id));
-}
 async function calculate(tx: Database, a: Actor, event: typeof v.$inferSelect) {
 	const rows = await tx
 		.select({
 			voted: sql<boolean>`${used.id} is not null`,
 			present: sql<boolean>`${checked.seatId} is not null`,
 			contested: sql<boolean>`${s.state}='contested'`,
+			votes: s.votes,
 			choices: records.choices,
 		})
 		.from(s)
@@ -106,11 +106,19 @@ async function record(
 	action: string,
 	note = "",
 	seatId?: string,
+	reason?: Reason,
 ) {
 	await tx
 		.insert(history)
-		.values({ contestId, action, seatId, note, createdBy: a.userId });
+		.values({ contestId, action, seatId, note, reason, createdBy: a.userId });
 }
+// One home in a contest counted outside gets a reason from the list, because a
+// sentence about it could say how it voted.
+const explained = (
+	method: Method,
+	x: { note?: string; reason?: Reason },
+): boolean =>
+	method === "outside" ? !!x.reason && !x.note : !!x.note && !x.reason;
 // One check-in serves the whole meeting. Carry it to each open question where
 // the person who attended currently holds that property's voting authority.
 async function applyCheckins(tx: Database, where: SQL) {
@@ -118,6 +126,7 @@ async function applyCheckins(tx: Database, where: SQL) {
 		seat_id: string;
 		contest_id: string;
 		created_by: string;
+		method: Method;
 	}>(sql`with arrived as (
  insert into vote_checkin (seat_id, authority_id, created_by)
  select distinct on (interest.id) interest.id, coalesce(vote_proxy.id, principal.id), present.created_by
@@ -135,24 +144,37 @@ async function applyCheckins(tx: Database, where: SQL) {
    or ((holder.user_id is null or present.holder_id is null) and lower(vote_proxy.holder_name)=lower(present.name))) end
  order by interest.id, principal.id
  on conflict do nothing returning seat_id, created_by)
- select arrived.seat_id, arrived.created_by, voting_seat.contest_id from arrived join voting_seat on voting_seat.id=arrived.seat_id`);
+ select arrived.seat_id, arrived.created_by, voting_seat.contest_id, voting_seat.method from arrived join voting_seat on voting_seat.id=arrived.seat_id`);
 	if (rows.length)
 		await tx.insert(history).values(
 			rows.map((row) => ({
 				contestId: row.contest_id,
 				seatId: row.seat_id,
 				action: "checkin",
-				note: "Checked in for the meeting",
+				...(row.method === "outside"
+					? { note: "", reason: "identity checked" as const }
+					: { note: "Checked in for the meeting" }),
 				createdBy: row.created_by,
 			})),
 		);
 }
+const taken = (method: Method) =>
+	method === "outside"
+		? "This home already holds a ballot. Void it first."
+		: undefined;
 const actionRight = (action: string) =>
 	(
 		({
 			draft: "manage",
 			snapshot: "register",
 			decide: "register",
+			weigh: "register",
+			issue: "register",
+			return: "register",
+			"void issue": "register",
+			certificate: "count",
+			"confirm certificate": "certify",
+			"break tie": "certify",
 			approve: "approve",
 			verify: "register",
 			checkin: "register",
@@ -208,6 +230,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 					createdBy,
 					meetingId: x.meetingId,
 					meetingRevision: meeting.revision,
+					method: x.mode,
 					binding: x.binding,
 					rules: x.rules,
 					question: x.question,
@@ -219,7 +242,11 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			return created.id;
 		}
 		const id = x.id;
-		const allowed = permission ? right(a, permission) : visible(a);
+		const allowed = permission
+			? right(a, permission)
+			: x.action === "reject certificate"
+				? or(right(a, "count"), right(a, "certify"))
+				: visible(a);
 		// A check-in reaches every question of the meeting. Lock them in one order.
 		if (x.action === "checkin")
 			await tx
@@ -241,7 +268,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			.where(and(eq(v.id, id), allowed))
 			.for("update");
 		ensure(event);
-		const { rules: r, status } = event;
+		const { rules: r, status, method } = event;
 		// Opening a vote protects the meeting's schedule. Wait for a concurrent edit.
 		if (x.action === "approve")
 			await tx
@@ -267,8 +294,8 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			.innerJoin(meetings, eq(v.meetingId, meetings.id))
 			.where(and(eq(v.id, id), allowed));
 		ensure(time);
-		const log = (action: string, note = "", seatId?: string) =>
-			record(tx, a, id, action, note, seatId);
+		const log = (action: string, note = "", seatId?: string, reason?: Reason) =>
+			record(tx, a, id, action, note, seatId, reason);
 		if (x.action === "void") {
 			ensure(status !== "certified" && status !== "void");
 			await tx.update(v).set({ status: "void" }).where(eq(v.id, id));
@@ -282,7 +309,15 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 					time.current &&
 					time.upcoming,
 			);
-			await snapshot(tx, a, id, r, approve);
+			await snapshot(tx, a, id, event, approve);
+			if (approve && method === "outside")
+				ensure(
+					shareKnown(
+						r,
+						(await participation(tx, a, id)).map((row) => row.votes),
+					),
+					"These homes carry different numbers of votes, so a share of the ballots cannot be worked out from a certificate. Use a share of all eligible votes, or no minimum.",
+				);
 			await tx
 				.update(v)
 				.set(
@@ -304,7 +339,32 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			await log("lock");
 			return;
 		}
+		if (x.action === "weigh") {
+			ensure(status === "review", "Set the votes before the contest opens.");
+			const weighed = await tx
+				.update(s)
+				.set({ votes: x.votes })
+				.where(and(eq(s.contestId, id), inArray(s.id, x.seatIds)))
+				.returning({ id: s.id });
+			ensure(weighed.length === new Set(x.seatIds).size);
+			await log(x.action, `${weighed.length} × ${x.votes}`);
+			return;
+		}
+		if (x.action === "break tie") return breakTie(tx, a, event, x, log);
+		if (
+			x.action === "issue" ||
+			x.action === "return" ||
+			x.action === "void issue" ||
+			x.action === "certificate" ||
+			x.action === "confirm certificate" ||
+			x.action === "reject certificate"
+		) {
+			ensure(method === "outside");
+			if (x.action === "issue") ensure(time.standing && time.upcoming);
+			return outsideAction(tx, a, event, x, log);
+		}
 		if (x.action === "count" || x.action === "certify") {
+			ensure(method === "recorded");
 			ensure(
 				status === "locked" || (status === "certified" && x.action === "count"),
 			);
@@ -381,10 +441,25 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			.select()
 			.from(auth)
 			.where(eq(auth.seatId, seatId));
-		const [exercised] = await tx
-			.select({ id: used.id })
-			.from(used)
-			.where(and(eq(used.seatId, seatId), isNull(used.voidedAt)));
+		// A secret ballot in the holder's hands uses the entitlement as well. The
+		// way back is to void it, which is possible until it is returned.
+		const exercised =
+			method === "outside"
+				? await tx
+						.select({ id: ballotIssues.id })
+						.from(ballotIssues)
+						.where(
+							and(
+								eq(ballotIssues.seatId, seatId),
+								isNull(ballotIssues.voidedAt),
+							),
+						)
+						.then(([row]) => row)
+				: await tx
+						.select({ id: used.id })
+						.from(used)
+						.where(and(eq(used.seatId, seatId), isNull(used.voidedAt)))
+						.then(([row]) => row);
 		if (x.action === "decide") {
 			ensure(
 				status === "review" ||
@@ -393,6 +468,12 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 						row.state === "contested" &&
 						x.decision !== "contested"),
 			);
+			ensure(explained(method, x));
+			if (method === "outside")
+				ensure(
+					!exercised || x.decision === row.state,
+					"Void the ballot this home holds first. A returned ballot cannot be taken out of the count.",
+				);
 			if (x.designated) ensure(candidates.some((c) => c.id === x.designated));
 			if (
 				x.decision === "eligible" &&
@@ -406,10 +487,11 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				.set({ state: x.decision, designated: x.designated ?? row.designated })
 				.where(eq(s.id, seatId));
 			await applyCheckins(tx, sql`interest.id=${seatId}`);
-			await log(x.decision, x.note, seatId);
+			await log(x.decision, x.note, seatId, x.reason);
 			return;
 		}
 		if (x.action === "void ballot") {
+			ensure(method === "recorded");
 			ensure(status === "open" && exercised?.id === x.entryId);
 			const [voided] = await tx
 				.update(used)
@@ -435,7 +517,9 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				.set({ revokedAt: new Date(), revokedBy: createdBy })
 				.where(eq(p.id, proxyId));
 		if (x.action === "paper proxy") {
-			ensure(r.proxy !== "disabled" && !checkin && !exercised);
+			ensure(explained(method, x));
+			ensure(r.proxy !== "disabled" && !checkin);
+			ensure(!exercised, taken(method));
 			ensure(
 				time.onTime,
 				"Enter when the paper arrived. It must be before the voting deadline and not in the future.",
@@ -482,7 +566,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				evidenceId: x.evidenceId,
 				createdBy,
 			});
-			await log(x.action, x.note, seatId);
+			await log(x.action, x.note, seatId, x.reason);
 			return;
 		}
 		if (
@@ -491,7 +575,8 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			x.action === "verify" ||
 			x.action === "accept"
 		) {
-			ensure(r.proxy !== "disabled" && !checkin && !exercised);
+			ensure(r.proxy !== "disabled" && !checkin);
+			ensure(!exercised, taken(method));
 			if (x.action === "grant" || x.action === "revoke") {
 				const principals = await tx
 					.select({ id: auth.id })
@@ -506,7 +591,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 					const [registrar] = await tx
 						.select({ ok: right(a, "register") })
 						.from(sql`(values(1)) as permission`);
-					ensure(registrar.ok && x.note);
+					ensure(registrar.ok && explained(method, x));
 				} else ensure(grantor && time.upcoming);
 				if (proxy) {
 					ensure(
@@ -549,6 +634,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				} else {
 					// The registrar checks the signed paper in place of an online acceptance.
 					ensure(proxy.acceptedAt || proxy.holderName);
+					ensure(explained(method, x));
 					await tx
 						.update(p)
 						.set({ verifiedAt: new Date(), verifiedBy: createdBy })
@@ -556,14 +642,19 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 					await applyCheckins(tx, sql`interest.id=${seatId}`);
 				}
 			}
-			await log(x.action, ("note" in x && x.note) || "", seatId);
+			await log(
+				x.action,
+				("note" in x && x.note) || "",
+				seatId,
+				"reason" in x ? x.reason : undefined,
+			);
 			return;
 		}
 		ensure("authorityId" in x);
 		if (x.action === "checkin") {
-			ensure(time.upcoming && !checkin);
+			ensure(time.upcoming && !checkin && explained(method, x));
 			ensure(time.meetingDay, "Check in on the day of the meeting.");
-		} else ensure(!exercised && time.recordable);
+		} else ensure(method === "recorded" && !exercised && time.recordable);
 		const authorityId = x.authorityId;
 		let attendee: Pick<
 			typeof attendance.$inferInsert,
@@ -622,7 +713,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				})
 				.onConflictDoNothing();
 			await tx.insert(checked).values({ seatId, authorityId, createdBy });
-			await log(x.action, x.note, seatId);
+			await log(x.action, x.note, seatId, x.reason);
 			await applyCheckins(tx, eq(v.meetingId, event.meetingId));
 			return;
 		}
@@ -630,7 +721,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 			x.action === "cast" &&
 				x.label === entitlement(row) &&
 				r.channels.includes(x.channel) &&
-				validSelection(event.question, x.choices),
+				validSelection(event.question, x.choices, row.votes),
 		);
 		if (online) {
 			ensure(time.active);

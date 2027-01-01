@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { confirmed } from "../account/confirm";
 import { local } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
-import { type Input, input } from "./model";
+import { type Input, input, type Reason } from "./model";
 import { currentVotes, updateVote, type votingDesk } from "./voting.functions";
 
 export type Data = Awaited<ReturnType<typeof votingDesk>>;
@@ -28,7 +28,12 @@ export function OpenVotes({ scope }: { scope: string }) {
 					className="block font-semibold underline"
 					key={v.id}
 				>
-					{v.binding ? "Recorded vote open" : "Nonbinding poll"} · {v.title}
+					{v.binding
+						? v.method === "outside"
+							? "Secret ballot open"
+							: "Recorded vote open"
+						: "Nonbinding poll"}{" "}
+					· {v.title}
 				</Link>
 			))}
 		</section>
@@ -120,6 +125,68 @@ export function Note({
 		</label>
 	);
 }
+// About one home. A contest counted outside offers fixed reasons, so that
+// nobody writes down how a home voted.
+const reasonsFor = {
+	decide: [
+		"authority confirmed",
+		"ownership record checked",
+		"standing confirmed",
+		"authority disputed",
+		"not entitled under the adopted rule",
+	],
+	paper: ["signed paper on file", "identity checked", "authority confirmed"],
+	revoke: ["withdrawn in writing", "authority changed", "marked by mistake"],
+	checkin: ["identity checked"],
+	void: [
+		"lost or not delivered",
+		"spoiled and handed back unread",
+		"not used before online voting closed",
+		"authority changed",
+		"marked by mistake",
+	],
+} satisfies Record<string, Reason[]>;
+export function ReasonField({
+	about,
+	label = "Reason",
+}: {
+	about: keyof typeof reasonsFor;
+	label?: string;
+}) {
+	return (
+		<label>
+			{label}
+			<select name="reason" required className={field} defaultValue="">
+				<option value="" disabled>
+					Select
+				</option>
+				{reasonsFor[about].map((reason) => (
+					<option key={reason}>{reason}</option>
+				))}
+			</select>
+		</label>
+	);
+}
+export function Why({
+	row,
+	about,
+	label,
+}: {
+	row: Contest;
+	about: keyof typeof reasonsFor;
+	label?: string;
+}) {
+	return row.method === "outside" ? (
+		<ReasonField about={about} />
+	) : (
+		<Note label={label} />
+	);
+}
+export const reasonOf = (d: FormData) => value(d, "reason") as Reason;
+export const why = (row: Contest, d: FormData) =>
+	row.method === "outside"
+		? { reason: reasonOf(d) }
+		: { note: value(d, "note") };
 export function Received({ label }: { label: string }) {
 	return (
 		<label>

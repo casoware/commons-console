@@ -71,6 +71,7 @@ export async function custody(db: Database, a: Actor) {
 			offices: rights(a, "offices"),
 			ownership: rights(a, "ownership"),
 			matters: rights(a, "matters"),
+			voting: rights(a, "voting"),
 		})
 		.from(association)
 		.where(or(manager, read));
@@ -160,7 +161,9 @@ export async function changeCustody(
 						.where(
 							and(
 								gate,
-								scope === "matters" ? visibleVersion(a) : libraryVersion(a),
+								scope === "matters" || scope === "voting"
+									? visibleVersion(a)
+									: libraryVersion(a),
 								inArray(documentVersions.id, data.versions),
 							),
 						);

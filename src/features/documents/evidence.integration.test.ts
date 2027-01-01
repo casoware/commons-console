@@ -303,6 +303,7 @@ describe("evidence for a record", () => {
 		],
 		["task", ["checklists.manage"], ["checklists.manage"], ["meetings.manage"]],
 		["matter", ["matters.manage"], ["matters.view"], ["checklists.manage"]],
+		["certificate", ["voting.count"], ["voting.certify"], ["voting.register"]],
 	];
 	it.each(cases)(
 		"opens %s evidence with the right to see its record",

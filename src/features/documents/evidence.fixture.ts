@@ -84,6 +84,12 @@ export async function attach(
 				[id, version],
 			],
 		],
+		certificate: [
+			[
+				"insert into vote_certificate(contest_id,totals,issued,returned,spoiled,abstained,tellers,procedure,counted_at,evidence_id,created_by) values ($1,'{1,0}',1,1,0,0,'[]','Sample',now(),$2,$3)",
+				[id, version, by],
+			],
+		],
 	};
 	const client = await pool.connect();
 	try {

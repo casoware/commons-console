@@ -1,5 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { accessGrants as grants, user } from "#/db/schema";
+import { accessGrants as grants, invoices, user } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import {
 	type Database,
@@ -13,7 +13,7 @@ import {
 	people,
 	properties,
 } from "../properties/schema";
-import type { Rules } from "./model";
+import type { Method, Rules } from "./model";
 import { registration } from "./rights.server";
 import {
 	votingAuthorities as authorities,
@@ -119,6 +119,25 @@ export const entitlement = (seat: {
 	propertyId: string | null;
 	label: string;
 }) => (seat.propertyId ? recordedAddress(seat.label) : seat.label);
+// Homes with an installment that was due before the cutoff and is still unpaid
+// today. Read only for a contest whose rules ask for it.
+async function pastDue(tx: Database, a: Actor, r: Rules) {
+	if (r.electorate === "board" || r.standing !== "review") return new Set();
+	const rows = await tx
+		.select({ propertyId: invoices.propertyId })
+		.from(invoices)
+		.where(
+			and(
+				registration(a),
+				sql`${invoices.entryId} is not null and ${invoices.voidEntryId} is null and exists(
+ select 1 from jsonb_array_elements(${invoices.installments}) with ordinality as part(item,place)
+ where (part.item->>'dueOn')::date<${r.cutoff}::date and (part.item->>'cents')::bigint>coalesce((
+  select sum(paid.cents) from receipt_allocation paid join billing_receipt receipt on receipt.id=paid.receipt_id
+  where paid.invoice_id=${invoices.id} and paid.position=part.place-1 and receipt.reversal_id is null),0))`,
+			),
+		);
+	return new Set(rows.map((row) => row.propertyId));
+}
 function normalized(entries: Entry[]) {
 	return entries
 		.map((e) =>
@@ -141,12 +160,13 @@ export async function snapshot(
 	tx: Database,
 	a: Actor,
 	id: string,
-	r: Rules,
+	{ rules: r, method }: { rules: Rules; method: Method },
 	approve: boolean,
 ) {
 	const expected = await register(tx, a, r);
 	ensure(expected.length > 0);
 	if (!approve) {
+		const owing = await pastDue(tx, a, r);
 		for (const { actors, ...entry } of expected) {
 			const [seat] = await tx
 				.insert(seats)
@@ -154,8 +174,10 @@ export async function snapshot(
 					...entry,
 					createdBy: a.userId,
 					contestId: id,
+					method,
 					state:
-						actors.length > 1 && r.joint === "designated"
+						(actors.length > 1 && r.joint === "designated") ||
+						owing.has(entry.propertyId)
 							? "contested"
 							: "eligible",
 				})

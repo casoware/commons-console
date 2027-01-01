@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Body, button, heading, panel } from "../site/published";
+import { PublishedResults } from "../voting/results";
 import { dashboard } from "./events.functions";
 
 type Data = Awaited<ReturnType<typeof dashboard>>;
@@ -83,6 +84,12 @@ export function Community({ data }: { data: Data }) {
 												{r.rationale}
 											</p>
 										))}
+									</>
+								)}
+								{row.results.length > 0 && (
+									<>
+										<h3 className="font-semibold">Votes</h3>
+										<PublishedResults results={row.results} />
 									</>
 								)}
 								<div className="flex flex-wrap gap-2">

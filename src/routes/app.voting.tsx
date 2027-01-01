@@ -11,7 +11,9 @@ import {
 	value,
 } from "#/features/voting/controls";
 import { Draft } from "#/features/voting/draft";
-import { describeThreshold } from "#/features/voting/model";
+import { describeThreshold, papers, ties } from "#/features/voting/model";
+import { Register, VoterList } from "#/features/voting/register";
+import { Certificates, Outcome } from "#/features/voting/results";
 import { SeatView } from "#/features/voting/seat";
 import { votingDesk } from "#/features/voting/voting.functions";
 
@@ -38,6 +40,17 @@ const entries: Record<string, string> = {
 	paper: "Paper ballot entered",
 	"in person": "In-person ballot entered",
 	"void ballot": "Ballot entry voided",
+	weigh: "Votes carried set",
+	issue: "Ballots issued",
+	replace: "Ballots replaced",
+	return: "Ballots returned",
+	"void issue": "Ballots voided",
+	certificate: "Certificate entered",
+	"certificate correction": "Correction entered",
+	"confirm certificate": "Certificate confirmed",
+	"reject certificate": "Certificate rejected",
+	"break tie": "Tie decided",
+	"voter list": "Voter list exported",
 };
 export const Route = createFileRoute("/app/voting")({ component: Voting });
 function Voting() {
@@ -67,7 +80,8 @@ function Voting() {
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
 			<h1 className="text-3xl font-semibold tracking-tight">Voting</h1>
 			<p className="text-sm">
-				All ballots here are recorded. Secret voting is unavailable.
+				Ballots cast here are recorded and can be traced. A secret ballot is
+				cast and counted outside this application.
 			</p>
 			{has("manage") && (
 				<section className={panel}>
@@ -97,18 +111,20 @@ function Ballot({
 	const [search, setSearch] = useState("");
 	const { id, status, rules: r, question: q } = row;
 	const live = data.live.find((x) => x.id === id);
-	const tallies = data.tally.filter((t) => t.contestId === id),
-		result = tallies[0]?.result;
+	const outside = row.method === "outside";
+	const counted = data.tally.some((t) => t.contestId === id);
 	const archive = data.archive.filter((x) => x.contestId === id);
 	const seats = data.seats.filter((s) => s.contestId === id);
 	const code = data.codes.find((x) => x.contestId === id);
 	const found = finder(search);
+	const registers = has("register") || has("approve");
 	const label = (seat: string | null) =>
 		seats.find((s) => s.id === seat)?.label;
 	return (
 		<article id={id} className={panel}>
 			<p className="font-semibold uppercase tracking-wider">
-				{row.binding ? "Binding · recorded vote" : "Nonbinding poll"} ·{" "}
+				{row.binding ? "Binding" : "Nonbinding poll"} ·{" "}
+				{outside ? "secret ballot, counted outside" : "recorded vote"} ·{" "}
 				{status === "open" && !row.active
 					? row.recordable
 						? "Voting closed, not yet locked"
@@ -125,48 +141,14 @@ function Ballot({
 			{live && (
 				<p role="status" className="rounded-lg bg-muted p-3">
 					Quorum {live.represented} / {r.quorum} · {live.eligible} eligible ·{" "}
-					{live.voted} recorded · {live.checkedIn} checked in · {live.contested}{" "}
-					contested
+					{outside
+						? `${live.issued} issued · ${live.voted} returned`
+						: `${live.voted} recorded`}{" "}
+					· {live.checkedIn} checked in · {live.contested} contested
 				</p>
 			)}
-			{result && (
-				<section className={panel}>
-					<h3 className="font-semibold">
-						{row.certifiedAt ? "Certified" : "Count"} ·{" "}
-						{result.quorum ? "Quorum met" : "No quorum"} · {result.abstentions}{" "}
-						abstained
-					</h3>
-					{result.totals.map((t) => (
-						<p key={t.name}>
-							{t.name} · {t.votes}
-						</p>
-					))}
-					<p>Selected · {result.winners.join(", ") || "None"}</p>
-					{result.tie.length > 0 && (
-						<p>
-							Tied · {result.tie.join(", ")} · {r.tie}
-						</p>
-					)}
-					<p>
-						{tallies.length} counts · Last {tallies[0].at.toLocaleString()}
-					</p>
-					<a className={button} href={`/api/vote-results?id=${id}`}>
-						Results PDF
-					</a>
-					{status === "locked" && row.binding && has("certify") && (
-						<Save
-							label="Certify outcome"
-							create={(d) => ({
-								action: "certify",
-								id,
-								note: value(d, "note"),
-							})}
-						>
-							<Note label="Certification and exceptions" />
-						</Save>
-					)}
-				</section>
-			)}
+			<Outcome data={data} row={row} has={has} />
+			{outside && <Certificates data={data} row={row} has={has} />}
 			{status === "open" && has("approve") && (
 				<Save
 					label="Close and lock all channels"
@@ -174,22 +156,27 @@ function Ballot({
 				>
 					<label>
 						<input type="checkbox" required /> Confirm close. Every ballot
-						received on time is entered.
+						received on time is {outside ? "marked returned" : "entered"}.
 					</label>
 				</Save>
 			)}
-			{(status === "locked" || status === "certified") && has("count") && (
-				<Save
-					label={result ? "Recount" : "Count recorded votes"}
-					create={() => ({ action: "count", id })}
-				/>
-			)}
+			{!outside &&
+				(status === "locked" || status === "certified") &&
+				has("count") && (
+					<Save
+						label={counted ? "Recount" : "Count recorded votes"}
+						create={() => ({ action: "count", id })}
+					/>
+				)}
 			<details className="space-y-2">
 				<summary className="cursor-pointer font-medium">
 					Options and governing rules
 				</summary>
 				<p>
-					{q.kind} · {q.seats} positions · Choose up to {q.limit} or abstain
+					{q.kind} · {q.seats} {q.seats === 1 ? "position" : "positions"} ·{" "}
+					{q.cumulative
+						? `Cumulative, ${q.seats} votes to spread freely for each vote a home carries`
+						: `Choose up to ${q.limit} or abstain`}
 				</p>
 				{q.options.map((o) => (
 					<p key={o.name}>
@@ -202,12 +189,13 @@ function Ballot({
 					{r.abstentionCounts ? "included" : "excluded"} as participation
 				</p>
 				<p>
-					Approval · {describeThreshold(r)} · Tie treatment {r.tie} ·{" "}
-					{r.channels.join(", ")}
+					Approval · {describeThreshold(r)} · Tie treatment {ties[r.tie]} ·{" "}
+					{r.channels.map((c) => (outside ? papers[c] : c)).join(", ")}
 				</p>
 				<p>
 					Proxies {r.proxy} · Joint authority {r.joint} · Representatives{" "}
-					{r.representatives ? "allowed" : "excluded"}
+					{r.representatives ? "allowed" : "excluded"} · Past-due balance{" "}
+					{r.standing === "review" ? "held for a decision" : "has no effect"}
 				</p>
 			</details>
 			{has("manage") && (status === "draft" || status === "review") && (
@@ -250,7 +238,15 @@ function Ballot({
 						create={() => ({ action: "enroll", id })}
 					/>
 				))}
-			{seats.length > 5 && (
+			{registers && outside && seats.length > 0 && (
+				<>
+					<Register data={data} row={row} manage={has("register")} />
+					{status === "open" && has("register") && (
+						<VoterList data={data} row={row} />
+					)}
+				</>
+			)}
+			{!(registers && outside) && seats.length > 5 && (
 				<label>
 					Find an entitlement
 					<input
@@ -261,7 +257,7 @@ function Ballot({
 					/>
 				</label>
 			)}
-			{seats
+			{(registers && outside ? [] : seats)
 				.filter((s) => found(s.label))
 				.map((seat) => (
 					<SeatView
@@ -278,7 +274,8 @@ function Ballot({
 					{archive.map((x) => (
 						<p className="border-t py-2" key={x.id}>
 							{x.at.toLocaleString()} · {x.actor} ·{" "}
-							{entries[x.action] ?? x.action} {label(x.seatId)} {x.note}
+							{entries[x.action] ?? x.action} {label(x.seatId)}{" "}
+							{x.reason ?? x.note}
 						</p>
 					))}
 				</details>

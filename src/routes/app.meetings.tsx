@@ -19,6 +19,7 @@ import {
 import { readEvents } from "#/features/meetings/events.functions";
 import { Body, field, heading, panel } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
+import { PublishedResults } from "#/features/voting/results";
 
 export const Route = createFileRoute("/app/meetings")({
 	validateSearch: z.object({ resolution: z.uuid().optional() }),
@@ -209,6 +210,7 @@ function Meetings() {
 				const version = { id: row.id, revision: row.revision };
 				const attendees = data.attendees.filter((t) => t.meetingId === row.id);
 				const decisions = data.decisions.filter((t) => t.meetingId === row.id);
+				const results = data.results.filter((t) => t.meetingId === row.id);
 				const disclosures = data.disclosures.filter(
 					(t) => t.meetingId === row.id,
 				);
@@ -273,7 +275,11 @@ function Meetings() {
 						</div>
 						{row.approvedAt && (
 							<>
-								<h2 className={heading}>Attendance · {attendees.length}</h2>
+								<h2 className={heading}>
+									Attendance · {attendees.length}
+									{row.representedHomes > 0 &&
+										` · ${row.representedHomes} ${row.representedHomes === 1 ? "home" : "homes"} represented, votes included`}
+								</h2>
 								{attendees.map((t) => (
 									<p key={t.id}>
 										{t.name} {t.property && `· ${t.property}`} · {t.method} ·{" "}
@@ -302,6 +308,12 @@ function Meetings() {
 											</select>
 										</label>
 									</Save>
+								)}
+								{results.length > 0 && (
+									<>
+										<h2 className={heading}>Votes</h2>
+										<PublishedResults results={results} />
+									</>
 								)}
 								<h2 className={heading}>Resolutions</h2>
 								{decisions.map((r) => (
