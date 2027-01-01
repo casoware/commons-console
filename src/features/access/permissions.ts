@@ -144,7 +144,8 @@ export const change = z.discriminatedUnion("kind", [
 	z.strictObject({
 		kind: z.literal("grant"),
 		role: z.enum(roles),
-		action: z.enum(actions),
+		// Of one scope. Mailbox actions are granted for one mailbox at a time.
+		actions: z.array(z.enum(actions)).min(1).max(actions.length),
 		officeId: officeId.optional(),
 		userId: userId.optional(),
 		propertyId: z.uuid().optional(),
@@ -177,7 +178,18 @@ export const change = z.discriminatedUnion("kind", [
 	}),
 ]);
 export type Change = z.infer<typeof change>;
-export function grantError(input: Extract<Change, { kind: "grant" }>) {
+type Grant = Extract<Change, { kind: "grant" }>;
+export function grantError({ actions: chosen, ...input }: Grant) {
+	for (const action of chosen) {
+		const issue = actionError({ ...input, action });
+		if (issue) return issue;
+	}
+	return null;
+}
+// What nobody may grant, with or without a preset.
+export function actionError(
+	input: Omit<Grant, "actions"> & { action: Action },
+) {
 	const { role, action, propertyId, mailboxId, officeId, userId } = input;
 	if (!allowed(role, action)) return "Select an action allowed for this role.";
 	const office = role === "officer" || role === "committee";
@@ -188,10 +200,49 @@ export function grantError(input: Extract<Change, { kind: "grant" }>) {
 	if (propertyId && !action.startsWith("properties.") && !scoped)
 		return "This action cannot be limited to a property.";
 	if (!!mailboxId !== action.startsWith("mailbox."))
-		return "Mailbox actions require one mailbox ID.";
+		return "Grant mailbox actions on their own, for one mailbox.";
 	if (action === "access.manage" && input.endsAt)
 		return "Transfer administrator access explicitly.";
 	if (role === "board" && !input.endsAt)
 		return "Set the end of the board term.";
 	return null;
 }
+
+// A named set of rights for an office. It holds no right until somebody applies
+// it to an office.
+export const preset = z
+	.strictObject({
+		name: z.string().trim().min(1).max(80),
+		kind: z.enum(["officer", "committee"]),
+		actions: z.array(z.enum(actions)).min(1).max(actions.length),
+	})
+	.refine((x) => x.actions.every((action) => allowed(x.kind, action)));
+export const presetChange = z.discriminatedUnion("kind", [
+	z.strictObject({ kind: z.literal("add"), preset }),
+	z.strictObject({
+		kind: z.literal("edit"),
+		id: z.uuid(),
+		revision: z.int().positive(),
+		preset,
+	}),
+	z.strictObject({
+		kind: z.literal("remove"),
+		id: z.uuid(),
+		revision: z.int().positive(),
+	}),
+]);
+export const presetUse = z.strictObject({
+	presetId: z.uuid(),
+	officeId,
+	mailboxIds: z.array(z.uuid()).max(50).default([]),
+	startsAt: date.optional(),
+	endsAt: date.optional(),
+	// Also end what the office holds and the preset does not have.
+	replace: z.boolean().default(false),
+});
+export const presetApply = presetUse.extend({
+	// Of the review. Anything that changed since needs another look.
+	digest: z.string().length(64),
+});
+export type PresetChange = z.infer<typeof presetChange>;
+export type PresetUse = z.infer<typeof presetUse>;

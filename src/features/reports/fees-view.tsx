@@ -56,7 +56,7 @@ export function Fees({
 		total(held.map((row) => row.gross)),
 		total(held.map((row) => row.fee)),
 	];
-	const cell = "py-1 pl-3 text-right tabular-nums whitespace-nowrap";
+	const cell = "py-1 pl-2 text-right tabular-nums whitespace-nowrap";
 	return (
 		<Section
 			title="Deposits with a processing fee"
@@ -64,13 +64,13 @@ export function Fees({
 			amount={-sums[1]}
 		>
 			<div className="overflow-x-auto">
-				<table className="w-full">
+				<table className="w-full text-xs sm:text-sm">
 					<thead>
 						<tr className="border-b text-left">
-							<th className="py-1">Deposit</th>
+							<th className="min-w-22 py-1">Deposit</th>
 							<th className={cell}>Payments</th>
 							<th className={cell}>Fee</th>
-							<th className={cell}>To the bank</th>
+							<th className={cell}>To bank</th>
 						</tr>
 					</thead>
 					<tbody>

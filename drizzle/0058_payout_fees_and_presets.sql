@@ -54,3 +54,14 @@ BEGIN
  RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
+-- Starting points for the rights of an office. Nobody holds anything by them
+-- until an administrator reviews and applies one, and each can be changed.
+INSERT INTO "office_preset" ("name", "kind", "actions") VALUES
+ ('President', 'officer', string_to_array('accounting.approve accounting.view announcements.manage announcements.publish checklists.manage checklists.work correspondence.view documents.correct documents.publish documents.view forms.decide forms.review mailbox.reply mailbox.send mailbox.view matters.manage matters.view meetings.approve meetings.manage meetings.view payables.view properties.view vendors.approve vendors.view voting.approve voting.observe', ' ')),
+ ('Vice president', 'officer', string_to_array('accounting.view checklists.work correspondence.view documents.view forms.review mailbox.reply mailbox.view matters.view meetings.approve meetings.view payables.view properties.view vendors.view voting.observe', ' ')),
+ ('Secretary', 'officer', string_to_array('announcements.manage announcements.publish announcements.send checklists.manage checklists.work correspondence.manage correspondence.view custody.export documents.correct documents.export documents.publish documents.view forms.assign forms.manage forms.review mailbox.reply mailbox.send mailbox.view matters.view meetings.manage meetings.view properties.approve properties.correct properties.invite properties.transfer properties.view site.publish voting.manage voting.register', ' ')),
+ ('Treasurer', 'officer', string_to_array('accounting.correct accounting.export accounting.post accounting.publish accounting.send accounting.view checklists.work closings.prepare correspondence.view documents.correct documents.view forms.review mailbox.reply mailbox.send mailbox.view matters.view meetings.view payables.draft payables.pay payables.view properties.view vendors.correct vendors.private vendors.view', ' ')),
+ ('Director at large', 'officer', string_to_array('accounting.view checklists.work documents.view matters.view meetings.view payables.view properties.view vendors.view voting.observe', ' ')),
+ ('Manager', 'officer', string_to_array('accounting.view announcements.manage checklists.manage checklists.work closings.prepare closings.verify correspondence.manage correspondence.view documents.correct documents.view forms.assign forms.review mailbox.reply mailbox.send mailbox.view meetings.manage meetings.view payables.draft payables.view properties.correct properties.invite properties.view vendors.correct vendors.view', ' ')),
+ ('Committee member', 'committee', string_to_array('checklists.work documents.view forms.review meetings.view', ' '));

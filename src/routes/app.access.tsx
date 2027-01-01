@@ -1,21 +1,19 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { readAccess, updateAccess } from "#/features/access/access.functions";
+import { GrantForm, roleNames } from "#/features/access/grant-form";
+import { Holdings, live, scopeName } from "#/features/access/holdings";
 import {
-	type Action,
 	accountantActions,
-	actions,
-	allowed,
 	type Change,
 	change,
-	grantError,
-	type Role,
-	roles,
 } from "#/features/access/permissions";
-import { PropertyPicker } from "#/features/access/picker";
+import { ApplyPreset, Presets } from "#/features/access/presets-view";
+import { byArea, rightName, rightWords } from "#/features/access/rights";
 import { SharedCheck } from "#/features/access/shared";
 import { StandardRights } from "#/features/access/standard-view";
 import { zonedFormat, zonedInstant } from "#/features/access/time";
+import { Period, useViewerZone } from "#/features/access/times";
 import { button, input } from "#/features/account/security";
 import { addresses, categories } from "#/features/mail/input";
 import { willHold } from "#/features/outbound/model";
@@ -33,32 +31,30 @@ const title = "font-semibold sm:col-span-2";
 const label = "min-w-0 text-sm font-medium";
 const failed =
 	"Could not save. Check for overlapping terms, expired rights or duplicates.";
-const accountantLabels: Partial<Record<Action, string>> = {
-	"accounting.view": "See the accounts",
-	"accounting.export": "Export the accounts",
-	"vendors.view": "See vendors",
-	"payables.view": "See bills to pay",
-	"custody.export": "Export records",
-};
-type Period = {
+type Dated = {
 	active: boolean;
 	startsAt: Date;
 	endsAt: Date | null;
 	revokedAt: Date | null;
 };
-function period(row: Period, dates: Intl.DateTimeFormat) {
+function period(row: Dated, dates: Intl.DateTimeFormat) {
 	return [
-		row.revokedAt ? "Revoked" : row.active ? "Active" : "Inactive",
-		dates.format(row.startsAt),
-		row.endsAt ? dates.format(row.endsAt) : "Until revoked",
+		row.revokedAt
+			? "Revoked"
+			: row.active
+				? "Active"
+				: row.startsAt > new Date()
+					? "Starts later"
+					: row.endsAt && row.endsAt <= new Date()
+						? "Ended"
+						: "Inactive",
+		`${dates.format(row.startsAt)} to ${row.endsAt ? dates.format(row.endsAt) : "no end date"}`,
 	].join(" · ");
 }
 function AccessPage() {
 	const data = Route.useLoaderData();
 	const { user } = Route.useRouteContext();
 	const router = useRouter();
-	const [role, setRole] = useState<Role>("officer");
-	const [action, setAction] = useState<Action>("properties.view");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [revision, setRevision] = useState(0);
@@ -67,16 +63,11 @@ function AccessPage() {
 	const [search, setSearch] = useState("");
 	const [invited, setInvited] = useState("");
 	const [shared, setShared] = useState(false);
+	const [applying, setApplying] = useState("");
+	const [ended, setEnded] = useState(false);
+	const zone = useViewerZone(data?.zone ?? "UTC");
 	if (!data) return <p>Access management unavailable.</p>;
-	const {
-		accounts,
-		positions,
-		appointments,
-		permissions,
-		deputies,
-		homes,
-		zone,
-	} = data;
+	const { accounts, positions, appointments, permissions, deputies } = data;
 	const dates = zonedFormat(zone);
 	const zoneName = zone.replaceAll("_", " ");
 	const unused = accounts.filter((a) => !a.verified && !a.closed);
@@ -84,9 +75,6 @@ function AccessPage() {
 		accounts.find((a) => a.id === id)?.name ?? "Visitor";
 	const office = (id: string | null) =>
 		positions.find((o) => o.id === id)?.title;
-	const available = positions.filter((o) => o.kind === role);
-	const requiresProperty = role === "resident" || role === "owner";
-	const isOffice = role === "committee" || role === "officer";
 	const person = (
 		<label className={label}>
 			Account
@@ -119,45 +107,22 @@ function AccessPage() {
 			</select>
 		</label>
 	);
-	const time = (end: boolean, permanent = false) => (
-		<>
-			<label className={label}>
-				Start in {zoneName} · blank for now
-				<input name="startsAt" type="datetime-local" className={input} />
-			</label>
-			{!permanent && (
-				<label className={label}>
-					End in {zoneName}
-					{end ? " · required" : " · optional"}
-					<input
-						name="endsAt"
-						type="datetime-local"
-						required={end}
-						className={input}
-					/>
-				</label>
-			)}
-		</>
-	);
-	const actionTitle = (a: string) => a.replace(".", " · ");
-	const home = (id: string | null) => {
-		if (!id) return;
-		return (
-			homes.find((h) => h.id === id)?.name ?? "Property not in the register"
-		);
-	};
 	const grantLabel = (g: (typeof permissions)[number]) =>
 		[
 			office(g.officeId) ?? account(g.userId),
-			actionTitle(g.action),
-			home(g.propertyId) ?? data.boxes.find((b) => b.id === g.mailboxId)?.title,
+			rightName(g.action),
+			scopeName(data, g),
 		]
 			.filter(Boolean)
 			.join(" · ");
 	const found = finder(search);
 	const listed = permissions
-		.map((g) => ({ g, name: `${g.role} · ${grantLabel(g)}` }))
-		.filter((item) => found(item.name));
+		.filter((g) => ended || live(g))
+		.map((g) => ({
+			g,
+			name: `${grantLabel(g)}${g.officeId ? "" : ` · ${roleNames[g.role] ?? g.role}`}`,
+		}))
+		.filter(({ g, name }) => found(name, rightWords(g.action)));
 	async function perform(value: Change) {
 		if (busy) return;
 		setBusy(true);
@@ -217,16 +182,11 @@ function AccessPage() {
 			setError("Check all required fields.");
 			return;
 		}
-		const issue = parsed.data.kind === "grant" ? grantError(parsed.data) : null;
-		if (issue) {
-			setError(issue);
-			return;
-		}
 		void perform(parsed.data);
 	}
 	function row(
 		kind: "grant" | "term" | "delegate",
-		item: Period & { id: string },
+		item: Dated & { id: string },
 		name: string,
 		canRevoke = true,
 	) {
@@ -273,8 +233,10 @@ function AccessPage() {
 					Offices and access
 				</h1>
 				<p className="mt-1 text-sm text-muted-foreground">
-					Times are in the association&apos;s time zone, {zoneName}. Access
-					starts at the given time and ends just before the end time.
+					Times are in your time zone, {zoneName}. Access starts at the given
+					time and ends just before the end time.{" "}
+					{data.zone !== zone &&
+						`The association uses ${data.zone.replaceAll("_", " ")}.`}
 				</p>
 			</header>
 			<output
@@ -305,7 +267,7 @@ function AccessPage() {
 							<h2 className={title}>Appoint a person</h2>
 							{position(positions)}
 							{person}
-							{time(true)}
+							<Period end="required" />
 							{save("Add term")}
 						</form>
 						<section className="rounded-xl border bg-card p-4">
@@ -315,12 +277,36 @@ function AccessPage() {
 								return (
 									<section key={o.id} className="mt-4">
 										<h3 className="break-words text-sm font-semibold">
-											{o.title} · {o.kind}
+											{o.title} ·{" "}
+											{o.kind === "committee" ? "Committee" : "Officer"}
 											{terms.some((t) => t.active) ? "" : " · Vacant"}
 										</h3>
 										<ul>
 											{terms.map((t) => row("term", t, account(t.userId)))}
 										</ul>
+										<Holdings data={data} officeId={o.id} dates={dates} />
+										{applying === o.id ? (
+											<ApplyPreset
+												data={data}
+												office={o}
+												zone={zone}
+												dates={dates}
+												close={() => setApplying("")}
+												done={async (message) => {
+													await router.invalidate();
+													setApplying("");
+													setError(message);
+												}}
+											/>
+										) : (
+											<button
+												type="button"
+												className="mt-2 rounded-md border px-3 py-2 text-sm hover:bg-muted"
+												onClick={() => setApplying(o.id)}
+											>
+												Apply a preset
+											</button>
+										)}
 									</section>
 								);
 							})}
@@ -372,15 +358,15 @@ function AccessPage() {
 										value={a}
 										defaultChecked={a.endsWith(".view")}
 									/>
-									{accountantLabels[a] ?? actionTitle(a)}
+									{rightName(a)}
 								</label>
 							))}
 						</fieldset>
 					)}
-					{time(true)}
+					<Period end="required" />
 					<p className="text-sm sm:col-span-2">
-						For a manager or an attorney, create a position first and grant it
-						the actions they need.
+						For a manager or an attorney, create a position first and apply a
+						preset to it or grant it rights.
 					</p>
 					{shared && <SharedCheck />}
 					{save("Send invitation")}
@@ -468,93 +454,29 @@ function AccessPage() {
 						{save("Create mailbox")}
 					</form>
 				</details>
-				<form className={panel} data-kind="grant" onSubmit={submit}>
-					<h2 className={title}>Grant one action</h2>
-					<label className={label}>
-						Role
-						<select
-							name="role"
-							className={input}
-							value={role}
-							onChange={(e) => {
-								const selected = e.target.value as Role;
-								setRole(selected);
-								setAction(
-									actions.find(
-										(a) => allowed(selected, a) && a !== "access.manage",
-									) ?? "properties.view",
-								);
-							}}
-						>
-							{roles.map((r) => (
-								<option value={r} key={r}>
-									{r}
-								</option>
-							))}
-						</select>
-					</label>
-					{isOffice ? position(available) : role !== "visitor" ? person : null}
-					<label className={label}>
-						Action
-						<select
-							value={action}
-							onChange={(e) => setAction(e.target.value as Action)}
-							name="action"
-							className={input}
-						>
-							{actions
-								.filter((a) => allowed(role, a))
-								.map((a) => (
-									<option value={a} key={a}>
-										{actionTitle(a)}
-									</option>
-								))}
-						</select>
-					</label>
-					{action.startsWith("mailbox.") && (
-						<label className={label}>
-							Mailbox
-							<select
-								required
-								name="mailboxId"
-								className={input}
-								defaultValue=""
-							>
-								<option value="" disabled>
-									Choose a mailbox
-								</option>
-								{data.boxes.map((b) => (
-									<option key={b.id} value={b.id}>
-										{b.title} · {b.address}
-									</option>
-								))}
-							</select>
-						</label>
-					)}
-					{(action.startsWith("properties.") || requiresProperty) && (
-						<PropertyPicker
-							homes={requiresProperty ? homes.filter((h) => h.active) : homes}
-							required={requiresProperty}
-						/>
-					)}
-					{time(role === "board", action === "access.manage")}
-					{action === "access.manage" && (
-						<p className="text-sm sm:col-span-2">
-							This grants full administration. A successor can revoke your
-							administration after accepting responsibility.
-						</p>
-					)}
-					{save("Grant access")}
-				</form>
+				<Presets
+					data={data}
+					done={async () => {
+						await router.invalidate();
+					}}
+				/>
+				<GrantForm
+					data={data}
+					zone={zone}
+					dates={dates}
+					busy={busy}
+					save={(value) => void perform(value)}
+					refuse={setError}
+				/>
 				<StandardRights
 					done={async () => {
 						await router.invalidate();
 					}}
 				/>
 				<section className="rounded-xl border bg-card p-4">
-					<h2 className={title}>Action grants</h2>
+					<h2 className={title}>All grants</h2>
 					<label className={`${label} my-3 block`}>
-						Find a person, office, address or action
+						Find a person, office, address or right
 						<input
 							type="search"
 							className={input}
@@ -562,23 +484,38 @@ function AccessPage() {
 							onChange={(e) => setSearch(e.target.value)}
 						/>
 					</label>
-					<ul>
-						{listed.map(({ g, name }) =>
-							row(
-								"grant",
-								g,
-								name,
-								!(g.action === "access.manage" && g.userId === user.id),
-							),
-						)}
-					</ul>
+					<label className="mb-2 flex min-h-9 items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							checked={ended}
+							onChange={(e) => setEnded(e.target.checked)}
+						/>
+						Show revoked and ended grants
+					</label>
+					{byArea(listed, ({ g }) => g.action).map(({ area, rows }) => (
+						<details key={area} className="border-t py-2" open={!!search}>
+							<summary className="cursor-pointer text-sm font-medium">
+								{area} · {rows.length}
+							</summary>
+							<ul>
+								{rows.map(({ g, name }) =>
+									row(
+										"grant",
+										g,
+										name,
+										!(g.action === "access.manage" && g.userId === user.id),
+									),
+								)}
+							</ul>
+						</details>
+					))}
 					{!listed.length && (
 						<p className="text-sm text-muted-foreground">No matching grants.</p>
 					)}
 				</section>
 				{appointments.length > 0 && (
 					<form className={panel} data-kind="delegate" onSubmit={submit}>
-						<h2 className={title}>Delegate one action temporarily</h2>
+						<h2 className={title}>Delegate one right temporarily</h2>
 						<label className={label}>
 							Source term
 							<select
@@ -625,7 +562,7 @@ function AccessPage() {
 							</select>
 						</label>
 						{person}
-						{time(true)}
+						<Period end="required" />
 						<p className="text-sm sm:col-span-2">
 							Choose a period inside the term and the grant. Revoking either
 							ends the delegation.

@@ -113,7 +113,7 @@ it("checks active grants for live sessions and queued work across succession", a
 				role: "owner",
 				userId: owner.userId,
 				propertyId,
-				action: "home.view",
+				actions: ["home.view"],
 			}),
 		).toBe(true);
 		expect(
@@ -121,7 +121,7 @@ it("checks active grants for live sessions and queued work across succession", a
 				kind: "grant",
 				role: "accountant",
 				userId: accountant.userId,
-				action: "accounting.view",
+				actions: ["accounting.view"],
 			}),
 		).toBe(true);
 		expect(
@@ -129,7 +129,7 @@ it("checks active grants for live sessions and queued work across succession", a
 				kind: "grant",
 				role: "accountant",
 				userId: accountant.userId,
-				action: "accounting.post",
+				actions: ["accounting.post"],
 			}),
 		).toBe(false);
 		expect(await yes(can(accountant, "accounting.view"))).toBe(true);
@@ -144,7 +144,7 @@ it("checks active grants for live sessions and queued work across succession", a
 				kind: "grant",
 				role: "officer",
 				officeId,
-				action: "mailbox.send",
+				actions: ["mailbox.send"],
 				mailboxId,
 			}),
 		).toBe(true);

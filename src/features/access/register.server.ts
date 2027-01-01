@@ -9,6 +9,7 @@ import {
 	isNull,
 	lt,
 	ne,
+	type SQL,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
@@ -18,6 +19,7 @@ import {
 	delegations,
 	accessGrants as grants,
 	mailboxes,
+	officePresets,
 	offices,
 	session,
 	sessionOffice,
@@ -26,6 +28,7 @@ import {
 } from "#/db/schema";
 import {
 	appendAuditEvent,
+	appendAuditEvents,
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
@@ -39,8 +42,10 @@ import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
-import { type Change, grantError } from "./permissions";
+import { type Change, grantError, type Role } from "./permissions";
+import { rightName } from "./rights";
 import { askShared } from "./shared.server";
+import { open } from "./spans";
 import { rightLabels } from "./standard";
 import { grantRights, missingRights } from "./standard.server";
 
@@ -83,6 +88,51 @@ const invitation = (to: { name: string; email: string }): AccountMail => ({
 		"If you did not expect this invitation, ignore this message.",
 	].join("\n\n"),
 });
+
+// Grants of one subject and scope that still count, now or later. Call it under
+// the register lock.
+export async function liveGrants(
+	tx: Tx,
+	rights: SQL<unknown>,
+	of: {
+		role: Role;
+		userId?: string;
+		officeId?: string;
+		// Left out, grants of any scope count.
+		propertyId?: string | null;
+		mailboxId?: string | null;
+	},
+) {
+	const same = (column: SQLWrapper, value?: string | null) =>
+		sql`${column}::text is not distinct from ${value ?? null}::text`;
+	const held = await tx
+		.select({
+			id: grants.id,
+			action: grants.action,
+			propertyId: grants.propertyId,
+			mailboxId: grants.mailboxId,
+			startsAt: grants.startsAt,
+			endsAt: grants.endsAt,
+		})
+		.from(grants)
+		.where(
+			and(
+				rights,
+				eq(grants.role, of.role),
+				same(grants.userId, of.userId),
+				same(grants.officeId, of.officeId),
+				"propertyId" in of ? same(grants.propertyId, of.propertyId) : undefined,
+				"mailboxId" in of ? same(grants.mailboxId, of.mailboxId) : undefined,
+				isNull(grants.revokedAt),
+				sql`(${grants.endsAt} is null or ${grants.endsAt}>statement_timestamp())`,
+			),
+		)
+		.orderBy(asc(grants.action), asc(grants.startsAt), asc(grants.id));
+	const {
+		rows: [clock],
+	} = await tx.execute<{ now: Date }>(sql`select statement_timestamp() as now`);
+	return { held, now: new Date(clock.now) };
+}
 
 export function createRegister(database: typeof db, mail = queueMail) {
 	async function context(actor: Actor) {
@@ -166,6 +216,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			deputies,
 			boxes,
 			homes,
+			presets,
 		] = await Promise.all([
 			database
 				.select({
@@ -216,6 +267,17 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				})
 				.from(properties)
 				.where(rights),
+			database
+				.select({
+					id: officePresets.id,
+					name: officePresets.name,
+					kind: officePresets.kind,
+					actions: officePresets.actions,
+					revision: officePresets.revision,
+				})
+				.from(officePresets)
+				.where(rights)
+				.orderBy(asc(officePresets.name)),
 		]);
 		return {
 			zone: viewer.zone,
@@ -226,6 +288,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			deputies,
 			boxes,
 			homes: namedHomes(homes, { lots: true }),
+			presets,
 		};
 	}
 	async function previewStandard(actor: Actor) {
@@ -339,6 +402,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			}
 			let subject: string = input.kind;
 			let record: { id: string } | undefined;
+			let records: { id: string }[] = [];
 			switch (input.kind) {
 				case "mailbox": {
 					const { title, address, category, aliases } = input;
@@ -444,8 +508,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 							.where(and(rights, eq(offices.id, input.officeId)));
 						if (!office || office.kind !== input.role) return false;
 					}
-					const { role, action, userId, officeId, propertyId, mailboxId } =
-						input;
+					const { role, userId, officeId, propertyId, mailboxId } = input;
 					if (propertyId) {
 						const [lot] = await tx
 							.select({ status: properties.status })
@@ -460,43 +523,47 @@ export function createRegister(database: typeof db, mail = queueMail) {
 							"That property is inactive.",
 						);
 					}
-					// Refuse a grant that adds no time to one already recorded.
-					const same = (column: SQLWrapper, value?: string) =>
-						sql`${column}::text is not distinct from ${value ?? null}::text`;
-					const [duplicate] = await tx
-						.select({ id: grants.id })
-						.from(grants)
-						.where(
-							and(
-								rights,
-								eq(grants.role, role),
-								eq(grants.action, action),
-								same(grants.userId, userId),
-								same(grants.officeId, officeId),
-								same(grants.propertyId, propertyId),
-								same(grants.mailboxId, mailboxId),
-								isNull(grants.revokedAt),
-								sql`${grants.startsAt}<=greatest(${startsAt},statement_timestamp())`,
-								endsAt
-									? sql`(${grants.endsAt} is null or ${grants.endsAt}>=${endsAt})`
-									: isNull(grants.endsAt),
+					const { held, now } = await liveGrants(tx, rights, {
+						role,
+						userId,
+						officeId,
+						propertyId,
+						mailboxId,
+					});
+					const wanted = {
+						startsAt: input.startsAt ? startsAt : now,
+						endsAt,
+					};
+					const added = [...new Set(input.actions)].map((action) => ({
+						action,
+						spans: open(
+							held.filter((g) => g.action === action),
+							wanted,
+							now,
+						),
+					}));
+					const already = added.filter((row) => !row.spans.length);
+					ensure(
+						!already.length,
+						`This access is already granted: ${already.map((row) => rightName(row.action)).join(", ")}.`,
+					);
+					const created = await tx
+						.insert(grants)
+						.values(
+							added.flatMap(({ action, spans }) =>
+								spans.map((span) => ({
+									role,
+									action,
+									userId,
+									officeId,
+									propertyId,
+									mailboxId,
+									...span,
+								})),
 							),
 						)
-						.limit(1);
-					ensure(!duplicate, "This access is already granted.");
-					[record] = await tx
-						.insert(grants)
-						.values({
-							role,
-							action,
-							userId,
-							officeId,
-							propertyId,
-							mailboxId,
-							startsAt,
-							endsAt,
-						})
 						.returning({ id: grants.id });
+					records = created;
 					break;
 				}
 				case "delegate": {
@@ -556,13 +623,17 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					break;
 				}
 			}
-			if (!record) return false;
-			await appendAuditEvent(tx, {
-				action: `access.${input.kind}`,
-				actor: createAuditActor("user", actor.userId),
-				subject: createAuditSubject(subject, record.id),
-				metadata: { officeId: actor.officeId ?? null, role: "administrator" },
-			});
+			if (record) records = [record];
+			if (!records.length) return false;
+			await appendAuditEvents(
+				tx,
+				records.map((row) => ({
+					action: `access.${input.kind}`,
+					actor: createAuditActor("user", actor.userId),
+					subject: createAuditSubject(subject, row.id),
+					metadata: { officeId: actor.officeId ?? null, role: "administrator" },
+				})),
+			);
 			return true;
 		});
 	}

@@ -6,6 +6,7 @@ import { db } from "#/db";
 import { RegisterError } from "../properties/access.server";
 import { type Actor, requireActor } from "./access.server";
 import { changeAccount, listAccounts } from "./accounts.server";
+import { applyPreset, changePreset, previewPreset } from "./presets.server";
 import { createRegister } from "./register.server";
 import { SharedAddress } from "./shared.server";
 
@@ -29,19 +30,30 @@ export const accounts = <T>(
 		actor: Actor,
 	) => Promise<T>,
 ) => run((actor) => fn(accountService, db, actor));
+const presetService = { applyPreset, changePreset, previewPreset };
+export const presets = <T>(
+	fn: (
+		s: typeof presetService,
+		database: typeof db,
+		actor: Actor,
+	) => Promise<T>,
+) => run((actor) => fn(presetService, db, actor));
 // Pass on a refusal written for the administrator. Everything else stays generic.
-export async function explain(
-	change: () => Promise<{ ok: boolean }>,
-): Promise<{ ok: boolean; message?: string; shared?: boolean }> {
+type Reply = { ok: boolean; message?: string; shared?: boolean };
+export async function explain<T extends Reply>(
+	change: () => Promise<T>,
+): Promise<Partial<T> & Reply> {
 	try {
 		return await change();
 	} catch (error) {
-		if (error instanceof RegisterError)
-			return {
+		if (error instanceof RegisterError) {
+			const refusal: Reply = {
 				ok: false,
 				message: error.message,
 				shared: error instanceof SharedAddress,
 			};
+			return refusal as Partial<T> & Reply;
+		}
 		throw error;
 	}
 }
