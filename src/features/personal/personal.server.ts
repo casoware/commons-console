@@ -139,14 +139,12 @@ async function signing(
 		.select({
 			userId: user.id,
 			name: user.name,
-			actingAs: personalSettings.officeId,
 			id: mailboxes.id,
 			title: mailboxes.title,
 			template: mailboxes.signature,
 		})
 		.from(user)
 		.innerJoin(mailboxes, mayHold(person, sql`"mailbox"."id"`))
-		.leftJoin(personalSettings, eq(personalSettings.userId, user.id))
 		.where(
 			and(
 				allowed,
@@ -171,9 +169,9 @@ async function signing(
 		.innerJoin(offices, eq(offices.id, grants.officeId))
 		.where(and(allowed, inArray(user.id, ids)));
 	const association = await readName(reader);
-	return boxes.map(({ userId, name, actingAs, ...box }) => {
+	return boxes.map(({ userId, name, ...box }) => {
 		const own = seats.filter((seat) => seat.userId === userId);
-		const office = officeFor(userId, own, box.id, actingAs);
+		const office = officeFor(userId, own, box.id);
 		const words: Words = {
 			name,
 			office: own.find((seat) => seat.officeId === office)?.title ?? "",
@@ -184,21 +182,15 @@ async function signing(
 	});
 }
 // The office that a reply of this person is recorded for, and signed with.
-function officeFor(
-	userId: string,
-	seats: Seat[],
-	mailboxId: string,
-	chosen: string | null,
-) {
-	for (const action of ["mailbox.reply", "mailbox.send"])
-		for (const some of [seats.filter((s) => s.officeId === chosen), seats]) {
-			const { officeId } = under(
-				{ userId, sessionId: "", officeId: "", seats: some },
-				action,
-				{ mailboxId },
-			);
-			if (officeId) return officeId;
-		}
+function officeFor(userId: string, seats: Seat[], mailboxId: string) {
+	for (const action of ["mailbox.reply", "mailbox.send"]) {
+		const { officeId } = under(
+			{ userId, sessionId: "", officeId: "", seats },
+			action,
+			{ mailboxId },
+		);
+		if (officeId) return officeId;
+	}
 	return null;
 }
 
@@ -235,7 +227,7 @@ export async function readSettings(
 			signedIn: user.emailVerified,
 			signature: sql<string>`coalesce(${mailPeople.signature},'')`,
 			actingAs: personalSettings.actingAs,
-			officeId: personalSettings.officeId,
+			administers: sql<boolean>`exists(select 1 from access_grant own where own.user_id=${person} and own.role not in ('owner','resident') and ${inForce("own")})`,
 			mailboxId: personalSettings.inboxMailboxId,
 			folder: personalSettings.inboxFolder,
 			concerns: sql<Record<NoticeKey, boolean>>`jsonb_build_object(${sql.join(
@@ -264,8 +256,7 @@ export async function readSettings(
 		signature: row.signature,
 		words: {
 			name: row.name,
-			office:
-				(seats.find((o) => o.id === row.officeId) ?? seats[0])?.title ?? "",
+			office: seats[0]?.title ?? "",
 			mailbox: "",
 			association: await readName(database),
 		} satisfies Words,
@@ -284,11 +275,8 @@ export async function readSettings(
 			concerns: row.concerns[notice],
 		})),
 		offices: seats,
-		actingAs: seats.some((o) => o.id === row.officeId)
-			? (row.officeId as string)
-			: row.actingAs === "every"
-				? "every"
-				: "personal",
+		administers: row.administers,
+		actingAs: row.actingAs === "every" ? "every" : "personal",
 		inbox: {
 			mailboxId: boxes.find((b) => b.id === row.mailboxId)?.id ?? null,
 			folder: row.folder ?? "open",
@@ -502,24 +490,9 @@ const writers: { [K in Setting]: Writer<K> } = {
 		return done;
 	},
 	async actingAs(tx, { id }, choice) {
-		const officeId = ["personal", "every"].includes(choice) ? null : choice;
-		if (officeId) {
-			const [held] = await tx
-				.select({ id: offices.id })
-				.from(offices)
-				.where(and(eq(offices.id, officeId), serves(id, offices.id)));
-			ensure(held, "This person does not hold that office.");
-		}
-		const actingAs = officeId
-			? ("office" as const)
-			: (choice as "personal" | "every");
 		const now = await startOf(tx, id);
-		if (
-			(now?.actingAs ?? "personal") === actingAs &&
-			(now?.officeId ?? null) === officeId
-		)
-			return [];
-		await start(tx, id, { actingAs, officeId });
+		if ((now?.actingAs ?? "personal") === choice) return [];
+		await start(tx, id, { actingAs: choice, officeId: null });
 		return [{ setting: "actingAs" }];
 	},
 	async inbox(tx, { id }, { mailboxId, folder }) {
@@ -931,8 +904,7 @@ export async function startSession(
 	userId: string,
 ) {
 	await database.execute(sql`insert into session_office(session_id,office_id)
- select ${sessionId},p.office_id from personal_setting p where p.user_id=${userId}
- and ((p.acting_as='office' and ${serves(userId, sql`p.office_id`)})
-  or (p.acting_as='every' and exists(select 1 from office o where ${serves(userId, sql`o.id`)})))
+ select ${sessionId},null from personal_setting p where p.user_id=${userId}
+ and p.acting_as='every' and exists(select 1 from office o where ${serves(userId, sql`o.id`)})
  on conflict do nothing`);
 }

@@ -1,6 +1,7 @@
 import { type ComponentType, lazy, Suspense, useId, useState } from "react";
 import { input } from "#/features/account/security";
 import { Body } from "#/features/site/published";
+import { contextNames } from "../access/contexts";
 import {
 	type Folder,
 	folderNames,
@@ -303,32 +304,23 @@ function Notices({ data, value = [], set }: Field<"notices">) {
 }
 
 function ActingAs({ data, value, set }: Field<"actingAs">) {
-	const { offices } = data;
-	if (!offices.length) return null;
-	const now = value ?? data.actingAs;
-	const [only] = offices.length === 1 ? offices : [];
+	if (!data.offices.length) return null;
 	return (
 		<label className="block">
 			After signing in, act as
 			<select
 				className={input}
-				// With a single office there is nothing to choose between all and one.
-				value={only && now === only.id ? "every" : now}
-				onChange={(e) => set(e.target.value)}
+				value={value ?? data.actingAs}
+				title="Counts from the next sign-in. The same choice at the top of the screen changes it at any time."
+				onChange={(e) => set(e.target.value === "every" ? "every" : "personal")}
 			>
-				<option value="personal">Personal account</option>
-				<option value="every">{only ? only.title : "All my offices"}</option>
-				{!only &&
-					offices.map((o) => (
-						<option key={o.id} value={o.id}>
-							{o.title} only
-						</option>
-					))}
+				<option value="every">{contextNames.board}</option>
+				<option value="personal">
+					{data.administers
+						? contextNames.administrator
+						: contextNames.homeowner}
+				</option>
 			</select>
-			<span className={minor}>
-				Counts from the next sign-in. “Acting as” at the top of the screen
-				changes it at any time.
-			</span>
 		</label>
 	);
 }

@@ -20,12 +20,13 @@ import {
 	mailNotes as notes,
 	offices,
 	mailReads as reads,
+	mailSearches as searches,
 	mailThreads as threads,
 	user,
 } from "#/db/schema";
 import { searchQuery } from "#/integrations/search/search.server";
 import type { Actor } from "../access/access.server";
-import { inOffice, under } from "../access/access-sql.server";
+import { inOffice, under, verified } from "../access/access-sql.server";
 import { administers } from "../outbound/held.server";
 import { heldCount, stale } from "./health.server";
 import type { Lookup, Operation } from "./input";
@@ -55,6 +56,7 @@ import {
 	touch,
 } from "./team.server";
 
+type Reader = Pick<Database, "select">;
 const person = sql`"user"."id"`;
 const boxColumn = sql`"mailbox"."id"`;
 const everyone = (a: Actor) =>
@@ -106,6 +108,12 @@ function folder(a: Actor, view: Lookup["view"]) {
 			return sql<boolean>`("mail_thread"."state"=${view})`;
 	}
 }
+// The other side: who wrote last, or whom the association wrote to.
+const party = (a: Actor) =>
+	sql<
+		string | null
+	>`coalesce((select m.sender from mail_message m where m.thread_id="mail_thread"."id" and m.status='received' and not m.bounce order by m.received_at desc limit 1),
+ (select m.recipients[1] from mail_message m where m.thread_id="mail_thread"."id" and m.status<>'received' and ${seen(a)} order by m.received_at desc limit 1))`;
 const unread = (a: Actor) =>
 	sql<boolean>`not exists(select 1 from mail_read r where r.thread_id="mail_thread"."id" and r.user_id=${a.userId} and r.version>="mail_thread"."version")`;
 // Every word has to occur, and the start of a word is enough. Addresses and
@@ -118,9 +126,10 @@ function matching(a: Actor, q: string) {
  or ${threads.id} in (select m.thread_id from mail_message m where ${part(sql`concat_ws(' ',m.subject,m.sender,array_to_string(m.recipients||m.cc||m.bcc,' '))`)} and ${seen(a)})
  or ${threads.id} in (select n.thread_id from mail_note n where to_tsvector('simple',n.body) @@ ${words}))`;
 }
-const folders = [
+const counted = [
 	"open",
 	"waiting",
+	"resolved",
 	"unassigned",
 	"mine",
 	"assigned",
@@ -129,6 +138,14 @@ const folders = [
 	"drafts",
 	"review",
 ] as const;
+
+/** The mailboxes somebody can choose, for addresses that name one. */
+export const mailboxNames = (database: Reader, a: Actor) =>
+	database
+		.select({ id: boxes.id, title: boxes.title, address: boxes.address })
+		.from(boxes)
+		.where(everyone(a))
+		.orderBy(asc(boxes.title));
 
 export async function inbox(database: Database, a: Actor, input: Lookup) {
 	const available = await database
@@ -147,6 +164,9 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 			syncProblem: boxes.syncProblem,
 			failingSince: boxes.failingSince,
 			stale,
+			open: sql<number>`case when ${right(a, "view", boxColumn)} then (select count(*)::int from mail_thread
+ where "mail_thread"."mailbox_id"="mailbox"."id" and "mail_thread"."state"='open'
+ and exists(select 1 from mail_message m where m.thread_id="mail_thread"."id" and ${seen(a)})) else 0 end`,
 			held: sql<number>`case when ${right(a, "manage", boxColumn)} then ${heldCount} else 0 end`,
 			view: right(a, "view", boxColumn),
 			reply: right(a, "reply", boxColumn),
@@ -162,7 +182,7 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 		input.mailboxId ? eq(threads.mailboxId, input.mailboxId) : undefined,
 		sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
 	);
-	const { view, q } = input;
+	const { view, q, tag } = input;
 	const rows = await database
 		.select({
 			id: threads.id,
@@ -175,18 +195,21 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 				string | null
 			>`(select u.name from "user" u where u.id=${holder})`,
 			taken,
-			// The other side: who wrote last, or whom the association wrote to.
-			party: sql<
-				string | null
-			>`coalesce((select m.sender from mail_message m where m.thread_id="mail_thread"."id" and m.status='received' and not m.bounce order by m.received_at desc limit 1),
- (select m.recipients[1] from mail_message m where m.thread_id="mail_thread"."id" and m.status<>'received' and ${seen(a)} order by m.received_at desc limit 1))`,
+			party: party(a),
 			tags: threads.tags,
 			lastMessageAt: threads.lastMessageAt,
 			followUp: threads.followUp,
 			unread: unread(a),
 		})
 		.from(threads)
-		.where(and(read, folder(a, view), q ? matching(a, q) : undefined))
+		.where(
+			and(
+				read,
+				folder(a, view),
+				q ? matching(a, q) : undefined,
+				tag ? sql`${tag}=any(${threads.tags})` : undefined,
+			),
+		)
 		.orderBy(
 			desc(threads.priority),
 			desc(threads.lastMessageAt),
@@ -197,14 +220,40 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 	const [counts] = await database
 		.select(
 			Object.fromEntries(
-				folders.map((name) => [
+				counted.map((name) => [
 					name,
 					sql<number>`(count(*) filter (where ${folder(a, name)}))::int`,
 				]),
-			) as Record<(typeof folders)[number], SQL<number>>,
+			) as Record<(typeof counted)[number], SQL<number>>,
 		)
 		.from(threads)
 		.where(read);
+	// The tags of what is not closed yet, the most used ones first.
+	const { rows: tags } = await database.execute<{ tag: string; n: number }>(
+		sql`select tag, count(*)::int as n from ${threads} cross join lateral unnest(${threads.tags}) as tag
+ where ${read} and ${live} group by tag order by n desc, tag limit 30`,
+	);
+	const kept = await database
+		.select({
+			id: searches.id,
+			name: searches.name,
+			q: searches.words,
+			view: searches.folder,
+			tag: searches.tag,
+			mailboxId: searches.mailboxId,
+		})
+		.from(searches)
+		.where(
+			and(
+				eq(searches.userId, a.userId),
+				verified(a),
+				or(
+					isNull(searches.mailboxId),
+					right(a, "view", sql`"mail_search"."mailbox_id"`),
+				),
+			),
+		)
+		.orderBy(asc(searches.name));
 	const own = and(
 		eq(messages.actorId, a.userId),
 		right(a, "send", messages.mailboxId),
@@ -291,8 +340,54 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 		about: box ?? null,
 		summary,
 		counts,
+		tags,
+		searches: kept,
 		signing: { reply: await signing("reply"), send: await signing("send") },
 	};
+}
+
+/**
+ * What waits in the mailboxes this person reads, for the overview and the menu:
+ * nobody has it, or they do. The same rule as the folders of the inbox.
+ */
+export async function glance(database: Reader, a: Actor, limit = 6) {
+	const list = async (view: "unassigned" | "mine") => {
+		const where = and(
+			right(a, "view", threads.mailboxId),
+			sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
+			folder(a, view),
+		);
+		const [all] = await database
+			.select({
+				n: sql<number>`count(*)::int`,
+			})
+			.from(threads)
+			.where(where);
+		const rows =
+			limit && all.n
+				? await database
+						.select({
+							id: threads.id,
+							subject: threads.subject,
+							box: sql<string>`(select b.title from mailbox b where b.id="mail_thread"."mailbox_id")`,
+							party: party(a),
+							priority: threads.priority,
+							followUp: threads.followUp,
+							lastMessageAt: threads.lastMessageAt,
+							unread: unread(a),
+						})
+						.from(threads)
+						.where(where)
+						.orderBy(
+							desc(threads.priority),
+							desc(threads.lastMessageAt),
+							desc(threads.id),
+						)
+						.limit(limit)
+				: [];
+		return { count: all.n, rows };
+	};
+	return { unassigned: await list("unassigned"), mine: await list("mine") };
 }
 
 async function conversation(database: Database, a: Actor, id: string) {
@@ -515,6 +610,40 @@ export async function act(
 		return review(database, a, input.messageId, input.disposition);
 	const actor = a;
 	return database.transaction(async (tx) => {
+		if (input.kind === "keepSearch") {
+			const { q: words, view, tag = null, mailboxId = null } = input.within;
+			const [allowed] = await tx
+				.select({ id: user.id })
+				.from(user)
+				.where(
+					and(
+						eq(user.id, a.userId),
+						mailboxId ? right(a, "view", mailboxId) : verified(a),
+					),
+				);
+			check(allowed);
+			const values = { words, folder: view, tag, mailboxId };
+			await tx
+				.insert(searches)
+				.values({ userId: a.userId, name: input.name, ...values })
+				.onConflictDoUpdate({
+					target: [searches.userId, searches.name],
+					set: values,
+				});
+			return;
+		}
+		if (input.kind === "dropSearch") {
+			await tx
+				.delete(searches)
+				.where(
+					and(
+						eq(searches.id, input.searchId),
+						eq(searches.userId, a.userId),
+						verified(a),
+					),
+				);
+			return;
+		}
 		if ("mailboxId" in input) {
 			const box = input.mailboxId;
 			const manage = right(a, "manage", box);

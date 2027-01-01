@@ -477,6 +477,13 @@
       "when": 1798826452822,
       "tag": "0067_managed_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798828099909,
+      "tag": "0068_contexts_and_mail_searches",
+      "breakpoints": true
     }
   ]
 }

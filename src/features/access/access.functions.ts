@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { AccountChange } from "./accounts.server";
+import { contexts } from "./contexts";
 import { change, presetApply, presetChange, presetUse } from "./permissions";
 
 export const accessContext = createServerFn({ method: "GET" }).handler(
@@ -9,12 +10,11 @@ export const accessContext = createServerFn({ method: "GET" }).handler(
 		return request((service, actor) => service.context(actor));
 	},
 );
-export const selectOffice = createServerFn({ method: "POST" })
-	// Every office the person holds, exactly one of them, or the personal account.
-	.validator(z.union([z.uuid(), z.literal("every")]).nullable())
+export const selectContext = createServerFn({ method: "POST" })
+	.validator(z.enum(contexts))
 	.handler(async ({ data }) => {
 		const { request } = await import("./request.server");
-		return request((service, actor) => service.selectOffice(actor, data));
+		return request((service, actor) => service.selectContext(actor, data));
 	});
 export const readAccess = createServerFn({ method: "POST" }).handler(
 	async () => {

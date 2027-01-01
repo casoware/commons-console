@@ -175,7 +175,7 @@ function AccountsPage() {
 			</header>
 			<output
 				aria-live="polite"
-				className="sticky top-2 z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
+				className="sticky top-(--below-bar) z-10 block rounded-lg border bg-background p-3 text-sm empty:hidden"
 			>
 				{message}
 			</output>
@@ -228,7 +228,7 @@ function AccountsPage() {
 					name: (a) => a.name,
 				}}
 				detail={(a) => (
-					<article className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+					<article className="surface space-y-3 text-sm">
 						<div className="grid min-w-0 gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
 							<div className="min-w-0">
 								<h2 className="break-words font-semibold">

@@ -112,6 +112,7 @@ async function prepare(
 		await migrate(db, { migrationsFolder: folder });
 		const borrowed = [
 			await borrowAccountColumns(pool),
+			await borrowColumns(pool, schema.session),
 			await borrowColumns(pool, schema.accessGrants),
 			await borrowColumns(pool, schema.officeTerms),
 			await borrowColumns(pool, schema.propertyRelationships),

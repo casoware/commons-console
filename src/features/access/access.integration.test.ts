@@ -7,6 +7,7 @@ import * as schema from "#/db/schema";
 import { scratchDatabase } from "#/db/testing";
 import { type Actor, can, canQueued } from "./access.server";
 import { createRegister } from "./register.server";
+import { actForOffice } from "./testing";
 
 it("checks active grants for live sessions and queued work across succession", async () => {
 	const scratch = scratchDatabase("access");
@@ -155,9 +156,9 @@ it("checks active grants for live sessions and queued work across succession", a
 			endsAt: new Date(Date.now() + 300000).toISOString(),
 		};
 		expect(await register.apply(manager, delegation)).toBe(true);
-		expect(await register.selectOffice(accountant, officeId)).toBe(false);
+		expect(await actForOffice(db, accountant, officeId)).toBe(false);
 		for (const actor of [deputy, owner]) {
-			expect(await register.selectOffice(actor, officeId)).toBe(true);
+			expect(await actForOffice(db, actor, officeId)).toBe(true);
 			actor.officeId = officeId;
 			expect(await yes(can(actor, "mailbox.send", { mailboxId }))).toBe(true);
 			expect(await yes(can(actor, "mailbox.reply", { mailboxId }))).toBe(false);
@@ -188,7 +189,7 @@ it("checks active grants for live sessions and queued work across succession", a
 			false,
 		);
 		expect((await register.context(owner)).actions).toEqual([]);
-		expect(await register.selectOffice(owner, null)).toBe(true);
+		expect(await register.selectContext(owner, "homeowner")).toBe(true);
 		delete owner.officeId;
 		expect(await yes(can(owner, "home.view", { propertyId }))).toBe(true);
 		expect(
@@ -199,8 +200,8 @@ it("checks active grants for live sessions and queued work across succession", a
 				expectedEnd: period.expectedEnd,
 			}),
 		).toBe(true);
-		expect(await register.selectOffice(owner, officeId)).toBe(false);
-		expect(await register.selectOffice(accountant, officeId)).toBe(true);
+		expect(await actForOffice(db, owner, officeId)).toBe(false);
+		expect(await actForOffice(db, accountant, officeId)).toBe(true);
 		expect(
 			await yes(
 				can({ ...accountant, officeId }, "mailbox.send", { mailboxId }),

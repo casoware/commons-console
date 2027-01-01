@@ -19,7 +19,8 @@ export const personalSettings = pgTable(
 			.primaryKey()
 			.references(() => user.id),
 		// What a new session acts for. It gives no right: a session can only act
-		// for an office that the person holds at that moment.
+		// for offices that the person holds at that moment. One office alone is no
+		// longer a choice, and no record has it.
 		actingAs: text("acting_as", { enum: ["personal", "every", "office"] })
 			.notNull()
 			.default("personal"),

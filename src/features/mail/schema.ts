@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { offices, user } from "#/db/schema";
 import { weightedSearchVector } from "#/integrations/search/schema";
+import type { Folder } from "./folders";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const time = (name: string) =>
@@ -313,3 +314,23 @@ export const mailPeople = pgTable("mail_person", {
 	notifyFollowed: boolean("notify_followed").notNull().default(true),
 	updatedAt: time("updated_at").notNull().defaultNow(),
 });
+// A search somebody keeps in the sidebar of the inbox. Only they see it.
+export const mailSearches = pgTable(
+	"mail_search",
+	{
+		id: id(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id),
+		name: text("name").notNull(),
+		words: text("words").notNull(),
+		folder: text("folder").$type<Folder>().notNull(),
+		tag: text("tag"),
+		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
+		createdAt: time("created_at").notNull().defaultNow(),
+	},
+	(t) => [
+		uniqueIndex("mail_search_name_idx").on(t.userId, t.name),
+		index("mail_search_mailbox_idx").on(t.mailboxId),
+	],
+);

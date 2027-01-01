@@ -190,7 +190,7 @@ it("lets an administrator set every personal setting, and the person change it b
 					{ notice: "mail.new", ...off, concerns: true },
 				]),
 			},
-			actingAs: { set: o.secretary, back: "personal", see: o.secretary },
+			actingAs: { set: "every", back: "personal", see: "every" },
 			inbox: {
 				set: { mailboxId: board.id, folder: "mine" as never },
 				back: { mailboxId: null, folder: "open" },
@@ -395,11 +395,6 @@ it("refuses everybody else, in every new query and change", () =>
 				() => saveDefaults(db, manager, [{ notice: "mail.new", ...off }]),
 			],
 			// What the person could not choose either.
-			[
-				"office not held",
-				() =>
-					o.save(admin, { userId: stranger.userId }, { actingAs: o.secretary }),
-			],
 			[
 				"mailbox not held",
 				() =>
@@ -703,11 +698,11 @@ it("starts a session and the inbox as chosen, and only with what is still held",
 			admin,
 			{ userId: ann.userId },
 			{
-				actingAs: o.secretary,
+				actingAs: "every",
 				inbox: { mailboxId: board.id, folder: "mine" as never },
 			},
 		);
-		expect(await signIn()).toEqual([o.secretary]);
+		expect(await signIn()).toEqual([null]);
 		expect(await inboxStart(db, ann)).toEqual({
 			mailboxId: board.id,
 			folder: "mine",
@@ -723,9 +718,6 @@ it("starts a session and the inbox as chosen, and only with what is still held",
 					),
 				);
 		await end(o.secretary);
-		expect(await signIn()).toEqual([]);
-		expect((await o.read(ann)).actingAs).toBe("personal");
-		await o.save(ann, {}, { actingAs: "every" });
 		expect(await signIn()).toEqual([null]);
 		await end(treasurer);
 		expect(await signIn()).toEqual([]);

@@ -159,7 +159,7 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 }
 const manages = (a: Actor) => can(a, "checklists.manage");
 // The next step of a matter also needs the right to open that matter.
-const works = (a: Actor) =>
+export const works = (a: Actor) =>
 	and(
 		or(manages(a), reaches(a, "checklists.work", tasks.officeId)),
 		or(isNull(tasks.matterId), matterReadable(a, tasks.matterId)),

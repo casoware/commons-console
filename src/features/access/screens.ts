@@ -25,6 +25,8 @@ const screens: Record<string, Action[][]> = {
 	"/app/voting": [["voting.observe", ...starting("voting")]],
 	"/app/announcements": [starting("announcements")],
 };
+/** The rights that open a screen: one of every group. */
+export const screenNeeds = (path: string) => screens[path] ?? [];
 /** What to tell somebody who may not open this screen, or null. */
 export function screenRefusal(path: string, held: readonly string[]) {
 	const missing = screens[path]?.find(

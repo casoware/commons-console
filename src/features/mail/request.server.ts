@@ -1,13 +1,14 @@
 import { db } from "#/db";
 import { refused } from "#/lib/public-error";
 import { type Actor, requireActor } from "../access/access.server";
-import { act, inbox } from "./inbox.server";
+import { act, inbox, mailboxNames } from "./inbox.server";
 import { saveDraft } from "./outbound.server";
 import { visit } from "./presence.server";
 import { readSetup, saveSetup, testSetup } from "./setup.server";
 
 const service = {
 	inbox,
+	mailboxNames,
 	act,
 	saveDraft,
 	readSetup,

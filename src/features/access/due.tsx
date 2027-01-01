@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Frame } from "#/components/frame";
 import { displayDay } from "#/features/ownership/model";
 import { shortAddress } from "#/features/properties/address";
 import { relationshipRole } from "#/features/properties/editor";
@@ -11,8 +12,8 @@ const row = "flex flex-wrap items-center justify-between gap-2 border-t py-3";
 const action =
 	"inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 hover:bg-muted";
 
-// Opens a screen, and switches to the personal account first when that is the
-// one with the right.
+// Opens a screen, and switches to the rights of their own first when those have
+// what it needs.
 function Open({
 	here,
 	property,
@@ -42,7 +43,7 @@ function Open({
 			onClick={async () => {
 				setFailed(
 					!(await actAs(
-						null,
+						"administrator",
 						property ? `/app/properties?property=${property}` : "/app/access",
 					).catch(() => false)),
 				);
@@ -61,11 +62,11 @@ export function DueDecisions({ due }: { due: Due }) {
 	const away =
 		!here && (seats.length || rights.length || homes.some((h) => !h.here));
 	return (
-		<section className="rounded-xl border-2 border-primary bg-card p-4 text-sm">
+		<Frame className="text-sm">
 			<h2 className="text-base font-semibold">Decisions due</h2>
 			<p className="mt-1 text-muted-foreground">
 				Nobody has lost access. It lasts until somebody decides.
-				{away && " These open in your personal account, which holds the right."}
+				{away && " These open as Administrator."}
 			</p>
 			<ul className="mt-2">
 				{seats.map((seat) => (
@@ -105,6 +106,6 @@ export function DueDecisions({ due }: { due: Due }) {
 					</li>
 				))}
 			</ul>
-		</section>
+		</Frame>
 	);
 }

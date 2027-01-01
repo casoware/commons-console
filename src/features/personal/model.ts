@@ -31,8 +31,8 @@ export const settings = {
 		),
 	signature: ownSignature,
 	notices: z.array(noticeChange).min(1).max(60),
-	// The personal account, every office, or one office.
-	actingAs: z.union([z.literal("personal"), z.literal("every"), id]),
+	// The account of the person, or all of their offices.
+	actingAs: z.enum(["personal", "every"]),
 	inbox: z.strictObject({
 		mailboxId: id.nullable(),
 		folder: z.enum(folderKeys),
