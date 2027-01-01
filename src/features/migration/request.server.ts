@@ -3,8 +3,8 @@ import { db } from "#/db";
 import { env } from "#/env";
 import { requireActor } from "../access/access.server";
 import { MigrationError, store } from "./files.server";
-import type { Edit } from "./input";
-import { loadMigration, updateMigration } from "./preview.server";
+import type { Edit, Trial } from "./input";
+import { loadMigration, tryMapping, updateMigration } from "./preview.server";
 
 export async function read(
 	headers: Headers,
@@ -32,6 +32,22 @@ export async function save(headers: Headers, input: Edit) {
 		};
 	}
 }
+export async function probe(headers: Headers, input: Trial) {
+	try {
+		return {
+			result: await tryMapping(db, await requireActor(headers), input),
+			error: null,
+		};
+	} catch (error) {
+		return {
+			result: null,
+			error:
+				error instanceof MigrationError
+					? error.message
+					: "Could not read this sheet.",
+		};
+	}
+}
 export async function migrationRequest({ request }: { request: Request }) {
 	const headers = { "Cache-Control": "private, no-store" };
 	try {
@@ -54,6 +70,8 @@ export async function migrationRequest({ request }: { request: Request }) {
 	}
 }
 
+import { AccountingError } from "../accounting/setup.server";
+import { BillingError } from "../billing/model";
 import { archiveData, migrateHistory } from "./history.server";
 import type { HistoryAction } from "./history-model";
 export async function readArchive(headers: Headers, query: string) {
@@ -73,7 +91,9 @@ export async function runHistory(headers: Headers, input: HistoryAction) {
 		return {
 			result: null,
 			error:
-				error instanceof MigrationError
+				error instanceof MigrationError ||
+				error instanceof AccountingError ||
+				error instanceof BillingError
 					? error.message
 					: "Check authority, setup and source data. No changes applied.",
 		};

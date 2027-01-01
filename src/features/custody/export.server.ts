@@ -23,6 +23,7 @@ import {
 	mailboxes,
 	mailFiles,
 	mailMessages,
+	migrationOpening,
 	migrationRuns,
 	migrationSources,
 	offices,
@@ -283,6 +284,13 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 			.where(and(allowed, inArray(archiveRecords.runId, selected)))
 			.limit(limit);
 		table("archive", rows);
+		table(
+			"opening",
+			await tx
+				.select()
+				.from(migrationOpening)
+				.where(instant(migrationOpening.createdAt)),
+		);
 		const previews = runs.flatMap((r) =>
 			r.options.plan.type === "roster" ? [r.options.plan.previewId] : [],
 		);

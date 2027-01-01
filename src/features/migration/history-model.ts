@@ -1,75 +1,202 @@
 import { z } from "zod";
-import { note } from "./input";
+import { dates, from, note } from "./input";
 
-export const categories = [
-	"invoice",
-	"credit",
-	"opening",
-	"journal",
-	"payment",
-	"vendor",
-	"budget",
-	"statement",
-	"document",
-	"notice",
-	"request",
-	"gap",
-] as const;
-export const columns = [
-	"category",
-	"id",
-	"date",
-	"label",
-	"details",
-	"lot",
-	"person",
-	"fund",
-	"debit",
-	"credit",
-	"cents",
-	"due",
-	"attachment",
-] as const;
+export const categories = {
+	invoice: "Open charge",
+	credit: "Credit held for an owner",
+	opening: "Opening balance",
+	journal: "Past journal posting",
+	payment: "Payment received",
+	vendor: "Vendor",
+	budget: "Budget",
+	statement: "Statement",
+	document: "Document",
+	notice: "Notice",
+	request: "Request",
+	gap: "Gap in the records",
+};
+export type Category = keyof typeof categories;
+export const charges = {
+	assessment: "Assessment",
+	late: "Late fees",
+	legal: "Legal cost",
+	other: "Other charge",
+};
+export type Charge = keyof typeof charges;
+export const columns = {
+	category: "Record type",
+	id: "Record ID",
+	date: "Date",
+	due: "Due date",
+	label: "Description",
+	details: "Details",
+	amount: "Amount (USD)",
+	charge: "Charge type",
+	late: "Late fees in the amount",
+	legal: "Legal cost in the amount",
+	street: "Street address",
+	lot: "Lot ID",
+	payer: "Payer name",
+	person: "Person ID",
+	fund: "Fund code",
+	offset: "Offset account code",
+	debit: "Debit account code",
+	credit: "Credit account code",
+	cents: "Amount in cents",
+	attachment: "Supporting file",
+};
+export type Column = keyof typeof columns;
+export const accountColumns = {
+	code: "Account code",
+	name: "Account name",
+	kind: "Account type",
+	parent: "Parent account",
+};
+export type AccountColumn = keyof typeof accountColumns;
 const date = z.iso.date().refine((x) => !x.startsWith("0000"));
-export const options = z.strictObject({
-	strategy: z.enum(["opening", "full"]),
-	cutover: date,
-	agreement: note,
+export const strategies = {
+	opening: "Agreed opening balances",
+	full: "Full history",
+};
+const table = {
+	sheet: z.int().min(0).max(31),
+	header: z.int().min(0).max(4998),
+};
+const cents = z.int().positive();
+export const exception = z.union([
+	z.strictObject({ row: z.int().positive(), skip: note }),
+	z
+		.strictObject({
+			row: z.int().positive(),
+			late: cents.optional(),
+			legal: cents.optional(),
+		})
+		.refine((r) => r.late || r.legal),
+]);
+export type Exception = z.infer<typeof exception>;
+const exceptions = z
+	.array(exception)
+	.max(500)
+	.refine((rows) => new Set(rows.map((r) => r.row)).size === rows.length)
+	.optional();
+const basis = {
 	sourceId: z.uuid(),
-	plan: z.discriminatedUnion("type", [
-		z.strictObject({
-			type: z.literal("roster"),
-			previewId: z.uuid(),
-			kind: z.enum(["individual", "trust", "entity"]),
-			effective: date.optional(),
-		}),
-		z.strictObject({
-			type: z.literal("records"),
-			sheet: z.int().min(0).max(31),
-			header: z.int().min(0).max(4998),
-			mapping: z.partialRecord(z.enum(columns), z.int().min(0).max(63)),
-		}),
-	]),
-});
+	agreement: note,
+	strategy: z.enum(["opening", "full"]).optional(),
+	cutover: date.optional(),
+};
+export const options = z
+	.strictObject({
+		...basis,
+		plan: z.discriminatedUnion("type", [
+			z.strictObject({ type: z.literal("roster"), previewId: z.uuid() }),
+			z.strictObject({
+				type: z.literal("records"),
+				...table,
+				dates: dates.optional(),
+				mapping: z.partialRecord(
+					z.enum(Object.keys(columns) as Column[]),
+					from,
+				),
+				rows: exceptions,
+				// Who owes an open charge when a home has several owners and no
+				// billing recipient.
+				several: z.literal("first").optional(),
+			}),
+			z.strictObject({
+				type: z.literal("accounts"),
+				...table,
+				mapping: z.strictObject({
+					name: from,
+					kind: from,
+					code: from.optional(),
+					parent: from.optional(),
+				}),
+				rows: exceptions,
+			}),
+		]),
+	})
+	// Only dated records need the cutover. Homes, people and accounts do not.
+	.refine(
+		(o) =>
+			(o.plan.type === "records") === Boolean(o.strategy) &&
+			!o.strategy === !o.cutover,
+	);
 export type Options = z.infer<typeof options>;
+const whole = z.string().regex(/^\d{1,25}$/);
 export const confirmation = z.strictObject({
 	snapshot: z.string().length(64),
 	rows: z.int().positive(),
-	debits: z.string().regex(/^\d+$/),
+	debits: whole,
+	archived: whole,
 	attachments: z.int().min(0),
 });
 export type Confirmation = z.infer<typeof confirmation>;
+export const openingLine = z.strictObject({
+	fund: z.string().max(20),
+	account: z.string().max(20),
+	// Debit balances are positive.
+	cents: z.string().regex(/^-?\d{1,25}$/),
+});
+export type OpeningLine = z.infer<typeof openingLine>;
 export const historyAction = z.discriminatedUnion("kind", [
-	z.strictObject({ kind: z.literal("preview"), options }),
+	z.strictObject({ kind: z.literal("rehearse"), options }),
 	z.strictObject({ kind: z.literal("apply"), options, confirmation }),
+	z.strictObject({ kind: z.literal("undo"), id: z.uuid(), reason: note }),
+	z.strictObject({
+		kind: z.literal("declare"),
+		strategy: z.enum(["opening", "full"]),
+		cutover: date,
+		agreement: note,
+		lines: z.array(openingLine).max(1000),
+	}),
 	z.strictObject({ kind: z.literal("resolve"), id: z.uuid(), reason: note }),
 ]);
 export type HistoryAction = z.infer<typeof historyAction>;
-export type Totals = Omit<Confirmation, "snapshot"> & {
+export type Totals = Omit<Confirmation, "snapshot" | "archived"> & {
 	counts: Record<string, number>;
 	skipped: number;
 	lots: number;
 	people: number;
 	credits: string;
 	invoices: string;
+	// Absent from batches applied by earlier versions.
+	archived?: string;
+	unowned?: number;
+};
+export type Created = {
+	homes: string[];
+	people: string[];
+	links: string[];
+	recipients: string[];
+	choices: number[];
+	vendors: string[];
+	accounts: string[];
+	// Counted for the rehearsal. The archive rows link to the postings.
+	invoices: number;
+	credits: number;
+	entries: number;
+};
+export type Outcome = {
+	row: number;
+	label: string;
+	outcome: string;
+	notes: string[];
+	issues: string[];
+};
+export type Posting = {
+	fund: string;
+	account: string;
+	name: string;
+	debit: string;
+	credit: string;
+};
+export type Result = {
+	id: string | null;
+	snapshot: string;
+	totals: Totals;
+	blockers: string[];
+	rows: Outcome[];
+	created: Created | null;
+	postings: Posting[];
 };

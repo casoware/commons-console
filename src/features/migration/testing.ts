@@ -1,0 +1,239 @@
+// A disposable database and one operator for the migration tests.
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
+import * as schema from "#/db/schema";
+import { env } from "#/env";
+import { createPrivateFiles } from "#/lib/private-files.server";
+import { sourceStore } from "./files.server";
+import { migrateHistory } from "./history.server";
+import { historyAction, type Options } from "./history-model";
+import { type Edit, edit, type Layout } from "./input";
+import { loadMigration, updateMigration } from "./preview.server";
+
+export async function association(
+	work: (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>,
+) {
+	const name = `sources_${randomUUID().replaceAll("-", "")}`;
+	const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
+	const url = new URL(env.DATABASE_URL);
+	url.pathname = `/${name}`;
+	const pool = new pg.Pool({ connectionString: url.toString() });
+	const root = await mkdtemp(join(tmpdir(), "sources-"));
+	try {
+		await admin.query(`create database "${name}"`);
+		await work(await prepare(pool, root));
+	} finally {
+		await pool.end();
+		try {
+			await admin.query(`drop database if exists "${name}"`);
+		} finally {
+			await admin.end();
+			await rm(root, { recursive: true, force: true });
+		}
+	}
+}
+
+async function prepare(pool: pg.Pool, root: string) {
+	const db = drizzle(pool, { schema });
+	await migrate(db, { migrationsFolder: "drizzle" });
+	const files = sourceStore(root);
+	const books = createPrivateFiles(["invoices"], root);
+	async function operator(actions: string[]) {
+		const a = { userId: randomUUID(), sessionId: randomUUID() };
+		await db.insert(schema.user).values({
+			id: a.userId,
+			name: "Operator",
+			email: `${a.userId}@example.test`,
+			emailVerified: true,
+			twoFactorEnabled: true,
+		});
+		await db.insert(schema.session).values({
+			id: a.sessionId,
+			userId: a.userId,
+			token: randomUUID(),
+			expiresAt: new Date(Date.now() + 300000),
+			factorVerified: true,
+		});
+		if (actions.length)
+			await db.insert(schema.accessGrants).values(
+				actions.map((action) => ({
+					userId: a.userId,
+					role: "administrator",
+					action,
+				})),
+			);
+		return a;
+	}
+	const a = await operator([
+		"migration.manage",
+		"properties.view",
+		"properties.correct",
+		"accounting.view",
+		"accounting.post",
+		"accounting.correct",
+		"vendors.view",
+		"vendors.correct",
+	]);
+	await db.insert(schema.association).values({
+		administratorId: a.userId,
+		acceptedAt: new Date(),
+		displayName: "Maple Hollow Homeowners Association",
+		remittanceAddress: "1 Maple Hollow",
+	});
+	const stage = (body: string, file = "export.csv", label = "Prior export") =>
+		files.stage(
+			db,
+			a,
+			new Request(env.APP_BASE_URL, {
+				method: "POST",
+				headers: {
+					"X-Label": encodeURIComponent(label),
+					"X-Kind": file.endsWith(".csv") ? "csv" : "reference",
+					"X-File-Name": encodeURIComponent(file),
+				},
+				body,
+			}),
+		);
+	const change = (input: Edit) =>
+		updateMigration(db, a, edit.parse(input), files);
+	async function review(source: string, preview: string) {
+		const data = await loadMigration(db, a, { source, preview }, files);
+		const plan = data.plans.find((p) => p.id === preview);
+		if (!data.review || !plan) throw new Error("No review");
+		return { ...data.review, plan, unowned: data.unowned };
+	}
+	async function confirm(source: string, preview: string) {
+		const { controls, snapshot, plan } = await review(source, preview);
+		await change({
+			kind: "confirm",
+			id: preview,
+			revision: plan.revision,
+			controls,
+			snapshot,
+		});
+	}
+	const act = (input: unknown, actor = a, store = books) =>
+		migrateHistory(db, actor, historyAction.parse(input), files, store);
+	async function rehearse(options: Options) {
+		const result = await act({ kind: "rehearse", options });
+		if (!result) throw new Error("No result");
+		return result;
+	}
+	async function apply(options: Options) {
+		const { blockers, snapshot, totals } = await rehearse(options);
+		if (blockers.length) throw new Error(blockers.join("\n"));
+		const { rows, debits, archived = "0", attachments } = totals;
+		const result = await act({
+			kind: "apply",
+			options,
+			confirmation: { snapshot, rows, debits, archived, attachments },
+		});
+		if (!result?.id) throw new Error("Not applied");
+		return result.id;
+	}
+	// Maps, confirms and applies a roster that needs no decisions.
+	async function addRoster(body: string, layout: Layout) {
+		const source = await stage(body, `${randomUUID()}.csv`);
+		const previewId = await change({ kind: "map", id: source, layout });
+		await confirm(source, previewId);
+		return apply({
+			sourceId: source,
+			agreement: "Board minutes",
+			plan: { type: "roster", previewId },
+		});
+	}
+	async function chart() {
+		const [fund] = await db
+			.insert(schema.funds)
+			.values({ code: "OP", kind: "operating", name: "Operating" })
+			.returning();
+		const accounts = await db
+			.insert(schema.ledgerAccounts)
+			.values([
+				{ code: "1000", kind: "asset", name: "Checking" },
+				{ code: "1100", kind: "asset", name: "Receivables" },
+				{ code: "1200", kind: "asset", name: "Undeposited" },
+				{ code: "2100", kind: "liability", name: "Unapplied payments" },
+				{ code: "3000", kind: "equity", name: "Opening balances" },
+				{ code: "4000", kind: "income", name: "Assessments" },
+			])
+			.returning();
+		const id = (code: string) =>
+			accounts.find((r) => r.code === code)?.id ?? "";
+		await db.insert(schema.postingMappings).values([
+			{ fundId: fund.id, accountId: id("1100"), purpose: "receivables" },
+			{ fundId: fund.id, accountId: id("1200"), purpose: "undeposited" },
+			{ fundId: fund.id, accountId: id("2100"), purpose: "unapplied" },
+		]);
+		const [period] = await db
+			.insert(schema.fiscalPeriods)
+			.values({
+				startsOn: "2025-01-01",
+				endsOn: "2025-12-31",
+				yearEnd: "2025-12-31",
+			})
+			.returning();
+		await db.insert(schema.billingPolicies).values({
+			actorId: a.userId,
+			revision: 1,
+			settings: {
+				prefix: "MH-",
+				title: "Invoice",
+				terms: "Due on the date shown",
+				instructions: "Pay by check",
+				partial: true,
+				order: "oldest",
+			},
+		});
+		return { fund, period, id };
+	}
+	// Every table and every sequence, to prove that an operation left no trace.
+	async function census() {
+		const { rows } = await pool.query<{ name: string }>(
+			"select table_name as name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1",
+		);
+		const counts: Record<string, string> = {};
+		for (const { name } of rows)
+			counts[name] = (
+				await pool.query(`select count(*)::text as n from "${name}"`)
+			).rows[0].n;
+		for (const row of (
+			await pool.query(
+				"select sequencename, last_value::text from pg_sequences where schemaname='public'",
+			)
+		).rows)
+			counts[row.sequencename] = row.last_value;
+		return counts;
+	}
+	// The sum of debits less credits by fund. Anything but zero is a defect.
+	async function imbalance() {
+		const { rows } = await pool.query(
+			"select fund_code, sum(case side when 'debit' then cents else -cents end)::text as net from journal_line group by 1",
+		);
+		return rows.filter((r) => r.net !== "0");
+	}
+	return {
+		db,
+		pool,
+		a,
+		files,
+		books,
+		operator,
+		stage,
+		change,
+		review,
+		confirm,
+		act,
+		rehearse,
+		apply,
+		addRoster,
+		chart,
+		census,
+		imbalance,
+	};
+}

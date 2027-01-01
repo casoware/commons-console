@@ -92,7 +92,7 @@ import {
 	receipts,
 	vendors,
 } from "#/db/schema";
-import type { Options, Totals } from "./history-model";
+import type { Created, OpeningLine, Options, Totals } from "./history-model";
 export const migrationRuns = pgTable(
 	"migration_run",
 	{
@@ -104,15 +104,40 @@ export const migrationRuns = pgTable(
 			.references(() => migrationSources.id),
 		segment: text("segment").notNull(),
 		financial: boolean("financial").notNull(),
-		snapshot: text("snapshot").notNull().unique(),
+		snapshot: text("snapshot").notNull(),
 		totals: jsonb("totals").$type<Totals>().notNull(),
+		// The records this batch added, so that an undo removes those and no others.
+		created: jsonb("created").$type<Created>(),
+		undoneAt: timestamp("undone_at", { withTimezone: true }),
+		undoneBy: text("undone_by").references(() => user.id),
+		undoReason: text("undo_reason"),
 	},
 	(t) => [
-		uniqueIndex("migration_segment").on(t.sourceId, t.segment),
-		uniqueIndex("migration_financial")
-			.on(t.financial)
-			.where(sql`${t.financial}`),
+		uniqueIndex("migration_segment")
+			.on(t.sourceId, t.segment)
+			.where(sql`${t.undoneAt} is null`),
+		uniqueIndex("migration_snapshot")
+			.on(t.snapshot)
+			.where(sql`${t.undoneAt} is null`),
+		check(
+			"migration_undone",
+			sql`num_nonnulls(${t.undoneAt},${t.undoneBy},${t.undoReason}) in (0,3)`,
+		),
 	],
+);
+// One row, written when the operator declares that the opening is complete. It
+// fixes the strategy and cutover and ends the import of postings.
+export const migrationOpening = pgTable(
+	"migration_opening",
+	{
+		singleton: boolean("singleton").primaryKey().default(true),
+		...author(),
+		strategy: text("strategy", { enum: ["opening", "full"] }).notNull(),
+		cutover: date("cutover").notNull(),
+		agreement: text("agreement").notNull(),
+		controls: jsonb("controls").$type<OpeningLine[]>().notNull(),
+	},
+	(t) => [check("migration_opening_single", sql`${t.singleton}`)],
 );
 export const archiveRecords = pgTable(
 	"archive_record",
@@ -140,11 +165,16 @@ export const archiveRecords = pgTable(
 		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 		resolvedBy: text("resolved_by").references(() => user.id),
 		resolution: text("resolution"),
+		// Set when the batch was undone. Only rows that name a posted entry stay.
+		undoneAt: timestamp("undone_at", { withTimezone: true }),
 	},
 	(t) => [
-		uniqueIndex("archive_identity").on(t.category, t.external),
+		uniqueIndex("archive_identity")
+			.on(t.category, t.external)
+			.where(sql`${t.undoneAt} is null`),
 		index("archive_person").on(t.person),
 		index("archive_run").on(t.runId),
 		index("archive_attachment").on(t.attachmentId),
+		index("archive_property").on(t.propertyId, t.category),
 	],
 );

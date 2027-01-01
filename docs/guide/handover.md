@@ -20,12 +20,20 @@ To transfer administration, grant the successor the role **administrator** with 
 
 Needs `migration · manage` and `properties · view`; applying also needs `properties · correct`, and money needs `accounting · view` and `post`.
 
-1. Open **Migration** and stage the original CSV, XLSX or supporting file.
-2. Map the columns, preview, and resolve every conflict.
-3. Compare the counts and totals with your source.
-4. Under **Import and archive**, choose opening balances or full history and a cutover date, review the batch and press **Apply once**.
+You can use the exports of an earlier system as they are. You do not have to edit them first.
 
-The first applied batch fixes the date and the method. Rehearse on a throwaway installation first.
+1. Open **Migration** and add the files. Add statements and other supporting files together with the export that names them.
+2. Choose a file and say what it holds: homes and people, charges and payments, or a chart of accounts.
+3. Choose the column for each field. You can combine columns, use one value for every row, and say what a word in the file means. The values appear below each field as the import will read them.
+4. For homes and people, review the rows, decide each conflict and compare the counts with your source.
+5. Press **Rehearse batch**. You see every record and posting the batch would add. Nothing is saved.
+6. Enter the totals of your source and press **Apply batch**.
+
+Start with homes and people, then accounts, then open charges and balances. You can undo the latest batch in **Import history** while nothing depends on it.
+
+When all balances are in, open **Declare the opening complete** and enter each balance from your statements. They must equal the ledger. After that no batch can post.
+
+**Homes with no current owner** lists the homes that still need one.
 
 ## Export records
 
