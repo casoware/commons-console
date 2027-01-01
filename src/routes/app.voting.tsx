@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { finder } from "#/features/properties/address";
 import { button, field, heading, panel } from "#/features/site/published";
 import {
@@ -8,6 +9,7 @@ import {
 	type Data,
 	Note,
 	Save,
+	type Seat,
 	value,
 } from "#/features/voting/controls";
 import { Draft } from "#/features/voting/draft";
@@ -99,6 +101,19 @@ function Voting() {
 		</section>
 	);
 }
+const seatId = (seat: Seat) => seat.id;
+const seatColumns: Column<Seat>[] = [
+	{ title: "Home", value: (s) => s.label, opens: true },
+	{
+		title: "Status",
+		value: (s) => s.state,
+		show: (s) => <span className="capitalize">{s.state}</span>,
+	},
+	{
+		title: "Ballot",
+		value: (s) => (s.voted ? "Recorded" : s.issued ? "Issued" : "–"),
+	},
+];
 function Ballot({
 	data,
 	row,
@@ -120,6 +135,17 @@ function Ballot({
 	const registers = has("register") || has("approve");
 	const label = (seat: string | null) =>
 		seats.find((s) => s.id === seat)?.label;
+	// Somebody with a few homes sees each of them. A register is a table.
+	const many = !(registers && outside) && seats.length > 5;
+	const view = (seat: Seat) => (
+		<SeatView
+			key={seat.id}
+			data={data}
+			row={row}
+			seat={seat}
+			register={has("register")}
+		/>
+	);
 	return (
 		<article id={id} className={panel}>
 			<p className="font-semibold uppercase tracking-wider">
@@ -246,7 +272,7 @@ function Ballot({
 					)}
 				</>
 			)}
-			{!(registers && outside) && seats.length > 5 && (
+			{many && (
 				<label>
 					Find an entitlement
 					<input
@@ -257,17 +283,17 @@ function Ballot({
 					/>
 				</label>
 			)}
-			{(registers && outside ? [] : seats)
-				.filter((s) => found(s.label))
-				.map((seat) => (
-					<SeatView
-						key={seat.id}
-						data={data}
-						row={row}
-						seat={seat}
-						register={has("register")}
-					/>
-				))}
+			{many ? (
+				<Listing
+					label="Entitlements"
+					rows={seats.filter((s) => found(s.label))}
+					columns={seatColumns}
+					id={seatId}
+					detail={view}
+				/>
+			) : (
+				!(registers && outside) && seats.map(view)
+			)}
 			{archive.length > 0 && (
 				<details>
 					<summary className="cursor-pointer">History</summary>

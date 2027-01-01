@@ -86,9 +86,11 @@ export const applicationQueues = [
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
 
+export type ApplicationQueue = (typeof applicationQueues)[number];
+
 // Register only application queues. pg-boss coordinates multiple replicas.
 type ScheduledJob = {
-	[K in (typeof applicationQueues)[number]]: {
+	[K in ApplicationQueue]: {
 		name: K;
 		cron: string;
 		payload: JobPayload<K>;

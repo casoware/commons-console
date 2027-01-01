@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { apart } from "#/features/access/labels";
 import { parseAmount } from "../accounting/journal";
 import { input } from "../accounting/style";
 import type { Command } from "./input";
@@ -67,11 +68,9 @@ export function Person({
 				<option disabled value="">
 					Choose a person
 				</option>
-				{data.people.map((p) => (
+				{apart(data.people, (p) => p.name).map((p) => (
 					<option key={p.id} value={p.id}>
-						{p.name}
-						{data.people.some((q) => q.id !== p.id && q.name === p.name) &&
-							` · ${p.id.slice(0, 8)}`}
+						{p.label}
 					</option>
 				))}
 			</select>

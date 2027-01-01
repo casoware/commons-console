@@ -53,6 +53,14 @@ export function createReview(
 			.select({
 				id: s.id,
 				title: p.title,
+				// The home it is about and who sent it, for those who may open it.
+				home: sql<
+					string | null
+				>`case when ${visible(actor)} then (select home.street_address from jsonb_array_elements(${s.answers}) answer
+   join property home on home.id::text=answer->>'propertyId' limit 1) end`,
+				sender: sql<
+					string | null
+				>`case when ${visible(actor)} then coalesce((select ${user.name} from ${user} where ${user.id}=${s.userId}),${s.receiptEmail}) end`,
 				status: s.status,
 				version: s.version,
 				createdAt: s.createdAt,

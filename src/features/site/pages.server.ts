@@ -261,7 +261,7 @@ async function fill(
 				const items =
 					row.when === "upcoming"
 						? meetings.filter((item) => +item.endsAt > now)
-						: meetings.filter((item) => +item.endsAt <= now).reverse();
+						: meetings.filter((item) => +item.endsAt <= now);
 				return {
 					...row,
 					more: items.length > row.count,

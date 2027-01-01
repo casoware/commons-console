@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { apart } from "#/features/access/labels";
 import { formatAmount } from "../accounting/journal";
 import { input, primary } from "../accounting/style";
 import { encode } from "./intake";
@@ -179,11 +180,13 @@ function Award({ data, save, bidId }: { bidId: string } & Props) {
 							<option value="" disabled>
 								Choose resolution
 							</option>
-							{resolutions.map((r) => (
-								<option key={r.id} value={r.id}>
-									{r.meeting} · {r.title} · {r.id.slice(0, 8)}
-								</option>
-							))}
+							{apart(resolutions, (r) => `${r.meeting} · ${r.title}`).map(
+								(r) => (
+									<option key={r.id} value={r.id}>
+										{r.label}
+									</option>
+								),
+							)}
 						</select>
 					</label>
 					<label>

@@ -17,6 +17,25 @@ export const entryKinds = {
 	reversal: "Reversal",
 };
 export type EntryKind = keyof typeof entryKinds;
+// What an entry came from, for whoever reads the books.
+const origins: Record<string, string> = {
+	manual: "Entered by hand",
+	occurrence: "Repeated entry",
+	reversal: "Reversal",
+	"bank-line": "Bank transaction",
+	invoice: "Invoice",
+	receipt: "Payment received",
+	returned: "Returned payment",
+	deposit: "Deposit",
+	payout: "Online payout",
+	processor: "Online payment",
+	payable: "Vendor bill",
+	"payable.payment": "Vendor payment",
+	"payable.void": "Voided vendor record",
+	migration: "Import",
+};
+export const origin = (source: string) =>
+	origins[source] ?? source.replace(/[._-]+/g, " ");
 const reference = z.string().trim().min(1).max(120);
 const memo = z.string().trim().max(500).optional();
 const uuid = z.uuid();

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { apart } from "#/features/access/labels";
 import { button, input, primary } from "../accounting/style";
 import { EvidenceField } from "../documents/evidence-field";
 import {
@@ -221,9 +222,9 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 							<option value="" disabled>
 								Choose a match
 							</option>
-							{data.options.map((o) => (
+							{apart(data.options, (o) => o.label).map((o) => (
 								<option key={o.id} value={o.id}>
-									{o.label} · {o.id.slice(0, 8)}
+									{o.label}
 								</option>
 							))}
 						</select>

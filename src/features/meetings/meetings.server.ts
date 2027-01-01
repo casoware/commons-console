@@ -129,6 +129,7 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 			agenda: m.agenda,
 			revision: m.revision,
 			approvedAt: m.approvedAt,
+			past: sql<boolean>`${m.endsAt}<statement_timestamp()`,
 			zone: sql<string>`${zone}`,
 			evidenceId: m.evidenceId,
 			minutes: sql<
@@ -140,7 +141,12 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 		})
 		.from(m)
 		.where(and(readable(a), id ? eq(m.id, id) : undefined))
-		.orderBy(asc(m.startsAt));
+		// The next one first, and after those to come the latest.
+		.orderBy(
+			sql`${m.endsAt}<statement_timestamp()`,
+			sql`case when ${m.endsAt}>=statement_timestamp() then ${m.startsAt} end`,
+			desc(m.startsAt),
+		);
 	const results = await meetingResults(
 		db,
 		a,

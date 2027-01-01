@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Correspondence } from "#/features/correspondence/panel";
+import { shortAddress } from "#/features/properties/address";
 import { recordedAddress } from "../properties/address";
 import {
 	Body,
@@ -75,7 +76,9 @@ export function Requests({
 								<strong>{row.title}</strong> ·{" "}
 								{row.createdAt.toLocaleDateString("en-US")}
 								<span className="block text-xs text-muted-foreground">
-									{row.id}
+									{[row.home && shortAddress(row.home), row.sender]
+										.filter(Boolean)
+										.join(" · ")}
 								</span>
 							</span>
 							<span className="capitalize">

@@ -18,6 +18,7 @@ export function ResidentUpdates({ scope }: { scope: string }) {
 	) : null;
 }
 export function Community({ data }: { data: Data }) {
+	const earlier = data.events.filter((row) => row.past);
 	return (
 		<>
 			{data.notices.map((row) => (
@@ -38,76 +39,88 @@ export function Community({ data }: { data: Data }) {
 			{data.events.length > 0 && (
 				<section className={panel}>
 					<h2 className={heading}>Meeting calendar</h2>
-					{data.events.map((row) => {
-						const date = (d: Date) =>
-							new Date(d).toLocaleString("en-US", {
-								timeZone: row.zone,
-								timeZoneName: "short",
-							});
-						return (
-							<details key={row.id} className="space-y-3 border-t pt-3">
-								<summary className="cursor-pointer font-medium">
-									{date(row.startsAt)} · {row.title}{" "}
-									{row.minutes && "· Approved minutes"}
-								</summary>
-								<p>
-									{row.kind} · Ends {date(row.endsAt)} · {row.location}
-								</p>
-								{row.remoteUrl && (
-									<a
-										className="underline"
-										href={row.remoteUrl}
-										rel="noreferrer"
-									>
-										Join remotely
-									</a>
-								)}
-								<h3 className="font-semibold">Agenda</h3>
-								<Body text={row.agenda} />
-								{row.fileName && (
-									<a
-										className="underline"
-										href={`/api/documents?version=${row.evidenceId}`}
-									>
-										{row.fileName}
-									</a>
-								)}
-								{row.minutes && (
-									<>
-										<h3 className="font-semibold">Approved minutes</h3>
-										<Body text={row.minutes} />
-										{row.decisions.map((r) => (
-											<p key={r.title + r.rationale}>
-												<strong>
-													{r.title} · {r.decision}
-												</strong>{" "}
-												{r.rationale}
-											</p>
-										))}
-									</>
-								)}
-								{row.results.length > 0 && (
-									<>
-										<h3 className="font-semibold">Votes</h3>
-										<PublishedResults results={row.results} />
-									</>
-								)}
-								<div className="flex flex-wrap gap-2">
-									{(["ics", "pdf"] as const).map((format) => (
-										<a
-											key={format}
-											href={`/api/meeting?id=${row.id}&format=${format}`}
-											className={button}
-										>
-											{format === "ics" ? "Add to calendar" : "Packet PDF"}
-										</a>
-									))}
-								</div>
-							</details>
-						);
-					})}
+					{data.events
+						.filter((row) => !row.past)
+						.map((row) => (
+							<Meeting key={row.id} row={row} />
+						))}
+					{earlier.length > 0 && (
+						<details className="border-t pt-3">
+							<summary className="cursor-pointer font-medium">
+								Earlier meetings · {earlier.length}
+							</summary>
+							<div className="mt-3 space-y-3">
+								{earlier.map((row) => (
+									<Meeting key={row.id} row={row} />
+								))}
+							</div>
+						</details>
+					)}
 				</section>
 			)}
 		</>
+	);
+}
+function Meeting({ row }: { row: Data["events"][number] }) {
+	const date = (d: Date) =>
+		new Date(d).toLocaleString("en-US", {
+			timeZone: row.zone,
+			timeZoneName: "short",
+		});
+	return (
+		<details className="space-y-3 border-t pt-3">
+			<summary className="cursor-pointer font-medium">
+				{date(row.startsAt)} · {row.title} {row.minutes && "· Approved minutes"}
+			</summary>
+			<p>
+				{row.kind} · Ends {date(row.endsAt)} · {row.location}
+			</p>
+			{row.remoteUrl && (
+				<a className="underline" href={row.remoteUrl} rel="noreferrer">
+					Join remotely
+				</a>
+			)}
+			<h3 className="font-semibold">Agenda</h3>
+			<Body text={row.agenda} />
+			{row.fileName && (
+				<a
+					className="underline"
+					href={`/api/documents?version=${row.evidenceId}`}
+				>
+					{row.fileName}
+				</a>
+			)}
+			{row.minutes && (
+				<>
+					<h3 className="font-semibold">Approved minutes</h3>
+					<Body text={row.minutes} />
+					{row.decisions.map((r) => (
+						<p key={r.title + r.rationale}>
+							<strong>
+								{r.title} · {r.decision}
+							</strong>{" "}
+							{r.rationale}
+						</p>
+					))}
+				</>
+			)}
+			{row.results.length > 0 && (
+				<>
+					<h3 className="font-semibold">Votes</h3>
+					<PublishedResults results={row.results} />
+				</>
+			)}
+			<div className="flex flex-wrap gap-2">
+				{(["ics", "pdf"] as const).map((format) => (
+					<a
+						key={format}
+						href={`/api/meeting?id=${row.id}&format=${format}`}
+						className={button}
+					>
+						{format === "ics" ? "Add to calendar" : "Packet PDF"}
+					</a>
+				))}
+			</div>
+		</details>
 	);
 }

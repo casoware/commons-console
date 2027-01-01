@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { Correspondence, recordUrl } from "#/features/correspondence/panel";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -491,6 +492,24 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 		</article>
 	);
 }
+const billId = (b: Bill) => b.id;
+const columns: Column<Bill>[] = [
+	{ title: "Date", value: (b) => b.serviceDate },
+	{ title: "Payee", value: (b) => b.payee, opens: true },
+	{ title: "Number", value: (b) => b.invoiceNumber, wide: true },
+	{ title: "Due", value: (b) => b.dueDate ?? "", wide: true },
+	{
+		title: "Status",
+		value: (b) => b.state,
+		show: (b) => <span className="capitalize">{b.state}</span>,
+	},
+	{
+		title: "Amount",
+		value: (b) => b.cents,
+		show: (b) => formatAmount(b.cents),
+		amount: true,
+	},
+];
 export function Payables({
 	data,
 	save,
@@ -561,10 +580,16 @@ export function Payables({
 					</select>
 				</label>
 			</div>
-			{!rows.length && <p>No matching records.</p>}
-			{rows.map((b) => (
-				<Record key={b.id + b.revision} data={data} save={save} b={b} />
-			))}
+			<Listing
+				label={reimburse ? "Reimbursements" : "Vendor bills and expenses"}
+				rows={rows}
+				columns={columns}
+				id={billId}
+				sort={{ by: "Date", down: true }}
+				detail={(b) => (
+					<Record key={b.id + b.revision} data={data} save={save} b={b} />
+				)}
+			/>
 		</>
 	);
 }

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
 import {
@@ -9,6 +10,7 @@ import {
 	manualKinds,
 	manualSchema,
 	nextOccurrence,
+	origin,
 	parseAmount,
 } from "./journal";
 import {
@@ -22,12 +24,30 @@ import { button, input, primary } from "./style";
 type Setup = Awaited<ReturnType<typeof getSetup>>;
 type JournalData = Awaited<ReturnType<typeof getJournal>>;
 type Entry = JournalData["entries"][number];
+const entryId = (entry: Entry) => entry.id;
+const debits = (entry: Entry) =>
+	entry.lines.reduce(
+		(sum, row) => sum + (row.side === "debit" ? row.cents : 0),
+		0,
+	);
+const columns: Column<Entry>[] = [
+	{ title: "Date", value: (r) => r.accountingDate },
+	{ title: "Reference", value: (r) => r.reference, opens: true },
+	{ title: "Type", value: (r) => entryKinds[r.kind], wide: true },
+	{ title: "Source", value: (r) => origin(r.sourceType), wide: true },
+	{
+		title: "Amount",
+		value: debits,
+		show: (r) => formatAmount(debits(r)),
+		amount: true,
+	},
+];
 type Send = (command: JournalCommand) => Promise<boolean>;
 
 export function Journal({
 	setup,
 	userId,
-	entryId,
+	entryId: first,
 }: {
 	setup: Setup;
 	userId: string;
@@ -36,7 +56,9 @@ export function Journal({
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
-	const [filter, setFilter] = useState(entryId);
+	const [filter, setFilter] = useState("");
+	// Another entry to open, from a link inside an entry.
+	const [opened, setOpened] = useState(first);
 	const query = useQuery({
 		queryKey: ["journal", userId],
 		queryFn: () => getJournal(),
@@ -81,7 +103,7 @@ export function Journal({
 			entry.id,
 			entry.reference,
 			entry.accountingDate,
-			entry.sourceType,
+			origin(entry.sourceType),
 			entry.sourceId,
 			entry.memo,
 			...entry.lines.flatMap((row) => [
@@ -125,15 +147,29 @@ export function Journal({
 					className={input}
 				/>
 			</label>
-			{!matches.length && <p>No matching entries.</p>}
-			{matches.map((entry) => (
-				<Posted
-					key={entry.id}
-					entry={entry}
-					permissions={data.permissions}
-					send={send}
-				/>
-			))}
+			<Listing
+				key={opened}
+				label="Journal entries"
+				rows={matches}
+				columns={columns}
+				id={entryId}
+				first={opened}
+				sort={{ by: "Date", down: true }}
+				empty="No matching entries."
+				detail={(entry) => (
+					<Posted
+						key={entry.id}
+						entry={entry}
+						entries={data.entries}
+						open={(id) => {
+							setFilter("");
+							setOpened(id);
+						}}
+						permissions={data.permissions}
+						send={send}
+					/>
+				)}
+			/>
 		</fieldset>
 	);
 }
@@ -434,14 +470,32 @@ function EntryForm({
 
 function Posted({
 	entry,
+	entries,
+	open,
 	permissions,
 	send,
 }: {
 	entry: Entry;
+	entries: Entry[];
+	open: (id: string) => void;
 	permissions: JournalData["permissions"];
 	send: Send;
 }) {
 	const [copied, setCopied] = useState(false);
+	const related = (title: string, id: string | null) => {
+		const other = id && entries.find((row) => row.id === id);
+		return (
+			other && (
+				<button
+					type="button"
+					className="block text-left underline"
+					onClick={() => open(other.id)}
+				>
+					{title} {other.reference} · {other.accountingDate}
+				</button>
+			)
+		);
+	};
 	const next =
 		entry.frequency &&
 		!entry.recurringFrom &&
@@ -504,11 +558,10 @@ function Posted({
 				</a>
 			)}
 			<p className="text-xs text-muted-foreground">
-				Source · {entry.sourceType} / {entry.sourceId}
+				{origin(entry.sourceType)}
 			</p>
 			<Correspondence kind="entry" id={entry.id} />
 			<div className="flex flex-wrap items-center gap-2 text-xs">
-				<span>Entry {entry.id}</span>
 				<button
 					type="button"
 					className="underline print:hidden"
@@ -521,24 +574,12 @@ function Posted({
 						}
 					}}
 				>
-					{copied ? "Copied" : "Copy ID"}
+					{copied ? "Copied" : "Copy entry ID"}
 				</button>
 			</div>
-			{entry.reversedBy && (
-				<a className="block underline" href={`#${entry.reversedBy}`}>
-					Reversed by {entry.reversedBy}
-				</a>
-			)}
-			{entry.reversalOf && (
-				<a className="block underline" href={`#${entry.reversalOf}`}>
-					Reverses {entry.reversalOf}
-				</a>
-			)}
-			{entry.recurringFrom && (
-				<a className="block underline" href={`#${entry.recurringFrom}`}>
-					Series {entry.recurringFrom}
-				</a>
-			)}
+			{related("Reversed by", entry.reversedBy)}
+			{related("Reverses", entry.reversalOf)}
+			{related("Repeats", entry.recurringFrom)}
 			{next && permissions.post && (
 				<button
 					type="button"

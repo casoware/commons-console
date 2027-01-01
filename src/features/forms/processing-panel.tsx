@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { apart } from "#/features/access/labels";
 import { formatAmount } from "../accounting/journal";
 import { shortAddress } from "../properties/address";
 import { button, field, primary } from "../site/published";
@@ -106,9 +107,9 @@ export function ProcessingPanel({
 				<option disabled value="">
 					Choose a person or entity
 				</option>
-				{desk.parties.map((p) => (
+				{apart(desk.parties, (p) => p.name).map((p) => (
 					<option key={p.id} value={p.id}>
-						{p.name} · {p.id.slice(0, 8)}
+						{p.label}
 					</option>
 				))}
 			</select>

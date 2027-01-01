@@ -8,6 +8,7 @@ import { areas } from "#/features/operations/model";
 import { overview, record } from "#/features/operations/status.functions";
 import { HeldList } from "#/features/outbound/held-list";
 import { button, field, heading, panel } from "#/features/site/published";
+import type { ApplicationQueue } from "#/integrations/jobs/registry";
 export const Route = createFileRoute("/app/operations")({
 	component: Operations,
 });
@@ -24,6 +25,24 @@ function Operations() {
 		</section>
 	);
 }
+const jobNames: Record<ApplicationQueue, string> = {
+	"account.email": "Account mail",
+	"payments.event": "Online payment events",
+	"billing.schedule": "Scheduled billing",
+	"billing.send": "Invoice delivery",
+	"calendar.remind": "Meeting reminders",
+	"notices.poll": "Announcements",
+	"forms.notify": "Form mail",
+	"mail.poll": "Shared mail schedule",
+	"mail.sync": "Shared mail sync",
+	"mail.deliver": "Shared mail delivery",
+	"bank.refresh": "Bank feed",
+	"documents.expiry": "Document expiry",
+	"vendors.remind": "Vendor reminders",
+	"access.review": "Reminders of decisions due",
+	"protection.prune": "Clean-up of expired protection records",
+	"notifications.deliver": "Notifications",
+};
 function Health() {
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
@@ -232,7 +251,7 @@ function Health() {
 				<div className="divide-y">
 					{data.jobs.map(({ name, health }) => (
 						<div className="grid gap-1 py-2 sm:grid-cols-3" key={name}>
-							<strong>{name}</strong>
+							<strong title={name}>{jobNames[name]}</strong>
 							<span>Completed · {date(health?.succeededAt)}</span>
 							<span>
 								Failed · {date(health?.failedAt)} · {health?.failures ?? 0}{" "}

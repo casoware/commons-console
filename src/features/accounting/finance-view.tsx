@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import {
 	type AccountingChange,
 	accountingChange,
@@ -206,6 +207,11 @@ function AddRegister({ setup, data, save }: FinanceProps) {
 	);
 }
 
+type Posting = ReturnType<typeof register>["activity"][number] & {
+	order: number;
+};
+const lineOf = ({ line }: Posting) => line.id;
+
 function Register({
 	setup,
 	data,
@@ -222,7 +228,48 @@ function Register({
 	const [filter, setFilter] = useState("");
 	const { balance, openingOn, activity } = register(entries, bank, fund);
 	const matched = new Set(data.matches.map((row) => row.lineId));
-	const visible = activity.filter(({ entry, line }) =>
+	const clearance = useMemo(
+		() => new Map(data.clearances.map((row) => [row.lineId, row])),
+		[data.clearances],
+	);
+	const stateOf = (id: string) => {
+		const on = clearance.get(id)?.clearedOn;
+		return on
+			? `Cleared ${on}`
+			: matched.has(id)
+				? "Matched, not reconciled"
+				: "Outstanding";
+	};
+	const states = useRef(stateOf);
+	states.current = stateOf;
+	const [columns] = useState((): Column<Posting>[] => [
+		{
+			title: "Date",
+			// Several postings of one day keep the order the balance runs in.
+			value: (r) =>
+				`${r.entry.accountingDate} ${String(r.order).padStart(7, "0")}`,
+			show: (r) => r.entry.accountingDate,
+		},
+		{ title: "Reference", value: (r) => r.entry.reference, opens: true },
+		{ title: "Fund", value: (r) => r.line.fundCode, wide: true },
+		{ title: "Status", value: (r) => states.current(r.line.id), wide: true },
+		{
+			title: "Amount",
+			value: (r) => Number(r.change),
+			show: (r) => formatAmount(r.change),
+			amount: true,
+		},
+		{
+			title: "Balance",
+			// In the order of the register, which the date column sorts by.
+			value: (r) => Number(r.balance ?? 0),
+			show: (r) => (r.balance === null ? "—" : formatAmount(r.balance)),
+			amount: true,
+			wide: true,
+		},
+	]);
+	const ordered = activity.map((row, order) => ({ ...row, order }));
+	const visible = ordered.filter(({ entry, line }) =>
 		[
 			entry.reference,
 			entry.accountingDate,
@@ -273,97 +320,86 @@ function Register({
 				{openingOn ? `Since ${openingOn}` : "Opening balance unset"} ·{" "}
 				{balance === null ? "Balance unavailable" : formatAmount(balance)}
 			</h2>
-			{!visible.length ? (
-				<p>No matching postings.</p>
-			) : (
-				<ul className={list}>
-					{visible.map(({ entry, line, change, balance }) => {
-						const status = data.clearances.find(
-							(row) => row.lineId === line.id,
-						);
-						return (
-							<li
-								key={line.id}
-								className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+			<Listing
+				label="Register"
+				rows={visible}
+				columns={columns}
+				id={lineOf}
+				sort={{ by: "Date", down: true }}
+				empty="No matching postings."
+				detail={({ entry, line, change, balance }) => {
+					const status = clearance.get(line.id);
+					return (
+						<article
+							key={line.id}
+							className="space-y-2 rounded-xl border bg-card p-4 text-sm [overflow-wrap:anywhere]"
+						>
+							<h4 className="font-semibold">
+								{entry.accountingDate} · {entry.reference}
+							</h4>
+							<p className="tabular-nums">
+								{formatAmount(change)} · Balance{" "}
+								{balance === null ? "—" : formatAmount(balance)}
+							</p>
+							<p>
+								{line.fundCode} · {entryKinds[entry.kind]} · {stateOf(line.id)}
+							</p>
+							{line.memo && <p>{line.memo}</p>}
+							{(entry.sourceType === "bank-line" || entry.importDate) && (
+								<p>
+									{entry.sourceType === "bank-line" &&
+										"Recorded from a bank line "}
+									{entry.importDate && `Imported ${entry.importDate}`}
+								</p>
+							)}
+							<button
+								className={button}
+								type="button"
+								onClick={() => openJournal(entry.id)}
 							>
-								<div className="[overflow-wrap:anywhere]">
-									{entry.accountingDate} · {line.fundCode} ·{" "}
-									{entryKinds[entry.kind]}
-									<br />
-									<button
-										className="text-left font-medium underline"
-										type="button"
-										onClick={() => openJournal(entry.id)}
+								Open in journal
+							</button>
+							{data.access.correct && (
+								<details className="print:hidden">
+									<summary className="cursor-pointer underline">
+										Change status
+									</summary>
+									<form
+										className="space-y-1"
+										onSubmit={(event) => {
+											event.preventDefault();
+											void save({
+												action: "clear",
+												lineId: line.id,
+												revision: status?.revision ?? 0,
+												clearedOn:
+													String(
+														new FormData(event.currentTarget).get("date") ?? "",
+													) || null,
+											});
+										}}
 									>
-										{entry.reference}
-									</button>
-									{line.memo && <p>{line.memo}</p>}
-									{(entry.sourceType === "bank-line" || entry.importDate) && (
-										<p>
-											{entry.sourceType === "bank-line" &&
-												"Recorded from a bank line "}
-											{entry.importDate && `Imported ${entry.importDate}`}
-										</p>
-									)}
-								</div>
-								<div className="text-right tabular-nums">
-									<strong>{formatAmount(change)}</strong>
-									<p>
-										Balance {balance === null ? "—" : formatAmount(balance)}
-									</p>
-								</div>
-								<div>
-									{status?.clearedOn
-										? `Cleared ${status.clearedOn}`
-										: matched.has(line.id)
-											? "Matched, not reconciled"
-											: "Outstanding"}
-									{data.access.correct && (
-										<details className="print:hidden">
-											<summary className="cursor-pointer underline">
-												Change status
-											</summary>
-											<form
-												className="space-y-1"
-												onSubmit={(event) => {
-													event.preventDefault();
-													void save({
-														action: "clear",
-														lineId: line.id,
-														revision: status?.revision ?? 0,
-														clearedOn:
-															String(
-																new FormData(event.currentTarget).get("date") ??
-																	"",
-															) || null,
-													});
-												}}
-											>
-												{!status?.clearedOn && (
-													<label>
-														Cleared on
-														<input
-															className={input}
-															type="date"
-															name="date"
-															required
-														/>
-													</label>
-												)}
-												<button className={button} type="submit">
-													{status?.clearedOn
-														? "Mark outstanding"
-														: "Mark cleared"}
-												</button>
-											</form>
-										</details>
-									)}
-								</div>
-							</li>
-						);
-					})}
-				</ul>
-			)}
+										{!status?.clearedOn && (
+											<label>
+												Cleared on
+												<input
+													className={input}
+													type="date"
+													name="date"
+													required
+												/>
+											</label>
+										)}
+										<button className={button} type="submit">
+											{status?.clearedOn ? "Mark outstanding" : "Mark cleared"}
+										</button>
+									</form>
+								</details>
+							)}
+						</article>
+					);
+				}}
+			/>
 		</>
 	);
 }

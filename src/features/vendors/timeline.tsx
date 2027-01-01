@@ -221,12 +221,10 @@ function History({
 								className="underline"
 								href={`/api/statements?id=${match.statement}`}
 							>
-								Matched · {match.day} · {match.transaction.slice(0, 8)}
+								Matched · {match.day}
 							</a>
 						) : match ? (
-							<span>
-								Matched · {match.day} · {match.transaction.slice(0, 8)}
-							</span>
+							<span>Matched · {match.day}</span>
 						) : (
 							<span>Awaiting match</span>
 						)}

@@ -1,4 +1,5 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
@@ -22,15 +23,24 @@ import {
 import { chargeKinds, itemCents, reminderChoices, total } from "./model";
 import { DeliveryProgress, SendInvoices } from "./send-view";
 
+type Invoice = Screen["books"]["invoices"][number];
+const invoiceId = (row: Invoice) => row.id;
+const dueOn = (row: Invoice) =>
+	row.installments.find((item) => item.remaining)?.dueOn ??
+	row.installments.at(-1)?.dueOn ??
+	"";
+
 export function Invoices({ books, save, deliver }: Screen) {
-	const [filter, setFilter] = useState(() =>
+	// An invoice named in the address opens, with the others around it.
+	const [linked] = useState(() =>
 		typeof window === "undefined"
 			? ""
 			: (new URLSearchParams(window.location.search).get("invoice") ?? ""),
 	);
+	const [filter, setFilter] = useState("");
 	const found = finder(filter);
 	const [voided, setVoided] = useState(() =>
-		books.invoices.some((row) => row.id === filter && row.voidEntryId),
+		books.invoices.some((row) => row.id === linked && row.voidEntryId),
 	);
 	const hidden = books.invoices.filter((row) => row.voidEntryId).length;
 	const matches = books.invoices.filter(
@@ -49,6 +59,40 @@ export function Invoices({ books, save, deliver }: Screen) {
 	);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [editing, setEditing] = useState("");
+	const { today } = books.access;
+	const statusOf = (row: Invoice) =>
+		row.voidEntryId
+			? "Void"
+			: !row.entryId
+				? "Draft"
+				: !row.remaining
+					? "Paid"
+					: row.installments.some(
+								(item) => item.remaining && item.dueOn < today,
+							)
+						? "Overdue"
+						: row.remaining < row.totalCents
+							? "Partially paid"
+							: "Issued";
+	const state = useRef(statusOf);
+	state.current = statusOf;
+	const [columns] = useState((): Column<Invoice>[] => [
+		{ title: "Number", value: (r) => r.displayNumber, opens: true },
+		{ title: "Home", value: (r) => r.snapshot.property ?? "" },
+		{
+			title: "Recipient",
+			value: (r) => r.snapshot.recipient.name,
+			wide: true,
+		},
+		{ title: "Status", value: (r) => state.current(r), wide: true },
+		{ title: "Due", value: dueOn, wide: true },
+		{
+			title: "Balance",
+			value: (r) => r.remaining,
+			show: (r) => formatAmount(r.remaining),
+			amount: true,
+		},
+	]);
 	const unsent = books.undelivered.filter((row) =>
 		matches.some((match) => match.id === row.id),
 	);
@@ -97,184 +141,175 @@ export function Invoices({ books, save, deliver }: Screen) {
 					<SendInvoices books={books} save={save} rows={chosen} />
 				</div>
 			)}
-			{!matches.length && <p>No matching invoices.</p>}
-			{matches.map((row) => {
-				const snapshot = row.snapshot;
-				const overdue = row.installments.some(
-					(item) => item.remaining && item.dueOn < books.access.today,
-				);
-				const status = row.voidEntryId
-					? "Void"
-					: !row.entryId
-						? "Draft"
-						: !row.remaining
-							? "Paid"
-							: overdue
-								? "Overdue"
-								: row.remaining < row.totalCents
-									? "Partially paid"
-									: "Issued";
-				return (
-					<article key={row.id} className={card}>
-						<div className="flex flex-wrap justify-between gap-2 font-semibold">
-							<h2>
-								{row.displayNumber} · {status}
-							</h2>
-							<span className="tabular-nums">
-								{row.entryId ? "Balance" : "Draft total"}{" "}
-								{formatAmount(row.remaining)}
-							</span>
-						</div>
-						<p>
-							{snapshot.recipient.name} ·{" "}
-							{snapshot.property ?? "External recipient"} · {row.issueDate}
-						</p>
-						{books.access.send && unsent.some((item) => item.id === row.id) && (
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={picked.includes(row.id)}
-									onChange={(event) =>
-										setPicked(
-											event.target.checked
-												? [...picked, row.id]
-												: picked.filter((id) => id !== row.id),
-										)
-									}
-								/>
-								Not sent · select {row.displayNumber}
-							</label>
-						)}
-						<Correspondence kind="invoice" id={row.id} />
-						<details>
-							<summary className="cursor-pointer">
-								Items and installments · {formatAmount(row.totalCents)}
-							</summary>
-							{row.items
-								.map((item, position) => ({ item, position }))
-								.map(({ item, position }) => (
-									<p key={`${position}-${item.description}`}>
-										{item.quantity / 1000} × {formatAmount(item.unitCents)} ·{" "}
-										{item.description} · {formatAmount(itemCents(item))}
+			<Listing
+				label="Invoices"
+				rows={matches}
+				columns={columns}
+				id={invoiceId}
+				first={linked}
+				empty="No matching invoices."
+				pick={
+					books.access.send && unsent.length
+						? {
+								ids: picked,
+								change: setPicked,
+								can: (row) => unsent.some((item) => item.id === row.id),
+								name: (row) => row.displayNumber,
+							}
+						: undefined
+				}
+				detail={(row) => {
+					const snapshot = row.snapshot;
+					return (
+						<article key={row.id} className={card}>
+							<div className="flex flex-wrap justify-between gap-2 font-semibold">
+								<h2>
+									{row.displayNumber} · {statusOf(row)}
+								</h2>
+								<span className="tabular-nums">
+									{row.entryId ? "Balance" : "Draft total"}{" "}
+									{formatAmount(row.remaining)}
+								</span>
+							</div>
+							<p>
+								{snapshot.recipient.name} ·{" "}
+								{snapshot.property ?? "External recipient"} · {row.issueDate}
+							</p>
+							{unsent.some((item) => item.id === row.id) && <p>Not sent yet</p>}
+							<Correspondence kind="invoice" id={row.id} />
+							<details>
+								<summary className="cursor-pointer">
+									Items and installments · {formatAmount(row.totalCents)}
+								</summary>
+								{row.items
+									.map((item, position) => ({ item, position }))
+									.map(({ item, position }) => (
+										<p key={`${position}-${item.description}`}>
+											{item.quantity / 1000} × {formatAmount(item.unitCents)} ·{" "}
+											{item.description} · {formatAmount(itemCents(item))}
+										</p>
+									))}
+								{row.installments.map((part) => (
+									<p key={part.dueOn}>
+										Due {part.dueOn} · {formatAmount(part.cents)} ·{" "}
+										{formatAmount(row.voidEntryId ? 0 : part.remaining)} open
 									</p>
 								))}
-							{row.installments.map((part) => (
-								<p key={part.dueOn}>
-									Due {part.dueOn} · {formatAmount(part.cents)} ·{" "}
-									{formatAmount(row.voidEntryId ? 0 : part.remaining)} open
-								</p>
-							))}
-							<p>{snapshot.terms}</p>
-						</details>
-						<div className="flex flex-wrap items-center gap-3">
-							{(books.access.export || (!row.entryId && books.access.post)) && (
-								<Pdf
-									type="invoice"
-									id={row.id}
-									title={row.entryId ? "Original PDF" : "Preview draft"}
-								/>
-							)}
-							{row.propertyId &&
-								row.entryId &&
-								!row.voidEntryId &&
-								books.access.export && (
+								<p>{snapshot.terms}</p>
+							</details>
+							<div className="flex flex-wrap items-center gap-3">
+								{(books.access.export ||
+									(!row.entryId && books.access.post)) && (
 									<Pdf
-										type="statement"
-										id={row.propertyId}
-										title="Property statement"
+										type="invoice"
+										id={row.id}
+										title={row.entryId ? "Original PDF" : "Preview draft"}
 									/>
 								)}
-							{row.attachmentId &&
-								books.evidence.some((r) => r.id === row.attachmentId) && (
-									<a
-										href={`/api/documents?version=${row.attachmentId}`}
-										className={link}
-									>
-										Attachment
-									</a>
+								{row.propertyId &&
+									row.entryId &&
+									!row.voidEntryId &&
+									books.access.export && (
+										<Pdf
+											type="statement"
+											id={row.propertyId}
+											title="Property statement"
+										/>
+									)}
+								{row.attachmentId &&
+									books.evidence.some((r) => r.id === row.attachmentId) && (
+										<a
+											href={`/api/documents?version=${row.attachmentId}`}
+											className={link}
+										>
+											Attachment
+										</a>
+									)}
+								{row.revision && books.access.post && (
+									<>
+										<button
+											className={primary}
+											type="button"
+											onClick={() =>
+												save({
+													action: "issue",
+													id: row.id,
+													revision: row.revision,
+												})
+											}
+										>
+											Issue {row.displayNumber}
+										</button>
+										<button
+											className={button}
+											type="button"
+											aria-expanded={editing === row.id}
+											onClick={() =>
+												setEditing(editing === row.id ? "" : row.id)
+											}
+										>
+											{editing === row.id ? "Close editor" : "Edit draft"}
+										</button>
+									</>
 								)}
+							</div>
 							{row.revision && books.access.post && (
 								<>
-									<button
-										className={primary}
-										type="button"
-										onClick={() =>
-											save({
-												action: "issue",
-												id: row.id,
-												revision: row.revision,
-											})
-										}
-									>
-										Issue {row.displayNumber}
-									</button>
-									<button
-										className={button}
-										type="button"
-										aria-expanded={editing === row.id}
-										onClick={() => setEditing(editing === row.id ? "" : row.id)}
-									>
-										{editing === row.id ? "Close editor" : "Edit draft"}
-									</button>
+									{editing === row.id && (
+										<DraftForm
+											key={row.revision}
+											books={books}
+											save={save}
+											current={row}
+											done={() => setEditing("")}
+										/>
+									)}
+									<details>
+										<summary className="cursor-pointer font-medium">
+											Discard draft
+										</summary>
+										<form
+											className="mt-2 space-y-2"
+											onSubmit={(event) => {
+												event.preventDefault();
+												void save({
+													action: "discard",
+													id: row.id,
+													revision: row.revision,
+												});
+											}}
+										>
+											<label className="flex items-center gap-2">
+												<input type="checkbox" required /> Remove this draft.
+												Its number is not reused.
+											</label>
+											<button type="submit" className={button}>
+												Discard {row.displayNumber}
+											</button>
+										</form>
+									</details>
 								</>
 							)}
-						</div>
-						{row.revision && books.access.post && (
-							<>
-								{editing === row.id && (
-									<DraftForm
-										key={row.revision}
+							{row.entryId && !row.voidEntryId && (
+								<>
+									<DeliveryControls
 										books={books}
-										save={save}
-										current={row}
-										done={() => setEditing("")}
+										deliver={deliver}
+										target="invoice"
+										id={row.id}
+										email={snapshot.recipient.email}
+										address={snapshot.recipient.address}
+										atHome={snapshot.recipient.atHome}
 									/>
-								)}
-								<details>
-									<summary className="cursor-pointer font-medium">
-										Discard draft
-									</summary>
-									<form
-										className="mt-2 space-y-2"
-										onSubmit={(event) => {
-											event.preventDefault();
-											void save({
-												action: "discard",
-												id: row.id,
-												revision: row.revision,
-											});
-										}}
-									>
-										<label className="flex items-center gap-2">
-											<input type="checkbox" required /> Remove this draft. Its
-											number is not reused.
-										</label>
-										<button type="submit" className={button}>
-											Discard {row.displayNumber}
-										</button>
-									</form>
-								</details>
-							</>
-						)}
-						{row.entryId && !row.voidEntryId && (
-							<>
-								<DeliveryControls
-									books={books}
-									deliver={deliver}
-									target="invoice"
-									id={row.id}
-									email={snapshot.recipient.email}
-									address={snapshot.recipient.address}
-									atHome={snapshot.recipient.atHome}
-								/>
-								{books.access.correct && row.remaining === row.totalCents && (
-									<Correction action="void" id={row.id} save={save} />
-								)}
-							</>
-						)}
-					</article>
-				);
-			})}
+									{books.access.correct && row.remaining === row.totalCents && (
+										<Correction action="void" id={row.id} save={save} />
+									)}
+								</>
+							)}
+						</article>
+					);
+				}}
+			/>
 		</>
 	);
 }

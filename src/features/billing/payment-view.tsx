@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { type Column, Listing } from "#/components/listing";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { sortHomes } from "#/features/properties/address";
@@ -117,6 +118,33 @@ function Returned({
 		</Undo>
 	);
 }
+
+const receiptId = (row: Receipt) => row.id;
+const kindOf = (row: Receipt) =>
+	row.kind === "provider" ? "Online payment" : receiptKinds[row.kind];
+const stateOf = (row: Receipt) =>
+	row.reversalId
+		? row.returnId
+			? "Returned by the bank"
+			: "Reversed"
+		: row.depositId
+			? "Deposited"
+			: !row.imported && ["check", "cash", "external"].includes(row.kind)
+				? "Undeposited"
+				: "Posted";
+const columns: Column<Receipt>[] = [
+	{ title: "Date", value: (r) => r.receivedOn },
+	{ title: "Payer", value: (r) => r.payer.name, opens: true },
+	{ title: "Type", value: kindOf, wide: true },
+	{ title: "Reference", value: (r) => r.reference, wide: true },
+	{ title: "Status", value: stateOf, wide: true },
+	{
+		title: "Amount",
+		value: (r) => r.amount,
+		show: (r) => formatAmount(r.amount),
+		amount: true,
+	},
+];
 
 export function Payments({ books, save, deliver }: Screen) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
@@ -342,67 +370,62 @@ export function Payments({ books, save, deliver }: Screen) {
 				</form>
 			)}
 			<Imported books={books} save={save} />
-			{receipts.map((row) => (
-				<article key={row.id} className={card}>
-					<h2 className="font-semibold">
-						{row.payer.name} · {formatAmount(row.amount)} ·{" "}
-						{row.kind === "provider"
-							? "Online payment"
-							: receiptKinds[row.kind]}
-					</h2>
-					<p>
-						{row.receivedOn} · {row.reference} ·{" "}
-						{row.reversalId
-							? row.returnId
-								? "Returned by the bank"
-								: "Reversed"
-							: row.depositId
-								? "Deposited"
-								: !row.imported &&
-										["check", "cash", "external"].includes(row.kind)
-									? "Undeposited"
-									: "Posted"}
-					</p>
-					{row.reason && <p>{row.reason}</p>}
-					{books.allocations
-						.filter((r) => r.receiptId === row.id)
-						.map((r) => (
-							<p key={`${r.invoiceId}/${r.position}`}>
-								{
-									books.invoices.find((i) => i.id === r.invoiceId)
-										?.displayNumber
-								}{" "}
-								· Installment {r.position + 1} · {formatAmount(r.cents)}
-							</p>
-						))}
-					{row.creditDelta !== 0 && (
-						<p>Credit change · {formatAmount(row.creditDelta)}</p>
-					)}
-					{books.access.export && (
-						<Pdf type="receipt" id={row.id} title="Print receipt" />
-					)}
-					{!row.reversalId && (
-						<>
-							<DeliveryControls
-								books={books}
-								deliver={deliver}
-								target="receipt"
-								id={row.id}
-								email={row.payer.email}
-								address={row.payer.address}
-								atHome={row.payer.atHome}
-							/>
-							{books.access.correct &&
-								row.kind !== "provider" &&
-								(row.depositId ? (
-									<Returned books={books} row={row} save={save} />
-								) : (
-									<Correction action="reverse" id={row.id} save={save} />
-								))}
-						</>
-					)}
-				</article>
-			))}
+			<Listing
+				label="Payments and credits"
+				rows={receipts}
+				columns={columns}
+				id={receiptId}
+				sort={{ by: "Date", down: true }}
+				empty="No payments or credits."
+				detail={(row) => (
+					<article key={row.id} className={card}>
+						<h2 className="font-semibold">
+							{row.payer.name} · {formatAmount(row.amount)} · {kindOf(row)}
+						</h2>
+						<p>
+							{row.receivedOn} · {row.reference} · {stateOf(row)}
+						</p>
+						{row.reason && <p>{row.reason}</p>}
+						{books.allocations
+							.filter((r) => r.receiptId === row.id)
+							.map((r) => (
+								<p key={`${r.invoiceId}/${r.position}`}>
+									{
+										books.invoices.find((i) => i.id === r.invoiceId)
+											?.displayNumber
+									}{" "}
+									· Installment {r.position + 1} · {formatAmount(r.cents)}
+								</p>
+							))}
+						{row.creditDelta !== 0 && (
+							<p>Credit change · {formatAmount(row.creditDelta)}</p>
+						)}
+						{books.access.export && (
+							<Pdf type="receipt" id={row.id} title="Print receipt" />
+						)}
+						{!row.reversalId && (
+							<>
+								<DeliveryControls
+									books={books}
+									deliver={deliver}
+									target="receipt"
+									id={row.id}
+									email={row.payer.email}
+									address={row.payer.address}
+									atHome={row.payer.atHome}
+								/>
+								{books.access.correct &&
+									row.kind !== "provider" &&
+									(row.depositId ? (
+										<Returned books={books} row={row} save={save} />
+									) : (
+										<Correction action="reverse" id={row.id} save={save} />
+									))}
+							</>
+						)}
+					</article>
+				)}
+			/>
 		</>
 	);
 }

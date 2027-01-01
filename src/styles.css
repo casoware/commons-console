@@ -32,3 +32,12 @@ body { --rich-primary: var(--primary-ink); --rich-warning-ink: var(--warning); }
 .workspace-link[aria-current="page"] { font-weight: 650; }
 @media (prefers-reduced-motion: reduce) { button, a { transition: none; } }
 @media print { header:has(.workspace-link), aside:has(.workspace-link), details:has(.workspace-link) { display: none; } }
+.listing table { width: 100%; }
+.listing :is(th, td) { padding: .375rem .75rem; text-align: left; overflow-wrap: anywhere; }
+.listing thead { border-bottom: 1px solid var(--border); }
+.listing tbody tr + tr { border-top: 1px solid var(--border); }
+.listing th button { min-height: 2.25rem; font-weight: 600; }
+.listing th[aria-sort="ascending"] button::after { content: " ↑"; }
+.listing th[aria-sort="descending"] button::after { content: " ↓"; }
+.listing :is(th, td):has(.amount) { text-align: right; white-space: nowrap; }
+@media (width < 40rem) { .listing :is(th, td):has(.wide) { display: none; } .listing :is(th, td) { padding-inline: .5rem; } }
