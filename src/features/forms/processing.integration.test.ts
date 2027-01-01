@@ -214,6 +214,13 @@ it("keeps closing authority, disclosure, payment and approval independent across
 		await expect(apply({ ...verify, evidenceId: uid() })).rejects.toThrow();
 		await apply(verify);
 		expect((await desk(db, a, id)).issue).toBe(true);
+		// The reason comes from billing and reaches the reviewer unchanged.
+		await expect(
+			apply({ ...invoice, issue: "2023-02-01" }),
+		).rejects.toMatchObject({
+			forUser: true,
+			message: "An open period is required for the accounting date.",
+		});
 		const invoiceId = await apply(invoice);
 		expect(await apply(invoice)).toBe(invoiceId);
 		const [issued] = await db.select().from(s.invoices);

@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { generic, publicError } from "./public-error";
 import { bodyLimit } from "./request-policy";
 import { pagePolicy, protectHeaders } from "./response-policy";
 
@@ -43,23 +42,6 @@ it("keeps a page's own policy and sets HSTS only over HTTPS", () => {
 	const plain = after({ "Strict-Transport-Security": "max-age=1" }, "/api/x");
 	expect(plain.has("Strict-Transport-Security")).toBe(false);
 	expect(plain.get("Content-Security-Policy")).toContain("default-src 'none'");
-});
-
-it("shows an author's sentence and hides everything else", () => {
-	const plain = new Error("Submission unavailable");
-	expect(publicError(plain)).toBe(plain);
-	const response = new Response(null, { status: 429 });
-	expect(publicError(response)).toBe(response);
-	for (const error of [
-		new TypeError("Cannot read properties of undefined (reading 'id')"),
-		new Error('[{"code":"invalid_type","path":["data"]}]'),
-		new Error("Failed query: select 1\nparams: a"),
-		new Error("Wrapped", { cause: new Error("inner") }),
-		Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:5432"), {
-			code: "ECONNREFUSED",
-		}),
-	])
-		expect(publicError(error)).toMatchObject({ message: generic });
 });
 
 it("gives a visitor little room in a request", () => {

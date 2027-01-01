@@ -9,6 +9,7 @@ import { resolveEmailConfig } from "#/integrations/email/config.server";
 import { renderPasswordEmail } from "#/integrations/email/password.server";
 import { defineJob } from "#/integrations/jobs/types";
 import { getLogger } from "#/integrations/observability/runtime.server";
+import { PublicError } from "#/lib/public-error";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
 import { heldText } from "../outbound/model";
 
@@ -206,7 +207,7 @@ const requests = new AsyncLocalStorage<{
 	mailed: boolean;
 	failed?: MailUnavailable;
 }>();
-export class MailUnavailable extends Error {
+export class MailUnavailable extends PublicError {
 	constructor(message = "Email is not available now. Try again later.") {
 		super(message);
 	}

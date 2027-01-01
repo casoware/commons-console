@@ -47,6 +47,7 @@ export function Transfer({ id }: { id: string }) {
 					confirmed: true,
 				},
 			});
+			if (result.error) return notify(result.error);
 			notify(
 				result.pending.length
 					? `Transfer recorded. Review invitations or arrange delivery for ${result.pending.map((id) => party(id)?.name).join(", ")}.`
@@ -55,9 +56,7 @@ export function Transfer({ id }: { id: string }) {
 			toggle(false);
 			await client.invalidateQueries({ queryKey: ["property-register"] });
 		} catch {
-			notify(
-				"Cannot confirm transfer. Refresh and check parties, dates, outstanding items and permissions.",
-			);
+			notify("Could not confirm. Refresh before trying again.");
 		} finally {
 			setBusy(false);
 		}

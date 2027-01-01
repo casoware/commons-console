@@ -25,6 +25,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { PublicError } from "#/lib/public-error";
 import { feed } from "../communications/notices.server";
 import { categories } from "../documents/input";
 import { listLibrary } from "../documents/publications.server";
@@ -46,7 +47,7 @@ import {
 import { siteImages as images, siteRevisions as r } from "./schema";
 import { type Database, published } from "./site.server";
 
-export class SiteRefusal extends Error {}
+export class SiteRefusal extends PublicError {}
 function ensure(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new SiteRefusal(message);
 }

@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { db } from "#/db";
+import { refusalText } from "#/lib/fault.server";
+import { refused } from "#/lib/public-error";
 import { requireActor } from "../access/access.server";
-import { MigrationError } from "../migration/files.server";
 import { changeCustody, custody, download } from "./custody.server";
 import type { Change } from "./model";
 export async function read(headers: Headers) {
 	try {
 		return await custody(db, await requireActor(headers));
-	} catch {
-		throw new Error("Custody unavailable.");
+	} catch (error) {
+		throw refused(error, "Custody unavailable.");
 	}
 }
 export async function save(headers: Headers, data: Change) {
@@ -16,9 +17,10 @@ export async function save(headers: Headers, data: Change) {
 		await changeCustody(db, await requireActor(headers), data);
 		return null;
 	} catch (error) {
-		return error instanceof MigrationError
-			? error.message
-			: "Check access and archive availability, then refresh.";
+		return refusalText(
+			error,
+			"Check access and archive availability, then refresh.",
+		);
 	}
 }
 export async function delivery({ request }: { request: Request }) {

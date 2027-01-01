@@ -10,6 +10,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { PublicError } from "#/lib/public-error";
 import { logoLimit, type SettingsInput, toCents } from "./settings";
 
 const nominee = (actor: Actor) =>
@@ -38,11 +39,11 @@ function logoBytes(encoded: string) {
 		bytes.toString("hex", 0, 16) !== "89504e470d0a1a0a0000000d49484452" ||
 		bytes.toString("hex", bytes.length - 8) !== "49454e44ae426082"
 	)
-		throw new Error("Invalid PNG");
+		throw new PublicError("Invalid PNG");
 	const width = bytes.readUInt32BE(16),
 		height = bytes.readUInt32BE(20);
 	if (!width || !height || width > 2048 || height > 2048)
-		throw new Error("Invalid dimensions");
+		throw new PublicError("Invalid dimensions");
 	return bytes;
 }
 

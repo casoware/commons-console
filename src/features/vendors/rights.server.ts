@@ -6,12 +6,13 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { PublicError } from "#/lib/public-error";
 import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction } from "../accounting/setup.server";
 
 export type Database = typeof db;
 export type Tx = LedgerTransaction;
-export class VendorError extends Error {}
+export class VendorError extends PublicError {}
 export function ensure(
 	value: unknown,
 	message = "Access denied or record changed. Refresh and check permissions.",

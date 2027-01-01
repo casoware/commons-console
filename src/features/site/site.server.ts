@@ -19,6 +19,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { PublicError } from "#/lib/public-error";
 import { resolveReviewers, resolveRoute } from "../forms/routing.server";
 import { edit } from "./input";
 import { publications as p } from "./schema";
@@ -127,7 +128,7 @@ export async function update(
 				),
 			)
 			.for("update");
-		if (id && !previous) throw new Error("Revision unavailable");
+		if (id && !previous) throw new PublicError("Revision unavailable");
 		let subject: string;
 		if (input.action === "save") {
 			const { startsAt, endsAt, route, ...content } = input.content;
@@ -135,14 +136,14 @@ export async function update(
 				forms !== (content.section === "form") ||
 				(previous && previous.section !== content.section)
 			)
-				throw new Error("Invalid section");
+				throw new PublicError("Invalid section");
 			const [granted] = await tx
 				.select({ granted: permission })
 				.from(sql`(values(1)) as check_access`);
-			if (!granted.granted) throw new Error("Access unavailable");
+			if (!granted.granted) throw new PublicError("Access unavailable");
 			const rich = validateEditorDocument(textToDocument(content.body));
 			if (!rich.success || /rich-(resource|task):/i.test(content.body))
-				throw new Error("Invalid page content");
+				throw new PublicError("Invalid page content");
 			const destination = forms
 				? await resolveRoute(tx, actor, route ?? "", "forms.manage")
 				: {};
@@ -172,7 +173,7 @@ export async function update(
 				previous.withdrawnAt ||
 				(input.action !== "withdraw" && previous.expired)
 			)
-				throw new Error("Revision unavailable");
+				throw new PublicError("Revision unavailable");
 			const changes =
 				input.action === "review"
 					? { reviewedAt: now, reviewedBy: actor.userId }
@@ -195,7 +196,7 @@ export async function update(
 					),
 				)
 				.returning({ id: p.id });
-			if (!record) throw new Error("Revision unavailable");
+			if (!record) throw new PublicError("Revision unavailable");
 			subject = record.id;
 		}
 		await appendAuditEvent(tx, {

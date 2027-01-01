@@ -21,12 +21,12 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { refusalText } from "#/lib/fault.server";
 import {
 	type Database,
 	endAccess,
 	ensure,
 	homeAddress,
-	RegisterError,
 	today,
 } from "./access.server";
 import { sortHomes } from "./address";
@@ -492,12 +492,13 @@ export function createRegister(db: Database) {
 			return {
 				ok: false as const,
 				message:
-					error instanceof RegisterError
-						? error.message
-						: (cause as { constraint?: string } | undefined)?.constraint ===
-								"property_lot_idx"
-							? lotTaken
-							: "Could not save the record. Refresh and try again.",
+					(cause as { constraint?: string } | undefined)?.constraint ===
+					"property_lot_idx"
+						? lotTaken
+						: refusalText(
+								error,
+								"Could not save the record. Refresh and try again.",
+							),
 			};
 		}
 	}

@@ -13,6 +13,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { accessGrants as grants } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
 import { sameRight, standardRights } from "#/features/access/standard";
+import { PublicError } from "#/lib/public-error";
 import { invitations, propertyRelationships as links } from "./schema";
 
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
@@ -20,7 +21,7 @@ export const zone = sql`coalesce((select timezone from association where singlet
 export const today = sql<string>`(statement_timestamp() at time zone ${zone})::date`;
 export const currentLink = sql<boolean>`coalesce(${links.startsOn}<=${today} and (${links.endsOn} is null or ${links.endsOn}>${today}),false)`;
 export const denied = "This record is unavailable or your access has changed.";
-export class RegisterError extends Error {}
+export class RegisterError extends PublicError {}
 export function ensure(ok: unknown, message = denied): asserts ok {
 	if (!ok) throw new RegisterError(message);
 }

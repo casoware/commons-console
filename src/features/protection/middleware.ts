@@ -1,5 +1,4 @@
 import { createMiddleware } from "@tanstack/react-start";
-import { publicError } from "#/lib/public-error";
 import { pagePolicy } from "#/lib/response-policy";
 
 // Requests whose input could be read and reached their function.
@@ -31,7 +30,7 @@ export const pageMiddleware = createMiddleware().server(
 	},
 );
 
-/** Hides errors that no author wrote for a reader. */
+/** Lets a refusal written for the user through and hides every fault. */
 export const functionMiddleware = createMiddleware({ type: "function" }).server(
 	async ({ next }) => {
 		const { getRequest } = await import("@tanstack/react-start/server");
@@ -39,17 +38,7 @@ export const functionMiddleware = createMiddleware({ type: "function" }).server(
 		try {
 			return await next();
 		} catch (error) {
-			const shown = publicError(error);
-			if (shown !== error) {
-				const { captureException } = await import(
-					"#/integrations/observability/runtime.server"
-				);
-				captureException(error, {
-					component: "server-function",
-					operation: "call",
-				});
-			}
-			throw shown;
+			throw (await import("#/lib/fault.server")).sendable(error);
 		}
 	},
 );

@@ -4,7 +4,7 @@ import {
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
-import { AccountingError } from "#/features/accounting/setup.server";
+import { refusalText } from "#/lib/fault.server";
 import { sendInvoices } from "./delivery.server";
 import { assignPayments } from "./imported.server";
 import {
@@ -17,7 +17,7 @@ import {
 	saveRun,
 	voidInvoice,
 } from "./invoices.server";
-import { BillingError, type Change } from "./model";
+import type { Change } from "./model";
 import {
 	allocateReceipt,
 	deposit,
@@ -35,10 +35,10 @@ export async function action<T>(work: (actor: Actor) => Promise<T>) {
 	} catch (error) {
 		return {
 			result: null,
-			error:
-				error instanceof BillingError || error instanceof AccountingError
-					? error.message
-					: "Unable to confirm the result. Review the record and your access.",
+			error: refusalText(
+				error,
+				"Unable to confirm the result. Review the record and your access.",
+			),
 		};
 	}
 }

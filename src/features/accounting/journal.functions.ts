@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { refused } from "#/lib/public-error";
 import { manualSchema, repeatSchema, reverseSchema } from "./journal";
 
 export const getJournal = createServerFn({ method: "POST" }).handler(
@@ -12,8 +13,8 @@ export const getJournal = createServerFn({ method: "POST" }).handler(
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			return await readJournal(await requireActor(getRequestHeaders()));
-		} catch {
-			throw new Error("Journal unavailable");
+		} catch (error) {
+			throw refused(error, "Journal unavailable");
 		}
 	},
 );
@@ -35,7 +36,6 @@ export const submitJournal = createServerFn({ method: "POST" })
 		const { db } = await import("#/db");
 		const { postEntry, repeatEntry } = await import("./journal.server");
 		const { reverseFromJournal } = await import("./corrections.server");
-		const { AccountingError } = await import("./setup.server");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			const actor = await requireActor(getRequestHeaders());
@@ -52,13 +52,14 @@ export const submitJournal = createServerFn({ method: "POST" })
 			});
 			return { ...result, error: null };
 		} catch (error) {
+			const { refusalText } = await import("#/lib/fault.server");
 			return {
 				id: null,
 				replayed: false,
-				error:
-					error instanceof AccountingError
-						? error.message
-						: "Could not confirm this posting. Review the journal before trying again.",
+				error: refusalText(
+					error,
+					"Could not confirm this posting. Review the journal before trying again.",
+				),
 			};
 		}
 	});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PublicError } from "#/lib/public-error";
 import { roundCents } from "../accounting/journal";
 import { limitedState } from "../outbound/model";
 
@@ -251,7 +252,7 @@ export const deliveryStates = {
 } as const;
 export type DeliveryState = keyof typeof deliveryStates;
 export const deliveryMethods = { email: "Email", postal: "Paper" } as const;
-export class BillingError extends Error {}
+export class BillingError extends PublicError {}
 export function requireBilling(
 	ok: unknown,
 	message = "Record unavailable. Check your access and refresh.",

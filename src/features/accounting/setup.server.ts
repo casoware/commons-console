@@ -16,6 +16,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { PublicError } from "#/lib/public-error";
 import {
 	fiscalPeriods,
 	funds,
@@ -32,7 +33,7 @@ import {
 export type LedgerTransaction = Parameters<
 	Parameters<typeof db.transaction>[0]
 >[0];
-export class AccountingError extends Error {}
+export class AccountingError extends PublicError {}
 const stale = "This record changed. Refresh before saving again.";
 const denied = "Accounting access is unavailable.";
 const fiscal = {

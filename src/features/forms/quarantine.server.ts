@@ -6,6 +6,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { PublicError } from "#/lib/public-error";
 import { publications as p } from "../site/schema";
 import type { Database } from "../site/site.server";
 import { keepDays, mostWaiting } from "./abuse";
@@ -125,7 +126,7 @@ export function createQuarantine(
 				.innerJoin(p, eq(p.id, q.revisionId))
 				.where(and(eq(q.id, id), decides(actor)))
 				.for("update", { of: q });
-			if (!row) throw new Error("Submission unavailable");
+			if (!row) throw new PublicError("Submission unavailable");
 			const attachments = await attached(tx, id);
 			if (action === "release") {
 				const { reasons: _, ...sent } = row.held;

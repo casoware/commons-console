@@ -9,6 +9,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { refusalText } from "#/lib/fault.server";
 import {
 	currentLink,
 	type Database,
@@ -17,7 +18,6 @@ import {
 	ensure,
 	ownsProfile,
 	postalAddress,
-	RegisterError,
 	today,
 } from "./access.server";
 import { globalManager, pendingCheck } from "./households.server";
@@ -480,10 +480,7 @@ export async function updateHousehold(
 		return {
 			ok: false,
 			shared: error instanceof SharedAddress,
-			message:
-				error instanceof RegisterError
-					? error.message
-					: "Could not save. Refresh and try again.",
+			message: refusalText(error, "Could not save. Refresh and try again."),
 		};
 	}
 }

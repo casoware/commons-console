@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import { type Actor, can, verified } from "#/features/access/access.server";
 import { enrolled } from "#/features/access/access-sql.server";
+import { PublicError } from "#/lib/public-error";
 import {
 	canViewHome,
 	currentLink,
@@ -180,7 +181,7 @@ export async function directory(db: Database, actor: Actor) {
 }
 
 export async function resident(db: Database, actor: Actor) {
-	if (actor.officeId) throw new Error("Select your personal account");
+	if (actor.officeId) throw new PublicError("Select your personal account");
 	const invitations = await db
 		.select({
 			id: invites.id,

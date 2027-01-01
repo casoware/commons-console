@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { PublicError, refused } from "#/lib/public-error";
 import type { Edit } from "./input";
 import { type Change, type Layout, type PageContent, pageList } from "./pages";
 
@@ -10,8 +11,8 @@ export const sitePage = createServerFn({ method: "GET" })
 		const { page } = await import("./request.server");
 		try {
 			return await page(data);
-		} catch {
-			throw new Error("Site unavailable");
+		} catch (error) {
+			throw new PublicError("Site unavailable", { cause: error });
 		}
 	});
 // Only the frame, for public screens that bring their own content.
@@ -19,8 +20,8 @@ export const siteFrame = createServerFn({ method: "GET" }).handler(async () => {
 	const { frame } = await import("./request.server");
 	try {
 		return await frame();
-	} catch {
-		throw new Error("Site unavailable");
+	} catch (error) {
+		throw new PublicError("Site unavailable", { cause: error });
 	}
 });
 export const readPages = createServerFn({ method: "POST" }).handler(
@@ -28,8 +29,8 @@ export const readPages = createServerFn({ method: "POST" }).handler(
 		const { pageEditor } = await import("./request.server");
 		try {
 			return await pageEditor();
-		} catch {
-			throw new Error("Editor unavailable");
+		} catch (error) {
+			throw refused(error, "Editor unavailable");
 		}
 	},
 );
@@ -39,8 +40,8 @@ export const previewPage = createServerFn({ method: "POST" })
 		const { pagePreview } = await import("./request.server");
 		try {
 			return await pagePreview(data);
-		} catch {
-			throw new Error("Preview unavailable");
+		} catch (error) {
+			throw refused(error, "Preview unavailable");
 		}
 	});
 export const changePage = createServerFn({ method: "POST" })
@@ -54,8 +55,8 @@ export const availableForms = createServerFn({ method: "POST" }).handler(
 		const { available } = await import("./request.server");
 		try {
 			return await available();
-		} catch {
-			throw new Error("Forms unavailable");
+		} catch (error) {
+			throw refused(error, "Forms unavailable");
 		}
 	},
 );
@@ -65,8 +66,8 @@ export const readWorkspace = createServerFn({ method: "POST" })
 		const { edit } = await import("./request.server");
 		try {
 			return await edit(data);
-		} catch {
-			throw new Error("Editor unavailable");
+		} catch (error) {
+			throw refused(error, "Editor unavailable");
 		}
 	});
 export const updateWorkspace = createServerFn({ method: "POST" })
@@ -76,7 +77,8 @@ export const updateWorkspace = createServerFn({ method: "POST" })
 		try {
 			if (typeof data.forms !== "boolean") return null;
 			return await save(data.forms, data.change);
-		} catch {
+		} catch (error) {
+			(await import("#/lib/fault.server")).report(error, "update page");
 			return null;
 		}
 	});

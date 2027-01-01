@@ -3,6 +3,7 @@ import {
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
+import { report } from "#/lib/fault.server";
 import { requireActor } from "../access/access.server";
 import { explanation } from "../meetings/meetings.server";
 import { change } from "./ballot.server";
@@ -21,6 +22,7 @@ export async function submit(input: unknown) {
 			id: (await change(db, await actor(), input)) ?? null,
 		};
 	} catch (error) {
+		report(error, "update vote");
 		return { ok: false as const, message: explanation(error) };
 	}
 }

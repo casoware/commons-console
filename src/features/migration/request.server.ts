@@ -1,8 +1,12 @@
 import { z } from "zod";
 import { db } from "#/db";
+import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
+import { isPublic, refused } from "#/lib/public-error";
 import { requireActor } from "../access/access.server";
-import { MigrationError, store } from "./files.server";
+import { store } from "./files.server";
+import { archiveData, migrateHistory } from "./history.server";
+import type { HistoryAction } from "./history-model";
 import type { Edit, Trial } from "./input";
 import { editPreset } from "./presets.server";
 import { loadMigration, tryMapping, updateMigration } from "./preview.server";
@@ -14,8 +18,8 @@ export async function read(
 ) {
 	try {
 		return await loadMigration(db, await requireActor(headers), input);
-	} catch {
-		throw new Error("Source unavailable");
+	} catch (error) {
+		throw refused(error, "Source unavailable");
 	}
 }
 export async function save(headers: Headers, input: Edit) {
@@ -27,10 +31,7 @@ export async function save(headers: Headers, input: Edit) {
 	} catch (error) {
 		return {
 			id: null,
-			error:
-				error instanceof MigrationError
-					? error.message
-					: "Preview unavailable.",
+			error: refusalText(error, "Preview unavailable."),
 		};
 	}
 }
@@ -43,10 +44,7 @@ export async function probe(headers: Headers, input: Trial) {
 	} catch (error) {
 		return {
 			result: null,
-			error:
-				error instanceof MigrationError
-					? error.message
-					: "Could not read this sheet.",
+			error: refusalText(error, "Could not read this sheet."),
 		};
 	}
 }
@@ -56,10 +54,7 @@ export async function keepPreset(headers: Headers, input: PresetEdit) {
 		return { error: null };
 	} catch (error) {
 		return {
-			error:
-				error instanceof MigrationError
-					? error.message
-					: "Could not save this mapping.",
+			error: refusalText(error, "Could not save this mapping."),
 		};
 	}
 }
@@ -82,21 +77,17 @@ export async function migrationRequest({ request }: { request: Request }) {
 			return new Response(null, { status: 404, headers });
 		// Why the file was refused, for the person who chose it.
 		return Response.json(
-			{ error: error instanceof MigrationError ? error.message : null },
+			{ error: isPublic(error) ? error.message : null },
 			{ status: 400, headers },
 		);
 	}
 }
 
-import { AccountingError } from "../accounting/setup.server";
-import { BillingError } from "../billing/model";
-import { archiveData, migrateHistory } from "./history.server";
-import type { HistoryAction } from "./history-model";
 export async function readArchive(headers: Headers, query: string) {
 	try {
 		return await archiveData(db, await requireActor(headers), query);
-	} catch {
-		throw new Error("Archive unavailable.");
+	} catch (error) {
+		throw refused(error, "Archive unavailable.");
 	}
 }
 export async function runHistory(headers: Headers, input: HistoryAction) {
@@ -108,12 +99,10 @@ export async function runHistory(headers: Headers, input: HistoryAction) {
 	} catch (error) {
 		return {
 			result: null,
-			error:
-				error instanceof MigrationError ||
-				error instanceof AccountingError ||
-				error instanceof BillingError
-					? error.message
-					: "Check authority, setup and source data. No changes applied.",
+			error: refusalText(
+				error,
+				"Check authority, setup and source data. No changes applied.",
+			),
 		};
 	}
 }

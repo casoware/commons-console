@@ -1,4 +1,5 @@
 import { db } from "#/db";
+import { refused } from "#/lib/public-error";
 import { type Actor, requireActor } from "../access/access.server";
 import { act, inbox } from "./inbox.server";
 import { saveDraft } from "./outbound.server";
@@ -11,8 +12,9 @@ export async function request<T>(
 ) {
 	try {
 		return await fn(service, db, await requireActor(headers));
-	} catch {
-		throw new Error(
+	} catch (error) {
+		throw refused(
+			error,
 			"Mail unavailable. Check permissions or refresh the conversation.",
 		);
 	}

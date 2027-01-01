@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { refused } from "#/lib/public-error";
 import { feedAction } from "./simplefin";
 export const getFeed = createServerFn({ method: "POST" }).handler(async () => {
 	const { getRequestHeaders, setResponseHeader } = await import(
@@ -9,8 +10,8 @@ export const getFeed = createServerFn({ method: "POST" }).handler(async () => {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		return await feedStatus(await requireActor(getRequestHeaders()));
-	} catch {
-		throw new Error("Feed unavailable");
+	} catch (error) {
+		throw refused(error, "Feed unavailable");
 	}
 });
 export const changeFeed = createServerFn({ method: "POST" })
@@ -21,17 +22,17 @@ export const changeFeed = createServerFn({ method: "POST" })
 		);
 		const { requireActor } = await import("#/features/access/access.server");
 		const { configureFeed } = await import("./simplefin.server");
-		const { AccountingError } = await import("./setup.server");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			await configureFeed(await requireActor(getRequestHeaders()), data);
 			return { error: null };
 		} catch (error) {
+			const { refusalText } = await import("#/lib/fault.server");
 			return {
-				error:
-					error instanceof AccountingError
-						? error.message
-						: "Feed unavailable. Review the connection before retrying.",
+				error: refusalText(
+					error,
+					"Feed unavailable. Review the connection before retrying.",
+				),
 			};
 		}
 	});

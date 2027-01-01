@@ -12,7 +12,8 @@ export const readRecovery = createServerFn({ method: "POST" }).handler(
 		const { recoveryOptions } = await import("./recovery.server");
 		try {
 			return await recoveryOptions(await requireActor(getRequestHeaders()));
-		} catch {
+		} catch (error) {
+			(await import("#/lib/fault.server")).report(error, "recovery");
 			return null;
 		}
 	},
@@ -39,7 +40,8 @@ export const changeRecovery = createServerFn({ method: "POST" })
 			if ("cancel" in data) await cancelRecovery(actor, data.cancel);
 			else await authorizeRecovery(actor, data);
 			return true;
-		} catch {
+		} catch (error) {
+			(await import("#/lib/fault.server")).report(error, "recovery");
 			return false;
 		}
 	});
@@ -59,7 +61,8 @@ export const finishRecovery = createServerFn({ method: "POST" })
 		try {
 			await completeRecovery(data.token, data.password);
 			return true;
-		} catch {
+		} catch (error) {
+			(await import("#/lib/fault.server")).report(error, "recovery");
 			return false;
 		}
 	});

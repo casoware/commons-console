@@ -11,6 +11,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { PublicError } from "#/lib/public-error";
 import { recordedAddress } from "../properties/address";
 import { publications as p } from "../site/schema";
 import type { Database } from "../site/site.server";
@@ -34,7 +35,7 @@ const assigned = (actor: Actor) => can(actor, "forms.assign");
 const closed = sql`${s.status} in ('approved','denied')`;
 
 function requireValue(ok: unknown): asserts ok {
-	if (!ok) throw new Error("Request unavailable");
+	if (!ok) throw new PublicError("Request unavailable");
 }
 export function createReview(
 	db: Database,

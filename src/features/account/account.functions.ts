@@ -89,12 +89,10 @@ export const changeAccount = createServerFn({ method: "POST" })
 			}
 			return { ok: true };
 		} catch (error) {
+			const { refusalText } = await import("#/lib/fault.server");
 			return {
 				ok: false,
-				message:
-					error instanceof server.AccountError
-						? error.message
-						: "Could not save. Refresh and try again.",
+				message: refusalText(error, "Could not save. Refresh and try again."),
 			};
 		}
 	});

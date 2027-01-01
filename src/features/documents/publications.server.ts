@@ -44,6 +44,7 @@ import {
 	searchTimestamp,
 } from "#/integrations/search/search.server";
 import { parseSearchInput } from "#/integrations/search/validation";
+import { PublicError } from "#/lib/public-error";
 import { evidenceReadable, unattached } from "./evidence.server";
 import {
 	type EvidenceKind,
@@ -59,7 +60,7 @@ import {
 type Database = NodePgDatabase<typeof import("#/db/schema")>;
 type Reader = Actor | null;
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-export class DocumentRefusal extends Error {}
+export class DocumentRefusal extends PublicError {}
 function ensure(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new DocumentRefusal(message);
 }

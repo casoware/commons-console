@@ -89,13 +89,12 @@ export function ProcessingPanel({
 		setBusy(true);
 		set("");
 		try {
-			await updateProcessing({ data: change });
+			const { error } = await updateProcessing({ data: change });
+			if (error) return set(error);
 			set("Recorded.");
 			await client.invalidateQueries({ queryKey: ["requests"] });
 		} catch {
-			set(
-				"Unable to save. Check authority, dates, account mappings and current balances.",
-			);
+			set("Could not confirm. Refresh before trying again.");
 		} finally {
 			setBusy(false);
 		}

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { refused } from "#/lib/public-error";
 import { accountingChange, financeChange, lineChange } from "./finance";
 
 export const getFinance = createServerFn({ method: "POST" }).handler(
@@ -11,8 +12,8 @@ export const getFinance = createServerFn({ method: "POST" }).handler(
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			return await readFinance(await requireActor(getRequestHeaders()));
-		} catch {
-			throw new Error("Accounting unavailable");
+		} catch (error) {
+			throw refused(error, "Accounting unavailable");
 		}
 	},
 );
@@ -25,7 +26,6 @@ export const saveFinance = createServerFn({ method: "POST" })
 		const { requireActor } = await import("#/features/access/access.server");
 		const { changeFinance } = await import("./finance.server");
 		const { changeLine } = await import("./statement-lines.server");
-		const { AccountingError } = await import("./setup.server");
 		const { db } = await import("#/db");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
@@ -38,11 +38,9 @@ export const saveFinance = createServerFn({ method: "POST" })
 			);
 			return { error: null };
 		} catch (error) {
+			const { refusalText } = await import("#/lib/fault.server");
 			return {
-				error:
-					error instanceof AccountingError
-						? error.message
-						: "Review the records before retrying.",
+				error: refusalText(error, "Review the records before retrying."),
 			};
 		}
 	});

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { PublicError, refused } from "#/lib/public-error";
 import {
 	keeperInput,
 	listInput,
@@ -22,8 +23,10 @@ export const listDocuments = createServerFn({ method: "POST" })
 		try {
 			const { actor, library } = await context();
 			if (actor) return await library.list(actor, data);
-		} catch {}
-		throw new Error("Documents unavailable");
+		} catch (error) {
+			throw refused(error, "Documents unavailable");
+		}
+		throw new PublicError("Documents unavailable");
 	});
 export const listPublicDocuments = createServerFn({ method: "POST" })
 	.validator(listInput)
@@ -33,8 +36,8 @@ export const listPublicDocuments = createServerFn({ method: "POST" })
 		try {
 			const { library } = await context();
 			return await library.list(null, data);
-		} catch {
-			throw new Error("Documents unavailable");
+		} catch (error) {
+			throw new PublicError("Documents unavailable", { cause: error });
 		}
 	});
 export const exportDocuments = createServerFn({ method: "POST" })
@@ -43,16 +46,20 @@ export const exportDocuments = createServerFn({ method: "POST" })
 		try {
 			const { actor, library } = await context();
 			if (actor) return await library.list(actor, data, true);
-		} catch {}
-		throw new Error("Export unavailable");
+		} catch (error) {
+			throw refused(error, "Export unavailable");
+		}
+		throw new PublicError("Export unavailable");
 	});
 export const readOptions = createServerFn({ method: "POST" }).handler(
 	async () => {
 		try {
 			const { actor, library } = await context();
 			if (actor) return await library.options(actor);
-		} catch {}
-		throw new Error("Documents unavailable");
+		} catch (error) {
+			throw refused(error, "Documents unavailable");
+		}
+		throw new PublicError("Documents unavailable");
 	},
 );
 export const listDocumentKeepers = createServerFn({ method: "POST" })
@@ -61,8 +68,10 @@ export const listDocumentKeepers = createServerFn({ method: "POST" })
 		try {
 			const { actor, library } = await context();
 			if (actor) return await library.keepers(actor, data);
-		} catch {}
-		throw new Error("Documents unavailable");
+		} catch (error) {
+			throw refused(error, "Documents unavailable");
+		}
+		throw new PublicError("Documents unavailable");
 	});
 export const listOtherReleases = createServerFn({ method: "POST" })
 	.validator(openReleasesInput)
@@ -70,8 +79,10 @@ export const listOtherReleases = createServerFn({ method: "POST" })
 		try {
 			const { actor, library } = await context();
 			if (actor) return await library.openReleases(actor, data);
-		} catch {}
-		throw new Error("Documents unavailable");
+		} catch (error) {
+			throw refused(error, "Documents unavailable");
+		}
+		throw new PublicError("Documents unavailable");
 	});
 const signedOut = { ok: false as const, message: "Sign in again." };
 export const changeRelease = createServerFn({ method: "POST" })

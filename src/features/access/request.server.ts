@@ -3,7 +3,7 @@ import {
 	setResponseHeader,
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
-import { RegisterError } from "../properties/access.server";
+import { isPublic, refused } from "#/lib/public-error";
 import { type Actor, requireActor } from "./access.server";
 import { changeAccount, listAccounts } from "./accounts.server";
 import { applyPreset, changePreset, previewPreset } from "./presets.server";
@@ -15,8 +15,8 @@ async function run<T>(work: (actor: Actor) => Promise<T>) {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		return await work(await requireActor(getRequestHeaders()));
-	} catch {
-		throw new Error("Access register unavailable");
+	} catch (error) {
+		throw refused(error, "Access register unavailable");
 	}
 }
 export const request = <T>(
@@ -46,7 +46,7 @@ export async function explain<T extends Reply>(
 	try {
 		return await change();
 	} catch (error) {
-		if (error instanceof RegisterError) {
+		if (isPublic(error)) {
 			const refusal: Reply = {
 				ok: false,
 				message: error.message,

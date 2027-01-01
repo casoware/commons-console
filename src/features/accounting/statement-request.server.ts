@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { can, requireActor } from "#/features/access/access.server";
+import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { modify } from "./finance.server";
@@ -157,10 +158,10 @@ export async function handleStatement({ request }: { request: Request }) {
 	} catch (error) {
 		return Response.json(
 			{
-				error:
-					error instanceof AccountingError
-						? error.message
-						: "Statement unavailable. Check your access, file and mapping.",
+				error: refusalText(
+					error,
+					"Statement unavailable. Check your access, file and mapping.",
+				),
 			},
 			{ status: 400, headers },
 		);

@@ -7,8 +7,9 @@ import { db } from "#/db";
 import { association } from "#/db/schema";
 import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
+import { refusalText } from "#/lib/fault.server";
+import { refused } from "#/lib/public-error";
 import { can, requireActor } from "../access/access.server";
-import { RegisterError } from "../properties/access.server";
 import type { Change } from "./input";
 import { transferKinds } from "./model";
 import { changeOwnership, readHome, readOwnership } from "./ownership.server";
@@ -17,16 +18,16 @@ export async function load() {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		return await readOwnership(db, await requireActor(getRequestHeaders()));
-	} catch {
-		throw new Error("Ownership records unavailable");
+	} catch (error) {
+		throw refused(error, "Ownership records unavailable");
 	}
 }
 export async function loadHome(id: string) {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		return await readHome(db, await requireActor(getRequestHeaders()), id);
-	} catch {
-		throw new Error("Ownership records unavailable");
+	} catch (error) {
+		throw refused(error, "Ownership records unavailable");
 	}
 }
 export async function save(input: Change) {
@@ -37,10 +38,10 @@ export async function save(input: Change) {
 	} catch (error) {
 		return {
 			ok: false as const,
-			message:
-				error instanceof RegisterError
-					? error.message
-					: "Could not save the record. Refresh and try again.",
+			message: refusalText(
+				error,
+				"Could not save the record. Refresh and try again.",
+			),
 		};
 	}
 }

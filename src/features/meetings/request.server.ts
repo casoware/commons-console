@@ -4,6 +4,7 @@ import {
 } from "@tanstack/react-start/server";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
+import { report } from "#/lib/fault.server";
 import {
 	desk,
 	feed,
@@ -26,6 +27,7 @@ export async function changeEvent(input: unknown) {
 		await update(db, await actor(), input);
 		return { ok: true as const };
 	} catch (error) {
+		report(error, "update event");
 		return { ok: false as const, message: explanation(error) };
 	}
 }

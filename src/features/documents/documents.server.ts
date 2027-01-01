@@ -15,6 +15,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { PublicError } from "#/lib/public-error";
 import { canAddEvidence } from "./evidence.server";
 import { details, evidenceKinds, type LibraryInput, ownerInput } from "./input";
 import {
@@ -39,7 +40,7 @@ const maxBytes = 16 * 1024 * 1024;
 const sha256 = (bytes: Uint8Array) =>
 	createHash("sha256").update(bytes).digest("hex");
 const headers = { "Cache-Control": "private, no-store" };
-class DocumentError extends Error {
+class DocumentError extends PublicError {
 	constructor(readonly status: number) {
 		super("Document unavailable");
 	}

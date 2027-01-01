@@ -24,7 +24,9 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { report } from "#/lib/fault.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { PublicError } from "#/lib/public-error";
 import { network, refused } from "../protection/guard.server";
 import { consume } from "../protection/limiter.server";
 import { waitText } from "../protection/model";
@@ -80,7 +82,7 @@ function issue(
 		guest: !actor,
 	};
 }
-class Invalid extends Error {
+class Invalid extends PublicError {
 	constructor(
 		message: string,
 		readonly wait?: number,
@@ -557,6 +559,8 @@ export function createIntake(
 			});
 			return { ok: true as const, receipt };
 		} catch (error) {
+			// Strangers read this, so only what this file wrote for them goes out.
+			report(error, "submit form");
 			return {
 				ok: false as const,
 				message:

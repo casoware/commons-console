@@ -13,6 +13,7 @@ import {
 	canQueued,
 	type JobActor,
 } from "#/features/access/access-sql.server";
+import { PublicError } from "#/lib/public-error";
 import type { Database } from "../site/site.server";
 
 export async function destinations(
@@ -68,7 +69,7 @@ export async function resolveRoute(
 		route &&
 		!(await destinations(db, actor, permission)).some((d) => d.id === route)
 	)
-		throw new Error("Destination unavailable");
+		throw new PublicError("Destination unavailable");
 	return {
 		reviewerId: route.startsWith("person:") ? route.slice(7) : null,
 		mailboxId: route.startsWith("mailbox:") ? route.slice(8) : null,
@@ -150,6 +151,6 @@ export async function resolveReviewers(
 ) {
 	const known = await notifiable(db, actor, route);
 	if (chosen.some((id) => !known.some((row) => row.id === id)))
-		throw new Error("Reviewer unavailable");
+		throw new PublicError("Reviewer unavailable");
 	return [...new Set(chosen)];
 }

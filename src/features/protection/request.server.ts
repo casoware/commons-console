@@ -1,5 +1,6 @@
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { db } from "#/db";
+import { refused } from "#/lib/public-error";
 import { type Actor, requireActor } from "../access/access.server";
 import type { Database } from "./limiter.server";
 import { readProtection, saveProtection } from "./settings.server";
@@ -22,7 +23,7 @@ export async function request<T>(
 			await requireActor(incoming.headers),
 			incoming,
 		);
-	} catch {
-		throw new Error("Request limits unavailable");
+	} catch (error) {
+		throw refused(error, "Request limits unavailable");
 	}
 }

@@ -8,7 +8,8 @@ export const openForm = createServerFn({ method: "POST" })
 		const { open } = await import("./request.server");
 		try {
 			return await open(data);
-		} catch {
+		} catch (error) {
+			(await import("#/lib/fault.server")).report(error, "open form");
 			return null;
 		}
 	});
@@ -88,5 +89,16 @@ export const updateProcessing = createServerFn({ method: "POST" })
 		const { withReview } = await import("./request.server");
 		const { processRequest } = await import("./processing.server");
 		const { db } = await import("#/db");
-		return withReview((_, a) => processRequest(db, a, data));
+		const { refusalText } = await import("#/lib/fault.server");
+		try {
+			await withReview((_, a) => processRequest(db, a, data));
+			return { error: null };
+		} catch (error) {
+			return {
+				error: refusalText(
+					error,
+					"Unable to save. Check authority, dates, account mappings and current balances.",
+				),
+			};
+		}
 	});

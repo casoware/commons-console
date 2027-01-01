@@ -15,12 +15,13 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { boundedBody } from "#/integrations/import-export/csv.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { PublicError } from "#/lib/public-error";
 import { type Actor, can } from "../access/access-sql.server";
 import { normalize } from "../properties/address";
 import { type From, intake, maxColumns, maxRows, maxSource } from "./input";
 
 export type Database = typeof db;
-export class MigrationError extends Error {}
+export class MigrationError extends PublicError {}
 export function check(
 	condition: unknown,
 	message = "Check access and refresh the source.",

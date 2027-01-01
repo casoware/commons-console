@@ -1,9 +1,9 @@
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
 import { admit } from "#/features/protection/guard.server";
+import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createDocuments } from "./documents.server";
-import { DocumentRefusal } from "./publications.server";
 
 export const library = createDocuments(db);
 export async function documentActor(headers: Headers) {
@@ -18,10 +18,10 @@ export async function explain(change: () => Promise<unknown>) {
 	} catch (error) {
 		return {
 			ok: false as const,
-			message:
-				error instanceof DocumentRefusal
-					? error.message
-					: "The change was not saved. Refresh and try again.",
+			message: refusalText(
+				error,
+				"The change was not saved. Refresh and try again.",
+			),
 		};
 	}
 }

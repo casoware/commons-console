@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
 import { admit } from "#/features/protection/guard.server";
+import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createSiteImages } from "./images.server";
 import type { Page } from "./pages";
@@ -14,7 +15,6 @@ import {
 	readEditor,
 	readPage,
 	readShell,
-	SiteRefusal,
 	updatePages,
 } from "./pages.server";
 import { published, update, workspace } from "./site.server";
@@ -54,10 +54,10 @@ export async function changePage(input: unknown) {
 	} catch (error) {
 		return {
 			ok: false as const,
-			message:
-				error instanceof SiteRefusal
-					? error.message
-					: "The change was not saved. Reload the page and try again.",
+			message: refusalText(
+				error,
+				"The change was not saved. Reload the page and try again.",
+			),
 		};
 	}
 }

@@ -1,4 +1,6 @@
 export class SearchError extends Error {
+	// Both messages are fixed sentences that may reach the user.
+	readonly forUser = true;
 	constructor(public readonly code: "invalid-query" | "unavailable") {
 		super(
 			code === "invalid-query"

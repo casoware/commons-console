@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import { invoices, propertyRelationships as owners, people } from "#/db/schema";
+import { PublicError } from "#/lib/public-error";
 import type { Actor } from "../access/access-sql.server";
 import type { Tx } from "../billing/context.server";
 import { createDraft, issueInvoice } from "../billing/invoices.server";
@@ -12,7 +13,9 @@ import { submissionInvoices as links, submissions as s } from "./schema";
 
 export function check(value: unknown): asserts value {
 	if (!value)
-		throw new Error("Check request, current access and configured settings.");
+		throw new PublicError(
+			"Check request, current access and configured settings.",
+		);
 }
 // These expressions are always correlated to an authorized submission.
 // A reversal changes the balance without ever changing the review decision.

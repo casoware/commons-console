@@ -6,6 +6,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { PublicError } from "#/lib/public-error";
 import type { Actor, JobActor } from "../access/access-sql.server";
 import { can, canQueued } from "../access/access-sql.server";
 
@@ -26,7 +27,7 @@ export const queuedSend = (a: JobActor, p: Box, reply: boolean) =>
 		? sql<boolean>`(${queued(a, "view", p)} and ${queued(a, "reply", p)})`
 		: queued(a, "send", p);
 export function check(condition: unknown): asserts condition {
-	if (!condition) throw new Error("Mail unavailable");
+	if (!condition) throw new PublicError("Mail unavailable");
 }
 export function logMail(
 	tx: AuditWriter,

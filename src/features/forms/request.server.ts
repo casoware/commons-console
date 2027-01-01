@@ -54,6 +54,8 @@ export async function submit({ request }: { request: Request }) {
 }
 
 import type { Actor } from "#/features/access/access.server";
+import { report } from "#/lib/fault.server";
+import { refused } from "#/lib/public-error";
 import { createQuarantine } from "./quarantine.server";
 import { createReview } from "./review.server";
 import { destinations, notifiable } from "./routing.server";
@@ -65,8 +67,8 @@ export async function withReview<T>(
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		return await operation(review, await requireActor(getRequestHeaders()));
-	} catch {
-		throw new Error("Submission unavailable");
+	} catch (error) {
+		throw refused(error, "Submission unavailable");
 	}
 }
 export const quarantine = createQuarantine(db);
@@ -85,7 +87,8 @@ export async function followup(input: unknown) {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
 		return await review.external(input);
-	} catch {
+	} catch (error) {
+		report(error, "follow up");
 		return null;
 	}
 }

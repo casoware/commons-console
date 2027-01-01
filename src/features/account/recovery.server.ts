@@ -21,6 +21,7 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { auth } from "#/lib/auth";
 import { getApplicationEmail } from "#/lib/email.server";
+import { PublicError } from "#/lib/public-error";
 import { type Actor, active, can } from "../access/access-sql.server";
 import { attachable } from "../documents/publications.server";
 
@@ -47,7 +48,7 @@ const eligible = (a: Actor) =>
 const proof = (a: Actor) =>
 	and(can(a, "account.recover"), attachable(a, "recovery"));
 function check(value: unknown): asserts value {
-	if (!value) throw new Error("Recovery unavailable");
+	if (!value) throw new PublicError("Recovery unavailable");
 }
 function record(tx: AuditWriter, userId: string, id: string, event: string) {
 	return appendAuditEvent(tx, {

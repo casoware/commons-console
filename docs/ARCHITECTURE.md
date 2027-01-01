@@ -10,6 +10,12 @@ Better Auth handles `/api/auth/$`. Provisioning or a resident invitation starts 
 
 The application checks the caller's authority again in SQL. Public requests have narrow entry points for released content, open forms and time-limited follow-up. Processor callbacks require signature verification.
 
+### Refusals and faults
+
+A refusal is a sentence written for the person who made the request, such as "Someone changed this record. Reload before saving." Throw it as a `PublicError` from `src/lib/public-error.ts` or as one of its subclasses (`AccountingError`, `RegisterError` and others). It reaches the caller word for word, also through another domain. Every other error is a fault. The caller gets a fixed text, and the log gets the error's type, code, table, constraint and places in the source, without its message.
+
+A server function that answers with an error text uses `refusalText(error, "...")`. One that throws uses `refused(error, "...")`. Anything a visitor without an account can call shows only refusals written for visitors. Never test a message to decide whether it may be shown.
+
 ## Dated authority
 
 Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and selected office. The office comes from the session, never a form. Personal grants and an office's grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and cannot outlive either. All intervals include the start and exclude the end.
@@ -164,7 +170,7 @@ Requests from strangers pass these places:
 - `server/middleware/requests.ts` bounds the size and the transfer time of a body, by path and by whether a session cookie is present.
 - `src/features/protection` counts in `account_attempt` with one atomic statement. A route asks `admit`, a server function asks `gate`, and account code asks `count`. A new public route or function needs one of them. `model.ts` holds the limits and their bounds, and the settings screen follows it. The job `protection.prune` removes counts that ended and submissions to check after 30 days.
 - `handleAuth` counts per network, passes only the address it decided to Better Auth and answers requests that could reveal an account in steps of 250 ms.
-- `src/features/protection/middleware.ts` gives each page a nonce and its policy, and hides error texts that no author wrote for a reader. `server/plugins/headers.ts` completes the headers of every response, files and errors included.
+- `src/features/protection/middleware.ts` gives each page a nonce and its policy, and [hides faults](#refusals-and-faults). `server/plugins/headers.ts` completes the headers of every response, files and errors included.
 
 `src/start.ts` registers telemetry before CSRF protection. Keep credentials, links, addresses, message bodies, ballots and job payloads out of logs. [Operations](DEPLOYMENT.md#operations-and-recovery-ownership) shows handler results, provider observations and manually recorded backup and restore checks. A handler can complete with no work if an integration is disabled.
 

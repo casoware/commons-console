@@ -13,6 +13,7 @@ import {
 	user,
 	verification,
 } from "#/db/schema";
+import { PublicError } from "#/lib/public-error";
 import { type Actor, elevated, signedIn } from "../access/access-sql.server";
 import { recordChange } from "./record.server";
 import { confirmFirst } from "./step-up";
@@ -21,7 +22,7 @@ import { hasConfirmed } from "./step-up.server";
 type Database = typeof db;
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /** A refusal written for the account owner. */
-export class AccountError extends Error {}
+export class AccountError extends PublicError {}
 function check(value: unknown, message = "Could not save."): asserts value {
 	if (!value) throw new AccountError(message);
 }

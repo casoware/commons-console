@@ -21,6 +21,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
+import { PublicError } from "#/lib/public-error";
 import { type Actor, can } from "../access/access-sql.server";
 import type { EvidenceRecord } from "../documents/evidence.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
@@ -239,7 +240,7 @@ export async function panel(
 		.select({ edit })
 		.from(sql`(values (1)) as authority`)
 		.where(scope);
-	if (!access) throw new Error();
+	if (!access) throw new PublicError("Check access and refresh.");
 	const linked =
 		anchor.kind === "thread"
 			? (
@@ -335,13 +336,14 @@ export async function change(db: Database, a: Actor, input: Command) {
 		const actorId = a.userId,
 			officeId = a.officeId;
 		const { kind, id } = input.target;
-		if (kind === "matter" && input.action === "log") throw new Error();
+		if (kind === "matter" && input.action === "log")
+			throw new PublicError("Check access and refresh.");
 		const guard = sql<boolean>`(${manage(a)} and ${permitted(a, input.target)} and ${thread ? editThread(a, thread) : sql`true`})`;
 		const [ok] = await tx
 			.select({ id: user.id })
 			.from(user)
 			.where(and(guard, eq(user.id, a.userId)));
-		if (!ok) throw new Error();
+		if (!ok) throw new PublicError("Check access and refresh.");
 		let result: { id: string } | undefined;
 		if (input.action === "withdraw") {
 			[result] = await tx
@@ -369,7 +371,7 @@ export async function change(db: Database, a: Actor, input: Command) {
 					.where(
 						and(guard, eq(files.id, input.evidence), attachable(a, "contact")),
 					);
-				if (!document) throw new Error();
+				if (!document) throw new PublicError("Check access and refresh.");
 			}
 			const record =
 				input.action === "link"
@@ -387,7 +389,7 @@ export async function change(db: Database, a: Actor, input: Command) {
 				.values({ ...record, [kind]: id, actorId, officeId })
 				.returning({ id: c.id });
 		}
-		if (!result) throw new Error();
+		if (!result) throw new PublicError("Check access and refresh.");
 		await appendAuditEvent(tx, {
 			actor: createAuditActor("user", a.userId),
 			subject: createAuditSubject("correspondence", result.id),

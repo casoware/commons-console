@@ -42,9 +42,9 @@ import {
 	type Database,
 	denied,
 	ensure,
-	RegisterError,
 	zone,
 } from "#/features/properties/access.server";
+import { isPublic } from "#/lib/public-error";
 import { readable as matterReadable } from "../matters/access.server";
 import { shortAddress } from "../properties/address";
 import { meetingResults } from "../voting/outcome.server";
@@ -74,9 +74,7 @@ export function readable(a: Actor | null) {
 }
 // A reason written for the person making the change. Anything else stays generic.
 export const explanation = (error: unknown) =>
-	error instanceof RegisterError && error.message !== denied
-		? error.message
-		: undefined;
+	isPublic(error) && error.message !== denied ? error.message : undefined;
 const voteBlocks =
 	"A vote is open for this meeting. Close and lock it or void it under Voting before changing the date, time, meeting type or audience, or cancelling.";
 // Call with the meeting row locked. Opening a vote waits for the same lock.

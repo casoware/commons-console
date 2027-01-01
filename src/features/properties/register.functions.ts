@@ -43,5 +43,17 @@ export const confirmTransfer = createServerFn({ method: "POST" })
 		const { request } = await import("./request.server");
 		const { confirmSale } = await import("./transfer.server");
 		const { db } = await import("#/db");
-		return request((_, a) => confirmSale(db, a, data));
+		const { refusalText } = await import("#/lib/fault.server");
+		try {
+			const { pending } = await request((_, a) => confirmSale(db, a, data));
+			return { pending, error: null };
+		} catch (error) {
+			return {
+				pending: [],
+				error: refusalText(
+					error,
+					"Cannot confirm transfer. Refresh and check parties, dates, outstanding items and permissions.",
+				),
+			};
+		}
 	});
