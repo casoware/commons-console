@@ -10,6 +10,7 @@ import {
 	inArray,
 	isNull,
 	or,
+	type SQL,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
@@ -87,21 +88,33 @@ const staff = (a: Actor) =>
 export function resolutionEligible(a: Actor, id: string | SQLWrapper) {
 	return sql<boolean>`exists(select 1 from ${resolutions} join ${m} on meeting.id=meeting_resolution.meeting_id where meeting_resolution.id=${id} and ${resolutions.decision}='adopted' and ${m.minutesApprovedAt} is not null and (${readable(a)} or ${staff(a)}))`;
 }
-const fileName = (a: Actor | null, column: SQLWrapper) =>
-	sql<
-		string | null
-	>`(select ${files.name} from ${files} where ${files.id}=${column} and ${libraryVersion(a)})`;
-// A meeting refers to a library document. A checklist update has evidence.
-function evidence(a: Actor | null, column: SQLWrapper) {
-	return {
-		fileName: fileName(a, column),
-		evidenceId: sql<
-			string | null
-		>`case when ${fileName(a, column)} is not null then ${column} end`,
-	};
+// Name the attached files the person can open, and drop the others. A meeting
+// refers to a library document and a checklist update has evidence. Asked once
+// for all rows, because the access rule is costly to repeat for each.
+async function withFiles<T extends { evidenceId: string | null }>(
+	db: Database,
+	rows: T[],
+	rule: SQL<boolean>,
+) {
+	const ids = rows.flatMap((row) => row.evidenceId ?? []);
+	const readable = ids.length
+		? await db
+				.select({ id: files.id, name: files.name })
+				.from(files)
+				.where(and(inArray(files.id, ids), rule))
+		: [];
+	const names = new Map(readable.map((file) => [file.id, file.name]));
+	return rows.map((row) => {
+		const fileName = names.get(row.evidenceId ?? "") ?? null;
+		return {
+			...row,
+			fileName,
+			evidenceId: fileName === null ? null : row.evidenceId,
+		};
+	});
 }
 export async function calendar(db: Database, a: Actor | null, id?: string) {
-	return db
+	const rows = await db
 		.select({
 			id: m.id,
 			title: m.title,
@@ -114,7 +127,7 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 			revision: m.revision,
 			approvedAt: m.approvedAt,
 			zone: sql<string>`${zone}`,
-			...evidence(a, m.evidenceId),
+			evidenceId: m.evidenceId,
 			minutes: sql<
 				string | null
 			>`case when ${m.minutesApprovedAt} is not null then ${m.minutes} end`,
@@ -125,6 +138,7 @@ export async function calendar(db: Database, a: Actor | null, id?: string) {
 		.from(m)
 		.where(and(readable(a), id ? eq(m.id, id) : undefined))
 		.orderBy(asc(m.startsAt));
+	return withFiles(db, rows, libraryVersion(a));
 }
 const manages = (a: Actor) => can(a, "checklists.manage");
 const works = (a: Actor) =>
@@ -135,7 +149,7 @@ const works = (a: Actor) =>
 			: undefined,
 	);
 export async function workspace(db: Database, a: Actor) {
-	const rows = await db
+	const scheduled = await db
 		.select({
 			id: m.id,
 			title: m.title,
@@ -156,11 +170,12 @@ export async function workspace(db: Database, a: Actor) {
 			// Name the tables. Drizzle leaves them out of single-table selections.
 			openVotes: sql<number>`(select count(*)::int from vote_contest c where c.meeting_id=meeting.id and c.status='open')`,
 			preparedVotes: sql<number>`(select count(*)::int from vote_contest c where c.meeting_id=meeting.id and c.status in ('draft','review') and c.meeting_revision>=meeting.terms_revision)`,
-			...evidence(a, m.evidenceId),
+			evidenceId: m.evidenceId,
 		})
 		.from(m)
 		.where(staff(a))
 		.orderBy(desc(m.startsAt));
+	const rows = await withFiles(db, scheduled, libraryVersion(a));
 	const attendees = await db
 		.select({
 			id: attendance.id,
@@ -198,21 +213,7 @@ export async function workspace(db: Database, a: Actor) {
 		.innerJoin(tasks, eq(tasks.id, updates.taskId))
 		.where(works(a))
 		.orderBy(desc(updates.createdAt));
-	const attached = recorded.flatMap((row) => row.evidenceId ?? []);
-	const supporting = attached.length
-		? await db
-				.select({ id: files.id, name: files.name })
-				.from(files)
-				.where(and(inArray(files.id, attached), visibleVersion(a, "task")))
-		: [];
-	const history = recorded.map((row) => {
-		const file = supporting.find((f) => f.id === row.evidenceId);
-		return {
-			...row,
-			evidenceId: file?.id ?? null,
-			fileName: file?.name ?? null,
-		};
-	});
+	const history = await withFiles(db, recorded, visibleVersion(a, "task"));
 	const officesList = await db
 		.select({
 			id: offices.id,

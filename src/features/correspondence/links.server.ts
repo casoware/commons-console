@@ -21,6 +21,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { type Actor, can } from "../access/access-sql.server";
+import type { EvidenceRecord } from "../documents/evidence.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import { reviewer } from "../forms/visibility.server";
 import { type Database, right, sendRight } from "../mail/rights.server";
@@ -110,11 +111,16 @@ function allowed(a: Actor, kind: Anchor["kind"], id: string | SQLWrapper) {
 	return sql<boolean>`exists(select 1 from ${r.table} where ${r.id}=${id} and ${r.permission})`;
 }
 // The interactions that refer to a file, and the right to see one of them.
-export function contactEvidence(a: Actor, version: SQLWrapper) {
+export function contactEvidence(a: Actor): EvidenceRecord {
 	return {
-		from: sql`${c} where ${c.evidence}=${version} and ${c.withdrawnAt} is null`,
+		file: c.evidence,
+		from: sql`${c}`,
+		current: isNull(c.withdrawnAt),
 		see: sql`(${can(a, "correspondence.view")} and (${sql.join(
-			(Object.keys(types) as Kind[]).map((k) => allowed(a, k, c[k])),
+			(Object.keys(types) as Kind[]).map((k) => {
+				const r = records(a, k);
+				return sql`${c[k]} in (select ${r.id} from ${r.table} where ${r.permission})`;
+			}),
 			sql` or `,
 		)}))`,
 	};

@@ -53,7 +53,7 @@ export async function overview(actor: Actor) {
 			.select({
 				...getTableColumns(reconciliations),
 				// Whether the person can open the attached statement.
-				attached: sql<boolean>`exists(select 1 from ${documentVersions} where ${documentVersions.id}=${reconciliations.evidenceId} and ${visibleVersion(actor, "statement")})`,
+				attached: sql<boolean>`coalesce(${reconciliations.evidenceId} in (select ${documentVersions.id} from ${documentVersions} where ${visibleVersion(actor, "statement")}),false)`,
 			})
 			.from(reconciliations)
 			.where(view(actor))

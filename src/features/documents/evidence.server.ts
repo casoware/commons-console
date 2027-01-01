@@ -6,6 +6,7 @@ import {
 	propertyRecords,
 	proxies,
 	reconciliations,
+	documentVersions as versions,
 	workItems,
 	workUpdates,
 } from "#/db/schema";
@@ -19,23 +20,27 @@ import { contactEvidence } from "../correspondence/links.server";
 import type { EvidenceKind } from "./input";
 
 type File = { id: SQLWrapper; createdBy: SQLWrapper };
+// The records that refer to a file, and the right to see one of them.
+export type EvidenceRecord = {
+	file: SQLWrapper;
+	from: SQLWrapper;
+	current?: SQLWrapper;
+	see: SQLWrapper;
+};
 type Rule = {
 	// Actions that let a person add evidence to such a record.
 	add: string[];
 	// A grant for one property is enough to add evidence to it.
 	scoped?: true;
-	// The record that refers to a version, and the right to see that record.
-	record: (
-		version: SQLWrapper,
-		actor: Actor,
-	) => { from: SQLWrapper; see: SQLWrapper };
+	record: (actor: Actor) => EvidenceRecord;
 };
 const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 	property: {
 		add: ["properties.correct"],
 		scoped: true,
-		record: (version, actor) => ({
-			from: sql`${propertyRecords} where ${propertyRecords.documentVersionId}=${version}`,
+		record: (actor) => ({
+			file: propertyRecords.documentVersionId,
+			from: sql`${propertyRecords}`,
 			see: can(actor, "properties.view", {
 				propertyId: sql`${propertyRecords.propertyId}::text`,
 			}),
@@ -43,8 +48,9 @@ const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 	},
 	journal: {
 		add: ["accounting.post", "accounting.correct"],
-		record: (version, actor) => ({
-			from: sql`${journalEntries} where ${journalEntries.evidenceVersionId}=${version}`,
+		record: (actor) => ({
+			file: journalEntries.evidenceVersionId,
+			from: sql`${journalEntries}`,
 			see: can(actor, "accounting.view"),
 		}),
 	},
@@ -52,34 +58,38 @@ const rules: Record<Exclude<EvidenceKind, "recovery">, Rule> = {
 	// takes more than reading the reconciliation.
 	statement: {
 		add: ["accounting.correct"],
-		record: (version, actor) => ({
-			from: sql`${reconciliations} where ${reconciliations.evidenceId}=${version}`,
+		record: (actor) => ({
+			file: reconciliations.evidenceId,
+			from: sql`${reconciliations}`,
 			see: sql`(${can(actor, "accounting.view")} and ${can(actor, "accounting.export")})`,
 		}),
 	},
 	// Staff only. Residents see their invoice, and its attachment is not on it.
 	invoice: {
 		add: ["accounting.post"],
-		record: (version, actor) => ({
-			from: sql`${invoices} where ${invoices.attachmentId}=${version}`,
+		record: (actor) => ({
+			file: invoices.attachmentId,
+			from: sql`${invoices}`,
 			see: can(actor, "accounting.view"),
 		}),
 	},
 	proxy: {
 		add: ["voting.register"],
-		record: (version, actor) => ({
-			from: sql`${proxies} where ${proxies.evidenceId}=${version}`,
+		record: (actor) => ({
+			file: proxies.evidenceId,
+			from: sql`${proxies}`,
 			see: can(actor, "voting.register"),
 		}),
 	},
 	contact: {
 		add: ["correspondence.manage"],
-		record: (version, actor) => contactEvidence(actor, version),
+		record: contactEvidence,
 	},
 	task: {
 		add: ["checklists.manage", "checklists.work"],
-		record: (version, actor) => ({
-			from: sql`${workUpdates} join ${workItems} on ${workItems.id}=${workUpdates.taskId} where ${workUpdates.evidenceId}=${version}`,
+		record: (actor) => ({
+			from: sql`${workUpdates} join ${workItems} on ${workItems.id}=${workUpdates.taskId}`,
+			file: workUpdates.evidenceId,
 			see: sql`(${can(actor, "checklists.manage")} or (${can(actor, "checklists.work")} and ${workItems.officeId}=${actor.officeId ?? null}::uuid))`,
 		}),
 	},
@@ -99,14 +109,17 @@ export function canAddEvidence(actor: Actor, kind: EvidenceKind) {
 }
 // A file its author added and has not attached yet.
 export function unattached(actor: Actor, kind: EvidenceKind, file: File) {
-	const own = sql`${file.createdBy}=${actor.userId} and ${canAddEvidence(actor, kind)}`;
-	if (kind === "recovery") return sql<boolean>`(${own})`;
-	const { from } = rules[kind].record(file.id, actor);
-	return sql<boolean>`(${own} and not exists(select 1 from ${from}))`;
+	if (kind === "recovery")
+		return sql<boolean>`(${file.createdBy}=${actor.userId} and ${custodian(actor)})`;
+	const r = rules[kind].record(actor);
+	return sql<boolean>`(${canAddEvidence(actor, kind)} and ${file.id} in (select own.id from ${versions} own where own.created_by=${actor.userId}
+ and not exists(select 1 from ${r.from} where ${r.file}=own.id ${r.current ? sql`and ${r.current}` : sql``})))`;
 }
+// Asks for the files on records the person can see, not for the records of each
+// file. The database then checks each right once and not again for every file.
 export function evidenceReadable(actor: Actor, kind: EvidenceKind, file: File) {
 	if (kind === "recovery") return custodian(actor);
-	const { from, see } = rules[kind].record(file.id, actor);
-	return sql<boolean>`(exists(select 1 from ${from} and ${see})
+	const r = rules[kind].record(actor);
+	return sql<boolean>`(${file.id} in (select ${r.file} from ${r.from} where ${r.file} is not null ${r.current ? sql`and ${r.current}` : sql``} and ${r.see})
  or ${unattached(actor, kind, file)})`;
 }
