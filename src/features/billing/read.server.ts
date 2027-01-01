@@ -28,6 +28,7 @@ import {
 	user,
 } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access.server";
+import { needsRight } from "#/features/access/rights";
 import {
 	canViewHome,
 	ownsProfile,
@@ -258,7 +259,7 @@ export async function readBilling(actor: Actor) {
 				})
 				.from(association)
 				.where(view);
-			requireBilling(access);
+			requireBilling(access, needsRight("accounting.view"));
 			const billing = await balances(tx, view);
 			const values = billing.map(
 				({ pdfKey: _key, pdfHash: _hash, fingerprint, ...record }) => ({

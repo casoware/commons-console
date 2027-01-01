@@ -11,6 +11,7 @@ import {
 import { db } from "#/db";
 import { association } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access-sql.server";
+import { needsRight } from "#/features/access/rights";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -51,7 +52,7 @@ export async function readSetup(actor: Actor) {
 				.select({ ...fiscal, editable: allowedEdit(actor) })
 				.from(association)
 				.where(view);
-			if (!settings) throw new AccountingError(denied);
+			if (!settings) throw new AccountingError(needsRight("accounting.view"));
 			return {
 				settings,
 				accounts: await tx

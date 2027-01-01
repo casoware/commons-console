@@ -92,16 +92,21 @@ function Workspace({
 			setBusy(false);
 		}
 	};
-	if (query.isError) return <p>Vendor register unavailable.</p>;
+	if (query.isError) return <p role="alert">{query.error.message}</p>;
 	if (!data) return <p>Loading vendors…</p>;
 	const selected = data.bills.find((b) => b.id === payable);
 	const tabs = [
-		"Directory",
-		"Contracts",
+		...(data.access.view ? ["Directory", "Contracts"] : []),
 		...(payable && data.access.bills ? ["Selected payable"] : []),
 		...(data.access.bills ? ["Payables", "Reimbursements"] : []),
-		...(data.access.manage ? ["Authority"] : []),
+		...(data.access.manage
+			? ["Authority"]
+			: data.access.conflict
+				? ["Conflicts"]
+				: []),
 	];
+	// Whoever only manages access has the one screen that sets limits.
+	const shown = tabs.includes(tab) ? tab : tabs[0];
 	return (
 		<section className="grid min-w-0 gap-4 text-sm">
 			<h1 className="text-2xl font-semibold">Vendors</h1>
@@ -110,8 +115,8 @@ function Workspace({
 					<button
 						type="button"
 						key={name}
-						className={tab === name ? primary : button}
-						aria-pressed={tab === name}
+						className={shown === name ? primary : button}
+						aria-pressed={shown === name}
 						onClick={() => {
 							setTab(name);
 							setPrivate(undefined);
@@ -135,7 +140,7 @@ function Workspace({
 				</p>
 			)}
 			<fieldset disabled={busy} className="grid min-w-0 gap-4">
-				{tab === "Selected payable" &&
+				{shown === "Selected payable" &&
 					(selected ? (
 						<Record
 							key={selected.id + selected.revision}
@@ -146,8 +151,8 @@ function Workspace({
 					) : (
 						<p>Payable unavailable.</p>
 					))}
-				{tab === "Contracts" && <Contracts data={data} save={save} />}
-				{tab === "Directory" && (
+				{shown === "Contracts" && <Contracts data={data} save={save} />}
+				{shown === "Directory" && (
 					<Directory
 						data={data}
 						save={save}
@@ -157,14 +162,14 @@ function Workspace({
 				)}
 				{mail && data.access.bills && (
 					<Payables
-						key={tab}
+						key={shown}
 						data={data}
 						save={save}
-						reimburse={tab === "Reimbursements"}
+						reimburse={shown === "Reimbursements"}
 						message={message}
 					/>
 				)}
-				{tab === "Authority" && data.access.manage && (
+				{(shown === "Authority" || shown === "Conflicts") && (
 					<Authority data={data} save={save} />
 				)}
 			</fieldset>

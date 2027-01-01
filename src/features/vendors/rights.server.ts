@@ -37,7 +37,13 @@ export function rights(a: Actor) {
 		award: scoped("vendors.approve"),
 		private: scoped("vendors.private"),
 		changePrivate: scoped("vendors.private", "vendors.correct"),
-		manage: scoped("access.manage"),
+		// Setting approval limits is a decision about access. Only a person can
+		// hold that right, and offices hold the one to see vendors, so it must not
+		// ask for both.
+		manage: can(a, "access.manage"),
+		// A conflict only takes approvals away, so whoever keeps the register may
+		// record one. Clearing it is again about access.
+		conflict: sql<boolean>`(${view} and (${can(a, "access.manage")} or ${can(a, "vendors.correct")}))`,
 		bills: scoped(...records),
 		draft: scoped(...records, "payables.draft"),
 		// Returning, rejecting and approving. Approving posts the bill, and needs no
@@ -49,14 +55,14 @@ export function rights(a: Actor) {
 		correct: scoped(...records, "accounting.correct"),
 	};
 }
-export async function lock(tx: Tx, access: SQL<boolean>) {
+export async function lock(tx: Tx, access: SQL<boolean>, refusal?: string) {
 	// Serialize duplicate detection, authority changes and credits against payments.
 	const [known] = await tx
 		.select({ id: association.singleton })
 		.from(association)
 		.where(and(eq(association.singleton, true), access))
 		.for("update");
-	ensure(known);
+	ensure(known, refusal);
 }
 export async function audit(
 	tx: Tx,

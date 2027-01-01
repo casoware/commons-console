@@ -56,7 +56,11 @@ function Billing() {
 	if (query.isPending) return <p role="status">Loading billing…</p>;
 	if (query.isError || !books)
 		return (
-			<p role="alert">Billing unavailable. Check your access and refresh.</p>
+			<p role="alert">
+				{query.data?.error ??
+					query.error?.message ??
+					"Billing did not load. Refresh to try again."}
+			</p>
 		);
 	async function submit(
 		work: () => Promise<{ error: string | null; result: string | null }>,

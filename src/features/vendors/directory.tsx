@@ -369,6 +369,70 @@ export function Directory({
 }
 
 export function Authority({ data, save }: { data: Data; save: Save }) {
+	const { manage, conflict } = data.access;
+	return (
+		<>
+			{manage && <Limits data={data} save={save} />}
+			{(conflict || data.conflicts.length > 0) && (
+				<h2 className="text-lg font-semibold">Conflicts</h2>
+			)}
+			{conflict && (
+				<form
+					className={card}
+					onSubmit={(e) => {
+						const d = form(e);
+						void save({
+							action: "conflict",
+							userId: field(d, "userId"),
+							vendorId: field(d, "vendorId"),
+						});
+					}}
+				>
+					<div className={split}>
+						<label>
+							Vendor
+							<select
+								name="vendorId"
+								defaultValue=""
+								className={input}
+								required
+							>
+								<option value="" disabled>
+									Choose a vendor
+								</option>
+								{data.list.map((v) => (
+									<option key={v.id} value={v.id}>
+										{v.displayName}
+									</option>
+								))}
+							</select>
+						</label>
+						<Person data={data} />
+					</div>
+					<button className={button} type="submit">
+						Block conflicted reviewer
+					</button>
+				</form>
+			)}
+			{data.conflicts.map((c) => (
+				<div className={row} key={c.id}>
+					{c.person} · {c.vendor ?? "a payee you have no right to see"}
+					{manage && (
+						<button
+							type="button"
+							className={button}
+							onClick={() => save({ action: "clear", id: c.id })}
+						>
+							Clear conflict
+						</button>
+					)}
+				</div>
+			))}
+		</>
+	);
+}
+
+function Limits({ data, save }: { data: Data; save: Save }) {
 	return (
 		<>
 			<h2 className="text-lg font-semibold">Approval authority</h2>
@@ -400,9 +464,14 @@ export function Authority({ data, save }: { data: Data; save: Save }) {
 					}}
 				>
 					<h3 className="font-semibold">
-						{g.office ?? g.person} · {g.id.slice(0, 8)}{" "}
-						{g.endsAt ? `· Ends ${g.endsAt.toLocaleDateString()}` : ""}
+						{g.office ?? g.person}
+						{g.endsAt ? ` · Ends ${g.endsAt.toLocaleDateString()}` : ""}
 					</h3>
+					{g.office && (
+						<p className={hint}>
+							{g.holders ? `Held by ${g.holders}` : "Nobody holds this office"}
+						</p>
+					)}
 					<div className={split}>
 						<Amount label="Maximum" required={false} value={g.rule?.maximum} />
 						<label>
@@ -439,51 +508,6 @@ export function Authority({ data, save }: { data: Data; save: Save }) {
 						</button>
 					</div>
 				</form>
-			))}
-			<h2 className="text-lg font-semibold">Conflicts</h2>
-			<form
-				className={card}
-				onSubmit={(e) => {
-					const d = form(e);
-					void save({
-						action: "conflict",
-						userId: field(d, "userId"),
-						vendorId: field(d, "vendorId"),
-					});
-				}}
-			>
-				<div className={split}>
-					<label>
-						Vendor
-						<select name="vendorId" defaultValue="" className={input} required>
-							<option value="" disabled>
-								Choose a vendor
-							</option>
-							{data.list.map((v) => (
-								<option key={v.id} value={v.id}>
-									{v.displayName}
-								</option>
-							))}
-						</select>
-					</label>
-					<Person data={data} />
-				</div>
-				<button className={button} type="submit">
-					Block conflicted reviewer
-				</button>
-			</form>
-			{data.conflicts.map((c) => (
-				<div className={row} key={c.id}>
-					{data.list.find((v) => v.id === c.vendorId)?.displayName} ·{" "}
-					{data.people.find((p) => p.id === c.userId)?.name}
-					<button
-						type="button"
-						className={button}
-						onClick={() => save({ action: "clear", id: c.id })}
-					>
-						Clear conflict
-					</button>
-				</div>
 			))}
 		</>
 	);

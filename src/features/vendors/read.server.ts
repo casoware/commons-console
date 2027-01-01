@@ -20,7 +20,8 @@ import {
 	vendorConflicts,
 	vendors,
 } from "#/db/schema";
-import type { Actor } from "../access/access-sql.server";
+import { type Actor, inForce } from "../access/access-sql.server";
+import { needsRight } from "../access/rights";
 import { today } from "../properties/access.server";
 import { approvalProblem } from "./approval";
 import { standing } from "./approval.server";
@@ -41,8 +42,8 @@ export async function readVendors(
 		const [context] = await tx
 			.select({ access: r, today: sql<string>`${today}::text` })
 			.from(association)
-			.where(r.view);
-		ensure(context);
+			.where(or(r.view, r.manage));
+		ensure(context, needsRight("vendors.view"));
 		const { access } = context;
 		const list = await tx
 			.select()
@@ -57,13 +58,16 @@ export async function readVendors(
 		const people = await tx
 			.select({ id: user.id, name: user.name })
 			.from(user)
-			.where(or(r.manage, r.draft))
+			.where(or(r.conflict, r.draft))
 			.orderBy(asc(user.name));
 		const authority = await tx
 			.select({
 				id: accessGrants.id,
 				person: user.name,
 				office: offices.title,
+				holders: sql<
+					string | null
+				>`(select string_agg(u.name,', ' order by u.name) from office_term t join "user" u on u.id=t.user_id where t.office_id=${accessGrants.officeId} and ${inForce("t")})`,
 				endsAt: accessGrants.endsAt,
 				rule: limits,
 			})
@@ -83,10 +87,17 @@ export async function readVendors(
 			.select({
 				id: vendorConflicts.id,
 				userId: vendorConflicts.userId,
-				vendorId: vendorConflicts.vendorId,
+				person: user.name,
+				// Who the vendor is stays with those who may see vendors.
+				vendor: sql<
+					string | null
+				>`case when ${r.view} then ${vendors.displayName} end`,
 			})
 			.from(vendorConflicts)
-			.where(and(r.manage, isNull(vendorConflicts.resolvedAt)));
+			.innerJoin(user, eq(user.id, vendorConflicts.userId))
+			.innerJoin(vendors, eq(vendors.id, vendorConflicts.vendorId))
+			.where(and(or(r.manage, r.conflict), isNull(vendorConflicts.resolvedAt)))
+			.orderBy(asc(user.name), asc(vendorConflicts.id));
 		const details =
 			input.private && input.vendorId && access.private
 				? await readPrivate(tx, a, input.vendorId)
@@ -237,16 +248,17 @@ export async function readVendors(
 				input.contracts && access.bills
 					? await timeline(tx, a)
 					: { years: [], matches: [] },
-			contracts: input.contracts
-				? await contractData(tx, a)
-				: {
-						contracts: [],
-						history: [],
-						attachments: [],
-						proposals: [],
-						resolutions: [],
-						today: "",
-					},
+			contracts:
+				input.contracts && access.view
+					? await contractData(tx, a)
+					: {
+							contracts: [],
+							history: [],
+							attachments: [],
+							proposals: [],
+							resolutions: [],
+							today: "",
+						},
 			access,
 			list,
 			positions,

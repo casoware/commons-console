@@ -71,6 +71,7 @@ async function board(kit: Kit) {
 		officeId: string,
 		maximum: number | null,
 		allowPreparer = false,
+		by: Actor = a,
 	) => {
 		const [grant] = await db
 			.select()
@@ -94,7 +95,7 @@ async function board(kit: Kit) {
 				enabled: true,
 				revision: last?.revision ?? 0,
 			},
-			a,
+			by,
 		);
 	};
 	const vendorId = await save(
@@ -153,7 +154,7 @@ async function board(kit: Kit) {
 	const why = async (id: string, actor: Actor) =>
 		(await readVendors(db, actor, {})).undecidable.find((row) => row.id === id)
 			?.why ?? null;
-	return { office, acting, limit, bill, approve, why, save };
+	return { office, acting, limit, bill, approve, why, save, vendorId };
 }
 
 it("lets one director approve what another entered, with the shipped set for a small board", () =>
@@ -251,4 +252,70 @@ it("takes a second office for no second person, and no right to post for an appr
 		expect(entries).toHaveLength(2);
 		// Each says the office whose limit covered it.
 		expect(entries.every((row) => row.officeId === approves)).toBe(true);
+	}));
+
+it("lets whoever manages access set a limit without the right to see vendors", () =>
+	association(async (kit) => {
+		const { db, operator } = kit;
+		const b = await board(kit);
+		const rights = [
+			"vendors.view",
+			"vendors.correct",
+			"payables.view",
+			"payables.draft",
+			"accounting.view",
+			"accounting.approve",
+		];
+		const seats = [await b.office("Seat 1"), await b.office("Seat 2")];
+		for (const officeId of seats)
+			await db
+				.insert(s.accessGrants)
+				.values(
+					rights.map((action) => ({ role: "officer", action, officeId })),
+				);
+		const one = await b.acting([seats[0]]);
+		const two = await b.acting([seats[1]]);
+		const id = await b.bill(await one.actor(), 50000);
+
+		// Set up as documented: the administrator holds this one right alone.
+		const administrator = await operator(["access.manage"]);
+		const seen = await readVendors(db, administrator, { contracts: true });
+		expect(seen.access).toMatchObject({ manage: true, view: false });
+		expect(seen.authority.map((row) => row.office)).toEqual([
+			"Seat 1",
+			"Seat 2",
+		]);
+		expect(seen.authority.every((row) => row.holders)).toBe(true);
+		// The names of offices and people, and nothing about a vendor or a bill.
+		const { access: _, authority: __, today: ___, ...rest } = seen;
+		expect(JSON.stringify(rest)).not.toMatch(/[1-9]|Maple|Roof/);
+		for (const officeId of seats)
+			await b.limit(officeId, 50000, false, administrator);
+		await b.approve(id, await two.actor());
+		expect(await db.select().from(s.journalEntries)).toHaveLength(1);
+
+		// An office cannot set its own limit, and is told which right that takes.
+		await expect(
+			b.limit(seats[1], null, false, await two.actor()),
+		).rejects.toThrow("“Administer offices, access and settings”");
+		// It may take an approval away. Only the administrator gives it back.
+		await b.save(
+			{ action: "conflict", vendorId: b.vendorId, userId: two.person.userId },
+			await one.actor(),
+		);
+		const next = await b.bill(await one.actor(), 100);
+		await expect(b.approve(next, await two.actor())).rejects.toThrow(
+			"recorded conflict",
+		);
+		const [blocked] = (await readVendors(db, administrator, {})).conflicts;
+		expect(blocked).toMatchObject({ vendor: null });
+		await expect(
+			b.save({ action: "clear", id: blocked.id }, await two.actor()),
+		).rejects.toThrow("This needs the right");
+		await b.save({ action: "clear", id: blocked.id }, administrator);
+		await b.approve(next, await two.actor());
+
+		await expect(readVendors(db, await operator([]), {})).rejects.toThrow(
+			"This needs the right “See vendors”",
+		);
 	}));

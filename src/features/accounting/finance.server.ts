@@ -22,6 +22,7 @@ import {
 	type JobActor,
 	under,
 } from "#/features/access/access-sql.server";
+import { needsRight } from "#/features/access/rights";
 import { attachable } from "#/features/documents/publications.server";
 import {
 	appendAuditEvent,
@@ -77,7 +78,7 @@ export async function readFinance(
 				})
 				.from(association)
 				.where(view);
-			if (!access) throw new AccountingError(unavailable);
+			if (!access) throw new AccountingError(needsRight("accounting.view"));
 			const {
 				storageKey: _key,
 				digest: _digest,

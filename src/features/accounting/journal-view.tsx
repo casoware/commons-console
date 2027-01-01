@@ -48,7 +48,7 @@ export function Journal({
 	if (query.isError || !data)
 		return (
 			<p role="alert">
-				The journal is unavailable. Check your access and try again.
+				{query.error?.message ?? "The journal did not load. Try again."}
 			</p>
 		);
 	const { post, correct } = data.permissions;

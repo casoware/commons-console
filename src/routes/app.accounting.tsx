@@ -110,7 +110,7 @@ function Accounting() {
 				<p role="status">Loading accounts…</p>
 			) : query.isError || !setup ? (
 				<p role="alert">
-					Accounting unavailable. Check your access and try again.
+					{query.error?.message ?? "The accounts did not load. Try again."}
 				</p>
 			) : (
 				<fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">

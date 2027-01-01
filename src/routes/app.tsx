@@ -5,10 +5,12 @@ import {
 	Outlet,
 	redirect,
 	useLoaderData,
+	useLocation,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ThemeSelector } from "#/components/theme-selector";
 import { accessContext } from "#/features/access/access.functions";
+import { screenRefusal } from "#/features/access/screens";
 import { OfficeSelector } from "#/features/access/selector";
 import { getCurrentUser } from "#/features/account/account.functions";
 import { ConfirmDialog } from "#/features/account/confirm";
@@ -39,6 +41,8 @@ function AppShell() {
 	const { user, administration, access } = Route.useRouteContext();
 	const community = useLoaderData({ from: "__root__" })?.name;
 	const groups = navigationFor(access, administration);
+	const path = useLocation({ select: (at) => at.pathname.replace(/\/$/, "") });
+	const refusal = screenRefusal(path, access.actions);
 	// Refresh the entire view when authority changes. Discard cached records
 	// even when a replacement office still has some of the same actions.
 	useEffect(() => {
@@ -145,7 +149,7 @@ function AppShell() {
 					className="min-w-0 px-4 py-6 focus:outline-none md:p-8"
 				>
 					<LimitBanner account={user.id} />
-					<Outlet />
+					{refusal ? <p role="alert">{refusal}</p> : <Outlet />}
 				</main>
 			</div>
 			<ConfirmDialog email={user.email} authenticator={user.authenticator} />

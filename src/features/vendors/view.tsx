@@ -69,7 +69,9 @@ export function Person({
 				</option>
 				{data.people.map((p) => (
 					<option key={p.id} value={p.id}>
-						{p.name} · {p.id.slice(0, 8)}
+						{p.name}
+						{data.people.some((q) => q.id !== p.id && q.name === p.name) &&
+							` · ${p.id.slice(0, 8)}`}
 					</option>
 				))}
 			</select>

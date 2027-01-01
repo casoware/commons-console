@@ -14,6 +14,7 @@ import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentVersions } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access-sql.server";
+import { needsRight } from "#/features/access/rights";
 import {
 	attachable,
 	visibleVersion,
@@ -494,7 +495,8 @@ export async function readJournal(actor: Actor) {
 				})
 				.from(association)
 				.where(view);
-			if (!permissions) throw new AccountingError(unavailable);
+			if (!permissions)
+				throw new AccountingError(needsRight("accounting.view"));
 			const {
 				fingerprint: _digest,
 				evidenceVersionId: _evidence,

@@ -11,6 +11,7 @@ import {
 } from "#/db/schema";
 import { env } from "#/env";
 import { type Actor, under } from "../access/access-sql.server";
+import { needsRight } from "../access/rights";
 import { type Command, confidential } from "./input";
 import { audit, author, ensure, lock, rights, type Tx } from "./rights.server";
 
@@ -50,7 +51,7 @@ type Change = Extract<
 >;
 export async function directory(tx: Tx, a: Actor, input: Change) {
 	a = under(a, "vendors.correct");
-	const { edit, manage, changePrivate } = rights(a);
+	const { edit, manage, conflict, changePrivate } = rights(a);
 	if (input.action === "profile" || input.action === "archive") {
 		await lock(tx, edit);
 		const current = input.action === "archive" ? input : input.record;
@@ -126,7 +127,21 @@ export async function directory(tx: Tx, a: Actor, input: Change) {
 		await audit(tx, a, "private.update", record.id);
 		return record.id;
 	}
-	await lock(tx, manage);
+	if (input.action === "conflict") {
+		await lock(tx, conflict, needsRight("vendors.correct"));
+		const [person] = await tx
+			.select({ id: user.id })
+			.from(user)
+			.where(and(conflict, eq(user.id, input.userId)));
+		ensure(person);
+		const [record] = await tx
+			.insert(vendorConflicts)
+			.values({ vendorId: input.vendorId, userId: person.id, ...author(a) })
+			.returning({ id: vendorConflicts.id });
+		await audit(tx, a, "conflict.add", record.id, "conflict");
+		return record.id;
+	}
+	await lock(tx, manage, needsRight("access.manage"));
 	if (input.action === "authority") {
 		const { grantId, maximum, enabled, allowPreparer, revision } = input;
 		const [grant] = await tx
@@ -163,31 +178,18 @@ export async function directory(tx: Tx, a: Actor, input: Change) {
 		await audit(tx, a, "authority", grantId, "grant", fields);
 		return grantId;
 	}
-	if (input.action === "clear") {
-		const [record] = await tx
-			.update(vendorConflicts)
-			.set({ resolvedAt: new Date() })
-			.where(
-				and(
-					manage,
-					eq(vendorConflicts.id, input.id),
-					isNull(vendorConflicts.resolvedAt),
-				),
-			)
-			.returning({ id: vendorConflicts.id });
-		ensure(record);
-		await audit(tx, a, "conflict.clear", record.id, "conflict");
-		return record.id;
-	}
-	const [person] = await tx
-		.select({ id: user.id })
-		.from(user)
-		.where(and(manage, eq(user.id, input.userId)));
-	ensure(person);
 	const [record] = await tx
-		.insert(vendorConflicts)
-		.values({ vendorId: input.vendorId, userId: person.id, ...author(a) })
+		.update(vendorConflicts)
+		.set({ resolvedAt: new Date() })
+		.where(
+			and(
+				manage,
+				eq(vendorConflicts.id, input.id),
+				isNull(vendorConflicts.resolvedAt),
+			),
+		)
 		.returning({ id: vendorConflicts.id });
-	await audit(tx, a, "conflict.add", record.id, "conflict");
+	ensure(record);
+	await audit(tx, a, "conflict.clear", record.id, "conflict");
 	return record.id;
 }
