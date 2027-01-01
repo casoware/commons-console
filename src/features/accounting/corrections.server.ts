@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm";
 import type { z } from "zod";
 import { association } from "#/db/schema";
-import type { Actor } from "#/features/access/access-sql.server";
+import { type Actor, under } from "#/features/access/access-sql.server";
 import { changeFinance, logChange, modify } from "./finance.server";
 import { bankMatches, processorFees } from "./finance-schema";
 import type { reverseSchema } from "./journal";
@@ -131,6 +131,7 @@ export async function reverseFromJournal(
 	actor: Actor,
 	request: z.infer<typeof reverseSchema>,
 ) {
+	actor = under(actor, "accounting.correct");
 	await tx
 		.select({ id: association.singleton })
 		.from(association)

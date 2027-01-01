@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm";
 import { db } from "#/db";
 import { association } from "#/db/schema";
-import { type Actor, can } from "#/features/access/access-sql.server";
+import { type Actor, can, under } from "#/features/access/access-sql.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -100,6 +100,7 @@ export async function changeSetup(
 	input: SetupChange,
 	database: Pick<typeof db, "transaction"> = db,
 ) {
+	actor = under(actor, "accounting.correct");
 	const permitted = allowedEdit(actor);
 	return database.transaction(async (tx) => {
 		const [settings] = await tx

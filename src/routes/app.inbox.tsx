@@ -359,8 +359,6 @@ function InboxPage() {
 									detail={detail}
 									people={data.people}
 									box={active}
-									userId={user.id}
-									officeId={access.officeId}
 									edit={setEditor}
 									update={update}
 								/>

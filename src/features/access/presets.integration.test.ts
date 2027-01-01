@@ -99,6 +99,7 @@ describe("office presets", () => {
 	it("ships starting points that hold nothing and ask for nothing forbidden", async () => {
 		const rows = await db.select().from(s.officePresets);
 		expect(rows.map((r) => r.name).sort()).toEqual([
+			"Board member",
 			"Committee member",
 			"Director at large",
 			"Manager",
@@ -112,8 +113,20 @@ describe("office presets", () => {
 				expect(actions).toContain(action);
 				expect(allowed(row.kind as Role, action as never)).toBe(true);
 			}
-		// No starting point lets one office enter, approve and pay a bill.
-		for (const { actions: has } of rows)
+		// The broad one holds all that an office may hold, apart from the vote pair.
+		const broad = rows.find((row) => row.name === "Board member");
+		expect([...(broad?.actions ?? [])].sort()).toEqual(
+			actions
+				.filter(
+					(action) =>
+						allowed("officer", action) &&
+						action !== "voting.count" &&
+						action !== "voting.certify",
+				)
+				.sort(),
+		);
+		// No other starting point lets one office enter, approve and pay a bill.
+		for (const { actions: has } of rows.filter((row) => row !== broad))
 			expect(
 				["accounting.approve", "payables.pay"].every((a) => has.includes(a)),
 			).toBe(false);

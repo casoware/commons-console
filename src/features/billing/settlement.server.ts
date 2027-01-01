@@ -8,7 +8,7 @@ import {
 } from "#/db/schema";
 import type { LineInput } from "#/features/accounting/journal";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
-import type { Actor as Officer } from "../access/access-sql.server";
+import { type Actor as Officer, under } from "../access/access-sql.server";
 import { releaseBankLines } from "../accounting/corrections.server";
 import { shareFee } from "../accounting/fees";
 import { feesOf, linkFees } from "../accounting/fees.server";
@@ -96,6 +96,10 @@ export async function allocateReceipt(
 	actor: Actor,
 	input: PaymentInput,
 ) {
+	actor = under(
+		actor,
+		correction(input.kind) ? "accounting.correct" : "accounting.post",
+	);
 	const allowed = authorize(actor, correction(input.kind) ? "correct" : "post");
 	const settings = await lockBilling(tx, allowed);
 	const digest = fingerprint(input);
@@ -275,6 +279,7 @@ export async function deposit(
 	actor: Actor,
 	input: Extract<Change, { action: "deposit" }>,
 ) {
+	actor = under(actor, "accounting.post");
 	const allowed = authorize(actor, "post");
 	const settings = await lockBilling(tx, allowed);
 	const [bank] = await tx
@@ -414,6 +419,7 @@ export async function reverseDeposit(
 	actor: Officer,
 	input: Extract<Change, { action: "undeposit" }>,
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = authorize(actor, "correct");
 	const settings = await lockBilling(tx, allowed);
 	const { accountingDate, reason: reference } = input;
@@ -485,6 +491,7 @@ export async function reverseReceipt(
 	input: Extract<Change, { action: "reverse" | "returned" }>,
 	verifiedProvider = false,
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = authorize(actor, "correct");
 	await lockBilling(tx, allowed);
 	const [row] = await tx

@@ -8,13 +8,18 @@ export function OfficeSelector({
 }) {
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
-	if (!access.officeId && !access.choices.length) return null;
+	const { choices, officeId } = access;
+	if (!officeId && !choices.length) return null;
+	const [only] = choices.length === 1 ? choices : [];
+	// With a single office there is nothing to choose between all and one.
+	const value =
+		access.every || (only && only.id === officeId) ? "every" : (officeId ?? "");
 	return (
 		<label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
 			Acting as
 			<select
 				className="min-h-10 max-w-full rounded-md border bg-background p-2"
-				value={access.officeId ?? ""}
+				value={value}
 				disabled={busy}
 				onChange={async (event) => {
 					setBusy(true);
@@ -31,17 +36,24 @@ export function OfficeSelector({
 				}}
 			>
 				<option value="">Personal account</option>
-				{access.officeId &&
-					!access.choices.some((o) => o.id === access.officeId) && (
-						<option disabled value={access.officeId}>
-							Office access ended
-						</option>
-					)}
-				{access.choices.map((o) => (
-					<option key={o.id} value={o.id}>
-						{o.title}
+				{officeId && !choices.some((o) => o.id === officeId) && (
+					<option disabled value={officeId}>
+						Office access ended
 					</option>
-				))}
+				)}
+				{only && <option value="every">{only.title}</option>}
+				{choices.length > 1 && (
+					<>
+						<option value="every">All my offices</option>
+						<optgroup label="One office only">
+							{choices.map((o) => (
+								<option key={o.id} value={o.id}>
+									{o.title}
+								</option>
+							))}
+						</optgroup>
+					</>
+				)}
 			</select>
 			{failed && (
 				<span role="alert">

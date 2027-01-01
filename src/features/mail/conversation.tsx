@@ -24,8 +24,6 @@ export function Conversation({
 	detail,
 	box,
 	people,
-	userId,
-	officeId,
 	update,
 	edit,
 }: {
@@ -33,8 +31,6 @@ export function Conversation({
 	detail: Detail;
 	box: Box;
 	people: Inbox["people"];
-	userId: string;
-	officeId: string | null;
 	update: Update;
 	edit: (e: Editing) => void;
 }) {
@@ -148,7 +144,7 @@ export function Conversation({
 			)}
 			{contents.map((m) => {
 				const draft = m.status === "draft";
-				const mine = m.actorId === userId && m.officeId === officeId;
+				const mine = m.mine;
 				const permission = m.replyToId ? box.view && box.reply : box.send;
 				const stale = thread.version !== m.threadVersion;
 				const limited = m.status === "restricted";

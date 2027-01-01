@@ -28,7 +28,9 @@ import {
 	can,
 	type JobActor,
 	publicSiteEnabled,
+	under,
 	verified,
+	within,
 } from "#/features/access/access-sql.server";
 import { canViewHome, today } from "#/features/properties/access.server";
 import {
@@ -82,7 +84,11 @@ const reader = (actor: Actor) =>
 	sql<boolean>`${documents.id} in (select mine.id from ${documents} mine join ${access} on ${access.documentId}=mine.id
  where mine.held and ${access.userId}=${actor.userId} and ${
 		actor.officeId
-			? served(actor, sql`statement_timestamp()`, actor.officeId)
+			? served(
+					actor,
+					sql`statement_timestamp()`,
+					actor.seats ? undefined : actor.officeId,
+				)
 			: sql`not ${served(actor, sql`mine.created_at`)}`
  })`;
 
@@ -91,21 +97,20 @@ const reader = (actor: Actor) =>
 // only the latter. Evidence has no keeper. Use this where the document itself
 // is in the query.
 const library = sql<boolean>`${documents.evidence} is null`;
-const assignedTo = (actor: Actor) =>
-	sql<boolean>`(${library} and not ${documents.held} and (${documents.officeId} is null or ${documents.officeId}=${actor.officeId ?? null}::uuid))`;
-const kept = (actor: Actor) =>
-	sql<boolean>`(${assignedTo(actor)} or (${library} and ${verified(actor)} and ${reader(actor)}))`;
+type Keeping = "documents.correct" | "documents.publish";
+const assignedTo = (actor: Actor, ...actions: Keeping[]) =>
+	sql<boolean>`(${library} and not ${documents.held} and (${documents.officeId} is null or ${within(actor, actions, documents.officeId)}))`;
+const kept = (actor: Actor, action: Keeping) =>
+	sql<boolean>`(${can(actor, action)} and (${assignedTo(actor, action)} or (${library} and ${reader(actor)})))`;
 
-export const editable = (actor: Actor) =>
-	sql<boolean>`(${can(actor, "documents.correct")} and ${kept(actor)})`;
-const publishable = (actor: Actor) =>
-	sql<boolean>`(${can(actor, "documents.publish")} and ${kept(actor)})`;
+export const editable = (actor: Actor) => kept(actor, "documents.correct");
+const publishable = (actor: Actor) => kept(actor, "documents.publish");
 
 // An emergency stop, and nothing more. An office that publishes documents may
 // withdraw what another office has open to the public or to members. It gains
 // no draft, no new version and no way to publish the file again.
 const stoppable = (actor: Actor) =>
-	sql<boolean>`(${!!actor.officeId} and ${can(actor, "documents.publish")} and ${library} and not ${kept(actor)}
+	sql<boolean>`(${!!actor.officeId} and ${can(actor, "documents.publish")} and ${library} and not ${publishable(actor)}
  and ${releases.audience} in ('public','member') and ${releases.publishedAt} is not null and ${releases.withdrawnAt} is null)`;
 
 // Every version of a library document, drafts included. The author's account
@@ -116,7 +121,7 @@ export function managedVersion(actor: Reader) {
 	// One list of documents for the whole query, so the database works it out
 	// once instead of once for each row.
 	return sql<boolean>`(${versions.documentId} in (select ${documents.id} from ${documents} where ${library}
- and (${assignedTo(actor)} and (${can(actor, "documents.correct")} or ${can(actor, "documents.publish")}) or (${verified(actor)} and ${reader(actor)}))))`;
+ and ((${can(actor, "documents.correct")} or ${can(actor, "documents.publish")}) and ${assignedTo(actor, "documents.correct", "documents.publish")} or (${verified(actor)} and ${reader(actor)}))))`;
 }
 
 // Who a release reaches. What the person holds does not depend on the release,
@@ -127,7 +132,7 @@ function audience(actor: Reader) {
 	if (!actor) return published;
 	const holds = sql`from ${grants} where ${assigned(actor)} and ${grants.action}='documents.view' and ${grants.mailboxId} is null`;
 	const named = actor.officeId
-		? sql`(${releases.audience} in ('committee','officer') and (${releases.audienceOfficeId} is null or ${releases.audienceOfficeId}=${actor.officeId})
+		? sql`(${releases.audience} in ('committee','officer') and (${releases.audienceOfficeId} is null or ${within(actor, "documents.view", releases.audienceOfficeId)})
  and ${releases.audience} in (select ${grants.role} ${holds} and ${grants.propertyId} is null))`
 		: sql`((${releases.audience}='individual' and ${releases.recipientId}=${actor.userId})
  or (${releases.audience}='board' and exists(select 1 ${holds} and ${grants.role}='board' and ${grants.propertyId} is null))
@@ -244,20 +249,20 @@ export async function documentOptions(db: Database, actor: Actor) {
 			),
 		)
 		.orderBy(asc(offices.title));
-	return { ...rights, officeId: actor.officeId ?? null, offices: list };
+	const own = under(actor, "documents.correct").officeId ?? null;
+	return { ...rights, officeId: own, offices: list };
 }
 
 const unpublishable =
 	"You can no longer publish or withdraw this document. Check the office you act in.";
 export async function release(db: Database, actor: Actor, raw: unknown) {
 	const input = releaseInput.parse(raw);
-	const officeId = actor.officeId ?? null;
 	return db.transaction(async (tx) => {
 		// Lock the publisher's grant and the document before allocating a release.
 		// Moving the document to another office waits for the same lock.
 		ensure(await holdRight(tx, actor, "documents.publish"), unpublishable);
 		const [own] = await tx
-			.select({ id: versions.id })
+			.select({ id: versions.id, keeperId: documents.officeId })
 			.from(versions)
 			.innerJoin(documents, eq(documents.id, versions.documentId))
 			.where(and(eq(versions.id, input.versionId), publishable(actor)))
@@ -280,6 +285,9 @@ export async function release(db: Database, actor: Actor, raw: unknown) {
 				: [];
 		const version = own ?? other;
 		ensure(version, unpublishable);
+		const officeId =
+			under(actor, "documents.publish", undefined, version.keeperId).officeId ??
+			null;
 		const reason = input.action === "withdraw" ? input.reason : undefined;
 		ensure(
 			!other || reason,

@@ -8,6 +8,7 @@ import { documents, documentVersions } from "#/db/schema";
 import {
 	can,
 	type Actor as DocumentActor,
+	under,
 } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
@@ -16,7 +17,7 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { PublicError } from "#/lib/public-error";
-import { canAddEvidence } from "./evidence.server";
+import { addingEvidence, canAddEvidence } from "./evidence.server";
 import { details, evidenceKinds, type LibraryInput, ownerInput } from "./input";
 import {
 	canKeep,
@@ -123,7 +124,10 @@ export function createDocuments(
 			? null
 			: owner !== null && chosen.success
 				? chosen.data
-				: (actor.officeId ?? null);
+				: (under(actor, "documents.correct").officeId ?? null);
+		let acting = evidence
+			? addingEvidence(actor, evidence)
+			: under(actor, "documents.correct", undefined, officeId);
 		let metadata: z.output<typeof details> | undefined;
 		const raw = request.headers.get("X-File-Details");
 		if (raw !== null) {
@@ -144,10 +148,11 @@ export function createDocuments(
 		// upload may outlive a session, a term or a grant.
 		if (target) {
 			const [allowed] = await db
-				.select({ id: documents.id })
+				.select({ officeId: documents.officeId })
 				.from(documents)
 				.where(and(eq(documents.id, target), editable(actor)));
 			if (!allowed) throw new DocumentError(404);
+			acting = under(actor, "documents.correct", undefined, allowed.officeId);
 		} else {
 			const [allowed] = await db
 				.select({ ok: sql<boolean>`${right}` })
@@ -209,7 +214,7 @@ export function createDocuments(
 					documentId: id,
 					version,
 					createdBy: actor.userId,
-					officeId: actor.officeId ?? null,
+					officeId: acting.officeId ?? null,
 					storageKey,
 					name,
 					contentType,
@@ -269,7 +274,7 @@ export function createDocuments(
 				actor: createAuditActor("user", actor.userId),
 				subject: createAuditSubject("document-version", id),
 				action: "matter.download",
-				metadata: { officeId: actor.officeId ?? null },
+				metadata: { officeId: under(actor, "matters.view").officeId ?? null },
 			});
 		const delivery = fileDelivery({
 			contentType: version.contentType,

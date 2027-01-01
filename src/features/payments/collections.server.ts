@@ -16,7 +16,7 @@ import {
 	invoices,
 	propertyRelationships,
 } from "#/db/schema";
-import type { Actor } from "../access/access-sql.server";
+import { type Actor, under } from "../access/access-sql.server";
 import { nextOccurrence } from "../accounting/journal";
 import type { Poster } from "../accounting/poster.server";
 import {
@@ -223,6 +223,7 @@ export async function follow(
 	mail = deliver,
 	database = db,
 ) {
+	actor = under(actor, "accounting.send");
 	const reminder = randomUUID();
 	// Logged with the delivery attempt, so a refused send leaves no reminder.
 	const gate = async (tx: Tx) => {
@@ -284,6 +285,7 @@ export async function changeCollections(
 	input: CollectionAction,
 	database = db,
 ) {
+	actor = under(actor, "accounting.approve");
 	if (input.action === "follow") {
 		let sent = 0,
 			held = 0;

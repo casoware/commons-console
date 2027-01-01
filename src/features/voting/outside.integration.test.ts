@@ -6,6 +6,7 @@ import { unzipSync } from "fflate";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { type Actor, readActor } from "../access/access.server";
 import { changeCustody, download } from "../custody/custody.server";
 import { calendar, workspace } from "../meetings/meetings.server";
 import { packet } from "../meetings/packet.server";
@@ -259,7 +260,7 @@ async function election(
 				);
 			return row?.id;
 		},
-		confirm: (a: typeof clerk, certificateId: string) =>
+		confirm: (a: Actor, certificateId: string) =>
 			change(db, a, {
 				action: "confirm certificate",
 				id,
@@ -469,6 +470,32 @@ it("needs figures that add up and two people, and never changes afterwards", () 
 			action: "voting.certify",
 		});
 		await expect(e.confirm(e.clerk, first)).rejects.toThrow("Somebody other");
+		// Nor does a second office: the rule goes by the person.
+		for (const action of ["voting.count", "voting.certify"]) {
+			const [office] = await db
+				.insert(schema.offices)
+				.values({ title: action, kind: "officer" })
+				.returning();
+			await db.insert(schema.accessGrants).values(
+				[action, "meetings.view"].map((action) => ({
+					role: "officer",
+					action,
+					officeId: office.id,
+				})),
+			);
+			await db.insert(schema.officeTerms).values({
+				officeId: office.id,
+				userId: e.clerk.userId,
+				startsAt: new Date(0),
+			});
+		}
+		await db
+			.insert(schema.sessionOffice)
+			.values({ sessionId: e.clerk.sessionId, officeId: null });
+		const both = await readActor(db, e.clerk);
+		expect(new Set(both.seats?.map((seat) => seat.officeId)).size).toBe(2);
+		await expect(e.confirm(both, first)).rejects.toThrow("Somebody other");
+		await db.delete(schema.sessionOffice);
 		await expect(
 			pool.query(
 				"update vote_certificate set confirmed_at=now(), confirmed_by=created_by where id=$1",

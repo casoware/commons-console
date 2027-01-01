@@ -3,6 +3,7 @@ import {
 	type Actor,
 	can,
 	elevated,
+	reaches,
 	verified,
 } from "../access/access-sql.server";
 import { today } from "../properties/access.server";
@@ -18,7 +19,7 @@ const party = (a: Actor, writes = false) =>
 // the accounts, and what it says about a home or person the right to see those.
 const staff = (a: Actor) => {
 	const reach = a.officeId
-		? sql`(mt.office_id=${a.officeId}::uuid or mt.sensitivity='officers')`
+		? sql`(${reaches(a, "matters.view", sql`mt.office_id`)} or mt.sensitivity='officers')`
 		: sql`mt.sensitivity in ('board','officers')`;
 	return sql<boolean>`(${can(a, "matters.view")} and ${reach}
  and (mt.kind not in (${sql.join(

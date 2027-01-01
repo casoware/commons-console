@@ -80,6 +80,9 @@ export const noticeDeliveries = pgTable(
 		personId: uuid("person_id")
 			.notNull()
 			.references(() => people.id),
+		// The notice went to two records of one person, which are one record now.
+		// This row was for the one that is gone.
+		formerPersonId: uuid("former_person_id"),
 		revision: integer("revision").notNull(),
 		status: text("status", {
 			enum: [
@@ -104,7 +107,9 @@ export const noticeDeliveries = pgTable(
 		retryBy: who("retry_by"),
 	},
 	(t) => [
-		uniqueIndex("notice_delivery_once").on(t.noticeId, t.personId),
+		uniqueIndex("notice_delivery_once")
+			.on(t.noticeId, t.personId)
+			.where(sql`${t.formerPersonId} is null`),
 		index("notice_delivery_status_idx").on(t.status, t.updatedAt),
 	],
 );

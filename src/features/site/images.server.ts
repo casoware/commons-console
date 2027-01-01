@@ -4,6 +4,7 @@ import {
 	type Actor,
 	can,
 	publicSiteEnabled,
+	under,
 } from "#/features/access/access.server";
 import {
 	appendAuditEvent,
@@ -120,6 +121,7 @@ export function createSiteImages(
 		return row?.key ? send(request, row.key, "image/png", row.key) : reply(404);
 	}
 	async function add(actor: Actor, request: Request) {
+		actor = under(actor, "site.publish");
 		const name = (new URL(request.url).searchParams.get("name") ?? "")
 			.replace(/[\p{Cc}\p{Cf}]/gu, "")
 			.trim()

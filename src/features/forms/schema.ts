@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	boolean,
 	check,
 	date,
 	index,
@@ -40,6 +41,11 @@ export const submissions = pgTable(
 		receiptEmail: text("receipt_email"),
 		reviewerId: text("reviewer_id").references(() => user.id),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
+		routeOfficeId: uuid("route_office_id").references(() => offices.id),
+		routeEveryone: boolean("route_everyone").notNull().default(false),
+		// Who took it on, when several people can. It changes nobody's access.
+		handlerId: text("handler_id").references(() => user.id),
+		handledAt: timestamp("handled_at", { withTimezone: true }),
 		dueOn: date("due_on"),
 		version: integer("version").notNull().default(1),
 		status: text("status", {
@@ -60,10 +66,15 @@ export const submissions = pgTable(
 		),
 		check(
 			"submission_route",
-			sql`num_nonnulls(${t.reviewerId},${t.mailboxId})<=1`,
+			sql`num_nonnulls(${t.reviewerId},${t.mailboxId},${t.routeOfficeId})+${t.routeEveryone}::int<=1`,
 		),
 		index("submission_reviewer_idx").on(t.reviewerId, t.status),
 		index("submission_mailbox_idx").on(t.mailboxId, t.status),
+		index("submission_office_idx").on(t.routeOfficeId, t.status),
+		check(
+			"submission_handler",
+			sql`(${t.handlerId} is null)=(${t.handledAt} is null)`,
+		),
 		index("submission_user_idx").on(t.userId, t.createdAt),
 	],
 );
@@ -138,11 +149,22 @@ export const formEvents = pgTable(
 		userId: text("user_id").references(() => user.id),
 		officeId: uuid("office_id").references(() => offices.id),
 		kind: text("kind", {
-			enum: ["assign", "request", "reply", "approve", "deny", "resend"],
+			enum: [
+				"assign",
+				"take",
+				"release",
+				"request",
+				"reply",
+				"approve",
+				"deny",
+				"resend",
+			],
 		}).notNull(),
 		message: text("message").notNull(),
 		reviewerId: text("reviewer_id").references(() => user.id),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
+		routeOfficeId: uuid("route_office_id").references(() => offices.id),
+		routeEveryone: boolean("route_everyone").notNull().default(false),
 		dueOn: date("due_on"),
 		createdAt: instant("created_at").notNull().defaultNow(),
 	},

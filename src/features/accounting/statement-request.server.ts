@@ -3,7 +3,7 @@ import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
-import { can, requireActor } from "#/features/access/access.server";
+import { can, requireActor, under } from "#/features/access/access.server";
 import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
@@ -55,7 +55,10 @@ async function readUpload(
 
 export async function handleStatement({ request }: { request: Request }) {
 	try {
-		const actor = await requireActor(request.headers);
+		const actor = under(
+			await requireActor(request.headers),
+			"accounting.correct",
+		);
 		const signal = AbortSignal.any([
 			request.signal,
 			AbortSignal.timeout(30000),

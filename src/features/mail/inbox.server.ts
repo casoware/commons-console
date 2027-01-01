@@ -10,7 +10,7 @@ import {
 	user,
 } from "#/db/schema";
 import type { Actor } from "../access/access.server";
-import { inForce } from "../access/access-sql.server";
+import { inForce, inOffice, under } from "../access/access-sql.server";
 import { heldCount, stale } from "./health.server";
 import type { Lookup, Operation } from "./input";
 import { review, sendDraft } from "./outbound.server";
@@ -115,7 +115,7 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 		eq(messages.actorId, a.userId),
 		right(a, "send", messages.mailboxId),
 		eq(messages.status, "draft"),
-		sql`${messages.replyToId} is null and ${messages.officeId} is not distinct from ${a.officeId ?? null}::uuid`,
+		sql`${messages.replyToId} is null and ${inOffice(a, messages.officeId)}`,
 	);
 	const drafts = await database
 		.select({
@@ -215,7 +215,7 @@ async function conversation(database: Database, a: Actor, id: string) {
 					view,
 					and(
 						right(a, "send", threads.mailboxId),
-						sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and m.actor_id=${a.userId} and m.status='draft' and m.office_id is not distinct from ${a.officeId ?? null}::uuid and m.reply_to_id is null)`,
+						sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and m.actor_id=${a.userId} and m.status='draft' and ${inOffice(a, sql`m.office_id`)} and m.reply_to_id is null)`,
 					),
 				),
 			),
@@ -227,7 +227,7 @@ async function conversation(database: Database, a: Actor, id: string) {
 			eq(messages.actorId, a.userId),
 			right(a, "send", messages.mailboxId),
 			eq(messages.status, "draft"),
-			sql`${messages.replyToId} is null and ${messages.officeId} is not distinct from ${a.officeId ?? null}::uuid`,
+			sql`${messages.replyToId} is null and ${inOffice(a, messages.officeId)}`,
 		),
 	);
 	const contents = await database
@@ -246,7 +246,7 @@ async function conversation(database: Database, a: Actor, id: string) {
 			subject: messages.subject,
 			actorId: messages.actorId,
 			author: user.name,
-			officeId: messages.officeId,
+			mine: sql<boolean>`(${messages.actorId}=${a.userId} and ${inOffice(a, messages.officeId)})`,
 			receivedAt: messages.receivedAt,
 			bounce: messages.bounce,
 			replyToId: messages.replyToId,
@@ -307,6 +307,7 @@ export async function act(database: Database, a: Actor, input: Operation) {
 		if ("mailboxId" in input) {
 			const box = input.mailboxId;
 			const manage = right(a, "manage", box);
+			a = under(a, "mailbox.manage", { mailboxId: box });
 			const [row] = await tx
 				.select({ id: boxes.id, state: boxes.syncState })
 				.from(boxes)
@@ -378,6 +379,7 @@ export async function act(database: Database, a: Actor, input: Operation) {
 			.where(access)
 			.for("update");
 		check(thread);
+		a = under(a, "mailbox.view", { mailboxId: thread.mailboxId });
 		if (input.kind === "mark") {
 			const version = input.read ? thread.version : 0;
 			await tx

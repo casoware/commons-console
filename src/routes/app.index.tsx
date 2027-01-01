@@ -14,13 +14,15 @@ function Overview() {
 	const { access, administration } = Route.useRouteContext();
 	const due = Route.useLoaderData();
 	const groups = navigationFor(access, administration);
-	const office = access.choices.find((o) => o.id === access.officeId);
+	const offices = access.choices.filter(
+		(o) => access.every || o.id === access.officeId,
+	);
 	return (
 		<div className="space-y-7">
 			<header>
 				<p className="mb-1 text-sm font-medium text-muted-foreground">
 					{access.officeId
-						? (office?.title ?? "Office access ended")
+						? offices.map((o) => o.title).join(" · ") || "Office access ended"
 						: "Personal account"}
 				</p>
 				<h1 className="text-3xl font-semibold tracking-tight">Overview</h1>

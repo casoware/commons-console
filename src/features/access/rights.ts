@@ -28,7 +28,7 @@ const rights: Record<Action, readonly [Area, string]> = {
 	"accounting.export": [areas[1], "Export reports and statements"],
 	"accounting.post": [areas[1], "Record entries, invoices and payments"],
 	"accounting.correct": [areas[1], "Correct and reverse entries"],
-	"accounting.approve": [areas[1], "Approve invoices, bills and the close"],
+	"accounting.approve": [areas[1], "Approve bills, penalties and the close"],
 	"accounting.send": [areas[1], "Send invoices and receipts"],
 	"accounting.publish": [areas[1], "Publish financial reports"],
 	"vendors.view": [areas[2], "See vendors"],

@@ -32,7 +32,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import { type Actor, can, elevated } from "../access/access-sql.server";
+import { type Actor, can, elevated, under } from "../access/access-sql.server";
 import {
 	type AccountMail,
 	invitationLink,
@@ -410,6 +410,7 @@ export async function changeMatter(
 				})
 				.from(sql`(values(1)) as rights`);
 			ensure(may.ok);
+			a = under(a, "matters.manage", undefined, x.details.officeId);
 			named(x.details);
 			await office(tx, x.details.officeId);
 			const [saved] = await tx
@@ -438,6 +439,7 @@ export async function changeMatter(
 			.for("update");
 		ensure(matter);
 		const { id } = matter;
+		a = under(a, "matters.manage", undefined, matter.officeId);
 		if ("revision" in x && x.action !== "done")
 			ensure(x.revision === matter.revision);
 		const save = (values: Partial<typeof matters.$inferInsert>) =>

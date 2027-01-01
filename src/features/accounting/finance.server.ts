@@ -20,6 +20,7 @@ import {
 	type Actor,
 	can,
 	type JobActor,
+	under,
 } from "#/features/access/access-sql.server";
 import { attachable } from "#/features/documents/publications.server";
 import {
@@ -237,6 +238,7 @@ export async function changeFinance(
 	actor: Actor,
 	input: FinanceChange,
 ) {
+	actor = under(actor, "accounting.correct");
 	const allowed = modify(actor);
 	const [settings] = await tx
 		.select({ id: association.singleton })

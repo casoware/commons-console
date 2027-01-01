@@ -10,6 +10,7 @@ import {
 	titleDecisionLinks,
 	titleDecisions,
 } from "#/db/schema";
+import { under } from "#/features/access/access-sql.server";
 import { fingerprint } from "../billing/context.server";
 import { displayDay } from "../ownership/model";
 import { type Compare, judge, nameKey, sameName } from "../ownership/names";
@@ -33,7 +34,8 @@ type Named = Pick<
 // Changes the roster after recorded transfers, one reviewed decision for each
 // home. Ownership starts and ends on the day of the deed that proves it.
 export async function titles(c: Context): Promise<Batch> {
-	const { tx, a, allowed, created, options } = c;
+	const { tx, allowed, created, options } = c;
+	const a = under(c.a, "migration.manage");
 	const { plan } = options;
 	check(plan.type === "titles");
 	const ids = plan.homes.map((h) => h.home);
