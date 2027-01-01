@@ -178,6 +178,8 @@ export const pageContent = z.strictObject({
 });
 export type PageContent = z.infer<typeof pageContent>;
 export const layoutContent = z.strictObject({
+	// A shorter name for headers and tab titles. Empty means the full name.
+	name: text(80).default(""),
 	pages: z
 		.array(
 			z.strictObject({
@@ -400,6 +402,7 @@ export const defaultPages: Record<Page, PageContent> = {
 	},
 };
 export const defaultLayout: Layout = {
+	name: "",
 	pages: [
 		{ page: "about", label: "Community", on: true },
 		{ page: "news", label: "News", on: true },

@@ -3,8 +3,9 @@ import {
 	IconArrowRight,
 	IconBuildingCommunity,
 	IconMenu2,
+	IconUser,
 } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useLoaderData } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ThemeSelector } from "#/components/theme-selector";
 import type { Shell } from "./pages.server";
@@ -17,7 +18,7 @@ const menuLink =
 	"site-link block rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-card";
 
 // The header, menu, alerts and footer around every public screen. Without a
-// shell the public site is closed, and only the product name shows.
+// shell the public site is closed, and only the name shows.
 export function SiteShell({
 	shell,
 	signedIn,
@@ -30,7 +31,8 @@ export function SiteShell({
 	current?: string;
 	children: ReactNode;
 }) {
-	const name = shell?.name || "Commons Console";
+	const known = useLoaderData({ from: "__root__" })?.name;
+	const name = shell?.name || known || "Commons Console";
 	const account = signedIn
 		? { to: "/app" as const, label: "Member area" }
 		: { to: "/sign-in" as const, label: "Sign in" };
@@ -54,24 +56,24 @@ export function SiteShell({
 			</a>
 			<header className="theme-strip relative z-10 border-b bg-sidebar">
 				<div
-					className={`${width} flex items-center justify-between gap-4 py-3`}
+					className={`${width} flex items-center justify-between gap-2 py-3 @2xl:gap-4`}
 				>
 					<Link
 						to="/"
-						className="inline-flex min-w-0 items-center gap-2.5 text-sidebar-foreground"
+						className="inline-flex min-w-0 items-center gap-2 text-sidebar-foreground @2xl:gap-2.5"
 					>
 						{shell?.logo ? (
 							<img
 								src="/api/site-image?logo"
 								alt=""
-								className="size-10 shrink-0 rounded-md object-contain"
+								className="hidden size-9 shrink-0 rounded-md object-contain @sm:block @2xl:size-10"
 							/>
 						) : (
-							<span className="grid size-10 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+							<span className="hidden size-9 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground @sm:grid @2xl:size-10">
 								<IconBuildingCommunity size={24} aria-hidden />
 							</span>
 						)}
-						<span className="font-serif text-lg font-bold leading-tight">
+						<span className="min-w-0 font-serif text-sm font-bold leading-tight @[22rem]:text-base @2xl:text-lg">
 							{name}
 						</span>
 					</Link>
@@ -83,9 +85,24 @@ export function SiteShell({
 							{links}
 						</nav>
 					)}
-					<div className="flex shrink-0 items-center gap-2">
-						<Link to={account.to} className={primary}>
-							{account.label}
+					<div className="flex shrink-0 items-center gap-1.5 @2xl:gap-2">
+						<ThemeSelector />
+						{/* A narrow bar has room for the words "Sign in" only. */}
+						<Link
+							to={account.to}
+							title={signedIn ? account.label : undefined}
+							className={`${primary} h-10 min-w-10 whitespace-nowrap @max-2xl:px-3`}
+						>
+							{signedIn ? (
+								<>
+									<IconUser size={20} className="@xl:hidden" aria-hidden />
+									<span className="sr-only @xl:not-sr-only">
+										{account.label}
+									</span>
+								</>
+							) : (
+								account.label
+							)}
 						</Link>
 						{!!links?.length && (
 							<details className="@5xl:hidden">
@@ -134,7 +151,9 @@ export function SiteShell({
 					className={`${width} grid gap-8 py-8 @2xl:grid-cols-[minmax(0,1fr)_auto]`}
 				>
 					<div className="space-y-2">
-						<p className="font-serif text-lg font-bold">{name}</p>
+						<p className="font-serif text-lg font-bold">
+							{shell?.fullName || name}
+						</p>
 						{shell?.footer.text && <Body text={shell.footer.text} />}
 						{shell?.footer.address && (
 							<address className="whitespace-pre-line not-italic">
@@ -165,9 +184,6 @@ export function SiteShell({
 								</Link>
 							</li>
 						</ul>
-						<div className="mt-5 inline-block">
-							<ThemeSelector />
-						</div>
 					</nav>
 				</div>
 			</footer>

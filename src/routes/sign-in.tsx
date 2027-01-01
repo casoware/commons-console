@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLoaderData } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -30,6 +30,12 @@ export const Route = createFileRoute("/sign-in")({
 		return { initial, frame };
 	},
 	gcTime: 0,
+	head: ({ matches }) => {
+		const root = matches[0]?.loaderData as { name?: string } | undefined;
+		return {
+			meta: [{ title: root?.name ? `Sign in · ${root.name}` : "Sign in" }],
+		};
+	},
 	component: SignIn,
 });
 
@@ -66,6 +72,7 @@ type Factor = keyof typeof factors;
 const sixDigits = ["code", "challenge", "confirm"];
 function SignIn() {
 	const { initial, frame } = Route.useLoaderData();
+	const community = useLoaderData({ from: "__root__" })?.name;
 	const { redirect, error } = Route.useSearch();
 	const [destination, setDestination] = useState(
 		safeInternalRedirect(redirect),
@@ -314,7 +321,9 @@ function SignIn() {
 					>
 						{step === "reset" && recovering
 							? "Recover your account"
-							: titles[step]}
+							: titles[step] === titles.start && community
+								? `${titles.start} to ${community}`
+								: titles[step]}
 					</h1>
 					<form
 						key={step}

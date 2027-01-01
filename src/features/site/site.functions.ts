@@ -24,6 +24,11 @@ export const siteFrame = createServerFn({ method: "GET" }).handler(async () => {
 		throw new PublicError("Site unavailable", { cause: error });
 	}
 });
+// The name for the header and tab title of every screen.
+export const siteName = createServerFn({ method: "GET" }).handler(async () => {
+	const { name } = await import("./request.server");
+	return name();
+});
 export const readPages = createServerFn({ method: "POST" }).handler(
 	async () => {
 		const { pageEditor } = await import("./request.server");

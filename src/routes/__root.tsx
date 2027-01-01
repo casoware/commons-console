@@ -10,6 +10,7 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { Toaster } from "sonner";
 import { activeTheme } from "../appearance-policy";
 import { ColorModeSync } from "../components/theme-selector";
+import { siteName } from "../features/site/site.functions";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 import { initialColorModeScript } from "../lib/color-mode";
 import appCss from "../styles.css?url";
@@ -19,7 +20,8 @@ interface MyRouterContext {
 }
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
-	head: () => ({
+	loader: async () => ({ name: await siteName() }),
+	head: ({ loaderData }) => ({
 		meta: [
 			{
 				charSet: "utf-8",
@@ -29,7 +31,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				content: "width=device-width, initial-scale=1",
 			},
 			{
-				title: "Commons Console",
+				title: loaderData?.name || "Commons Console",
 			},
 		],
 		links: [

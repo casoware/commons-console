@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
+import { lockBilling } from "../billing/context.server";
 import * as notices from "../communications/notices.server";
 import { templateFields, templates } from "../forms/templates";
 import { update as meet } from "../meetings/meetings.server";
@@ -19,6 +20,7 @@ import { defaultLayout, defaultPages, pageList, type Section } from "./pages";
 import {
 	preview,
 	readEditor,
+	readName,
 	readPage,
 	readShell,
 	updatePages,
@@ -500,5 +502,79 @@ describe("public pages", () => {
 			.where(eq(s.accessGrants.action, "site.view"));
 		expect(await readShell(db)).toBeNull();
 		expect(await readPage(db, "home")).toBeNull();
+	});
+
+	it("gives headers a community name that only a website editor can set", async () => {
+		await db.insert(s.accessGrants).values({
+			role: "visitor",
+			action: "site.view",
+		});
+		const full = "Maple Hollow Homeowners Association";
+		const legal = "Maple Hollow Homeowners Association, Inc.";
+		const record = async () => (await db.select().from(s.association))[0];
+		const names = async () => {
+			const shell = await readShell(db);
+			return [shell?.name, shell?.fullName, await readName(db)];
+		};
+		const arrange = async (name: string, actor = editor) => {
+			const [current] = await db
+				.select({ id: s.siteRevisions.id })
+				.from(s.siteRevisions)
+				.where(eq(s.siteRevisions.page, "layout"))
+				.orderBy(
+					sql`${s.siteRevisions.publishedAt} is null desc`,
+					desc(s.siteRevisions.revision),
+				)
+				.limit(1);
+			return updatePages(db, actor, {
+				action: "arrange",
+				base: current?.id ?? null,
+				content: { ...defaultLayout, name },
+			});
+		};
+		// A menu saved before the setting existed shows the full name.
+		const { name: _, ...older } = defaultLayout;
+		await db.insert(s.siteRevisions).values({
+			page: "layout",
+			revision: 100,
+			content: older as typeof defaultLayout,
+			createdBy: editor.userId,
+			publishedAt: new Date(),
+			publishedBy: editor.userId,
+		});
+		expect(await names()).toEqual([full, full, full]);
+		await db.update(s.association).set({ legalName: legal });
+		expect(await names()).toEqual([full, full, full]);
+		await db.update(s.association).set({ displayName: null });
+		expect(await names()).toEqual([legal, legal, legal]);
+		await db.update(s.association).set({ displayName: full });
+		const before = await record();
+
+		await expect(arrange("Taken over", owner)).rejects.toThrow(
+			"You can no longer edit the website.",
+		);
+		const draft = await arrange("  Maple Hollow  ");
+		expect(await names()).toEqual([full, full, full]);
+		await expect(
+			updatePages(db, owner, { action: "publish", id: draft }),
+		).rejects.toThrow("You can no longer edit the website.");
+		await publish(draft);
+		expect(await names()).toEqual(["Maple Hollow", full, "Maple Hollow"]);
+
+		// Documents read the association record, which the name never touches.
+		expect(await record()).toEqual(before);
+		const billed = await db.transaction((tx) => lockBilling(tx, sql`true`));
+		expect(billed.name).toBe(full);
+
+		// Sign-in still names the community while the public site is closed.
+		await db
+			.delete(s.accessGrants)
+			.where(eq(s.accessGrants.action, "site.view"));
+		expect(await readShell(db)).toBeNull();
+		expect(await readName(db)).toBe("Maple Hollow");
+		await publish(await arrange(""));
+		expect(await readName(db)).toBe(full);
+		await db.update(s.association).set({ acceptedAt: null });
+		expect(await readName(db)).toBe("");
 	});
 });

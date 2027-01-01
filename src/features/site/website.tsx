@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { PageView } from "./page-view";
@@ -177,6 +177,7 @@ function Versions<T extends PageContent | Layout>({
 	children: ReactNode;
 }) {
 	const client = useQueryClient();
+	const router = useRouter();
 	const { draft, live, history } = versions(state, page);
 	const [saved, setSaved] = useState(() => JSON.stringify(content));
 	const [showing, setShowing] = useState(false);
@@ -198,6 +199,8 @@ function Versions<T extends PageContent | Layout>({
 		setError("");
 		try {
 			await work();
+			// The menu version names the header this screen shows.
+			if (page === "layout") await router.invalidate();
 			toast.success(done);
 			return true;
 		} catch (error) {
@@ -520,6 +523,20 @@ function MenuEditor({ state }: { state: EditorState }) {
 				home: true,
 			}}
 		>
+			<section className={panel}>
+				<h2 className="text-base font-semibold">Header</h2>
+				<TextField
+					label="Community name"
+					length={80}
+					value={value.name ?? ""}
+					set={(name) => setValue((old) => ({ ...old, name }))}
+				/>
+				<p className="text-muted-foreground">
+					Shown in the header, at sign-in and in the browser tab. Leave it empty
+					to show the full name. Invoices, notices and the footer keep the full
+					name.
+				</p>
+			</section>
 			<section className={panel}>
 				<h2 className="text-base font-semibold">Menu</h2>
 				<p className="text-muted-foreground">

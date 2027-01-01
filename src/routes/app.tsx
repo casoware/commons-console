@@ -4,6 +4,7 @@ import {
 	Link,
 	Outlet,
 	redirect,
+	useLoaderData,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ThemeSelector } from "#/components/theme-selector";
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/app")({
 
 function AppShell() {
 	const { user, administration, access } = Route.useRouteContext();
+	const community = useLoaderData({ from: "__root__" })?.name;
 	const groups = navigationFor(access, administration);
 	// Refresh the entire view when authority changes. Discard cached records
 	// even when a replacement office still has some of the same actions.
@@ -68,20 +70,25 @@ function AppShell() {
 				Skip to content
 			</a>
 			<header className="theme-strip border-b bg-sidebar">
-				<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-					<Link
-						to="/app"
-						className="inline-flex min-w-0 items-center gap-2.5 font-semibold text-sidebar-foreground"
-					>
-						<span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-							<IconBuildingCommunity size={22} aria-hidden />
-						</span>
-						<span className="[overflow-wrap:anywhere]">
-							{access.displayName || "Commons Console"}
-						</span>
-					</Link>
-					<OfficeSelector access={access} />
-					<div className="flex min-w-0 items-center gap-3">
+				<div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
+					<div className="min-w-0 flex-1">
+						<Link
+							to="/app"
+							className="inline-flex max-w-full items-center gap-2.5 font-semibold text-sidebar-foreground"
+						>
+							<span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground min-[24rem]:grid">
+								<IconBuildingCommunity size={22} aria-hidden />
+							</span>
+							<span className="min-w-0 [overflow-wrap:anywhere]">
+								{community || access.displayName || "Commons Console"}
+							</span>
+						</Link>
+					</div>
+					{/* On a phone the office takes a line of its own. */}
+					<div className="order-last w-full min-w-0 empty:hidden sm:order-none sm:w-auto">
+						<OfficeSelector access={access} />
+					</div>
+					<div className="flex shrink-0 items-center gap-2">
 						<ThemeSelector />
 						<Link
 							to="/app/security"
@@ -91,7 +98,7 @@ function AppShell() {
 							<span className="hidden sm:inline">{user.name}</span>
 						</Link>
 						<button
-							className="rounded-lg border p-2.5 hover:bg-muted"
+							className="grid size-10 place-items-center rounded-lg border hover:bg-muted"
 							type="button"
 							aria-label="Sign out"
 							onClick={async () => {

@@ -41,7 +41,7 @@ The drawings in `public/site` ship with the application. Pages show a part of on
 
 ## Color mode and hydration
 
-TanStack uses a small React external-store subscription with localStorage key `theme`. System preference follows matchMedia changes, selection persists, other tabs synchronize, and blocked storage leaves selection working for the current tab. Unsupported saved preferences fall back to policy. Light-only/dark-only or nonselectable consumers ignore conflicting saved choices. The selector uses a labeled native select and Tabler icons in both public and protected navigation.
+TanStack uses a small React external-store subscription with localStorage key `theme`. System preference follows matchMedia changes, selection persists, other tabs synchronize, and blocked storage leaves selection working for the current tab. Unsupported saved preferences fall back to policy. Light-only/dark-only or nonselectable consumers ignore conflicting saved choices. The selector is a square header button beside the account controls, in both public and protected navigation. It shows a Tabler sun or moon for the page's mode and opens a labeled native select.
 
 The trusted policy-only head script sets the HTML dark class/color-scheme before paint. Controls hydrate with a deterministic server snapshot, then subscribe to browser preferences. Only HTML theme attributes suppress hydration differences; content does not. The root synchronizer covers routes without a selector. Strict CSP deployments must authorize this generated inline script with a hash or an application-owned nonce before blocking inline scripts.
 
