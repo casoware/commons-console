@@ -82,6 +82,14 @@ export const rosterInput = z.discriminatedUnion("action", [
 		endsOn: day,
 	}),
 	z.strictObject({
+		action: z.literal("expectEnd"),
+		propertyId: z.uuid(),
+		relationshipId: z.uuid(),
+		expectedEnd: z
+			.union([day, z.literal("")])
+			.transform((value) => value || null),
+	}),
+	z.strictObject({
 		action: z.literal("addRecord"),
 		propertyId: z.uuid(),
 		relationshipId: optionalId,

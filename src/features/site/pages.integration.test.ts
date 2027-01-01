@@ -110,6 +110,8 @@ describe("public pages", () => {
 		const back = [
 			await borrowAccountColumns(pool),
 			await borrowColumns(pool, s.publications),
+			await borrowColumns(pool, s.accessGrants),
+			await borrowColumns(pool, s.officeTerms),
 		];
 		giveBack = async () => {
 			for (const give of back) await give();

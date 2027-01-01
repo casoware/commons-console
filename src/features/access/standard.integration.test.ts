@@ -312,11 +312,15 @@ describe("standard resident rights", () => {
 			expect(await passes(can(owner, action, { propertyId: a }))).toBe(true);
 			expect(await passes(can(owner, action, { propertyId: b }))).toBe(false);
 		}
+		// The expected end stays with the relationship and limits no right.
 		const ends = await db
-			.selectDistinct({ endsAt: s.accessGrants.endsAt })
+			.selectDistinct({
+				endsAt: s.accessGrants.endsAt,
+				expectedEnd: s.accessGrants.expectedEnd,
+			})
 			.from(s.accessGrants)
 			.where(eq(s.accessGrants.propertyId, a));
-		expect(ends).toEqual([{ endsAt: new Date("2099-06-30T04:00:00Z") }]);
+		expect(ends).toEqual([{ endsAt: null, expectedEnd: null }]);
 	});
 	it("gives a tenant no vote, proxy or members' meeting", async () => {
 		const tenant = await account(),
@@ -356,24 +360,46 @@ describe("standard resident rights", () => {
 			expect(await sees(owner)).toEqual(everything);
 		}
 	});
-	it("sets a later end on the whole set without ending it early", async () => {
+	it("keeps the whole set past an expected end until somebody records the end", async () => {
 		const owner = await account(),
 			a = await lot(),
 			relationshipId = await link(a, await person(owner));
 		await approve(owner, a, relationshipId);
+		const home = { propertyId: a, relationshipId };
+		const later = { ...home, endsOn: "2099-01-01" };
+		await expect(save({ action: "endRelationship", ...later })).rejects.toThrow(
+			"Nothing ends by itself",
+		);
+		await expect(
+			save({ action: "expectEnd", ...home, expectedEnd: "2020-01-01" }),
+		).rejects.toThrow("Choose a day after today");
+		await save({ action: "expectEnd", ...home, expectedEnd: "2099-01-01" });
+		const [row] = await db
+			.select({ endsOn: s.propertyRelationships.endsOn })
+			.from(s.propertyRelationships)
+			.where(
+				and(
+					eq(s.propertyRelationships.id, relationshipId),
+					eq(s.propertyRelationships.expectedEnd, "2099-01-01"),
+				),
+			);
+		expect(row).toEqual({ endsOn: null });
+		// The day comes.
+		await db
+			.update(s.propertyRelationships)
+			.set({ expectedEnd: "2020-01-01" })
+			.where(eq(s.propertyRelationships.id, relationshipId));
+		expect(await held(owner, a)).toEqual(ownerSet);
+		expect(await passes(can(owner, "home.view", { propertyId: a }))).toBe(true);
+		expect(await sees(owner)).toEqual(everything);
 		await save({
 			action: "endRelationship",
-			propertyId: a,
-			relationshipId,
-			endsOn: "2099-01-01",
+			...home,
+			endsOn: new Date().toISOString().slice(0, 10),
 		});
-		expect(await held(owner, a)).toEqual(ownerSet);
-		const rows = await db
-			.select({ endsAt: s.accessGrants.endsAt })
-			.from(s.accessGrants)
-			.where(eq(s.accessGrants.propertyId, a));
-		expect(new Set(rows.map((row) => row.endsAt?.toISOString()))).toEqual(
-			new Set(["2099-01-01T05:00:00.000Z"]),
+		expect(await held(owner, a)).toEqual([]);
+		expect(await passes(can(owner, "home.view", { propertyId: a }))).toBe(
+			false,
 		);
 	});
 	it("keeps only what a second approval for the same home still carries", async () => {

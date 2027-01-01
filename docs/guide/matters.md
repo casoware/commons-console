@@ -46,11 +46,11 @@ To keep an email thread with the matter, link it under **Correspondence**. It st
 ## Give an outside adviser access
 
 1. Invite the person under **Offices and access** and give them an office, such as Association counsel. It needs no grants.
-2. In the matter, press **Add a person**, choose the account and say whether they only read or also add entries. Set a last day if you know it.
+2. In the matter, press **Add a person**, choose the account and say whether they only read or also add entries. If you set a last day, the access stops by itself on that day.
 
 They get an email that says they were added, without naming the matter. While [mail is limited](settings.md#mail-while-you-prepare), the message to an address that is not allowed is held, and the page says so. An administrator can [release it](settings.md#held-mail).
 
-They see this matter and no other. They cannot change it, close it or add people. Their access ends when you remove them, on the last day, or when their office ends. What they wrote stays.
+They see this matter and no other. They cannot change it, close it or add people. Their access ends when you remove them, on the last day, or when somebody ends their office. What they wrote stays.
 
 ## Close it
 

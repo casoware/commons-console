@@ -9,11 +9,17 @@ import {
 	change,
 } from "#/features/access/permissions";
 import { ApplyPreset, Presets } from "#/features/access/presets-view";
+import { badge, Decisions, Extend, Replaces } from "#/features/access/review";
 import { byArea, rightName, rightWords } from "#/features/access/rights";
 import { SharedCheck } from "#/features/access/shared";
 import { StandardRights } from "#/features/access/standard-view";
 import { zonedFormat, zonedInstant } from "#/features/access/time";
-import { Period, useViewerZone } from "#/features/access/times";
+import {
+	ExpectedEnd,
+	StartsAt,
+	StopsAt,
+	useViewerZone,
+} from "#/features/access/times";
 import { button, input } from "#/features/account/security";
 import { addresses, categories } from "#/features/mail/input";
 import { willHold } from "#/features/outbound/model";
@@ -30,12 +36,14 @@ const panel = "grid min-w-0 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2";
 const title = "font-semibold sm:col-span-2";
 const label = "min-w-0 text-sm font-medium";
 const failed =
-	"Could not save. Check for overlapping terms, expired rights or duplicates.";
+	"Could not save. Check the dates, and that the term and the right still count.";
 type Dated = {
 	active: boolean;
 	startsAt: Date;
 	endsAt: Date | null;
 	revokedAt: Date | null;
+	expectedEnd?: Date | null;
+	due?: boolean;
 };
 function period(row: Dated, dates: Intl.DateTimeFormat) {
 	return [
@@ -48,7 +56,14 @@ function period(row: Dated, dates: Intl.DateTimeFormat) {
 					: row.endsAt && row.endsAt <= new Date()
 						? "Ended"
 						: "Inactive",
-		`${dates.format(row.startsAt)} to ${row.endsAt ? dates.format(row.endsAt) : "no end date"}`,
+		`since ${dates.format(row.startsAt)}`,
+		row.revokedAt
+			? `ended ${dates.format(row.endsAt && row.endsAt < row.revokedAt ? row.endsAt : row.revokedAt)}`
+			: row.endsAt
+				? `${row.endsAt <= new Date() ? "ended" : "stops by itself"} ${dates.format(row.endsAt)}`
+				: row.expectedEnd
+					? `expected end ${dates.format(row.expectedEnd)}`
+					: "no end date",
 	].join(" · ");
 }
 function AccessPage() {
@@ -59,6 +74,7 @@ function AccessPage() {
 	const [error, setError] = useState("");
 	const [revision, setRevision] = useState(0);
 	const [termId, setTermId] = useState("");
+	const [seat, setSeat] = useState("");
 	const [confirm, setConfirm] = useState("");
 	const [search, setSearch] = useState("");
 	const [invited, setInvited] = useState("");
@@ -95,7 +111,13 @@ function AccessPage() {
 	const position = (list: typeof positions) => (
 		<label className={label}>
 			Office or committee
-			<select className={input} name="officeId" required defaultValue="">
+			<select
+				className={input}
+				name="officeId"
+				required
+				value={seat}
+				onChange={(e) => setSeat(e.target.value)}
+			>
 				<option disabled value="">
 					Choose a position
 				</option>
@@ -145,6 +167,7 @@ function AccessPage() {
 			await router.invalidate();
 			setRevision((n) => n + 1);
 			setTermId("");
+			setSeat("");
 			setConfirm("");
 			setInvited("");
 			setShared(false);
@@ -168,7 +191,7 @@ function AccessPage() {
 		} as Record<string, string>;
 		for (const key of Object.keys(values)) {
 			if (!values[key]) delete values[key];
-			else if (key === "startsAt" || key === "endsAt")
+			else if (["startsAt", "endsAt", "expectedEnd"].includes(key))
 				values[key] = zonedInstant(values[key], zone);
 		}
 		const parsed = change.safeParse(
@@ -196,23 +219,52 @@ function AccessPage() {
 				className="flex flex-wrap items-center justify-between gap-2 border-t py-3 text-sm"
 			>
 				<div className="min-w-0 break-words">
-					<p className="font-medium">{name}</p>
+					<p className="font-medium">
+						{name}{" "}
+						{item.due && (
+							<span className={badge}>
+								{kind === "term" ? "Past its expected end" : "To review"}
+							</span>
+						)}
+					</p>
 					<p className="text-xs text-muted-foreground">{period(item, dates)}</p>
 				</div>
-				{!item.revokedAt && canRevoke && (
-					<button
-						type="button"
-						className="rounded-md border px-3 py-2 hover:bg-muted"
-						disabled={busy}
-						onClick={() =>
-							confirm === item.id
-								? void perform({ kind: "revoke", id: item.id, subject: kind })
-								: setConfirm(item.id)
-						}
-					>
-						{confirm === item.id ? "Confirm revocation" : "Revoke"}
-					</button>
-				)}
+				<div className="flex min-w-0 flex-wrap items-start justify-end gap-2">
+					{kind === "term" && !item.revokedAt && !item.endsAt && !item.due && (
+						<Extend
+							termId={item.id}
+							zone={zone}
+							busy={busy}
+							perform={(value) => void perform(value)}
+						/>
+					)}
+					{!item.revokedAt &&
+						!(item.endsAt && item.endsAt <= new Date()) &&
+						canRevoke && (
+							<button
+								type="button"
+								className="min-h-9 rounded-md border px-3 py-1.5 hover:bg-muted"
+								disabled={busy}
+								onClick={() =>
+									confirm === item.id
+										? void perform({
+												kind: "revoke",
+												id: item.id,
+												subject: kind,
+											})
+										: setConfirm(item.id)
+								}
+							>
+								{kind === "term"
+									? confirm === item.id
+										? "Confirm: end term now"
+										: "End term"
+									: confirm === item.id
+										? "Confirm revocation"
+										: "Revoke"}
+							</button>
+						)}
+				</div>
 			</li>
 		);
 	}
@@ -233,8 +285,9 @@ function AccessPage() {
 					Offices and access
 				</h1>
 				<p className="mt-1 text-sm text-muted-foreground">
-					Times are in your time zone, {zoneName}. Access starts at the given
-					time and ends just before the end time.{" "}
+					Access lasts until somebody ends it. An expected end is a reminder.
+					Only a right given with its own end stops by itself. Times are in your
+					time zone, {zoneName}.{" "}
 					{data.zone !== zone &&
 						`The association uses ${data.zone.replaceAll("_", " ")}.`}
 				</p>
@@ -246,6 +299,13 @@ function AccessPage() {
 				{error}
 			</output>
 			<div className="grid min-w-0 gap-4" key={revision}>
+				<Decisions
+					data={data}
+					dates={dates}
+					zone={zone}
+					busy={busy}
+					perform={(value) => void perform(value)}
+				/>
 				<form className={panel} data-kind="office" onSubmit={submit}>
 					<h2 className={title}>Create a position</h2>
 					<label className={label}>
@@ -263,11 +323,18 @@ function AccessPage() {
 				</form>
 				{positions.length > 0 && (
 					<>
-						<form className={panel} data-kind="term" onSubmit={submit}>
+						<form
+							className={panel}
+							data-kind="term"
+							id="appoint"
+							onSubmit={submit}
+						>
 							<h2 className={title}>Appoint a person</h2>
 							{position(positions)}
 							{person}
-							<Period end="required" />
+							<StartsAt />
+							<ExpectedEnd />
+							<Replaces data={data} officeId={seat} key={seat} />
 							{save("Add term")}
 						</form>
 						<section className="rounded-xl border bg-card p-4">
@@ -363,7 +430,19 @@ function AccessPage() {
 							))}
 						</fieldset>
 					)}
-					<Period end="required" />
+					<StartsAt />
+					{invited ? (
+						<>
+							<ExpectedEnd />
+							<Replaces data={data} officeId={invited} key={invited} />
+						</>
+					) : (
+						<StopsAt
+							zone={zone}
+							what="This access stops by itself"
+							empty="Leave it empty and the access lasts until somebody ends it."
+						/>
+					)}
 					<p className="text-sm sm:col-span-2">
 						For a manager or an attorney, create a position first and apply a
 						preset to it or grant it rights.
@@ -385,7 +464,7 @@ function AccessPage() {
 									</span>
 									<button
 										type="button"
-										className="rounded-md border px-3 py-2 hover:bg-muted"
+										className="min-h-9 rounded-md border px-3 py-1.5 hover:bg-muted"
 										disabled={busy}
 										onClick={() =>
 											perform({
@@ -529,7 +608,10 @@ function AccessPage() {
 									Choose a term
 								</option>
 								{appointments
-									.filter((t) => !t.revokedAt)
+									.filter(
+										(t) =>
+											!t.revokedAt && !(t.endsAt && t.endsAt <= new Date()),
+									)
 									.map((t) => (
 										<option key={t.id} value={t.id}>
 											{office(t.officeId)} · {account(t.userId)} ·{" "}
@@ -562,10 +644,11 @@ function AccessPage() {
 							</select>
 						</label>
 						{person}
-						<Period end="required" />
+						<StartsAt />
+						<StopsAt zone={zone} required />
 						<p className="text-sm sm:col-span-2">
-							Choose a period inside the term and the grant. Revoking either
-							ends the delegation.
+							Choose a period after the start of the term and the grant. Ending
+							either ends the delegation.
 						</p>
 						{save("Delegate")}
 					</form>

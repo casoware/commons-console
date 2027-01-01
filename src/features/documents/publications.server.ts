@@ -72,7 +72,7 @@ function ensure(ok: unknown, message: string): asserts ok {
 const listed = (actor: JobActor) =>
 	sql<boolean>`${documents.id} in (select ${access.documentId} from ${access} where ${access.userId}=${actor.userId})`;
 const serving = (t: SQLWrapper, at: SQLWrapper) =>
-	sql`${t}.starts_at<=${at} and ${t}.ends_at>${at} and (${t}.revoked_at is null or ${t}.revoked_at>${at})`;
+	sql`${t}.starts_at<=${at} and (${t}.ends_at is null or ${t}.ends_at>${at}) and (${t}.revoked_at is null or ${t}.revoked_at>${at})`;
 // Held an office at that moment, by term or delegation.
 const served = (actor: JobActor, at: SQLWrapper, officeId?: string) =>
 	sql`exists(select 1 from office_term t where ${serving(sql`t`, at)} ${officeId ? sql`and t.office_id=${officeId}::uuid` : sql``}

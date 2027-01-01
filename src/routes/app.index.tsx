@@ -1,10 +1,18 @@
 import { IconChevronRight } from "@tabler/icons-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { dueReviews } from "#/features/access/access.functions";
+import { DueDecisions } from "#/features/access/due";
 import { navigationFor } from "#/features/navigation";
 
-export const Route = createFileRoute("/app/")({ component: Overview });
+export const Route = createFileRoute("/app/")({
+	loader: () => dueReviews(),
+	gcTime: 0,
+	preload: false,
+	component: Overview,
+});
 function Overview() {
 	const { access, administration } = Route.useRouteContext();
+	const due = Route.useLoaderData();
 	const groups = navigationFor(access, administration);
 	const office = access.choices.find((o) => o.id === access.officeId);
 	return (
@@ -17,6 +25,7 @@ function Overview() {
 				</p>
 				<h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
 			</header>
+			<DueDecisions due={due} />
 			{groups.map((group) => (
 				<section key={group.title}>
 					<h2 className="mb-2 text-sm font-semibold">{group.title}</h2>

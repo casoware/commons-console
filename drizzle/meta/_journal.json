@@ -428,6 +428,13 @@
       "when": 1798798116513,
       "tag": "0060_public_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798807141490,
+      "tag": "0061_standing_access",
+      "breakpoints": true
     }
   ]
 }

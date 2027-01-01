@@ -1,6 +1,6 @@
 # Vendors and payables
 
-Start with **Offices and access**. Assign actions to a person or to an office with a current term. Review dated delegates separately.
+Start with **Offices and access**. Assign actions to a person or to an office with a current term. Review delegates separately.
 
 | Task | Required grants |
 | --- | --- |

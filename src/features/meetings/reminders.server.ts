@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
 	enrolled,
+	inForce,
 	publicSiteEnabled,
 } from "#/features/access/access-sql.server";
 import { type Database, today } from "#/features/properties/access.server";
@@ -12,15 +13,15 @@ export async function reminders(db: Database) {
 	return db.transaction(async (tx) => {
 		const due = await tx.execute<{ recipient_id: string }>(sql`
  with current_grants as (
- select * from access_grant where revoked_at is null and starts_at<=now() and (ends_at is null or ends_at>now())
+ select * from access_grant held where ${inForce("held")}
  ), viewers as (
  select g.*,coalesce(g.user_id,t.user_id) as viewer from current_grants g
- left join office_term t on t.office_id=g.office_id and t.revoked_at is null and t.starts_at<=now() and t.ends_at>now()
+ left join office_term t on t.office_id=g.office_id and ${inForce("t")}
  where g.action='meetings.view' and g.mailbox_id is null
  union all
  select g.*,d.user_id as viewer from current_grants g join delegation d on d.grant_id=g.id
- join office_term t on t.id=d.term_id and t.office_id=g.office_id and t.revoked_at is null and t.starts_at<=now() and t.ends_at>now()
- where g.action='meetings.view' and d.revoked_at is null and d.starts_at<=now() and d.ends_at>now()
+ join office_term t on t.id=d.term_id and t.office_id=g.office_id and ${inForce("t")}
+ where g.action='meetings.view' and ${inForce("d")}
  )
  insert into meeting_reminder(meeting_id,revision,recipient_id)
  select distinct m.id,m.revision,g.viewer from meeting m cross join viewers g

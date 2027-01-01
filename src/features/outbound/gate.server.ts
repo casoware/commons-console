@@ -1,4 +1,5 @@
 import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { inForce } from "../access/access-sql.server";
 import type { Database } from "../properties/access.server";
 import type { HeldKind } from "./model";
 import { heldMail } from "./schema";
@@ -9,14 +10,14 @@ type Reader = Pick<Database, "select">;
 // and without a sign-in code they could not either.
 const administrator = sql`exists(select 1 from "user" u where lower(u.email)=lower(recipient.address) and (
  exists(select 1 from access_grant g where g.user_id=u.id and g.action='access.manage'
- and g.revoked_at is null and g.starts_at<=statement_timestamp() and (g.ends_at is null or g.ends_at>statement_timestamp()))
+ and ${inForce("g")})
  or exists(select 1 from association a where a.administrator_id=u.id and a.accepted_at is null)))`;
 // Mail to an address that several people read reaches more than the officer, so
 // holding an office does not let it through.
 const listed = sql`exists(select 1 from mail_restriction r where lower(recipient.address)=any(r.addresses)
  or split_part(lower(recipient.address),'@',2)=any(r.domains)
  or (r.office_holders and exists(select 1 from office_term t join "user" u on u.id=t.user_id
- where lower(u.email)=lower(recipient.address) and t.revoked_at is null and t.starts_at<=statement_timestamp() and t.ends_at>statement_timestamp())
+ where lower(u.email)=lower(recipient.address) and ${inForce("t")})
  and not exists(select 1 from shared_address s where s.address=lower(recipient.address))))`;
 // One plain address. Anything a mail library could read as a list, a name or
 // another spelling is not allowed.

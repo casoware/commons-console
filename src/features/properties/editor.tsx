@@ -26,6 +26,7 @@ const headings: Record<Action, string> = {
 	editContact: "Edit contact details",
 	addRelationship: "Record relationship or vacancy",
 	endRelationship: "End relationship",
+	expectEnd: "Expected end",
 	addRecord: "Add correspondence or evidence",
 };
 const labels = {
@@ -36,7 +37,8 @@ const labels = {
 	representative: "Representative",
 };
 
-export const relationshipRole = (row: Relationship) => labels[row.role];
+export const relationshipRole = (row: Pick<Relationship, "role">) =>
+	labels[row.role];
 export const activeOn = (row: Relationship, day: string) =>
 	!!row.startsOn && row.startsOn <= day && (!row.endsOn || row.endsOn > day);
 export function relationshipLabel(row: Relationship, data: Register) {
@@ -102,7 +104,10 @@ export function Editor({
 			values.propertyId = lot.id;
 		if ((action === "editProperty" || action === "correctLot") && lot)
 			values.revision = lot.revision;
-		if (action === "endRelationship" && relationship)
+		if (
+			(action === "endRelationship" || action === "expectEnd") &&
+			relationship
+		)
 			values.relationshipId = relationship.id;
 		if (action === "addRelationship") {
 			values.personId ??= "";
@@ -360,12 +365,13 @@ export function Editor({
 							</label>
 						</>
 					)}
-					{action === "endRelationship" && relationship && (
-						<p>
-							{relationshipLabel(relationship, data)}
-							{relationship.startsOn && ` · Since ${relationship.startsOn}`}
-						</p>
-					)}
+					{(action === "endRelationship" || action === "expectEnd") &&
+						relationship && (
+							<p>
+								{relationshipLabel(relationship, data)}
+								{relationship.startsOn && ` · Since ${relationship.startsOn}`}
+							</p>
+						)}
 					{(action === "addRelationship" || action === "endRelationship") && (
 						<label>
 							End date (first day no longer active)
@@ -373,13 +379,41 @@ export function Editor({
 								type="date"
 								className={field}
 								name="endsOn"
+								max={
+									relationship && relationship.role !== "vacancy"
+										? data.today
+										: undefined
+								}
 								required={action === "endRelationship"}
 							/>
+							{(relationship?.role ?? role) !== "vacancy" && (
+								<span className="block text-sm font-normal text-muted-foreground">
+									{action === "endRelationship"
+										? "Saving ends the person’s access to this home."
+										: "A day that has come ends the person’s access to this home. A later day is the expected end: you are reminded then, and access stays until somebody ends the relationship."}
+								</span>
+							)}
 							{(relationship?.role ?? role) === "owner" && (
-								<span className="text-sm text-muted-foreground">
+								<span className="block text-sm font-normal text-muted-foreground">
 									For a home bought and sold on one day, enter the start date.
 								</span>
 							)}
+						</label>
+					)}
+					{action === "expectEnd" && (
+						<label>
+							Expected end · optional
+							<input
+								type="date"
+								className={field}
+								name="expectedEnd"
+								min={data.today}
+								defaultValue={relationship?.expectedEnd ?? ""}
+							/>
+							<span className="block text-sm font-normal text-muted-foreground">
+								A reminder, not a cut-off. Access stays until somebody ends the
+								relationship.
+							</span>
 						</label>
 					)}
 					{action === "addRecord" && (

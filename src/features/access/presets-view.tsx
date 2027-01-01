@@ -12,7 +12,7 @@ import {
 } from "./permissions";
 import { byArea, rightName } from "./rights";
 import { RightsField } from "./rights-field";
-import { Period, readPeriod } from "./times";
+import { readPeriod, StartsAt, StopsAt } from "./times";
 
 type Preset = Register["presets"][number];
 type Office = Register["positions"][number];
@@ -178,7 +178,12 @@ export function ApplyPreset({
 						))}
 					</select>
 				</label>
-				<Period end="optional" />
+				<StartsAt />
+				<StopsAt
+					zone={zone}
+					what="These rights stop by themselves"
+					empty="Leave it empty and the rights last until somebody ends them."
+				/>
 				{mail && (
 					<fieldset className={`${label} sm:col-span-2`}>
 						<legend>Mailboxes the office may use</legend>

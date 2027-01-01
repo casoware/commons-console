@@ -951,6 +951,10 @@ function Parties({ matter: m }: { matter: Matter }) {
 							<label>
 								Last day
 								<input type="date" name="endsOn" className={input} />
+								<span className={small}>
+									Optional. Their access to this matter stops by itself on this
+									day. Without one it lasts until somebody removes them.
+								</span>
 							</label>
 						</div>
 						<p>

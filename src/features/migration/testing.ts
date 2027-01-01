@@ -20,8 +20,8 @@ import { type Edit, edit, type Layout } from "./input";
 import { loadMigration, updateMigration } from "./preview.server";
 
 // An upgrade test writes its earlier records with the code of today, which
-// reads and writes every column of a table, here of an account. Adds those that
-// a later migration brings, and returns what removes them before it runs.
+// reads and writes every column of a table. Adds those that a later migration
+// brings, here to an account, and returns what removes them before it runs.
 export const borrowAccountColumns = (pool: pg.Pool) =>
 	borrowColumns(pool, schema.user);
 export async function borrowColumns(pool: pg.Pool, table: PgTable) {
@@ -110,7 +110,15 @@ async function prepare(
 		journal.entries = journal.entries.slice(0, target);
 		await writeFile(path, JSON.stringify(journal));
 		await migrate(db, { migrationsFolder: folder });
-		giveBack = await borrowAccountColumns(pool);
+		const borrowed = [
+			await borrowAccountColumns(pool),
+			await borrowColumns(pool, schema.accessGrants),
+			await borrowColumns(pool, schema.officeTerms),
+			await borrowColumns(pool, schema.propertyRelationships),
+		];
+		giveBack = async () => {
+			for (const back of borrowed) await back();
+		};
 	} else if (!template) await upgrade();
 	const files = sourceStore(root);
 	const books = createPrivateFiles(["invoices"], root);

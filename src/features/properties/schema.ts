@@ -79,7 +79,12 @@ export const propertyRelationships = pgTable(
 		// Blank only for a past relationship whose beginning nobody recorded. It is
 		// never current: every check compares this date with a day.
 		startsOn: date("starts_on"),
+		// The day a person recorded as the end. Access and the roster follow it.
 		endsOn: date("ends_on"),
+		// A planned end, such as the last day of a lease. It ends nothing: somebody
+		// is asked to record what happened. `remindedAt` is when they last were.
+		expectedEnd: date("expected_end"),
+		remindedAt: timestamp("reminded_at", { withTimezone: true }),
 		...provenance(),
 	},
 	(t) => [
@@ -92,6 +97,7 @@ export const propertyRelationships = pgTable(
 			"relationship_dates",
 			sql`${t.endsOn} is null or ${t.endsOn} > ${t.startsOn} or (${t.role}='owner' and ${t.endsOn} = ${t.startsOn})`,
 		),
+		check("relationship_expected", sql`${t.expectedEnd} > ${t.startsOn}`),
 		check(
 			"relationship_start",
 			sql`${t.startsOn} is not null or ${t.endsOn} is not null`,

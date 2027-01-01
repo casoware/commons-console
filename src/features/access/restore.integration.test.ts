@@ -154,9 +154,10 @@ describe("administrator restore and invitations", () => {
 			actions: ["accounting.view", "accounting.export"],
 			endsAt,
 		};
-		const { endsAt: _end, ...undated } = accountant;
+		const { endsAt: _end, ...lasting } = accountant;
+		expect(change.safeParse(lasting).success).toBe(true);
 		for (const wrong of [
-			undated,
+			{ ...lasting, expectedEnd: endsAt },
 			{ ...accountant, actions: [] },
 			{ ...accountant, actions: ["accounting.post"] },
 			{ ...accountant, officeId: randomUUID() },
@@ -213,11 +214,12 @@ describe("administrator restore and invitations", () => {
 			name: "Sample Manager",
 			email: "manager@example.test",
 			officeId: office.id,
-			endsAt,
+			expectedEnd: endsAt,
 		});
 		expect(await register.apply(chief, manager)).toBe(true);
 		const [term] = await db.select().from(s.officeTerms);
-		expect(term.endsAt?.toISOString()).toBe(endsAt);
+		expect(term.endsAt).toBeNull();
+		expect(term.expectedEnd?.toISOString()).toBe(endsAt);
 		// The position is taken. Nothing of the second invitation remains.
 		await expect(
 			register.apply(

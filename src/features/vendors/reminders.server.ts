@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { defineJob } from "#/integrations/jobs/types";
 import { createNotification } from "#/integrations/notifications/notifications.server";
+import { inForce } from "../access/access-sql.server";
 import { type Database, today } from "../properties/access.server";
 
 export async function remindVendors(database: Database) {
@@ -19,15 +20,14 @@ export async function remindVendors(database: Database) {
  where r.remind<=${today} and r.expires>${today}
  and not exists(select 1 from vendor_record next where next.replaces=r.id and next.effective<=${today})
  ), allowed as (
- select office_id,action from access_grant
- where role='officer' and property_id is null and mailbox_id is null
- and starts_at<=statement_timestamp() and (ends_at is null or ends_at>statement_timestamp()) and revoked_at is null
+ select g.office_id,g.action from access_grant g
+ where g.role='officer' and g.property_id is null and g.mailbox_id is null and ${inForce("g")}
  )
  insert into vendor_reminder(contract_id,record_id,kind,recipient_id)
  select distinct d.contract_id,d.record_id,d.kind,t.user_id from due d
  join vendor v on v.id=d.vendor_id and v.active
  join office o on o.id=v.responsible_office_id and o.kind='officer'
- join office_term t on t.office_id=o.id and t.revoked_at is null and t.starts_at<=statement_timestamp() and t.ends_at>statement_timestamp()
+ join office_term t on t.office_id=o.id and ${inForce("t")}
  join "user" u on u.id=t.user_id and u.email_verified and u.two_factor_enabled
  join allowed g on g.office_id=o.id and g.action='vendors.view'
  where d.record_id is null or exists(select 1 from allowed p where p.office_id=o.id and p.action='vendors.private')

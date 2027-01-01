@@ -12,7 +12,7 @@ import {
 } from "./permissions";
 import { PropertyPicker } from "./picker";
 import { RightsField } from "./rights-field";
-import { Period, readPeriod } from "./times";
+import { ExpectedEnd, readPeriod, StartsAt, StopsAt } from "./times";
 
 const label = "min-w-0 text-sm font-medium";
 export const roleNames: Record<string, string> & Record<Role, string> = {
@@ -175,9 +175,18 @@ export function GrantForm({
 					required={ofHome}
 				/>
 			)}
-			<Period
-				end={administers ? "none" : role === "board" ? "required" : "optional"}
-			/>
+			<StartsAt />
+			{role === "board" && <ExpectedEnd />}
+			{!administers && (
+				<StopsAt
+					zone={zone}
+					what={
+						chosen.length > 1
+							? "These rights stop by themselves"
+							: "This right stops by itself"
+					}
+				/>
+			)}
 			{administers && (
 				<p className="text-sm sm:col-span-2">
 					This grants full administration. A successor can revoke your

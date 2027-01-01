@@ -8,6 +8,7 @@ import { type Actor, requireActor } from "./access.server";
 import { changeAccount, listAccounts } from "./accounts.server";
 import { applyPreset, changePreset, previewPreset } from "./presets.server";
 import { createRegister } from "./register.server";
+import { dueDecisions } from "./review.server";
 import { SharedAddress } from "./shared.server";
 
 const service = createRegister(db);
@@ -30,6 +31,7 @@ export const accounts = <T>(
 		actor: Actor,
 	) => Promise<T>,
 ) => run((actor) => fn(accountService, db, actor));
+export const reviews = () => run((actor) => dueDecisions(db, actor));
 const presetService = { applyPreset, changePreset, previewPreset };
 export const presets = <T>(
 	fn: (

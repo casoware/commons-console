@@ -118,9 +118,15 @@ export function allowed(role: Role, action: Action) {
 }
 const id = z.string().trim().min(1).max(128);
 const date = z.iso.datetime();
-const interval = { startsAt: date.optional(), endsAt: date };
 const officeId = z.uuid(),
 	userId = id;
+// The expected end of a term asks for a decision and ends nothing. `replaces`
+// names the term that ends when this one starts.
+const appointment = {
+	startsAt: date.optional(),
+	expectedEnd: date,
+	replaces: z.uuid().optional(),
+};
 export const accountantActions = actions.filter((a) =>
 	allowed("accountant", a),
 );
@@ -133,13 +139,19 @@ export const change = z.discriminatedUnion("kind", [
 		title: z.string().trim().min(1).max(80),
 		type: z.enum(["officer", "committee"]),
 	}),
-	z.strictObject({ kind: z.literal("term"), officeId, userId, ...interval }),
+	z.strictObject({ kind: z.literal("term"), officeId, userId, ...appointment }),
+	z.strictObject({
+		kind: z.literal("extend"),
+		termId: z.uuid(),
+		expectedEnd: date,
+	}),
 	z.strictObject({
 		kind: z.literal("delegate"),
 		termId: z.uuid(),
 		grantId: z.uuid(),
 		userId,
-		...interval,
+		startsAt: date.optional(),
+		endsAt: date,
 	}),
 	z.strictObject({
 		kind: z.literal("grant"),
@@ -151,10 +163,21 @@ export const change = z.discriminatedUnion("kind", [
 		propertyId: z.uuid().optional(),
 		mailboxId: z.uuid().optional(),
 		startsAt: date.optional(),
+		// Chosen on purpose: the right stops by itself then.
+		endsAt: date.optional(),
+		// Of a board term, held personally.
+		expectedEnd: date.optional(),
+	}),
+	// Rights whose expected end asks for a decision. Without an end, "end" is now.
+	z.strictObject({
+		kind: z.literal("review"),
+		ids: z.array(z.uuid()).min(1).max(500),
+		decision: z.enum(["keep", "end"]),
+		expectedEnd: date.optional(),
 		endsAt: date.optional(),
 	}),
 	// A person without a home: an accountant, or the holder of a position such
-	// as a manager or an attorney. Always dated.
+	// as a manager or an attorney.
 	z
 		.strictObject({
 			kind: z.literal("invite"),
@@ -163,9 +186,15 @@ export const change = z.discriminatedUnion("kind", [
 			officeId: officeId.optional(),
 			actions: z.array(z.enum(accountantActions)).max(20).default([]),
 			shared: confirmedShared,
-			...interval,
+			...appointment,
+			expectedEnd: date.optional(),
+			endsAt: date.optional(),
 		})
-		.refine((x) => !!x.officeId !== x.actions.length > 0),
+		.refine((x) => !!x.officeId !== x.actions.length > 0)
+		// A position comes with a term, a right of a person with an end or none.
+		.refine((x) =>
+			x.officeId ? !!x.expectedEnd && !x.endsAt : !x.expectedEnd && !x.replaces,
+		),
 	z.strictObject({
 		kind: z.literal("remind"),
 		userId,
@@ -203,8 +232,10 @@ export function actionError(
 		return "Grant mailbox actions on their own, for one mailbox.";
 	if (action === "access.manage" && input.endsAt)
 		return "Transfer administrator access explicitly.";
-	if (role === "board" && !input.endsAt)
-		return "Set the end of the board term.";
+	if (role === "board" && !input.expectedEnd && !input.endsAt)
+		return "Set the expected end of the board term.";
+	if (role !== "board" && input.expectedEnd)
+		return "Only a board term has an expected end. A right lasts until somebody ends it.";
 	return null;
 }
 

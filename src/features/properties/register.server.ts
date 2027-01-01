@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 import { documentVersions } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access.server";
+import { linkDue } from "#/features/access/review.server";
 import {
 	attachable,
 	visibleVersion,
@@ -189,6 +190,8 @@ export function createRegister(db: Database) {
 				residence: links.residence,
 				startsOn: links.startsOn,
 				endsOn: links.endsOn,
+				expectedEnd: links.expectedEnd,
+				due: linkDue,
 			})
 			.from(links)
 			.where(view(actor, links.propertyId))
@@ -287,7 +290,7 @@ export function createRegister(db: Database) {
 					subject: string,
 					id: string,
 					action: string,
-					details: Record<string, string> = {},
+					details: Record<string, string | null> = {},
 				): Promise<{ ok: true; id: string; message?: string }> {
 					await appendAuditEvent(tx, {
 						action,
@@ -398,9 +401,45 @@ export function createRegister(db: Database) {
 							view(actor, links.propertyId),
 						),
 					);
+				const [{ date }] = (
+					await tx.execute<{ date: string }>(sql`select ${today}::text as date`)
+				).rows;
+				if (input.action === "expectEnd") {
+					const row = existing.find((row) => row.id === input.relationshipId);
+					ensure(row && row.role !== "vacancy");
+					ensure(!row.endsOn, "This relationship has ended.");
+					ensure(
+						!input.expectedEnd ||
+							(input.expectedEnd > date &&
+								input.expectedEnd > (row.startsOn ?? "")),
+						"Choose a day after today. If the relationship ended already, end it instead.",
+					);
+					const [updated] = await tx
+						.update(links)
+						.set({ expectedEnd: input.expectedEnd, remindedAt: null })
+						.where(
+							and(
+								eq(links.propertyId, input.propertyId),
+								eq(links.id, row.id),
+								edit(actor, links.propertyId),
+								isNull(links.endsOn),
+							),
+						)
+						.returning({ id: links.id });
+					ensure(updated);
+					return audit("relationship", row.id, "relationship.expect", {
+						previous: row.expectedEnd,
+						current: input.expectedEnd,
+					});
+				}
 				if (input.action === "endRelationship") {
 					const row = existing.find((row) => row.id === input.relationshipId);
 					ensure(row);
+					// An end is a fact that somebody records. A plan takes no access away.
+					ensure(
+						row.role === "vacancy" || input.endsOn <= date,
+						"Choose today or an earlier day. For a later day, set the expected end. Nothing ends by itself then.",
+					);
 					ensure(
 						!row.endsOn && inOrder({ ...row, endsOn: input.endsOn }),
 						row.role === "owner"
@@ -460,7 +499,14 @@ export function createRegister(db: Database) {
 					await tx.insert(records).values({ id, createdBy, ...values });
 					return audit("property-record", id, "property.record");
 				}
-				const { action, documentVersionId, ...values } = input;
+				const { action, documentVersionId, endsOn, ...rest } = input;
+				// A lease that runs until a later day is still to be ended by a person.
+				const planned = endsOn && endsOn > date && input.role !== "vacancy";
+				const values = {
+					...rest,
+					endsOn: planned ? null : endsOn,
+					expectedEnd: planned ? endsOn : null,
+				};
 				let individual = false;
 				if (input.personId) {
 					const [person] = await tx
@@ -471,7 +517,15 @@ export function createRegister(db: Database) {
 					individual = person.kind === "individual";
 				}
 				const row = { id, createdBy, ...values };
-				validateLink({ ...row, createdAt: new Date() }, existing, individual);
+				ensure(
+					!planned || endsOn > input.startsOn,
+					"End date must follow start date.",
+				);
+				validateLink(
+					{ ...row, remindedAt: null, createdAt: new Date() },
+					existing,
+					individual,
+				);
 				await tx.insert(links).values(row);
 				if (documentVersionId) {
 					await tx.insert(records).values({

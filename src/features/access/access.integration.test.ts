@@ -69,7 +69,7 @@ it("checks active grants for live sessions and queued work across succession", a
 		if (!officeId) throw new Error();
 		const period = {
 			startsAt: new Date(Date.now() - 60000).toISOString(),
-			endsAt: new Date(Date.now() + 3600000).toISOString(),
+			expectedEnd: new Date(Date.now() + 3600000).toISOString(),
 		};
 		expect(
 			await register.apply(manager, {
@@ -79,14 +79,14 @@ it("checks active grants for live sessions and queued work across succession", a
 				...period,
 			}),
 		).toBe(true);
-		expect(
-			await register.apply(manager, {
+		await expect(
+			register.apply(manager, {
 				kind: "term",
 				userId: deputy.userId,
 				officeId,
 				...period,
 			}),
-		).toBe(false);
+		).rejects.toThrow("Member holds this position.");
 		const propertyId = randomUUID(),
 			mailboxId = randomUUID();
 		await db.insert(schema.properties).values({
@@ -196,7 +196,7 @@ it("checks active grants for live sessions and queued work across succession", a
 				kind: "term",
 				officeId,
 				userId: accountant.userId,
-				endsAt: period.endsAt,
+				expectedEnd: period.expectedEnd,
 			}),
 		).toBe(true);
 		expect(await register.selectOffice(owner, officeId)).toBe(false);

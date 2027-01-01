@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	type AnyPgColumn,
 	boolean,
 	check,
 	date,
@@ -410,10 +411,23 @@ function intervalColumns() {
 		revokedAt: timestamp("revoked_at", { withTimezone: true }),
 	};
 }
+// A date that somebody expects an end on. It is information: passing it takes
+// nothing away. It asks for a decision, and `remindedAt` says when people were
+// last asked. Only `endsAt` and `revokedAt`, which a person sets, end access.
+const expectation = () => ({
+	expectedEnd: timestamp("expected_end", { withTimezone: true }),
+	remindedAt: timestamp("reminded_at", { withTimezone: true }),
+});
+
 export const officeTerms = pgTable(
 	"office_term",
 	{
 		...intervalColumns(),
+		...expectation(),
+		// The term that this one takes over from. It ends when this one starts.
+		replacesId: uuid("replaces_id").references(
+			(): AnyPgColumn => officeTerms.id,
+		),
 		officeId: uuid("office_id")
 			.notNull()
 			.references(() => offices.id),
@@ -424,8 +438,9 @@ export const officeTerms = pgTable(
 	(t) => [
 		check(
 			"office_term_interval",
-			sql`${t.endsAt} is not null and ${t.endsAt}>${t.startsAt}`,
+			sql`${t.endsAt} is null or ${t.endsAt}>${t.startsAt}`,
 		),
+		check("office_term_expected", sql`${t.expectedEnd}>${t.startsAt}`),
 		index("term_office_idx").on(t.officeId, t.startsAt),
 		index("term_user_idx").on(t.userId, t.officeId),
 	],
@@ -435,6 +450,7 @@ export const accessGrants = pgTable(
 	"access_grant",
 	{
 		...intervalColumns(),
+		...expectation(),
 		userId: text("user_id").references(() => user.id),
 		officeId: uuid("office_id").references(() => offices.id),
 		role: text("role").notNull(),
@@ -455,6 +471,7 @@ export const accessGrants = pgTable(
  when ${t.role} in ('administrator','board','resident','owner','accountant') then ${t.userId} is not null and ${t.officeId} is null
  else false end`,
 		),
+		check("access_expected", sql`${t.expectedEnd}>${t.startsAt}`),
 		check("access_scope", sql`num_nonnulls(${t.propertyId},${t.mailboxId})<=1`),
 		check(
 			"access_readonly",

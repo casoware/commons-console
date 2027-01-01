@@ -2,7 +2,7 @@
 
 In **Offices and access**, open **Shared addresses**. Create one mailbox per audience. All aliases have the same readers and the same senders. Configure these identities with the provider first. Each primary address and alias can belong to only one mailbox.
 
-Grant each person or dated office only the actions they need. Select the same mailbox on each grant.
+Grant each person or office only the actions they need. Select the same mailbox on each grant.
 
 | Action | Scope |
 | --- | --- |

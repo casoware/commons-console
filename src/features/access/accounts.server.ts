@@ -68,9 +68,9 @@ export const accountChange = z.discriminatedUnion("action", [
 ]);
 export type AccountChange = z.input<typeof accountChange>;
 
-const date = (at: Date | null, timezone: string) =>
+const date = (at: Date | null, timezone: string, word = "until") =>
 	at
-		? ` until ${at.toLocaleDateString("en-US", { timeZone: timezone, dateStyle: "medium" })}`
+		? ` ${word} ${at.toLocaleDateString("en-US", { timeZone: timezone, dateStyle: "medium" })}`
 		: "";
 
 /** Everything an account holds now or from a later date, in plain words. */
@@ -93,6 +93,7 @@ async function holdings(
 			userId: terms.userId,
 			title: offices.title,
 			endsAt: terms.endsAt,
+			expectedEnd: terms.expectedEnd,
 			timezone,
 		})
 		.from(terms)
@@ -160,7 +161,10 @@ async function holdings(
 		found.set(id, (found.get(id) ?? new Set()).add(text));
 	};
 	for (const row of seats)
-		add(row.userId, `${row.title}${date(row.endsAt, row.timezone)}`);
+		add(
+			row.userId,
+			`${row.title}${date(row.endsAt, row.timezone) || date(row.expectedEnd, row.timezone, "expected until")}`,
+		);
 	for (const row of deputies)
 		add(
 			row.userId,

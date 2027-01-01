@@ -53,12 +53,12 @@ A new installation sends mail only to its administrators. Before you invite anyb
 
 As administrator you can manage settings and access. Every other action has to be granted, to you too. Open **Offices and access**.
 
-1. Use **Create a position**, for example *Treasurer*. Then **Appoint a person** with a start and an end.
+1. Use **Create a position**, for example *Treasurer*. Then **Appoint a person** with an expected end, such as the day of the next election.
 2. Press **Apply a preset** at the office, choose one and review what it would add. The presets are examples: compare them with your governing documents, and change them under **Office presets**. [Offices and rights](guide/offices.md) lists them.
 3. For a single right, or a right for a person, use **Grant rights**. Times are in the time zone of your device.
 4. A person with a current office picks it under **Acting as** at the top of the screen. Personal grants and office grants are separate views.
 
-When the term ends, the access ends. To cover an absence, use **Delegate one right temporarily**.
+The expected end is a reminder. Access lasts until somebody ends the term, and the overview [says when a decision is due](guide/offices.md#decisions-due). To cover an absence, use **Delegate one right temporarily**.
 
 The menu shows only the areas you have a grant for. If you grant rights one by one, these are the usual first ones. The search in **Grant rights** finds them by these names:
 
@@ -77,7 +77,7 @@ Use **Invite a person without a home** for an accountant, a manager or an attorn
 
 1. Enter the name and email address.
 2. Choose **Accountant** and what the person may see, or a position. Create the position and grant it actions first, for example *Manager*.
-3. Set the end. The access stops then.
+3. For a position, set the expected end, which is a reminder. For an accountant, leave **Stops by itself** empty, or enter the day the access should stop without anybody being asked.
 4. Press **Send invitation**. The person signs in with a link or code sent to that address and sets up an authenticator before anything opens.
 
 Until the first sign-in, the person is listed under **Not signed in yet**, where you can send the invitation again.
@@ -111,7 +111,7 @@ Approval gives the person the standard rights for that home:
 | Owner or representative | Balance and invoices in **My homes**, member documents, members-only meetings, forms, online voting and proxies |
 | Tenant or occupant | The home in **My homes**, member documents and resident forms |
 
-Voting also needs a place in the register of the vote. Being a billing contact or having a matching name gives no access. The rights end with the relationship.
+Voting also needs a place in the register of the vote. Being a billing contact or having a matching name gives no access. The rights last until somebody records the end of the relationship or confirms a sale.
 
 !!! note "Approvals from an earlier version"
 

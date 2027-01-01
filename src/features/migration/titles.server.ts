@@ -159,8 +159,16 @@ export async function titles(c: Context): Promise<Batch> {
 				return false;
 			}
 		};
-		const attempt = (next: Omit<Link, "createdAt">, individual: boolean) => {
-			const link = { ...next, createdAt: new Date() };
+		const attempt = (
+			next: Omit<Link, "createdAt" | "expectedEnd" | "remindedAt">,
+			individual: boolean,
+		) => {
+			const link = {
+				...next,
+				expectedEnd: null,
+				remindedAt: null,
+				createdAt: new Date(),
+			};
 			if (!valid(link, after, individual)) return;
 			after.push(link);
 			newLinks.push(link);

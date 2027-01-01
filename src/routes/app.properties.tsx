@@ -240,20 +240,41 @@ function RegisterPage({
 									: `${row.startsOn ? displayDate(row.startsOn) : "Start date not recorded"} · ${
 											row.endsOn
 												? `${row.endsOn <= asOf ? "Ended" : "Ends"} ${displayDate(row.endsOn)}`
-												: "Open-ended"
+												: row.expectedEnd
+													? `${row.due ? "Past its expected end," : "Expected to end"} ${displayDate(row.expectedEnd)}`
+													: "Open-ended"
 										}`}
 							</p>
+							{row.due && (
+								<p className="mt-1 font-medium">
+									Access continues. End the relationship or set a new expected
+									end.
+								</p>
+							)}
 						</div>
 						{!row.endsOn && lot?.canEdit && (
-							<button
-								type="button"
-								className={button}
-								onClick={() =>
-									setEditor({ action: "endRelationship", relationship: row })
-								}
-							>
-								End relationship
-							</button>
+							<div className="flex flex-wrap gap-2">
+								{row.role !== "vacancy" && (
+									<button
+										type="button"
+										className={button}
+										onClick={() =>
+											setEditor({ action: "expectEnd", relationship: row })
+										}
+									>
+										Expected end
+									</button>
+								)}
+								<button
+									type="button"
+									className={button}
+									onClick={() =>
+										setEditor({ action: "endRelationship", relationship: row })
+									}
+								>
+									End relationship
+								</button>
+							</div>
 						)}
 					</li>
 				);

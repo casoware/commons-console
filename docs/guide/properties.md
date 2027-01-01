@@ -19,7 +19,9 @@ The register of homes and of the people and organizations connected to them, wit
 1. Open **Properties**. Press **New property** and enter the lot ID and street address.
 2. Press **New person or entity** for an individual, trust or company. Nobody needs a login to be on the roster.
 3. Open a property and press **Record relationship or vacancy**: owner, tenant, occupant, representative or vacant, with a start date.
-4. When something ends, press **End relationship**. The history stays.
+4. When something has ended, press **End relationship** and enter the day, today or earlier. The person’s access to the home ends, and the history stays.
+
+A lease with a last day still to come has an **expected end**. Enter it as the end date when you record the relationship, or press **Expected end** later. It ends nothing. When the day passes, the property and the overview say so, and the people who manage properties are reminded until somebody ends the relationship or sets a new day.
 
 A builder or relocation company can own a home for a single day. Enter the same date as the start and the end. The home lists it as **Held for one day**, in its place between the owners before and after. It gives no access, bill or vote. Only an owner can be recorded this way.
 

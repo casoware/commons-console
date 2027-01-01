@@ -4,12 +4,12 @@ Volunteers change. This is how the next one gets the work and the records.
 
 ## Change officers
 
-![Offices and access: the Treasurer’s term with the 25 rights the office holds, grouped by area, and when they end](../images/offices-and-access.png)
+![Offices and access: the Treasurer’s term with the 25 rights the office holds, grouped by area](../images/offices-and-access.png)
 
 Needs `access · manage`.
 
-1. In **[Offices and access](offices.md)**, let the old term end or press **Revoke**.
-2. **Appoint a person** to the same position. Grants belong to the position, so the successor gets them.
+1. In **[Offices and access](offices.md)**, **Appoint a person** to the same position and tick **End the term of …**. The former officer keeps access until the new term starts and loses it then. Grants belong to the position, so the successor gets them.
+2. If nobody follows yet, decide whether the former officer stays for now or press **End term**. A term does not run out by itself. [Decisions due](offices.md#decisions-due) lists the ones past their expected end.
 3. Revoke any personal grants the former officer still holds.
 4. In **Inbox**, open **Mailbox settings and handoff** and transfer open conversations.
 5. Have the new officer save the settings that run under an officer's authority, such as the bank feed and online payments. Mail sync continues by itself.

@@ -18,7 +18,7 @@ Documents belong to an office, not to the person who uploaded them. Pick the off
 
 An office works with the documents it keeps and the shared ones. Board members and administrators with a personal grant work with the shared ones.
 
-When a term ends, the former holder can no longer open drafts or add versions. The successor continues where they stopped.
+When somebody ends a term, the former holder can no longer open drafts or add versions. The successor continues where they stopped.
 
 ## Publish a document
 

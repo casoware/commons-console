@@ -6,7 +6,7 @@ export type Register = NonNullable<Awaited<ReturnType<typeof readAccess>>>;
 export type Grant = Register["permissions"][number];
 
 export const until = (end: Date | null, dates: Intl.DateTimeFormat) =>
-	end ? `until ${dates.format(end)}` : "no end date";
+	end ? `stops by itself ${dates.format(end)}` : "no end date";
 export const live = (grant: Grant, now = new Date()) =>
 	!grant.revokedAt && (!grant.endsAt || grant.endsAt > now);
 // Where a right counts, if not for the whole association.
@@ -73,7 +73,7 @@ export function Holdings({
 				{usual
 					? usual.text
 					: ends.length
-						? `first one ends ${dates.format(ends[0])}`
+						? `first one stops by itself ${dates.format(ends[0])}`
 						: "no end date"}
 			</summary>
 			<div className="mt-2 grid gap-x-6 gap-y-3 sm:grid-cols-2">

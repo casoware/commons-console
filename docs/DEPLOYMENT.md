@@ -54,6 +54,14 @@ At startup the app acquires a PostgreSQL session advisory lock, applies committe
 
 Before upgrading, take a complete backup. Stop the app, deploy the new source revision and repeat the build and health checks. Keep both named volumes. Never use `down --volumes` on a system with records to keep.
 
+All pending schema migrations run in one transaction. If one refuses, none of them is applied, the app does not start and the log says why. The earlier version still runs on the unchanged database.
+
+### What to know about single upgrades
+
+| Migration | What changes |
+|---|---|
+| `0061_standing_access` | End dates still to come on office terms, grants and relationships to homes become expected ends, and nobody loses access on them. Ends that have passed, revocations and delegations stay. Rights that had an end date are listed in **Offices and access** for [review](guide/offices.md#after-an-upgrade-from-an-earlier-version). |
+
 ## Back up
 
 Use an encrypted location outside the checkout, accessible only to the recovery custodians. Set `BACKUP` to a new directory path there. Include the exact application revision, Compose configuration, secret file, proxy configuration, recovery keys, provider recovery information and custodian instructions with the database and private files. Protect the keys needed to open the backup separately. Keep an encrypted off-host copy.

@@ -4,10 +4,9 @@ import {
 	asc,
 	eq,
 	getTableColumns,
-	gt,
+	inArray,
 	isNotNull,
 	isNull,
-	lt,
 	ne,
 	type SQL,
 	type SQLWrapper,
@@ -42,7 +41,9 @@ import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
+import { inForce } from "./access-sql.server";
 import { type Change, grantError, type Role } from "./permissions";
+import { grantDue, termDue } from "./review.server";
 import { rightName } from "./rights";
 import { askShared } from "./shared.server";
 import { open } from "./spans";
@@ -51,12 +52,11 @@ import { grantRights, missingRights } from "./standard.server";
 
 function officeMembership(actor: Actor) {
 	return sql<boolean>`exists(select 1 from office_term t where t.office_id=${offices.id}
- and t.revoked_at is null and t.starts_at<=statement_timestamp() and t.ends_at>statement_timestamp()
+ and ${inForce("t")}
  and (t.user_id=${actor.userId} or exists (
  select 1 from delegation d join access_grant g on d.grant_id=g.id
  where d.user_id=${actor.userId} and d.term_id=t.id and g.office_id=t.office_id
- and d.revoked_at is null and d.starts_at<=statement_timestamp() and d.ends_at>statement_timestamp()
- and g.revoked_at is null and g.starts_at<=statement_timestamp() and (g.ends_at is null or g.ends_at>statement_timestamp()))))`;
+ and ${inForce("d")} and ${inForce("g")})))`;
 }
 
 export const manage = (actor: Actor) => can(actor, "access.manage");
@@ -231,12 +231,20 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				.orderBy(asc(user.name)),
 			database.select().from(offices).where(rights).orderBy(asc(offices.title)),
 			database
-				.select({ ...getTableColumns(terms), active: active(terms) })
+				.select({
+					...getTableColumns(terms),
+					active: active(terms),
+					due: termDue,
+				})
 				.from(terms)
 				.where(rights)
 				.orderBy(asc(terms.startsAt)),
 			database
-				.select({ ...getTableColumns(grants), active: active(grants) })
+				.select({
+					...getTableColumns(grants),
+					active: active(grants),
+					due: grantDue,
+				})
 				.from(grants)
 				.where(rights)
 				.orderBy(asc(grants.action)),
@@ -364,6 +372,14 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			const endsAt =
 				"endsAt" in input && input.endsAt ? new Date(input.endsAt) : null;
 			if (endsAt && endsAt <= startsAt) return false;
+			const expectedEnd =
+				"expectedEnd" in input && input.expectedEnd
+					? new Date(input.expectedEnd)
+					: null;
+			ensure(
+				!expectedEnd || (expectedEnd > startsAt && expectedEnd > new Date()),
+				"Choose an expected end after the start and after today.",
+			);
 			if ("userId" in input && input.userId) {
 				const [closed] = await tx
 					.select({ id: user.id })
@@ -371,35 +387,78 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					.where(and(eq(user.id, input.userId), isNotNull(user.closedAt)));
 				ensure(!closed, "This account is closed. Reopen it under Accounts.");
 			}
-			async function appoint(officeId: string, userId: string, endsAt: Date) {
+			// A term has no end until a person gives it one. An officer's position has
+			// one holder at a time, so a successor either takes over from a term or
+			// waits until somebody ended it.
+			async function appoint(
+				officeId: string,
+				userId: string,
+				expectedEnd: Date,
+				replaces?: string,
+			) {
 				const [position] = await tx
 					.select()
 					.from(offices)
 					.where(and(rights, eq(offices.id, officeId)));
 				if (!position) return;
-				const overlaps = await tx
-					.select({ id: terms.id })
+				const holders = await tx
+					.select({
+						id: terms.id,
+						userId: terms.userId,
+						name: user.name,
+						startsAt: terms.startsAt,
+					})
 					.from(terms)
+					.innerJoin(user, eq(user.id, terms.userId))
 					.where(
 						and(
 							rights,
 							eq(terms.officeId, officeId),
-							position.kind === "committee"
-								? eq(terms.userId, userId)
-								: undefined,
 							isNull(terms.revokedAt),
-							lt(terms.startsAt, endsAt),
-							gt(terms.endsAt, startsAt),
+							sql`(${terms.endsAt} is null or ${terms.endsAt}>${startsAt})`,
 						),
 					)
-					.limit(1);
-				if (overlaps.length) return;
+					.orderBy(asc(terms.startsAt));
+				const previous = holders.find((term) => term.id === replaces);
+				ensure(
+					!replaces || previous,
+					"The term to take over from has ended. Refresh and try again.",
+				);
+				ensure(
+					!previous || previous.startsAt < startsAt,
+					"Choose a start after the start of the term it takes over from.",
+				);
+				const [other] = holders.filter(
+					(term) =>
+						term !== previous &&
+						(position.kind === "officer" || term.userId === userId),
+				);
+				ensure(
+					!other,
+					`${other?.name} holds this position${other && other.startsAt > new Date() ? " from a later date" : ""}. End that term, or let the new one take over from it.`,
+				);
 				const [term] = await tx
 					.insert(terms)
-					.values({ officeId, userId, startsAt, endsAt })
+					.values({
+						officeId,
+						userId,
+						startsAt,
+						expectedEnd,
+						replacesId: previous?.id,
+					})
 					.returning({ id: terms.id });
+				if (previous)
+					await tx
+						.update(terms)
+						.set({ endsAt: startsAt })
+						.where(and(rights, eq(terms.id, previous.id)));
+				details = {
+					expectedEnd: expectedEnd.toISOString(),
+					...(previous ? { replaces: previous.id } : {}),
+				};
 				return term;
 			}
+			let details: Record<string, string | null> = {};
 			let subject: string = input.kind;
 			let record: { id: string } | undefined;
 			let records: { id: string }[] = [];
@@ -433,12 +492,108 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					break;
 				}
 				case "term": {
-					if (!endsAt) return false;
-					record = await appoint(input.officeId, input.userId, endsAt);
+					if (!expectedEnd) return false;
+					record = await appoint(
+						input.officeId,
+						input.userId,
+						expectedEnd,
+						input.replaces,
+					);
+					break;
+				}
+				case "extend": {
+					subject = "term";
+					const [before] = await tx
+						.select({ expectedEnd: terms.expectedEnd })
+						.from(terms)
+						.where(and(rights, eq(terms.id, input.termId)))
+						.for("update");
+					[record] = await tx
+						.update(terms)
+						.set({ expectedEnd, remindedAt: null })
+						.where(
+							and(
+								rights,
+								eq(terms.id, input.termId),
+								isNull(terms.revokedAt),
+								isNull(terms.endsAt),
+							),
+						)
+						.returning({ id: terms.id });
+					ensure(record, "This term has ended. Appoint the person again.");
+					details = {
+						from: before.expectedEnd?.toISOString() ?? null,
+						expectedEnd: input.expectedEnd,
+					};
+					break;
+				}
+				case "review": {
+					subject = "grant";
+					const keep = input.decision === "keep";
+					ensure(
+						!endsAt || (!keep && endsAt > new Date()),
+						"Choose an end after today.",
+					);
+					const waiting = and(
+						rights,
+						inArray(grants.id, input.ids),
+						isNull(grants.revokedAt),
+						isNull(grants.endsAt),
+						isNotNull(grants.expectedEnd),
+					);
+					const held = await tx
+						.select({
+							id: grants.id,
+							role: grants.role,
+							action: grants.action,
+							userId: grants.userId,
+							startsAt: grants.startsAt,
+							expectedEnd: grants.expectedEnd,
+						})
+						.from(grants)
+						.where(waiting)
+						.for("update");
+					ensure(
+						held.length === new Set(input.ids).size,
+						"Somebody decided on one of these rights already. Refresh and look again.",
+					);
+					ensure(
+						keep ||
+							!held.some(
+								(g) =>
+									g.action === "access.manage" && g.userId === actor.userId,
+							),
+						"Another administrator has to end your own right to manage access.",
+					);
+					ensure(
+						!keep ||
+							!held.some((g) => (g.role === "board") !== !!input.expectedEnd),
+						"Set the expected end of a board term. Other rights have none.",
+					);
+					ensure(
+						!endsAt || held.every((g) => g.startsAt < endsAt),
+						"One of these rights starts later than that.",
+					);
+					records = await tx
+						.update(grants)
+						.set(
+							keep
+								? { expectedEnd, remindedAt: null }
+								: endsAt
+									? { endsAt, expectedEnd: null, remindedAt: null }
+									: { revokedAt: sql`statement_timestamp()` },
+						)
+						.where(waiting)
+						.returning({ id: grants.id });
+					details = {
+						decision: input.decision,
+						from: held[0].expectedEnd?.toISOString() ?? null,
+						expectedEnd: input.expectedEnd ?? null,
+						endsAt: input.endsAt ?? null,
+					};
 					break;
 				}
 				case "invite": {
-					if (!endsAt) return false;
 					const [known] = await tx
 						.select({ id: user.id })
 						.from(user)
@@ -454,8 +609,13 @@ export function createRegister(database: typeof db, mail = queueMail) {
 						.values({ id: invited, name: input.name, email: input.email });
 					if (input.officeId) {
 						ensure(
-							await appoint(input.officeId, invited, endsAt),
-							"Somebody holds this position in that period.",
+							expectedEnd &&
+								(await appoint(
+									input.officeId,
+									invited,
+									expectedEnd,
+									input.replaces,
+								)),
 						);
 					} else
 						await tx.insert(grants).values(
@@ -558,6 +718,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 									officeId,
 									propertyId,
 									mailboxId,
+									expectedEnd,
 									...span,
 								})),
 							),
@@ -580,7 +741,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 								ne(terms.userId, input.userId),
 								isNull(terms.revokedAt),
 								isNull(grants.revokedAt),
-								sql`${terms.startsAt}<=${startsAt} and ${terms.endsAt}>=${endsAt} and ${grants.startsAt}<=${startsAt} and (${grants.endsAt} is null or ${grants.endsAt}>=${endsAt})`,
+								sql`${terms.startsAt}<=${startsAt} and (${terms.endsAt} is null or ${terms.endsAt}>=${endsAt}) and ${grants.startsAt}<=${startsAt} and (${grants.endsAt} is null or ${grants.endsAt}>=${endsAt})`,
 							),
 						);
 					if (!source) return false;
@@ -620,6 +781,14 @@ export function createRegister(database: typeof db, mail = queueMail) {
 							),
 						)
 						.returning({ id: table.id });
+					// A successor who never began takes the end of the earlier term along.
+					// That end was set for them, and nobody would be in office otherwise.
+					if (record && table === terms)
+						await tx.execute(
+							sql`update office_term earlier set ends_at=null from office_term successor
+ where successor.id=${record.id} and successor.starts_at>statement_timestamp() and earlier.id=successor.replaces_id
+ and earlier.ends_at=successor.starts_at and earlier.revoked_at is null and ${rights}`,
+						);
 					break;
 				}
 			}
@@ -631,7 +800,11 @@ export function createRegister(database: typeof db, mail = queueMail) {
 					action: `access.${input.kind}`,
 					actor: createAuditActor("user", actor.userId),
 					subject: createAuditSubject(subject, row.id),
-					metadata: { officeId: actor.officeId ?? null, role: "administrator" },
+					metadata: {
+						officeId: actor.officeId ?? null,
+						role: "administrator",
+						...details,
+					},
 				})),
 			);
 			return true;

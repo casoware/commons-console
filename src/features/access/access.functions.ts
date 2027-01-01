@@ -29,6 +29,12 @@ export const updateAccess = createServerFn({ method: "POST" })
 			explain(async () => ({ ok: await service.apply(actor, data) })),
 		);
 	});
+export const dueReviews = createServerFn({ method: "GET" }).handler(
+	async () => {
+		const { reviews } = await import("./request.server");
+		return reviews();
+	},
+);
 export const previewStandardRights = createServerFn({ method: "POST" }).handler(
 	async () => {
 		const { request } = await import("./request.server");

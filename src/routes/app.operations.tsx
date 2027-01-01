@@ -252,7 +252,10 @@ function Health() {
 				{!data.custodians.length && <p>No current custodian</p>}
 				{data.custodians.map((c) => (
 					<p key={c.email}>
-						{c.name} · {c.email} {c.until && `· Until ${date(c.until)}`}
+						{c.name} · {c.email}{" "}
+						{c.until
+							? `· Until ${date(c.until)}`
+							: c.expected && `· Expected until ${date(c.expected)}`}
 					</p>
 				))}
 				{areas.map((area) => {

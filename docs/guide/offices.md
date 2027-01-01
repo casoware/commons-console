@@ -1,15 +1,17 @@
 # Offices and rights
 
-Who may do what, on whose behalf and until when. Only an administrator can open **Offices and access**.
+Who may do what and on whose behalf. Only an administrator can open **Offices and access**.
 
-An office, such as Treasurer, holds rights. A person is appointed to it for a term and uses its rights while the term lasts. The next officer finds them in place. A right can also go to a person directly, for example to an accountant.
+An office, such as Treasurer, holds rights. A person is appointed to it and uses its rights until somebody ends the term. The next officer finds them in place. A right can also go to a person directly, for example to an accountant.
+
+**No term runs out by itself.** Volunteers are busy, and a meeting can come late. A term has an expected end, which is a reminder. When the day passes, the person stays in office, and the administrator is asked [what should happen](#decisions-due).
 
 All dates and times on this screen are in the time zone of your device, which is named next to them.
 
 ## Set up an office
 
 1. **Create a position**, for example *Treasurer*, or a committee.
-2. **Appoint a person** with a start and an end.
+2. **Appoint a person** with an expected end, such as the day of the next election.
 3. In the **Officer and committee register**, press **Apply a preset** at the office, choose one and press **Review changes**.
 4. Read what it adds, what the office already holds and what it leaves alone. Press **Apply to Treasurer**.
 
@@ -18,7 +20,19 @@ Nothing changes before the last step. If somebody changed the access of the offi
 - A right the office already holds is not added twice. If it ends earlier than the dates you chose, only the missing time is added.
 - **Also end the rights that are not in the preset** makes the office match the preset. Without it, they stay and are listed.
 - Mail rights apply to the mailboxes you tick. Without one, they are left out and named.
-- Each right gets the start and end you enter, like any other, and each one is in the audit trail. Leave the end empty for a right without an end date. The access of a person ends with their term in any case.
+- The rights last until somebody ends them. Enter **Stops by itself** only if they should stop on a day without anybody being asked. Each right is in the audit trail.
+
+## Decisions due
+
+A term past its expected end is marked **Past its expected end**. It is listed at the top of **Offices and access** and on the **Overview** of every administrator, in their **Personal account**. Administrators also get a notification and an email, and again every 30 days until somebody decides.
+
+| Choose | What happens |
+|---|---|
+| **Extend** | The term gets a new expected end |
+| **Appoint again or a successor** | The appointment form opens. Tick **End the term of …** and the present term ends when the new one starts. |
+| **End term** | The person loses the office and its rights at once |
+
+Nothing else ends a term. An officer’s position has one holder, so you cannot appoint a second person without ending the first term. A committee can have any number. If you revoke a successor who has not started, the present holder stays.
 
 ## Presets
 
@@ -34,7 +48,7 @@ A preset is a named set of rights. The ones in a new installation are examples t
 | Manager | Homes, vendors, bills to enter, notices, meetings and forms, without posting or approving |
 | Committee member | Assigned tasks, released documents, members’ meetings and the forms to review |
 
-No preset includes counting or certifying votes. Grant those rights for one vote, with an end date, to people who are not on the ballot. One person [enters the tellers’ certificate](../VOTING.md) of a secret ballot and another confirms it, so a preset can hold only one of the two. This holds for the presets you make, too.
+No preset includes counting or certifying votes. Grant those rights for one vote, with a day on which they stop, to people who are not on the ballot. One person [enters the tellers’ certificate](../VOTING.md) of a secret ballot and another confirms it, so a preset can hold only one of the two. This holds for the presets you make, too.
 
 No preset holds both the right to post and the right to approve in Accounting, or administration itself.
 
@@ -42,13 +56,24 @@ Under **Office presets**, press **Edit**, **Copy**, **Delete** or **New preset**
 
 ## Grant or end single rights
 
-Use **Grant rights**. Choose the role and the office or person, and tick the rights. They are grouped by area. The search finds words on the screen and the names used in this documentation, such as `accounting.post` or `accounting · post`. A right that is already held says until when. A second grant for the same time is refused.
+Use **Grant rights**. Choose the role and the office or person, and tick the rights. They are grouped by area. The search finds words on the screen and the names used in this documentation, such as `accounting.post` or `accounting · post`. A right that is already held is marked. A second grant for the same time is refused.
 
-![A Treasurer’s term with the 25 rights the office holds, grouped by area, and when they end](../images/offices-and-access.png)
+A right has no end. Two kinds of rights can have one, because somebody chose it on purpose:
 
-Open **Holds … rights** at an office to see its rights by area and when each one ends. **Revoke** under **All grants** ends one early.
+- **Stops by itself** ends a right on the day you enter, for example the right to count one vote. The form repeats the date before you save. Nobody is asked first.
+- **Delegate one right temporarily** covers an absence. It always has an end, and it also ends with the grant or the term behind it.
 
-To cover an absence, use **Delegate one right temporarily**. It ends with the grant or the term behind it.
+A right for a board member has an expected end like a term, and is listed under **Decisions due** when that day has passed.
+
+![A Treasurer’s term with the 25 rights the office holds, grouped by area](../images/offices-and-access.png)
+
+Open **Holds … rights** at an office to see its rights by area and the ones that stop by themselves. **Revoke** under **All grants** ends one at once.
+
+## After an upgrade from an earlier version
+
+In earlier versions every end date cut access off. The upgrade turns the ends that were still to come into expected ends, so nobody in office loses access on the old date. What had ended or was revoked stays ended.
+
+Nothing recorded why a right had an end date. All such rights therefore stay in force and are listed under **Decisions due** at once. For each office or person, choose **Keep**, **Stop on a date** or **End now**. Look for rights that were meant for one vote or one job. Delegations keep their ends.
 
 ## Limits
 

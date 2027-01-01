@@ -1,5 +1,6 @@
 import type { PgBoss } from "pg-boss";
 import type { z } from "zod";
+import { accessReview } from "../../features/access/review.server";
 import { accountEmail } from "../../features/account/mail.server";
 import { feedSync } from "../../features/accounting/feed-job.server";
 import { billingSend } from "../../features/billing/jobs.server";
@@ -32,6 +33,7 @@ export const jobRegistry = {
 	"bank.refresh": feedSync,
 	"documents.expiry": documentExpiry,
 	"vendors.remind": vendorReminder,
+	"access.review": accessReview,
 	"protection.prune": protectionPrune,
 	...referenceStripeJobs,
 
@@ -79,6 +81,7 @@ export const applicationQueues = [
 	"bank.refresh",
 	"documents.expiry",
 	"vendors.remind",
+	"access.review",
 	"protection.prune",
 	"notifications.deliver",
 ] as const satisfies readonly JobName[];
@@ -99,6 +102,7 @@ export const applicationSchedules: readonly ScheduledJob[] = [
 	{ name: "bank.refresh", cron: "15 10 * * *", payload: {} },
 	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
 	{ name: "vendors.remind", cron: "0 * * * *", payload: {} },
+	{ name: "access.review", cron: "5 * * * *", payload: {} },
 	{ name: "protection.prune", cron: "40 * * * *", payload: {} },
 ];
 export async function scheduleApplicationJobs(worker: PgBoss) {

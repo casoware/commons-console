@@ -59,7 +59,12 @@ export async function status(db: Database, a: Actor) {
 		.where(and(manage(a), ready))
 		.orderBy(user.name);
 	const custodians = await db
-		.select({ name: user.name, email: user.email, until: grants.endsAt })
+		.select({
+			name: user.name,
+			email: user.email,
+			until: grants.endsAt,
+			expected: grants.expectedEnd,
+		})
 		.from(grants)
 		.innerJoin(user, eq(grants.userId, user.id))
 		.where(and(rights, custodian))

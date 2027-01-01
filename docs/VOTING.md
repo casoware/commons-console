@@ -11,7 +11,7 @@ The application does not cast secret ballots itself. Never use a recorded contes
 
 ## Roles
 
-Assign only the actions each person needs, with dated office or board terms where applicable.
+Assign only the actions each person needs, through an office or a board term where applicable. An officer or director past the expected end of their term still votes and acts until somebody [ends the term](guide/offices.md#decisions-due). Give the rights to count and to certify for one vote only, with a day on which they stop.
 
 | Action | Use |
 |---|---|

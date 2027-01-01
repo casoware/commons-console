@@ -86,7 +86,7 @@ const invited = (address: string) =>
 	sql<boolean>`exists(select 1 from "user" u where lower(u.email)=${address} and (
  exists(select 1 from home_invitation i where i.user_id=u.id and i.revoked_at is null and i.claimed_at is null and i.expires_on>${today})
  or (not u.email_verified and (
- exists(select 1 from office_term t where t.user_id=u.id and t.revoked_at is null and t.ends_at>statement_timestamp())
+ exists(select 1 from office_term t where t.user_id=u.id and t.revoked_at is null and (t.ends_at is null or t.ends_at>statement_timestamp()))
  or exists(select 1 from access_grant g where g.user_id=u.id and g.revoked_at is null and (g.ends_at is null or g.ends_at>statement_timestamp()))))))`;
 
 // Hands the message back to its own feature, which checks the sender's rights,

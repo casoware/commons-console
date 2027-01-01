@@ -227,7 +227,7 @@ describe("office presets", () => {
 			kind: "term",
 			officeId,
 			userId: holder.userId,
-			endsAt: day(20),
+			expectedEnd: day(20),
 		});
 		await register.selectOffice(holder, officeId);
 		holder.officeId = officeId;

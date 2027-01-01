@@ -10,6 +10,7 @@ import {
 	user,
 } from "#/db/schema";
 import type { Actor } from "../access/access.server";
+import { inForce } from "../access/access-sql.server";
 import { heldCount, stale } from "./health.server";
 import type { Lookup, Operation } from "./input";
 import { review, sendDraft } from "./outbound.server";
@@ -36,10 +37,10 @@ const touch = {
 };
 function candidates(box: string) {
 	return sql<boolean>`exists(select 1 from access_grant g where g.mailbox_id=${box} and g.action='mailbox.view' and
- g.starts_at<=now() and (g.ends_at is null or g.ends_at>now()) and g.revoked_at is null and
- (g.user_id="user"."id" or exists(select 1 from office_term t where t.office_id=g.office_id and t.starts_at<=now() and t.ends_at>now() and t.revoked_at is null and
+ ${inForce("g")} and
+ (g.user_id="user"."id" or exists(select 1 from office_term t where t.office_id=g.office_id and ${inForce("t")} and
  (t.user_id="user"."id" or exists(select 1 from delegation d where d.term_id=t.id and d.grant_id=g.id and d.user_id="user"."id"
- and d.starts_at<=now() and d.ends_at>now() and d.revoked_at is null)))))`;
+ and ${inForce("d")})))))`;
 }
 
 export async function inbox(database: Database, a: Actor, input: Lookup) {

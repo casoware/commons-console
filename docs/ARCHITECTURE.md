@@ -18,7 +18,21 @@ A server function that answers with an error text uses `refusalText(error, "..."
 
 ## Dated authority
 
-Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and selected office. The office comes from the session, never a form. Personal grants and an office's grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and cannot outlive either. All intervals include the start and exclude the end.
+Use `requireActor(getRequestHeaders())` from `src/features/access/access.server.ts` to restore the verified user, exact session and selected office. The office comes from the session, never a form. Personal grants and an office's grants apply in separate views. A named position may be vacant. A committee may have simultaneous members. Delegation covers one grant and one source term and ends with either. All intervals include the start and exclude the end.
+
+**Only a person ends access.** `ends_at`, `ends_on` and `revoked_at` say that somebody did, or chose an end on purpose, and every check follows them. `expected_end` says when somebody expects a term or a relationship to end. No check of access, membership or eligibility reads it.
+
+| Date | Set by | When the day comes |
+|---|---|---|
+| `office_term.expected_end`, and the same column on a grant to a board member | Appointing a person, or granting a right for a board term | Nothing ends. The register and the overview list it, and administrators are reminded. |
+| `property_relationship.expected_end` | Recording a relationship with a later end date, or **Expected end** | Nothing ends. The overview lists it for everybody who manages properties, and they are reminded. |
+| `office_term.ends_at` | A successor who takes over from this term | The term ends when the successor’s begins. |
+| `property_relationship.ends_on` | **End relationship** with today or an earlier day, or a transfer | It has come. The rights for that home end in the same transaction. |
+| `access_grant.ends_at` | **Stops by itself** on a grant, a preset or an invitation | The right stops. The form says so with the date. |
+| `delegation.ends_at` | The person who delegates. Required. | The delegation stops. |
+| `expected_end` on any other grant | Only the upgrade that introduced the column | Nothing. The grant is listed for review until somebody keeps or ends it. |
+
+`src/features/access/review.server.ts` finds what is due. The hourly job `access.review` sends one notification with email when something falls due and again every 30 days while it waits, without names. Compare terms and grants through `active()`, or `inForce()` in raw SQL. Both treat an empty end as in force. A question about a past day, such as who held an office when a document was released, uses the same intervals, so a term past its expected end was in force on that day.
 
 Include `can(actor, "properties.view", { propertyId: properties.id })` or the corresponding action and scope directly in the SQL predicate. A property check matches that property or association-wide permission. A mailbox always requires an exact match. Omitting scope only checks association-wide permission. Enforce any additional record-level rules in the same operation. For inserts, authorize and audit within the write transaction. Keep the signed-in actor ID and effective office ID distinct. Navigation uses `access.actions` as a display hint only. An action in this list may apply to a single record.
 
@@ -26,11 +40,11 @@ Queue handlers import the SQL helpers from `src/features/access/access-sql.serve
 
 Register new actions in `src/features/access/permissions.ts` and cover their exact scopes in the domain service. Roles describe why an individual action was granted. They do not imply a bundle of unrelated rights. Give each new action its words and area in `src/features/access/rights.ts`. The type check fails without them.
 
-An office preset (`office_preset`) is only a list of actions to copy. Applying one writes ordinary dated grants through the same checks, so changing or deleting a preset changes no access. The review returns a digest of the preset, the office and its grants. Applying locks the register and refuses if the digest no longer matches. A grant adds only the time that no live grant covers yet.
+An office preset (`office_preset`) is only a list of actions to copy. Applying one writes ordinary grants through the same checks, so changing or deleting a preset changes no access. The review returns a digest of the preset, the office and its grants. Applying locks the register and refuses if the digest no longer matches. A grant adds only the time that no live grant covers yet.
 
 ### Standard resident rights
 
-Approving a claim grants the standard set for that relationship and home in the same transaction, ending with the relationship. `src/features/access/standard.ts` is the only definition:
+Approving a claim grants the standard set for that relationship and home in the same transaction. It lasts until somebody ends the relationship. `src/features/access/standard.ts` is the only definition:
 
 | Relationship | Rights for the approved home |
 |---|---|

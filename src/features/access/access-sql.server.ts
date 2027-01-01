@@ -6,18 +6,22 @@ export type Actor = JobActor & { sessionId: string };
 export type Scope =
 	{ propertyId: string | SQLWrapper } | { mailboxId: string | SQLWrapper };
 
+// A row of a term, grant or delegation counts at this moment. An expected end
+// plays no part: access lasts until a person ends it, by revoking, by naming a
+// successor, or by having chosen a right that stops by itself.
+export const inForce = (alias: string) =>
+	sql.raw(
+		`(${alias}.revoked_at is null and ${alias}.starts_at<=statement_timestamp() and (${alias}.ends_at is null or ${alias}.ends_at>statement_timestamp()))`,
+	);
+
 // Accounts that hold an office or any authority beyond a home need a second
 // factor. Everything `assigned` accepts from a role other than owner or
 // resident has to be covered here.
 export function elevated(userId: string | SQLWrapper) {
-	const current = (alias: string) =>
-		sql.raw(
-			`${alias}.revoked_at is null and ${alias}.starts_at<=statement_timestamp() and (${alias}.ends_at is null or ${alias}.ends_at>statement_timestamp())`,
-		);
-	return sql<boolean>`(exists(select 1 from access_grant held where held.user_id=${userId} and held.role not in ('owner','resident') and ${current("held")})
- or exists(select 1 from office_term seat where seat.user_id=${userId} and ${current("seat")})
+	return sql<boolean>`(exists(select 1 from access_grant held where held.user_id=${userId} and held.role not in ('owner','resident') and ${inForce("held")})
+ or exists(select 1 from office_term seat where seat.user_id=${userId} and ${inForce("seat")})
  or exists(select 1 from delegation deputy join office_term source on source.id=deputy.term_id
- where deputy.user_id=${userId} and ${current("deputy")} and ${current("source")})
+ where deputy.user_id=${userId} and ${inForce("deputy")} and ${inForce("source")})
  or exists(select 1 from association nominee where nominee.administrator_id=${userId} and nominee.accepted_at is null))`;
 }
 // The account can use what it holds: it is open and has a verified address and,
@@ -57,10 +61,10 @@ export function assigned(actor: JobActor) {
 		? sql`${g.officeId}=${actor.officeId} and exists (
  select 1 from office_term t join office o on t.office_id=o.id
  where t.office_id=${g.officeId} and o.kind=${g.role}
- and t.starts_at<=statement_timestamp() and t.ends_at>statement_timestamp() and t.revoked_at is null
+ and ${inForce("t")}
  and (t.user_id=${actor.userId} or exists (
  select 1 from delegation d where d.term_id=t.id and d.grant_id=${g.id} and d.user_id=${actor.userId}
- and d.starts_at<=statement_timestamp() and d.ends_at>statement_timestamp() and d.revoked_at is null)))`
+ and ${inForce("d")})))`
 		: sql`${g.userId}=${actor.userId}`;
 	return sql<boolean>`(${active(g)} and ${principal})`;
 }
