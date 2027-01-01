@@ -21,6 +21,7 @@ import {
 } from "./access.server";
 import { globalManager, pendingCheck } from "./households.server";
 import { householdInput } from "./input";
+import { keepPreferences } from "./preferences.server";
 import {
 	contactChoices as choices,
 	deliveryContacts as contacts,
@@ -79,6 +80,7 @@ export async function updateHousehold(
 		return { ok: false, message: "Check required fields and dates." };
 	const input = parsed.data;
 	try {
+		let ended = "";
 		const invitation = await db.transaction(
 			async (tx): Promise<Invitation | undefined> => {
 				const createdBy = actor.userId;
@@ -411,6 +413,7 @@ export async function updateHousehold(
 									revision: person.revision + 1,
 								})
 								.where(eq(people.id, personId));
+							ended = await keepPreferences(tx, personId, createdBy);
 						}
 						break;
 					}
@@ -462,7 +465,9 @@ export async function updateHousehold(
 		}
 		return {
 			ok: true,
-			message: invitation ? "Invitation queued for delivery." : "Saved.",
+			message: invitation
+				? "Invitation queued for delivery."
+				: ["Saved.", ended].filter(Boolean).join(" "),
 		};
 	} catch (error) {
 		return {

@@ -131,8 +131,8 @@ export function Preferences({
 							/>
 						</label>
 						<p className="text-muted-foreground">
-							Approval clears prior contact preferences. Sign-in and ownership
-							stay the same.
+							Your preferences stay, except those for a detail you remove.
+							Sign-in and ownership stay the same.
 						</p>
 						<button className={button} type="submit">
 							Send for review

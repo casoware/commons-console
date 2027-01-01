@@ -117,7 +117,9 @@ export function Editor({
 				setError(result.message);
 				return;
 			}
-			toast.success("Record saved");
+			toast.success("Record saved", {
+				description: "message" in result ? result.message : undefined,
+			});
 			await done(result.id);
 		} catch {
 			setError("Could not confirm this change. Reload before trying again.");

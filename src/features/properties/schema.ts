@@ -196,7 +196,8 @@ export const deliveryContacts = pgTable(
 	],
 );
 
-// Each choice is a new snapshot. Contact corrections invalidate prior consent.
+// Each choice is a new snapshot. A contact correction copies the last one to the
+// new details, without the choices whose channel was removed.
 const personRef = () =>
 	uuid("person_id")
 		.notNull()

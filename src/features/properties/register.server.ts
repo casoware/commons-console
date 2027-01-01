@@ -32,6 +32,7 @@ import {
 import { sortHomes } from "./address";
 import { delivery } from "./households.server";
 import { rosterInput } from "./input";
+import { keepPreferences } from "./preferences.server";
 import {
 	propertyRelationships as links,
 	people,
@@ -288,7 +289,7 @@ export function createRegister(db: Database) {
 					id: string,
 					action: string,
 					details: Record<string, string> = {},
-				) {
+				): Promise<{ ok: true; id: string; message?: string }> {
 					await appendAuditEvent(tx, {
 						action,
 						actor: createAuditActor("user", actor.userId),
@@ -300,7 +301,7 @@ export function createRegister(db: Database) {
 							...details,
 						},
 					});
-					return { ok: true as const, id };
+					return { ok: true, id };
 				}
 				const id = randomUUID();
 				const createdBy = actor.userId;
@@ -383,7 +384,11 @@ export function createRegister(db: Database) {
 						)
 						.returning({ id: people.id });
 					ensure(saved, stale);
-					return audit("person", personId, "person.contact");
+					const message = await keepPreferences(tx, personId, createdBy);
+					return {
+						...(await audit("person", personId, "person.contact")),
+						message,
+					};
 				}
 				const existing = await tx
 					.select()

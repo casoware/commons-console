@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -348,6 +348,80 @@ describe("home access", () => {
 		expect((await resident(db, other)).homes.map((h) => h.id)).toEqual([
 			propertyId,
 		]);
+	});
+	it("keeps stated preferences through a correction and names those that end", async () => {
+		const personId = await person("Cora Linden", "cora@example.test");
+		const edit = (revision: number, email: string, phone: string) =>
+			register.save(manager, {
+				action: "editContact",
+				personId,
+				revision,
+				email,
+				phone,
+				mailingAddress: "",
+			});
+		const latest = async () =>
+			(
+				await db
+					.select()
+					.from(schema.contactChoices)
+					.where(eq(schema.contactChoices.personId, personId))
+					.orderBy(desc(schema.contactChoices.id))
+			)[0];
+		expect(await edit(1, "cora@example.test", "555-0100")).toMatchObject({
+			ok: true,
+			message: "",
+		});
+		expect(await latest()).toBeUndefined();
+		await run(manager, {
+			action: "choices",
+			personId,
+			revision: 2,
+			previous: 0,
+			confirm: "on",
+			postal: "on",
+			emailNotice: "on",
+			optionalNews: "on",
+			shareName: "on",
+			sharePhone: "on",
+			contactBy: "text",
+		});
+		expect(await edit(2, "cora.linden@example.test", "555-0101")).toMatchObject(
+			{ ok: true, message: "" },
+		);
+		expect(await latest()).toMatchObject({
+			revision: 3,
+			postal: true,
+			emailNotice: true,
+			optionalNews: true,
+			sharePhone: true,
+			contactBy: "text",
+			confirmedOn: null,
+		});
+		const phoneless = await edit(3, "cora.linden@example.test", "");
+		expect(phoneless).toMatchObject({
+			message: expect.stringMatching(
+				/phone in the directory and the best way to reach them\.$/,
+			),
+		});
+		expect(await latest()).toMatchObject({
+			emailNotice: true,
+			shareName: true,
+			sharePhone: false,
+			contactBy: null,
+		});
+		expect(await edit(4, "", "")).toMatchObject({
+			message: expect.stringContaining(
+				"notices by email and optional news by email",
+			),
+		});
+		expect(await latest()).toMatchObject({
+			revision: 5,
+			postal: true,
+			emailNotice: false,
+			optionalNews: false,
+			shareName: true,
+		});
 	});
 	it("names homes by address and keeps the lot ID and ownership history with the office", async () => {
 		const home = (lotId: string, streetAddress: string) =>
