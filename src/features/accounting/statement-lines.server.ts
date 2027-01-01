@@ -1,0 +1,619 @@
+import { and, eq, inArray, isNull, max, or, type SQL, sql } from "drizzle-orm";
+import { association, reconciliations, stripePayouts } from "#/db/schema";
+import { type Actor, can } from "#/features/access/access-sql.server";
+import { plusDays } from "#/features/payments/model";
+import { suggest } from "#/features/reports/model";
+import type { LineChange } from "./finance";
+import { logChange, modify, unavailable } from "./finance.server";
+import { bankAccounts, bankMatches, bankTransactions } from "./finance-schema";
+import type { LineInput } from "./journal";
+import { postEntry, reverseEntry } from "./journal.server";
+import {
+	journalEntries as entries,
+	ledgerAccounts,
+	journalLines as lines,
+	postingMappings,
+} from "./schema";
+import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
+import { lineSource, openBook } from "./statement-book.server";
+import { classify, heldLines } from "./statement-store.server";
+import {
+	isMerged,
+	isOpen,
+	isUndecided,
+	keptLine,
+	lateDays,
+	nearDays,
+	pairDays,
+	type RecordKind,
+} from "./statements";
+
+type Row = typeof bankTransactions.$inferSelect;
+const refuse: (message: string) => never = (message) => {
+	throw new AccountingError(message);
+};
+
+async function readLine(tx: Tx, allowed: SQL<boolean>, id: string) {
+	const [row] = await tx
+		.select()
+		.from(bankTransactions)
+		.where(and(allowed, eq(bankTransactions.id, id)))
+		.for("update");
+	if (!row) throw new AccountingError(unavailable);
+	return row;
+}
+async function readBank(tx: Tx, allowed: SQL<boolean>, id: string) {
+	const [bank] = await tx
+		.select()
+		.from(bankAccounts)
+		.where(and(allowed, eq(bankAccounts.id, id)));
+	if (!bank) throw new AccountingError(unavailable);
+	return bank;
+}
+const activeMatches = (tx: Tx, allowed: SQL<boolean>, ids: string[]) =>
+	tx
+		.select({ match: bankMatches, entryId: lines.entryId })
+		.from(bankMatches)
+		.innerJoin(lines, eq(lines.id, bankMatches.lineId))
+		.where(
+			and(
+				allowed,
+				inArray(bankMatches.transactionId, ids),
+				isNull(bankMatches.releasedAt),
+			),
+		);
+
+// Nothing recorded explains these lines: no match, payout or reconciliation.
+async function requireUnmatched(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	rows: Row[],
+	message = "This bank line is already matched to recorded activity. Undo the match first.",
+) {
+	const ids = rows.map((row) => row.id);
+	const matched = await activeMatches(tx, allowed, ids);
+	const [payout] = await tx
+		.select({ id: stripePayouts.id })
+		.from(stripePayouts)
+		.where(and(allowed, inArray(stripePayouts.bankLineId, ids)));
+	if (matched.length || payout) refuse(message);
+	await requireUnreconciled(tx, allowed, ids);
+}
+async function requireUnreconciled(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	ids: string[],
+) {
+	const completed = await tx.execute(
+		sql`select 1 from ${reconciliations} r cross join lateral jsonb_array_elements(r.statement->'matches') m
+ where ${allowed} and r.reopened_at is null and m->>'transactionId' in (${sql.join(
+		ids.map((id) => sql`${id}`),
+		sql`,`,
+ )})`,
+	);
+	if (completed.rowCount)
+		refuse("Reopen the reconciliation before changing this bank line.");
+}
+// New activity cannot join a range that has already been reconciled.
+async function requireOpenRange(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	bankId: string,
+	day: string,
+) {
+	const [last] = await tx
+		.select({ endsOn: max(reconciliations.endsOn) })
+		.from(reconciliations)
+		.where(
+			and(
+				allowed,
+				eq(reconciliations.bankId, bankId),
+				isNull(reconciliations.reopenedAt),
+			),
+		);
+	if (last?.endsOn && day <= last.endsOn)
+		refuse(
+			`This account is reconciled through ${last.endsOn}. Reopen that reconciliation first.`,
+		);
+}
+async function readyLine(tx: Tx, allowed: SQL<boolean>, id: string) {
+	const row = await readLine(tx, allowed, id);
+	if (row.pending) refuse("Wait until the bank posts this pending line.");
+	if (isUndecided(row)) refuse("Decide the possible duplicate first.");
+	if (!isOpen(row)) refuse("This bank line was set aside. Restore it first.");
+	await requireUnmatched(tx, allowed, [row]);
+	await requireOpenRange(tx, allowed, row.bankId, row.occurredOn);
+	return { row, bank: await readBank(tx, allowed, row.bankId) };
+}
+
+async function link(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	transactionId: string,
+	lineIds: string[],
+	recorded: RecordKind | null,
+) {
+	const rows = lineIds.map(
+		(id, index) => sql`(${id}::uuid,${index + 1}::integer)`,
+	);
+	const result = await tx.execute(sql`
+ insert into ${bankMatches} (transaction_id,line_id,position,recorded,actor_id,office_id)
+ select ${transactionId},items.line,items.position,${recorded},${actor.userId},${actor.officeId ?? null}::uuid
+ from (values ${sql.join(rows, sql`,`)}) items(line,position) where ${allowed}
+ on conflict do nothing`);
+	if (result.rowCount !== lineIds.length)
+		refuse("A register line or bank line is already matched. Refresh.");
+}
+
+async function decide(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	id: string,
+	values: Pick<Row, "candidateId" | "resolution" | "reason">,
+) {
+	const [changed] = await tx
+		.update(bankTransactions)
+		.set({
+			...values,
+			decidedBy: values.resolution ? actor.userId : null,
+			decidedAt: values.resolution ? new Date() : null,
+		})
+		.where(and(allowed, eq(bankTransactions.id, id)))
+		.returning({ id: bankTransactions.id });
+	if (!changed) throw new AccountingError(unavailable);
+}
+
+async function resolve(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Extract<LineChange, { action: "resolve" }>,
+) {
+	const row = await readLine(tx, allowed, input.transactionId);
+	if (!row.candidateId || row.resolution) refuse(unavailable);
+	const other = await readLine(tx, allowed, row.candidateId);
+	if (other.bankId !== row.bankId) refuse(unavailable);
+	let { resolution, keep } = input;
+	// The posted line must be the one that counts.
+	if (resolution === "duplicate" && other.pending && !row.pending) {
+		if (row.cents === other.cents) resolution = "advance";
+		else keep = "this";
+	}
+	if (resolution === "advance") {
+		if (!other.pending || row.pending || row.cents !== other.cents)
+			refuse("Choose a pending match for the same amount.");
+		await tx
+			.update(bankTransactions)
+			.set({
+				pending: false,
+				description: row.description,
+				externalId: row.externalId ?? other.externalId,
+				occurredOn: row.occurredOn,
+			})
+			.where(and(allowed, eq(bankTransactions.id, other.id)));
+	}
+	if (resolution === "duplicate" && keep === "this") {
+		if (row.pending && !other.pending)
+			refuse("Keep the line the bank has posted.");
+		if (isMerged(other) || other.resolution === "excluded")
+			refuse("The other record was set aside. Keep this one separate.");
+		await requireUnmatched(tx, allowed, [other]);
+		await requireOpenRange(tx, allowed, row.bankId, row.occurredOn);
+		await decide(tx, actor, allowed, row.id, {
+			candidateId: null,
+			resolution: null,
+			reason: null,
+		});
+		await decide(tx, actor, allowed, other.id, {
+			candidateId: row.id,
+			resolution: "duplicate",
+			reason: null,
+		});
+	} else
+		await decide(tx, actor, allowed, row.id, {
+			candidateId: other.id,
+			resolution,
+			reason: null,
+		});
+	await logChange(tx, actor, "transaction", row.id, resolution, {
+		candidateId: other.id,
+		kept: keep === "this" ? row.id : other.id,
+	});
+}
+
+async function dismiss(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Extract<LineChange, { action: "dismiss" }>,
+) {
+	const ids = [...new Set(input.transactionIds)];
+	const rows = await tx
+		.select()
+		.from(bankTransactions)
+		.where(and(allowed, inArray(bankTransactions.id, ids)))
+		.for("update");
+	if (rows.length !== ids.length) refuse(unavailable);
+	if (rows.some((row) => !isOpen(row) && !isUndecided(row)))
+		refuse("A selected bank line is already set aside.");
+	await requireUnmatched(tx, allowed, rows);
+	let keptId: string | undefined;
+	if (input.duplicateOf) {
+		const [row] = rows;
+		const held = await tx
+			.select()
+			.from(bankTransactions)
+			.where(and(allowed, eq(bankTransactions.bankId, row.bankId)));
+		const byId = new Map(held.map((item) => [item.id, item]));
+		const other = byId.get(input.duplicateOf);
+		const kept = other && keptLine(byId, other);
+		if (
+			rows.length !== 1 ||
+			!kept ||
+			kept.id === row.id ||
+			kept.cents !== row.cents
+		)
+			refuse("Choose another line of this account for the same amount.");
+		keptId = kept.id;
+	}
+	for (const row of rows) {
+		await decide(tx, actor, allowed, row.id, {
+			candidateId: keptId ?? row.candidateId,
+			resolution: keptId ? "duplicate" : "excluded",
+			reason: input.reason,
+		});
+		await logChange(tx, actor, "transaction", row.id, "dismiss", {
+			as: keptId ? "duplicate" : "excluded",
+			candidateId: keptId ?? null,
+			reason: input.reason,
+		});
+	}
+}
+
+async function restore(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	id: string,
+) {
+	const row = await readLine(tx, allowed, id);
+	if (row.resolution !== "duplicate" && row.resolution !== "excluded")
+		refuse(unavailable);
+	await requireOpenRange(tx, allowed, row.bankId, row.occurredOn);
+	await decide(tx, actor, allowed, id, {
+		candidateId: row.candidateId,
+		resolution: row.resolution === "duplicate" ? "distinct" : null,
+		reason: null,
+	});
+	await logChange(tx, actor, "transaction", id, "restore", {
+		from: row.resolution,
+		reason: row.reason,
+	});
+}
+
+async function match(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Extract<LineChange, { action: "match" }>,
+) {
+	const { row, bank } = await readyLine(tx, allowed, input.transactionId);
+	const book = await openBook(
+		tx,
+		allowed,
+		bank.accountId,
+		plusDays(row.occurredOn, lateDays),
+	);
+	const ids = [...new Set(input.lineIds)];
+	const chosen = book.filter((line) => ids.includes(line.id));
+	const sum = chosen.reduce((n, line) => n + BigInt(line.amount), 0n);
+	if (chosen.length !== ids.length || sum !== BigInt(row.cents))
+		refuse(
+			"Select unmatched register lines of this account that equal the bank amount.",
+		);
+	await link(tx, actor, allowed, row.id, ids, null);
+	await logChange(tx, actor, "transaction", row.id, "match", {
+		lines: ids.length,
+	});
+}
+
+async function unmatch(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	id: string,
+) {
+	await readLine(tx, allowed, id);
+	const own = await activeMatches(tx, allowed, [id]);
+	if (!own.length) refuse(unavailable);
+	const posted = own.find(({ match }) => match.recorded);
+	let released = own.map(({ match }) => match);
+	if (posted) {
+		// A recorded transfer explains a line of both accounts.
+		released = (
+			await tx
+				.select({ match: bankMatches })
+				.from(bankMatches)
+				.innerJoin(lines, eq(lines.id, bankMatches.lineId))
+				.where(
+					and(
+						allowed,
+						eq(lines.entryId, posted.entryId),
+						isNull(bankMatches.releasedAt),
+					),
+				)
+		).map(({ match }) => match);
+	}
+	await requireUnreconciled(
+		tx,
+		allowed,
+		released.map((row) => row.transactionId),
+	);
+	if (posted) {
+		const [entry] = await tx
+			.select()
+			.from(entries)
+			.where(and(allowed, eq(entries.id, posted.entryId)));
+		const [reversal] = await tx
+			.select({ id: entries.id })
+			.from(entries)
+			.where(and(allowed, eq(entries.reversalOf, posted.entryId)));
+		if (!entry) throw new AccountingError(unavailable);
+		if (!reversal)
+			await reverseEntry(tx, actor, {
+				entryId: entry.id,
+				accountingDate: entry.accountingDate,
+				reference: `Undo ${entry.reference}`.slice(0, 120),
+			});
+	}
+	await tx
+		.update(bankMatches)
+		.set({ releasedAt: new Date() })
+		.where(
+			and(
+				allowed,
+				inArray(
+					bankMatches.id,
+					released.map((row) => row.id),
+				),
+				isNull(bankMatches.releasedAt),
+			),
+		);
+	await logChange(tx, actor, "transaction", id, "unmatch", {
+		reversed: posted?.entryId ?? null,
+	});
+}
+
+const controls = [
+	"undeposited",
+	"receivables",
+	"clearing",
+	"payables",
+	"unapplied",
+] as const;
+
+async function requireNew(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	row: Row,
+	accountId: string,
+) {
+	const book = await openBook(
+		tx,
+		allowed,
+		accountId,
+		plusDays(row.occurredOn, nearDays),
+	);
+	const [similar] = suggest(
+		{
+			id: row.id,
+			day: row.occurredOn,
+			description: row.description,
+			amount: row.cents,
+		},
+		book,
+	);
+	if (similar)
+		refuse(
+			`“${similar.lines[0].reference}” on ${similar.lines[0].day} is already recorded for this amount. Match it, or confirm that this is a different event.`,
+		);
+}
+
+// Post one balanced entry for a bank line and link both in one transaction.
+async function record(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Extract<LineChange, { action: "record" }>,
+) {
+	const [permission] = await tx
+		.select({ post: can(actor, "accounting.post") })
+		.from(association)
+		.where(allowed);
+	if (!permission?.post) refuse("Recording an entry requires posting access.");
+	const { row, bank } = await readyLine(tx, allowed, input.transactionId);
+	if (!input.separate) await requireNew(tx, allowed, row, bank.accountId);
+	const { entry, fundId } = input;
+	const cents = Math.abs(row.cents);
+	const outgoing = row.cents < 0;
+	const posting: LineInput[] = [];
+	let accountingDate = row.occurredOn;
+	let pair: Row | undefined;
+	let other: typeof bank | undefined;
+	if (entry.kind === "transfer") {
+		if (entry.bankId === bank.id) refuse("Choose a different bank account.");
+		other = await readBank(tx, allowed, entry.bankId);
+		if (entry.transactionId) {
+			pair = (await readyLine(tx, allowed, entry.transactionId)).row;
+			if (
+				pair.bankId !== other.id ||
+				pair.cents !== -row.cents ||
+				pair.occurredOn > plusDays(row.occurredOn, pairDays) ||
+				pair.occurredOn < plusDays(row.occurredOn, -pairDays)
+			)
+				refuse(
+					"Choose the other account’s line for the same amount, close to this date.",
+				);
+			if (!input.separate) await requireNew(tx, allowed, pair, other.accountId);
+			// Date the entry when the money first moved, so that it exists in
+			// the register when either statement shows it.
+			if (pair.occurredOn < accountingDate) accountingDate = pair.occurredOn;
+		}
+		const here = { accountId: bank.accountId, fundId };
+		const there = { accountId: other.accountId, fundId: entry.fundId };
+		const [from, to] = outgoing ? [here, there] : [there, here];
+		posting.push(
+			{ ...to, side: "debit", cents },
+			{ ...from, side: "credit", cents },
+		);
+		if (from.fundId !== to.fundId)
+			posting.push(
+				{ fundId: from.fundId, purpose: "balance", side: "debit", cents },
+				{ fundId: to.fundId, purpose: "balance", side: "credit", cents },
+			);
+	} else {
+		if (entry.kind === "fee" && !outgoing)
+			refuse("A bank fee takes money out of the account.");
+		if (entry.kind === "interest" && outgoing)
+			refuse("Interest adds money to the account.");
+		const [account] = await tx
+			.select({ kind: ledgerAccounts.kind })
+			.from(ledgerAccounts)
+			.where(
+				and(
+					allowed,
+					eq(ledgerAccounts.id, entry.accountId),
+					eq(ledgerAccounts.active, true),
+					sql`not exists(select 1 from ${bankAccounts} where ${bankAccounts.accountId}=${ledgerAccounts.id})`,
+					sql`not exists(select 1 from ${postingMappings} where ${postingMappings.accountId}=${ledgerAccounts.id} and ${inArray(postingMappings.purpose, [...controls])})`,
+				),
+			);
+		const wanted = { fee: "expense", interest: "income", other: account?.kind };
+		if (!account || account.kind !== wanted[entry.kind])
+			refuse(
+				"Choose an account for this entry. Owner payments, deposits and vendor bills are recorded in Billing and Vendors.",
+			);
+		posting.push(
+			{
+				fundId,
+				accountId: bank.accountId,
+				side: outgoing ? "credit" : "debit",
+				cents,
+			},
+			{
+				fundId,
+				accountId: entry.accountId,
+				side: outgoing ? "debit" : "credit",
+				cents,
+			},
+		);
+	}
+	const earlier = await tx
+		.select({ id: entries.id })
+		.from(entries)
+		.where(
+			and(
+				allowed,
+				eq(entries.sourceType, lineSource),
+				or(
+					eq(entries.sourceId, row.id),
+					sql`${entries.sourceId} like ${`${row.id}/%`}`,
+				),
+			),
+		);
+	const posted = await postEntry(tx, actor, {
+		sourceType: lineSource,
+		// An undone entry stays in the journal, so a new one needs its own key.
+		sourceId: earlier.length ? `${row.id}/${earlier.length + 1}` : row.id,
+		kind: entry.kind === "other" ? "manual" : entry.kind,
+		currency: "USD",
+		accountingDate,
+		reference: row.description.slice(0, 120),
+		memo: input.memo || undefined,
+		lines: posting,
+	});
+	if (posted.replayed) refuse("This bank line already has an entry.");
+	const created = await tx
+		.select({ id: lines.id, accountId: lines.accountId })
+		.from(lines)
+		.where(and(allowed, eq(lines.entryId, posted.id)));
+	for (const [transaction, accountId] of [
+		[row, bank.accountId],
+		[pair, other?.accountId],
+	] as const) {
+		if (!transaction) continue;
+		const line = created.find((item) => item.accountId === accountId);
+		if (!line) throw new AccountingError(unavailable);
+		await link(tx, actor, allowed, transaction.id, [line.id], entry.kind);
+	}
+	await logChange(tx, actor, "transaction", row.id, "record", {
+		kind: entry.kind,
+		entryId: posted.id,
+		pair: pair?.id ?? null,
+	});
+}
+
+async function enter(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Extract<LineChange, { action: "line" }>,
+) {
+	const bank = await readBank(tx, allowed, input.bankId);
+	await requireOpenRange(tx, allowed, bank.id, input.occurredOn);
+	const { rows, history } = await heldLines(tx, allowed, bank.id);
+	const line = {
+		occurredOn: input.occurredOn,
+		cents: input.cents,
+		description: input.description,
+		externalId: null,
+		pending: false,
+		rowNumber: 1,
+	};
+	const { created } = classify(rows, history, bank.id, "manual", [line]);
+	if (!created.length)
+		refuse(
+			"The account already holds this line. If the bank lists it twice, add a detail to the description.",
+		);
+	const { id, candidateId } = created[0];
+	await tx.insert(bankTransactions).values({
+		id,
+		bankId: bank.id,
+		occurredOn: line.occurredOn,
+		cents: line.cents,
+		description: line.description,
+		pending: false,
+		candidateId,
+	});
+	await logChange(tx, actor, "transaction", id, "enter", { bankId: bank.id });
+}
+
+// The association row serializes every change here with postings,
+// reconciliations and period close.
+export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
+	const allowed = modify(actor);
+	const [settings] = await tx
+		.select({ id: association.singleton })
+		.from(association)
+		.where(allowed)
+		.for("update");
+	if (!settings) throw new AccountingError(unavailable);
+	switch (input.action) {
+		case "line":
+			return enter(tx, actor, allowed, input);
+		case "resolve":
+			return resolve(tx, actor, allowed, input);
+		case "dismiss":
+			return dismiss(tx, actor, allowed, input);
+		case "restore":
+			return restore(tx, actor, allowed, input.transactionId);
+		case "match":
+			return match(tx, actor, allowed, input);
+		case "unmatch":
+			return unmatch(tx, actor, allowed, input.transactionId);
+		case "record":
+			return record(tx, actor, allowed, input);
+	}
+}

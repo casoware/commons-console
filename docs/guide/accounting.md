@@ -23,13 +23,13 @@ A journal by fund, with budgets, bank reconciliation, reports and period close.
 
 - **Journal**: **New journal entry** with a reference, date, lines and optional evidence. Every fund has to balance by itself. To fix a posted entry, use **Reverse entry** and post a new one.
 - **Budgets**: record allowances per fund and year. Amendments keep the earlier figures.
-- **Statements**: import a CSV or OFX file, or connect the read-only SimpleFIN feed. Review duplicates. An import posts nothing.
+- **Statements**: import a CSV or OFX file, or connect the read-only SimpleFIN feed. Pick the columns from the file’s own names. Confirm possible copies, then match each bank line, record it (fee, interest, transfer or other) or set it aside with a reason. An import posts nothing by itself.
 
 ## Month and year end
 
 ![A completed bank reconciliation: statement and book balances agree, and each bank line is listed with the ledger entry matched to it](../images/reconciliation.png)
 
-1. **Reconcile**: pick the register and the statement, match each bank line, and complete when the difference is zero.
+1. **Reconcile**: pick the register, enter the statement’s dates and balances, and add the bank’s PDF if you have it. Decide every bank line, and complete when the differences are zero. A month without transactions works the same way.
 2. **Treasurer review**: work through the open exceptions.
 3. **Reports**: run the statements for a date range and fund, and download PDF or CSV.
 4. **Close and archive**: preview, review and lock the period with its board packet. A separate member summary can be approved and published to households.

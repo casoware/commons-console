@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+	type AccountingChange,
+	accountingChange,
 	annualActivity,
 	type Finance,
-	type FinanceChange,
-	financeChange,
 	priorYear,
 	type Records,
 	register,
@@ -19,7 +19,7 @@ import { button, input, list, panel, primary } from "./style";
 export type FinanceProps = {
 	setup: Setup;
 	data: Finance;
-	save: (change: FinanceChange) => Promise<void>;
+	save: (change: AccountingChange) => Promise<boolean>;
 	refresh: () => Promise<void>;
 };
 type ViewProps = {
@@ -62,17 +62,17 @@ export function FinanceView({
 	const refresh = async () => {
 		await query.refetch();
 	};
-	const save = async (change: FinanceChange) => {
+	const save = async (change: AccountingChange) => {
 		setError("");
 		setMessage("");
 		setBusy(true);
 		try {
-			const parsed = financeChange.safeParse(change);
+			const parsed = accountingChange.safeParse(change);
 			if (!parsed.success) {
 				setError(
 					"Check dates and amounts. Use dollars and up to two decimal places.",
 				);
-				return;
+				return false;
 			}
 			const result = await saveFinance({ data: parsed.data });
 			if (result.error) setError(result.error);
@@ -80,8 +80,10 @@ export function FinanceView({
 				await refresh();
 				setMessage("Saved.");
 			}
+			return !result.error;
 		} catch {
 			setError("Review records before retrying.");
+			return false;
 		} finally {
 			setBusy(false);
 		}
@@ -219,6 +221,7 @@ function Register({
 	const [fund, setFund] = useState("");
 	const [filter, setFilter] = useState("");
 	const { balance, openingOn, activity } = register(entries, bank, fund);
+	const matched = new Set(data.matches.map((row) => row.lineId));
 	const visible = activity.filter(({ entry, line }) =>
 		[
 			entry.reference,
@@ -295,10 +298,13 @@ function Register({
 										{entry.reference}
 									</button>
 									{line.memo && <p>{line.memo}</p>}
-									<p>
-										{entry.sourceType}{" "}
-										{entry.importDate && `· Imported ${entry.importDate}`}
-									</p>
+									{(entry.sourceType === "bank-line" || entry.importDate) && (
+										<p>
+											{entry.sourceType === "bank-line" &&
+												"Recorded from a bank line "}
+											{entry.importDate && `Imported ${entry.importDate}`}
+										</p>
+									)}
 								</div>
 								<div className="text-right tabular-nums">
 									<strong>{formatAmount(change)}</strong>
@@ -309,7 +315,9 @@ function Register({
 								<div>
 									{status?.clearedOn
 										? `Cleared ${status.clearedOn}`
-										: "Outstanding"}
+										: matched.has(line.id)
+											? "Matched, not reconciled"
+											: "Outstanding"}
 									{data.access.correct && (
 										<details className="print:hidden">
 											<summary className="cursor-pointer underline">

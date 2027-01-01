@@ -3,6 +3,7 @@ import { db } from "#/db";
 import { bankTransactions, ledgerAccounts } from "#/db/schema";
 import { replayAllowed } from "#/integrations/stripe/contract";
 import type { Actor } from "../access/access-sql.server";
+import { openBankLine } from "../accounting/statement-book.server";
 import {
 	authorize,
 	lockBilling,
@@ -58,13 +59,7 @@ export async function readProcessor(actor: Actor) {
 			bank: await tx
 				.select()
 				.from(bankTransactions)
-				.where(
-					and(
-						allowed,
-						eq(bankTransactions.pending, false),
-						sql`(${bankTransactions.candidateId} is null or ${bankTransactions.resolution}='distinct')`,
-					),
-				),
+				.where(and(allowed, openBankLine)),
 			events: await tx
 				.select({
 					id: processorEvents.id,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nearDays } from "../accounting/statements";
 import { total } from "../billing/model";
 import { dayDistance } from "../payments/model";
 
@@ -13,25 +14,23 @@ export const period = z.strictObject({
 	kind: z.enum(["month", "year"]),
 	endsOn: date,
 });
+// A statement is its dates and balances. File and evidence are optional.
+// Bank lines and their matches come from the account itself.
 export const reconciliation = z
 	.strictObject({
 		bankId: id,
-		importId: id,
+		importId: id.optional(),
+		evidenceId: id.optional(),
 		startsOn: date,
 		endsOn: date,
 		opening: z.int(),
 		closing: z.int(),
-		matches: z
-			.array(
-				z.strictObject({
-					transactionId: id,
-					lineIds: z.array(id).min(1).max(500),
-				}),
-			)
-			.max(2000),
 	})
 	.refine((v) => v.startsOn <= v.endsOn);
-export type Reconciliation = z.infer<typeof reconciliation>;
+export type StatementInput = z.infer<typeof reconciliation>;
+export type Reconciliation = StatementInput & {
+	matches: { transactionId: string; lineIds: string[] }[];
+};
 export const command = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("reconcile"),
@@ -64,6 +63,12 @@ export type BookLine = {
 	clearedOn?: string | null;
 	amount: number;
 	matched?: string;
+	/** The entry this one reverses. */
+	reverses?: string | null;
+	/** Cancelled by a linked reversal. The bank showed neither. */
+	reversed?: boolean;
+	/** Recorded after the statement ended, for a line the bank already shows. */
+	later?: boolean;
 };
 export type BankLine = {
 	id: string;
@@ -71,7 +76,11 @@ export type BankLine = {
 	description: string;
 	amount: number;
 	payoutEntry?: string;
+	pending?: boolean;
+	sources?: string[];
+	recorded?: string;
 };
+export type ExcludedLine = BankLine & { reason: string };
 export type Reconciled = {
 	bank: BankLine[];
 	book: BookLine[];
@@ -79,6 +88,10 @@ export type Reconciled = {
 	unmatched: BankLine[];
 	transit: BookLine[];
 	checks: BookLine[];
+	later?: BookLine[];
+	/** Reversed before either side reached the bank. They offset each other. */
+	voided?: BookLine[];
+	excluded?: ExcludedLine[];
 	expected: number;
 	statementVariance: number;
 	bookVariance: number;
@@ -96,7 +109,10 @@ const words = (s: string) =>
 		.filter((w) => w.length > 2);
 export function suggest(row: BankLine, book: BookLine[]) {
 	const candidates = book.filter(
-		(b) => !b.matched && (!row.payoutEntry || row.payoutEntry === b.entryId),
+		(b) =>
+			!b.matched &&
+			!b.reversed &&
+			(!row.payoutEntry || row.payoutEntry === b.entryId),
 	);
 	const entries = new Map<string, BookLine[]>();
 	for (const b of candidates)
@@ -115,7 +131,8 @@ export function suggest(row: BankLine, book: BookLine[]) {
 				reasons.push("Reference");
 			if (words(item.party).some((w) => description.includes(w)))
 				reasons.push("Counterparty");
-			if (Math.abs(dayDistance(item.day, row.day)) <= 3) reasons.push("Date");
+			if (Math.abs(dayDistance(item.day, row.day)) <= nearDays)
+				reasons.push("Date");
 			if (lines.length > 1) reasons.push("Split");
 			return {
 				lines,
@@ -124,6 +141,20 @@ export function suggest(row: BankLine, book: BookLine[]) {
 			};
 		})
 		.sort((a, b) => b.score - a.score);
+}
+// An entry and its reversal cancel out when the bank never showed either.
+function offsetting(open: BookLine[]) {
+	return open
+		.filter((line) => line.reverses)
+		.map((line) => line.entryId)
+		.filter((id, index, all) => all.indexOf(id) === index)
+		.flatMap((id) => {
+			const original = open.find((line) => line.entryId === id)?.reverses;
+			const pair = open.filter(
+				(line) => line.entryId === id || line.entryId === original,
+			);
+			return sum(pair) ? [] : pair;
+		});
 }
 export function calculate(
 	statement: Reconciliation,
@@ -159,16 +190,22 @@ export function calculate(
 		if (sum(lines) !== transaction.amount) return null;
 	}
 	const unmatched = bank.filter((row) => !matched.has(row.id));
-	const transit = book.filter((b) => !used.has(b.id) && b.amount > 0);
-	const checks = book.filter((b) => !used.has(b.id) && b.amount < 0);
+	const open = book.filter((b) => !used.has(b.id));
+	const voided = offsetting(open);
+	const transit = open.filter((b) => !voided.includes(b) && b.amount > 0);
+	const checks = open.filter((b) => !voided.includes(b) && b.amount < 0);
+	const later = book.filter((b) => b.later);
 	const expected = total([statement.opening, sum(bank)]);
-	const bookBalance = total([openingEntries, sum(book)]);
+	// The register as of the statement date leaves out later entries.
+	const bookBalance = total([openingEntries, sum(book), -sum(later)]);
 	const result: Reconciled = {
 		bank,
 		book,
 		unmatched,
 		transit,
 		checks,
+		later,
+		voided,
 		adjustments: book.filter((r) =>
 			["adjustment", "fee", "interest"].includes(r.type),
 		),
@@ -181,6 +218,7 @@ export function calculate(
 			statement.closing,
 			sum(transit),
 			sum(checks),
+			-sum(later),
 			-bookBalance,
 		]),
 	};

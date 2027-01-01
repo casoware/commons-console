@@ -45,7 +45,7 @@ Do this when an office is retired or loses its document rights.
 
 ## Evidence for a record
 
-Add the file where you work on the record: a property record, journal entry, invoice, proxy, logged call or letter, checklist update or account recovery. It opens for people who can see that record. It does not appear in the library, and managing documents does not open it.
+Add the file where you work on the record: a property record, journal entry, bank reconciliation, invoice, proxy, logged call or letter, checklist update or account recovery. It opens for people who can see that record. It does not appear in the library, and managing documents does not open it.
 
 ## After the upgrade
 

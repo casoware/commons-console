@@ -98,6 +98,7 @@ A file added as evidence belongs to one kind of record, not to the library. `doc
 | An account recovery | `account.recover`, held personally | The same |
 | A property record | `properties.view` for that property | `properties.correct` |
 | A journal entry | `accounting.view` | `accounting.post` or `accounting.correct` |
+| A bank reconciliation | `accounting.view` and `accounting.export`, as for an imported statement | `accounting.correct` |
 | An invoice | `accounting.view`. Residents see the invoice, not its attachment. | `accounting.post` |
 | A proxy | `voting.register` | The same |
 | A logged call or letter | `correspondence.view` and the right to see the linked record | `correspondence.manage` |

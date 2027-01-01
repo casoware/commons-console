@@ -1,11 +1,12 @@
 import { randomUUID as uid } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { env } from "#/env";
+import { changeLine } from "../accounting/statement-lines.server";
 import { plusDays } from "../payments/model";
 import { buildReport } from "../reports/reports.server";
 import { authorize, balances, type Tx } from "./context.server";
@@ -358,6 +359,66 @@ it("records a returned check beside its deposit and reopens only its invoice, on
 		depositId: null,
 		reversalId: null,
 	});
+});
+
+it("frees the bank line of a reversed deposit for another explanation", async () => {
+	const amount = 7300;
+	const check = await receive([await invoice()], amount);
+	const change = (input: Parameters<typeof changeLine>[2]) =>
+		write((tx) => changeLine(tx, treasurer, input));
+	await change({
+		action: "line",
+		bankId,
+		occurredOn: plusDays(day, -4),
+		cents: amount,
+		description: "Counter credit",
+	});
+	const [{ id: transactionId }] = await db
+		.select()
+		.from(s.bankTransactions)
+		.where(eq(s.bankTransactions.description, "Counter credit"));
+	const match = async (batch: string) => {
+		const lines = await db
+			.select({ id: s.journalLines.id })
+			.from(s.journalLines)
+			.innerJoin(s.deposits, eq(s.deposits.entryId, s.journalLines.entryId))
+			.where(
+				and(
+					eq(s.deposits.id, batch),
+					eq(s.journalLines.accountId, accounts.cash),
+				),
+			);
+		await change({
+			action: "match",
+			transactionId,
+			lineIds: lines.map((line) => line.id),
+		});
+	};
+	const active = () =>
+		db
+			.select()
+			.from(s.bankMatches)
+			.where(
+				and(
+					eq(s.bankMatches.transactionId, transactionId),
+					isNull(s.bankMatches.releasedAt),
+				),
+			);
+	for (let round = 0; round < 2; round++) {
+		const batch = await bank([check]);
+		await match(batch);
+		expect(await active()).toHaveLength(1);
+		await correct("undeposit", batch);
+		expect(await active()).toHaveLength(0);
+	}
+	// The reversed deposits do not stand in the way of recording the line.
+	await change({
+		action: "record",
+		transactionId,
+		fundId,
+		entry: { kind: "other", accountId: income },
+	});
+	expect(await active()).toMatchObject([{ recorded: "other" }]);
 });
 
 it("keeps a deposit that a completed reconciliation matched", async () => {

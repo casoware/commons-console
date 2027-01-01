@@ -4,17 +4,24 @@ import {
 	desc,
 	eq,
 	getTableColumns,
+	isNotNull,
 	isNull,
 	type SQL,
 	sql,
 } from "drizzle-orm";
 import { db } from "#/db";
-import { association } from "#/db/schema";
+import {
+	association,
+	documentVersions,
+	reconciliations,
+	stripePayouts,
+} from "#/db/schema";
 import {
 	type Actor,
 	can,
 	type JobActor,
 } from "#/features/access/access-sql.server";
+import { attachable } from "#/features/documents/publications.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -23,6 +30,7 @@ import {
 import { type FinanceChange, priorYear } from "./finance";
 import {
 	bankAccounts,
+	bankMatches,
 	bankTransactions,
 	budgetRevisions,
 	clearanceEvents,
@@ -31,6 +39,7 @@ import {
 } from "./finance-schema";
 import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
+import { openBook } from "./statement-book.server";
 
 export const modify = (actor: Actor) =>
 	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
@@ -52,13 +61,17 @@ export async function logChange(
 	});
 }
 
-export async function readFinance(actor: Actor) {
+export async function readFinance(
+	actor: Actor,
+	database: Pick<typeof db, "transaction"> = db,
+) {
 	const view = can(actor, "accounting.view");
-	return db.transaction(
+	return database.transaction(
 		async (tx) => {
 			const [access] = await tx
 				.select({
 					correct: modify(actor),
+					post: can(actor, "accounting.post"),
 					export: can(actor, "accounting.export"),
 				})
 				.from(association)
@@ -69,13 +82,54 @@ export async function readFinance(actor: Actor) {
 				digest: _digest,
 				...receipt
 			} = getTableColumns(statementImports);
+			const banks = await tx
+				.select()
+				.from(bankAccounts)
+				.where(view)
+				.orderBy(asc(bankAccounts.createdAt));
+			// Register lines still waiting for a bank line, by account.
+			const book: Record<string, Awaited<ReturnType<typeof openBook>>> = {};
+			for (const bank of banks)
+				book[bank.id] = await openBook(tx, view, bank.accountId);
 			return {
 				access,
-				banks: await tx
-					.select()
-					.from(bankAccounts)
-					.where(view)
-					.orderBy(asc(bankAccounts.createdAt)),
+				book,
+				matches: await tx
+					.select({
+						transactionId: bankMatches.transactionId,
+						lineId: bankMatches.lineId,
+						recorded: bankMatches.recorded,
+					})
+					.from(bankMatches)
+					.where(and(view, isNull(bankMatches.releasedAt))),
+				payouts: await tx
+					.select({
+						transactionId: sql<string>`${stripePayouts.bankLineId}`,
+						entryId: sql<string>`${stripePayouts.entryId}`,
+					})
+					.from(stripePayouts)
+					.where(and(view, isNotNull(stripePayouts.bankLineId))),
+				reconciled: await tx
+					.select({
+						bankId: reconciliations.bankId,
+						through: sql<string>`max(${reconciliations.endsOn})::text`,
+					})
+					.from(reconciliations)
+					.where(and(view, isNull(reconciliations.reopenedAt)))
+					.groupBy(reconciliations.bankId),
+				banks,
+				// What a reconciliation may keep as the bank's own statement.
+				evidence: access.correct
+					? await tx
+							.select({
+								id: documentVersions.id,
+								name: documentVersions.name,
+								version: documentVersions.version,
+							})
+							.from(documentVersions)
+							.where(and(view, attachable(actor, "statement")))
+							.orderBy(desc(documentVersions.createdAt))
+					: [],
 				clearances: await tx
 					.selectDistinctOn([clearanceEvents.lineId])
 					.from(clearanceEvents)
@@ -236,56 +290,6 @@ export async function changeFinance(
 			return logChange(tx, actor, "clearance", event.id, "record", {
 				lineId: input.lineId,
 				revision: input.revision + 1,
-			});
-		}
-		case "resolve": {
-			const [row] = await tx
-				.select()
-				.from(bankTransactions)
-				.where(
-					and(
-						allowed,
-						eq(bankTransactions.id, input.transactionId),
-						isNull(bankTransactions.resolution),
-					),
-				)
-				.for("update");
-			if (!row?.candidateId) throw new AccountingError(unavailable);
-			const [other] = await tx
-				.select()
-				.from(bankTransactions)
-				.where(
-					and(
-						allowed,
-						eq(bankTransactions.id, row.candidateId),
-						eq(bankTransactions.bankId, row.bankId),
-					),
-				)
-				.for("update");
-			if (!other) throw new AccountingError(unavailable);
-			if (input.resolution === "advance") {
-				if (!other.pending || row.pending || row.cents !== other.cents)
-					throw new AccountingError(
-						"Choose a pending match for the same amount.",
-					);
-				await tx
-					.update(bankTransactions)
-					.set({
-						pending: false,
-						description: row.description,
-						externalId: row.externalId ?? other.externalId,
-						occurredOn: row.occurredOn,
-					})
-					.where(and(allowed, eq(bankTransactions.id, other.id)));
-			}
-			const [changed] = await tx
-				.update(bankTransactions)
-				.set({ resolution: input.resolution })
-				.where(and(allowed, eq(bankTransactions.id, row.id)))
-				.returning({ id: bankTransactions.id });
-			if (!changed) throw new AccountingError(unavailable);
-			return logChange(tx, actor, "transaction", row.id, input.resolution, {
-				candidateId: row.candidateId,
 			});
 		}
 	}

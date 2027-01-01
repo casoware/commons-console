@@ -79,6 +79,7 @@ export const evidenceKinds = [
 	"recovery",
 	"property",
 	"journal",
+	"statement",
 	"invoice",
 	"proxy",
 	"contact",

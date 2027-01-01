@@ -20,25 +20,35 @@ Choose **Journal** and **New journal entry**. Enter a reference, choose the acco
 - Add a split for each additional line. Every fund must balance independently. For a transfer between funds, enter both funds’ offsetting lines as well as the cash movements. Use the association’s approved accounts.
 - For an accrual, enter the appropriate receivable or payable and its offset on the recognition date. Record settlement separately.
 - For a recurring entry, choose a frequency. Review and explicitly post each subsequent occurrence from the original. The next date follows the original day, clamped to the last day of a shorter month. Only the lines, reference and memo repeat. Payment, service and import dates and evidence do not carry forward.
-- To correct a manual posting, open **Reverse entry**, enter the reason and choose a date in an open period. The linked entry offsets the original lines. Post the replacement separately. Transactions issued by another module must be corrected through that module to keep their source records in sync.
+- To correct a manual posting, open **Reverse entry**, enter the reason and choose a date in an open period. The linked entry offsets the original lines. Post the replacement separately. An entry matched in a completed reconciliation cannot be reversed until that reconciliation is reopened. Any other match is released, and the bank line needs a new explanation. Transactions issued by another module must be corrected through that module to keep their source records in sync.
 
 ## Integration
 
-Source modules authorize the originating action and call `postEntry` from `src/features/accounting/journal.server.ts` in the same database transaction. Pass a stable source type and ID for the business event. Repeating an identical request returns its original ID. Reusing the key for different content fails. Use `kind: "source"` for module-owned records and call `reverseEntry` with the matching source type on correction.
+Source modules authorize the originating action and call `postEntry` from `src/features/accounting/journal.server.ts` in the same database transaction. Pass a stable source type and ID for the business event. Repeating an identical request returns its original ID. Reusing the key for different content fails. Use `kind: "source"` for module-owned records and call `reverseEntry` with the matching source type on correction. When the entry moved a bank register, call `releaseBankLines` first.
 
 Each line specifies a fund, one account ID or mapped purpose, debit or credit and positive integer cents. Pass the property, payer or vendor IDs on control lines when applicable. The service validates access, mappings, balances and periods before committing. The database also checks complete, balanced entries at commit and prevents edits, later additions or deletions.
 
 ## Registers and budgets
 
-In **Registers**, assign each checking or savings register to a different asset account. Enter a confirmed zero opening date only when that account actually opened at zero. Otherwise record an opening entry with its offset in the journal. The balance stays unset until an opening is supplied. Enter interest, fees and transfers through the journal. A transfer between bank accounts within a fund credits the sending asset and debits the receiving asset. Add lines for splits. Follow a register reference to review the original posting, or record its cleared date separately. Filtering visible rows preserves the running balance. Choosing a fund recalculates activity for just that fund.
+In **Registers**, assign each checking or savings register to a different asset account. Enter a confirmed zero opening date only when that account actually opened at zero. Otherwise record an opening entry with its offset in the journal. The balance stays unset until an opening is supplied. Record interest, fees and transfers from their bank line, or through the journal. A transfer between bank accounts within a fund credits the sending asset and debits the receiving asset. Add lines for splits. Follow a register reference to review the original posting, or record its cleared date separately. Filtering visible rows preserves the running balance. Choosing a fund recalculates activity for just that fund.
 
 In **Budgets**, select a fund and fiscal year ending date. Record each income or expense allowance with a reason. An amendment keeps the earlier amounts. Copying the preceding year requires an empty destination and carries forward the latest amounts entered for that fund. The prior comparison covers the preceding annual window. Expense variance is budget less actual, and income variance is actual less budget. Positive variance is favorable. A blank budget differs from an explicit zero. Fund activity separates income and designated spending from transfers, opening amounts and equity adjustments.
 
 ## Statement review
 
-Use **Statements** with a selected bank register. Import a UTF-8 CSV or a single-account USD OFX statement of at most 2 MB and 2,000 transactions. For CSV, supply the exact column headers, date order and either signed amounts or separate positive debit and credit columns. A status column can distinguish pending and posted rows. Provide the transaction ID column when available. Each confirmed CSV preserves its mapping for reuse. Unrecognized dates, amounts or statuses stop the import.
+Use **Statements** with a selected bank register. Import a UTF-8 CSV or a single-account USD OFX statement of at most 2 MB and 2,000 transactions. For CSV, choose the date, description and amount columns from the names in the file, either one signed column or separate positive debit and credit columns. Reference, transaction ID and status columns are optional. Choose the transaction ID when the file has one. The rows appear as they will be read before anything is saved. Each confirmed CSV preserves its mapping, which is offered again for files with the same columns. Unrecognized dates, amounts or statuses stop the import.
 
-Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Replaying the same bytes and mapping does not add another import. Related files can update a pending item to posted. Review potential duplicates and choose whether to keep both, mark a duplicate or replace a pending item. No import posts to the journal or marks an entry cleared.
+Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Replaying the same bytes and mapping does not add another import. A file with no transactions can still be kept as the document for a quiet month.
+
+Files and the feed may cover the same days. A row that is already held is recognized by its transaction ID, or by its date, amount and description, and is not added again. A file that lists the same row twice keeps both. A similar row from another source, up to three days apart, is proposed as a copy. Confirm that it is the same transaction, choosing which date to keep, or keep two. A copy is counted once and can be split again until its period is reconciled. A pending line becomes posted when the same transaction arrives as posted.
+
+Each bank line then needs one explanation. These actions are available under **Statements** and **Reconcile**:
+
+- **Match** it to one or more register entries whose signed amounts equal it.
+- **Record this** posts a bank fee, interest, a transfer between two registers or another income or expense. It needs both the post and correct grants. The entry uses the bank’s date, respects locked periods and is matched in the same transaction. A transfer also settles the other account’s line when it has arrived, and uses the earlier of the two dates. A line that is matched or recorded cannot be recorded again. When an unmatched entry with the same amount exists, confirm that this is a different event.
+- **Set aside** a line that is a copy, belongs to someone else or is a bank mistake, with a reason. It is not counted and can be restored until its period is reconciled.
+
+Undoing a recorded entry posts a reversal. **Add a bank line by hand** enters a line from a paper statement. No import posts to the journal or marks an entry cleared.
 
 ### Optional read-only feed
 
@@ -48,10 +58,16 @@ The connection is encrypted using a key derived from the installation’s authen
 
 ## Reconcile bank statements
 
-1. Import a saved CSV or OFX statement and resolve pending and duplicate observations. Use **Reconcile** to select its register, original file, inclusive dates and signed opening and closing balances.
-2. Review each bank line. Suggestions use the amount, nearby date, reference, counterparty, and a verified payout link where present. A suggestion never posts a transaction. Select a candidate or combine several journal lines whose signed amounts equal the bank line. Review both registers for transfers. Enter missing fees, interest and adjustments through the journal, then refresh.
-3. Check the prior closing, outstanding withdrawals, deposits in transit, unmatched lines and differences. Only the first reconciliation uses the verified opening entry or zero opening. Completion requires exact agreement and an original covering the posted lines. It saves the source, reviewed matches and cleared dates together.
-4. To correct a statement, reopen the latest reconciliation with approval and a reason. Reopen any overlapping financial lock first. Earlier versions remain available. Opening a reconciliation restores prior manual clearance dates. Reconcile the corrected period again.
+1. Under **Reconcile**, select the register and enter the statement’s first and last dates and signed opening and closing balances. The next statement starts the day after the last one and opens with its closing balance. Add the bank’s statement as a file, such as its PDF, select an imported file, or leave both out. The added file is evidence for the reconciliation, not a library document. People with the accounting view and export grants can open it. Until the statement is completed, only the person who added it can. The bank lines held for those dates are used whatever their source.
+2. Decide every line under **Needs a decision**. Suggestions use the amount, nearby date, reference, counterparty and a verified payout link where present. A suggestion never posts a transaction. Decisions are saved as they are made.
+3. Check the differences, deposits in transit, and checks and payments not cleared. Open a count to see its rows. An entry recorded after the last date for a line the bank already shows is listed separately. An entry and its reversal are left out when the bank showed neither. Both stay in the journal. Pending lines are not counted.
+4. Complete the statement. This requires:
+   - the opening balance to equal the previous closing balance, or the verified opening entry or zero opening for the first statement
+   - no gap in dates that contains a bank line
+   - every posted bank line to be matched, recorded or set aside with a reason, and no possible copy left undecided
+   - the opening balance plus the bank lines to equal the closing balance exactly
+   - the register balance, adjusted for outstanding items, to equal the closing balance exactly
+5. To correct a statement, reopen the latest reconciliation with approval and a reason. Reopen any overlapping financial lock first. Earlier versions remain available. Reopening restores prior manual clearance dates and keeps the matches, recorded entries and set-aside reasons. Reconcile the corrected period again.
 
 ## Reports and treasurer review
 

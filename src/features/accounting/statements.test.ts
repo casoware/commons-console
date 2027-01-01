@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { parseStatement } from "./parse-statement.server";
+import { parseStatement, readColumns } from "./parse-statement.server";
 import { observations } from "./simplefin-client.server";
+import { mappingSchema } from "./statements";
 
 const bytes = (source: string) => new TextEncoder().encode(source);
 test("signed amounts and pending statuses survive reordered statement columns and a preamble", () => {
@@ -33,6 +34,39 @@ test("signed amounts and pending statuses survive reordered statement columns an
 	expect(() =>
 		parseStatement(statement("1.00", "uncertain"), "checking", mapping),
 	).toThrow();
+});
+test("columns are offered from the file's own header and a quiet month has no rows", () => {
+	const header = "Posted Date,Payee,Check No.,Withdrawals,Deposits";
+	const source = bytes(
+		`Account activity\n${header}\n03/05/2024,Landscaping,1041,350.00,\n03/06/2024,Mobile deposit,,,125.00`,
+	);
+	const { columns, sample, guess } = readColumns(source);
+	expect(columns).toEqual(header.split(","));
+	expect(sample[0]).toEqual([
+		"03/05/2024",
+		"Landscaping",
+		"1041",
+		"350.00",
+		"",
+	]);
+	expect(guess).toMatchObject({
+		date: "Posted Date",
+		description: "Payee",
+		reference: "Check No.",
+		debit: "Withdrawals",
+		credit: "Deposits",
+		order: "mdy",
+	});
+	const mapping = mappingSchema.parse(guess);
+	const { lines } = parseStatement(source, "checking", mapping);
+	expect(lines.map((line) => [line.cents, line.description])).toEqual([
+		[-35000, "Landscaping · 1041"],
+		[12500, "Mobile deposit"],
+	]);
+	expect(parseStatement(bytes(header), "checking", mapping)).toMatchObject({
+		lines: [],
+		totalCents: 0,
+	});
 });
 test("OFX preserves external identity, exact cents and the written date", () => {
 	const source = bytes(

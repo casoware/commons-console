@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { financeChange } from "./finance";
+import { accountingChange, financeChange, lineChange } from "./finance";
 
 export const getFinance = createServerFn({ method: "POST" }).handler(
 	async () => {
@@ -17,19 +17,25 @@ export const getFinance = createServerFn({ method: "POST" }).handler(
 	},
 );
 export const saveFinance = createServerFn({ method: "POST" })
-	.validator(financeChange)
+	.validator(accountingChange)
 	.handler(async ({ data }) => {
 		const { getRequestHeaders, setResponseHeader } = await import(
 			"@tanstack/react-start/server"
 		);
 		const { requireActor } = await import("#/features/access/access.server");
 		const { changeFinance } = await import("./finance.server");
+		const { changeLine } = await import("./statement-lines.server");
 		const { AccountingError } = await import("./setup.server");
 		const { db } = await import("#/db");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			const actor = await requireActor(getRequestHeaders());
-			await db.transaction((tx) => changeFinance(tx, actor, data));
+			const line = lineChange.safeParse(data);
+			await db.transaction((tx) =>
+				line.success
+					? changeLine(tx, actor, line.data)
+					: changeFinance(tx, actor, financeChange.parse(data)),
+			);
 			return { error: null };
 		} catch (error) {
 			return {

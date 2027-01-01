@@ -36,7 +36,7 @@ Posted entries never change. A void posts a linked reversal and keeps the origin
 - **Void credit** returns the credited amount to the balance of the original bill.
 - **Enter a corrected bill** on a voided bill starts a draft with the same details. Attach the evidence again.
 
-Choose an accounting date in an open period, on or after the latest activity of the bill. If the original period is closed, use the current one. The reversal records the original date. A payment matched in a completed reconciliation cannot be voided until that reconciliation is reopened. A cleared date set outside a completed reconciliation is removed with the void.
+Choose an accounting date in an open period, on or after the latest activity of the bill. If the original period is closed, use the current one. The reversal records the original date. A payment matched in a completed reconciliation cannot be voided until that reconciliation is reopened. Outside a completed reconciliation, the void removes the cleared date and releases the matched bank line.
 
 A record that was never posted needs no void. Return it, reject it or edit the draft.
 

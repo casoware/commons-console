@@ -29,7 +29,7 @@ export async function timeline(tx: Tx, a: Actor) {
 			line: string;
 			bank: string;
 			day: string;
-			statement: string;
+			statement: string | null;
 			transaction: string;
 		}>(sql`
  select l.id as line,r.bank_id as bank,r.ends_on::text as day,r.import_id as statement,m->>'transactionId' as transaction

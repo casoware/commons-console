@@ -216,13 +216,17 @@ function History({
 							>
 								Voided {undone.accountingDate} · {undone.reason}
 							</a>
-						) : match ? (
+						) : match?.statement ? (
 							<a
 								className="underline"
 								href={`/api/statements?id=${match.statement}`}
 							>
 								Matched · {match.day} · {match.transaction.slice(0, 8)}
 							</a>
+						) : match ? (
+							<span>
+								Matched · {match.day} · {match.transaction.slice(0, 8)}
+							</span>
 						) : (
 							<span>Awaiting match</span>
 						)}

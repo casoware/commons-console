@@ -2,7 +2,7 @@ import { randomUUID as uid } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -11,8 +11,13 @@ import * as s from "#/db/schema";
 import { env } from "#/env";
 import type { Actor } from "../access/access.server";
 import { changeFinance } from "../accounting/finance.server";
-import { authorize } from "../billing/context.server";
-import { reopenStatement } from "../reports/reconciliation.server";
+import { changeLine } from "../accounting/statement-lines.server";
+import { authorize, lockBilling } from "../billing/context.server";
+import {
+	completeStatement,
+	previewStatement,
+	reopenStatement,
+} from "../reports/reconciliation.server";
 import { buildReport } from "../reports/reports.server";
 import { evidenceStore } from "./evidence.server";
 import { type Command, command } from "./input";
@@ -134,7 +139,12 @@ async function approve(id: string, accountingDate = june, reason = "") {
 }
 const approved = async (vendorId: string, values = {}) =>
 	approve(await draft(vendorId, values));
-async function pay(id: string, cents: number, reference = uid().slice(0, 8)) {
+async function pay(
+	id: string,
+	cents: number,
+	reference = uid().slice(0, 8),
+	from = bankId,
+) {
 	const { revision } = await find(id);
 	await save(
 		{
@@ -142,7 +152,7 @@ async function pay(id: string, cents: number, reference = uid().slice(0, 8)) {
 			id,
 			revision,
 			cents,
-			bankId,
+			bankId: from,
 			reference,
 			method: "check",
 			paidOn: june,
@@ -488,6 +498,103 @@ it("keeps a completed reconciliation intact and releases a cleared date otherwis
 	await voidPayment(id, payment.id);
 	expect(await cleared()).toBeNull();
 	expect(await position(vendorId)).toEqual(books(1000, 1000, 0));
+});
+
+it("frees the bank line of a voided payment until its reconciliation is completed", async () => {
+	const [account] = await db
+		.insert(s.ledgerAccounts)
+		.values({ kind: "asset", name: "Second checking", code: "11" })
+		.returning();
+	const [second] = await db
+		.insert(s.bankAccounts)
+		.values({
+			kind: "checking",
+			actorId: treasurer.userId,
+			accountId: account.id,
+			zeroOpeningOn: "2025-01-01",
+		})
+		.returning();
+	const change = (input: Parameters<typeof changeLine>[2]) =>
+		db.transaction((tx) => changeLine(tx, treasurer, input));
+	await change({
+		action: "line",
+		bankId: second.id,
+		occurredOn: "2025-06-05",
+		cents: -1000,
+		description: "Check",
+	});
+	const [{ id: transactionId }] = await db
+		.select()
+		.from(s.bankTransactions)
+		.where(eq(s.bankTransactions.bankId, second.id));
+	const match = async (entryId: string) => {
+		const lines = await db
+			.select()
+			.from(s.journalLines)
+			.where(
+				and(
+					eq(s.journalLines.entryId, entryId),
+					eq(s.journalLines.accountId, account.id),
+				),
+			);
+		await change({
+			action: "match",
+			transactionId,
+			lineIds: lines.map((line) => line.id),
+		});
+	};
+	const active = () =>
+		db
+			.select()
+			.from(s.bankMatches)
+			.where(
+				and(
+					eq(s.bankMatches.transactionId, transactionId),
+					isNull(s.bankMatches.releasedAt),
+				),
+			);
+	const statement = {
+		bankId: second.id,
+		startsOn: "2025-06-01",
+		endsOn: "2025-06-30",
+		opening: 0,
+		closing: -1000,
+	};
+	const review = (input = statement) => previewStatement(treasurer, input, db);
+
+	const id = await approved(await vendor());
+	const wrong = await pay(id, 1000, "2001", second.id);
+	await match(wrong.entryId);
+	expect((await review()).ready).toBe(true);
+	await voidPayment(id, wrong.id);
+	expect(await active()).toHaveLength(0);
+	expect((await review()).result.unmatched.map((row) => row.id)).toEqual([
+		transactionId,
+	]);
+
+	const right = await pay(id, 1000, "2001", second.id);
+	await match(right.entryId);
+	// The void posts in July, so in June its check was still outstanding.
+	const june = await review();
+	expect(june.result.checks.map((row) => row.entryId)).toEqual([wrong.entryId]);
+	const all = await review({ ...statement, endsOn: "2025-07-31" });
+	expect([...all.result.checks, ...all.result.transit]).toEqual([]);
+	expect(june.ready && all.ready).toBe(true);
+
+	const allowed = authorize(treasurer, "correct");
+	await db.transaction(async (tx) => {
+		await lockBilling(tx, allowed);
+		await completeStatement(tx, treasurer, allowed, {
+			action: "reconcile",
+			id: uid(),
+			digest: june.digest,
+			statement,
+		});
+	});
+	await expect(voidPayment(id, right.id)).rejects.toThrow(
+		/reconciliation ending 2025-06-30. Reopen/,
+	);
+	expect(await active()).toHaveLength(1);
 });
 
 it("voids an unpaid bill, and only the unpaid part of a partly paid one", async () => {

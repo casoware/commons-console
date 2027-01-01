@@ -1,12 +1,18 @@
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { z } from "zod";
+import { association } from "#/db/schema";
 import type { Actor } from "#/features/access/access-sql.server";
-import { changeFinance, modify } from "./finance.server";
+import { changeFinance, logChange, modify } from "./finance.server";
+import { bankMatches } from "./finance-schema";
+import type { reverseSchema } from "./journal";
+import { reverseEntry } from "./journal.server";
 import { AccountingError, type LedgerTransaction } from "./setup.server";
 
 // Call before reversing an entry that moved a bank register, holding the
 // association lock that completing a reconciliation also takes. A completed
 // reconciliation stays as reviewed until someone reopens it. A cleared date
-// recorded outside one is released with the correction.
+// recorded outside one is released with the correction, and so is a match: the
+// bank line then needs a new explanation.
 export async function releaseBankLines(
 	tx: LedgerTransaction,
 	actor: Actor,
@@ -39,4 +45,45 @@ export async function releaseBankLines(
 				revision: row.revision,
 				clearedOn: null,
 			});
+	if (!rows.length) return;
+	const active = and(modify(actor), isNull(bankMatches.releasedAt));
+	const matches = await tx
+		.selectDistinct({ id: bankMatches.transactionId })
+		.from(bankMatches)
+		.where(
+			and(
+				active,
+				inArray(
+					bankMatches.lineId,
+					rows.map((row) => row.id),
+				),
+			),
+		);
+	// A bank line matched to several entries loses them all, since the rest no
+	// longer add up to its amount.
+	for (const { id } of matches) {
+		await tx
+			.update(bankMatches)
+			.set({ releasedAt: new Date() })
+			.where(and(active, eq(bankMatches.transactionId, id)));
+		await logChange(tx, actor, "transaction", id, "unmatch", {
+			reversed: entryId,
+		});
+	}
+}
+
+// The journal's own "Reverse entry". Other records reverse their entries
+// themselves, after the same check.
+export async function reverseFromJournal(
+	tx: LedgerTransaction,
+	actor: Actor,
+	request: z.infer<typeof reverseSchema>,
+) {
+	await tx
+		.select({ id: association.singleton })
+		.from(association)
+		.where(modify(actor))
+		.for("update");
+	await releaseBankLines(tx, actor, request.entryId, "entry");
+	return reverseEntry(tx, actor, request);
 }

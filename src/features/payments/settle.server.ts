@@ -5,6 +5,7 @@ import { bankAccounts, bankTransactions, invoices } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import type { LineInput } from "../accounting/journal";
 import { postEntry } from "../accounting/journal.server";
+import { openBankLine } from "../accounting/statement-book.server";
 import {
 	authorize,
 	fingerprint,
@@ -405,14 +406,7 @@ export async function matchPayout(
 		})
 		.from(bankTransactions)
 		.innerJoin(bankAccounts, eq(bankTransactions.bankId, bankAccounts.id))
-		.where(
-			and(
-				allowed,
-				eq(bankTransactions.id, bankLineId),
-				eq(bankTransactions.pending, false),
-				sql`(${bankTransactions.candidateId} is null or ${bankTransactions.resolution}='distinct')`,
-			),
-		);
+		.where(and(allowed, eq(bankTransactions.id, bankLineId), openBankLine));
 	const parts = payout.parts;
 	requireBilling(
 		parts.length &&
