@@ -53,6 +53,12 @@ Filters show homes that changed this year, belong to a trust or company, get the
 
 On a home in **Properties**, **Ownership and public records** shows every transfer on file. Each date and price names the file it came from. The parcel, its assessed values, its recorded documents and its [matters](matters.md) are there too.
 
+![Ownership: a table of homes with the owner of record, the household's first year, the last transfer and marks for homes whose roster differs, above the transfers of each year](../images/ownership.png)
+
+## Type in one deed
+
+If you have the paper but no file, open the home in **Properties** and press **Type in a transfer** under **Ownership and public records**. Enter what the deed or the closing statement says, rehearse and apply. It is checked, kept and undone like an imported one, so a file that lists the same deed later does not repeat it. It needs the same grants as an import.
+
 ## Apply a change to the roster
 
 **An imported deed changes nothing by itself.** Access, bills and votes stay as they are until somebody applies the change.
@@ -64,6 +70,15 @@ On a home in **Properties**, **Ownership and public records** shows every transf
 5. Enter the number of homes and apply.
 
 The new owner has no login and no billing contact yet. Add both on the home.
+
+### Former owners and first days
+
+Older deeds often know more than the roster. Homes with the right owner are listed below the others when a deed names somebody who owned the home before, or another first day for the present owner.
+
+- **Add … as a former owner** puts the person on the roster with both dates. They get no access, bill or vote for it.
+- **Correct the first day of …** replaces the date on the roster. The day of the deed is filled in. A first day up to 120 days before a recording counts as the closing and is not listed.
+
+Clear the checkbox of anything that is wrong. To stop a home from being listed, select **Keep the roster as it is** and give a reason. It comes back when a later file adds to its deeds. Each change keeps the deed behind it and can be undone with its batch.
 
 ## When a home sells
 
@@ -87,8 +102,8 @@ The new owner has no login and no billing contact yet. Add both on the home.
 ## Limits
 
 - Only the latest batch can be undone, and only while nothing depends on it. Undo brings the former owners back, but not their sign-in access or automatic payments. Invite them again.
-- To add one deed by hand, import a sheet with one row.
-- Former owners from old deeds appear in the history of transfers, not on the roster.
+- The seller on the oldest deed is not suggested as a former owner, because no deed on file says when they came.
+- Correcting a first day leaves past bills and votes as they are. The rehearsal counts the invoices it touches.
 - Public records can be wrong or late. The application does not judge title.
 
 More detail: [Migration and records custody](../MIGRATION-PREVIEWS.md#public-records).

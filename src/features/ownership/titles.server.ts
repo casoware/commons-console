@@ -1,4 +1,12 @@
-import { and, asc, eq, inArray, type SQL, type SQLWrapper } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import {
 	propertyRelationships as links,
 	migrationRuns,
@@ -92,10 +100,11 @@ export async function readTitles(
 			email: people.email,
 			phone: people.phone,
 			mailing: people.mailingAddress,
+			current: sql<boolean>`${currentLink}`,
 		})
 		.from(links)
 		.innerJoin(people, eq(people.id, links.personId))
-		.where(and(scope(links.propertyId), eq(links.role, "owner"), currentLink))
+		.where(and(scope(links.propertyId), eq(links.role, "owner")))
 		.orderBy(asc(links.startsOn), asc(people.name), asc(links.id));
 	const decisions = await db
 		.select({
@@ -136,21 +145,35 @@ export async function readTitles(
 			email: string | null;
 			phone: string | null;
 			mailing: string | null;
-		})[] = owners.get(home.id) ?? [];
-		const title = examine(chain, current);
+		})[] = owners.get(home.id)?.filter((r) => r.current) ?? [];
+		const title = examine(
+			chain,
+			current,
+			owners.get(home.id)?.flatMap((r) => (r.current ? [] : [r.name])),
+		);
 		// The newest answer about the newest deed.
 		const decision =
 			decided
 				.get(home.id)
-				?.filter((d) => d.transferId === title.last?.id)
+				?.filter(
+					(d) => d.transferId === title.last?.id && d.action !== "history",
+				)
 				.at(-1) ?? null;
+		const pending = title.state === "differs" && !!title.proposal && !decision;
+		// Keeping the roster also settles what older deeds say, until a later file
+		// adds to them.
+		const settled =
+			decision?.action === "kept" &&
+			chain.every((t) => t.sources.every((s) => s.at <= decision.at));
 		return {
 			...home,
 			transfers: chain,
 			roster: current,
 			title,
 			decision,
-			pending: title.state === "differs" && !!title.proposal && !decision,
+			pending,
+			history:
+				(title.former.length > 0 || title.corrections.length > 0) && !settled,
 		};
 	});
 }

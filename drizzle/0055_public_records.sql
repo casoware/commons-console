@@ -182,7 +182,7 @@ CREATE TABLE "title_decision" (
 	"transfer_id" uuid NOT NULL,
 	"action" text NOT NULL,
 	"reason" text,
-	CONSTRAINT "title_decision_reason" CHECK ("title_decision"."action"='applied' or "title_decision"."reason" is not null)
+	CONSTRAINT "title_decision_reason" CHECK ("title_decision"."action"<>'kept' or "title_decision"."reason" is not null)
 );
 --> statement-breakpoint
 CREATE TABLE "title_transfer_source" (
@@ -226,6 +226,7 @@ ALTER TABLE "document" DROP CONSTRAINT "document_evidence";--> statement-breakpo
 ALTER TABLE "correspondence" DROP CONSTRAINT "correspondence_target";--> statement-breakpoint
 ALTER TABLE "office_task" DROP CONSTRAINT "office_task_scope";--> statement-breakpoint
 ALTER TABLE "correspondence" ADD COLUMN "matter_id" uuid;--> statement-breakpoint
+ALTER TABLE "custody_package" ADD COLUMN "matters" uuid[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
 ALTER TABLE "office_task" ADD COLUMN "matter_id" uuid;--> statement-breakpoint
 ALTER TABLE "matter_entry" ADD CONSTRAINT "matter_entry_actor_id_user_id_fk" FOREIGN KEY ("actor_id") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "matter_entry" ADD CONSTRAINT "matter_entry_acting_office_id_office_id_fk" FOREIGN KEY ("acting_office_id") REFERENCES "public"."office"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

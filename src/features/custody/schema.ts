@@ -50,6 +50,8 @@ export const custodyPackages = pgTable(
 		...main(),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
 		versions: uuid("versions").array().notNull(),
+		// The matters inside. Only a person who can open each of them gets the copy.
+		matters: uuid("matters").array().notNull().default([]),
 		from: date("from_day").notNull(),
 		through: date("through_day").notNull(),
 		records: integer("records").notNull(),

@@ -38,7 +38,7 @@ function OwnershipPage() {
 		return <p role="alert">Your office cannot open the ownership records.</p>;
 	if (!data) return <p role="status">Loading ownership records…</p>;
 	const counts: Partial<Record<Tab, number>> = {
-		changes: data.pending.length,
+		changes: data.changes.filter((h) => h.pending).length,
 	};
 	return (
 		<section className="grid min-w-0 gap-4 text-sm">

@@ -161,7 +161,9 @@ export const titleDecisions = pgTable(
 		transferId: uuid("transfer_id")
 			.notNull()
 			.references(() => titleTransfers.id),
-		action: text("action", { enum: ["applied", "kept"] }).notNull(),
+		// history: only former owners or earlier dates were filled in, so the
+		// question who owns the home now is still open.
+		action: text("action", { enum: ["applied", "kept", "history"] }).notNull(),
 		reason: text("reason"),
 	},
 	(t) => [
@@ -170,7 +172,7 @@ export const titleDecisions = pgTable(
 		index("title_decision_run").on(t.runId),
 		check(
 			"title_decision_reason",
-			sql`${t.action}='applied' or ${t.reason} is not null`,
+			sql`${t.action}<>'kept' or ${t.reason} is not null`,
 		),
 	],
 );
@@ -186,7 +188,7 @@ export const titleDecisionLinks = pgTable(
 		transferId: uuid("transfer_id")
 			.notNull()
 			.references(() => titleTransfers.id),
-		change: text("change", { enum: ["starts", "ends"] }).notNull(),
+		change: text("change", { enum: ["starts", "ends", "corrected"] }).notNull(),
 	},
 	(t) => [
 		uniqueIndex("title_decision_link_once").on(

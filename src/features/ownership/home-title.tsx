@@ -11,6 +11,7 @@ import {
 	reference,
 	Years,
 } from "./records";
+import { TypedTransfer } from "./typed";
 import { Dated, dollars, Save, small, tag, value } from "./view";
 
 // What public records say about one home, on the page of that home.
@@ -81,6 +82,18 @@ export function HomeTitle({
 					{summary.roster.join(", ")}{" "}
 					{summary.roster.length === 1 ? "is" : "are"} on the roster since a
 					later day than the newest deed on file.
+				</p>
+			)}
+			{data.older && summary.state !== "pending" && (
+				<p>
+					Older deeds name former owners or another first day.{" "}
+					<Link
+						to="/app/ownership"
+						search={{ tab: "changes" }}
+						className="underline"
+					>
+						Review them
+					</Link>
 				</p>
 			)}
 			{title.spelled.map((s) => (
@@ -168,9 +181,11 @@ export function HomeTitle({
 								.filter((h) => h.transferId === t.id)
 								.map((h) => (
 									<p key={h.id} className={small}>
-										{h.action === "applied"
-											? "Roster changed"
-											: `Roster kept: ${h.reason}`}{" "}
+										{h.action === "kept"
+											? `Roster kept: ${h.reason}`
+											: h.action === "history"
+												? "Former owners or first days added to the roster"
+												: "Roster changed"}{" "}
 										· {h.by} ·{" "}
 										{h.at.toLocaleDateString("en-US", { dateStyle: "medium" })}
 									</p>
@@ -178,6 +193,14 @@ export function HomeTitle({
 						</li>
 					))}
 				</ol>
+			)}
+			{rights.type && (
+				<details>
+					<summary className="cursor-pointer">Type in a transfer</summary>
+					<div className="mt-2">
+						<TypedTransfer id={id} street={summary.street} />
+					</div>
+				</details>
 			)}
 			{data.instruments.length > 0 && (
 				<div>

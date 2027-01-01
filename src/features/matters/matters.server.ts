@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNull,
+	ne,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import {
 	matterEntries as entries,
 	documentVersions as files,
@@ -669,4 +680,87 @@ async function link(
 		.insert(subjects)
 		.values({ ...author(a), matterId, [kind]: id })
 		.onConflictDoNothing();
+}
+
+// Everything in the matters of a period that this person can open, for a
+// package of records. A file they cannot open is listed by its entry only.
+export async function matterRecords(
+	tx: Pick<Database, "select" | "selectDistinct">,
+	a: Actor,
+	{ from, through }: { from: string; through: string },
+	limit: number,
+) {
+	const within = (day: SQLWrapper) =>
+		sql`${day} between ${from}::date and ${through}::date`;
+	const selected = await tx
+		.select()
+		.from(matters)
+		.where(
+			and(
+				readable(a, sql`matter.id`),
+				sql`(${within(sql`(matter.created_at at time zone 'UTC')::date`)} or exists(select 1 from matter_entry e where e.matter_id=matter.id and ${within(sql`e.occurred_on`)}))`,
+			),
+		)
+		.orderBy(asc(matters.createdAt), asc(matters.id))
+		.limit(limit);
+	const ids = selected.map((m) => m.id);
+	const inside = (column: Parameters<typeof inArray>[0]) =>
+		inArray(column, ids);
+	return {
+		matters: selected,
+		subjects: ids.length ? await named(tx, ids) : [],
+		entries: await tx
+			.select({
+				...getTableColumns(entries),
+				author: user.name,
+				office: offices.title,
+			})
+			.from(entries)
+			.innerJoin(user, eq(user.id, entries.actorId))
+			.leftJoin(offices, eq(offices.id, entries.actingOfficeId))
+			.where(inside(entries.matterId))
+			.orderBy(asc(entries.occurredOn), asc(entries.createdAt))
+			.limit(limit),
+		people: await tx
+			.select({ ...getTableColumns(parties), name: user.name })
+			.from(parties)
+			.innerJoin(user, eq(user.id, parties.userId))
+			.where(inside(parties.matterId))
+			.orderBy(asc(parties.createdAt))
+			.limit(limit),
+		actions: await tx
+			.select()
+			.from(tasks)
+			.where(inside(tasks.matterId))
+			.orderBy(asc(tasks.id))
+			.limit(limit),
+		progress: await tx
+			.select(getTableColumns(updates))
+			.from(updates)
+			.innerJoin(tasks, eq(tasks.id, updates.taskId))
+			.where(inside(tasks.matterId))
+			.orderBy(asc(updates.createdAt))
+			.limit(limit),
+		attachments: await tx
+			.select({
+				entryId: matterFiles.entryId,
+				versionId: matterFiles.versionId,
+			})
+			.from(matterFiles)
+			.innerJoin(entries, eq(entries.id, matterFiles.entryId))
+			.where(inside(entries.matterId))
+			.limit(limit),
+		files: await tx
+			.selectDistinct({
+				id: files.id,
+				name: files.name,
+				storageKey: files.storageKey,
+				sha256: files.sha256,
+			})
+			.from(files)
+			.innerJoin(matterFiles, eq(matterFiles.versionId, files.id))
+			.innerJoin(entries, eq(entries.id, matterFiles.entryId))
+			.where(and(inside(entries.matterId), visibleVersion(a)))
+			.limit(1001),
+	};
 }

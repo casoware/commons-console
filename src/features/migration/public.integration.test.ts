@@ -315,7 +315,7 @@ it("changes the roster only by a reviewed decision, and undoes it", () =>
 			"properties.correct",
 			"properties.transfer",
 		]);
-		const { pending } = await readOwnership(db, actor);
+		const { changes: pending } = await readOwnership(db, actor);
 		const [sold, trust] = ["14 Alder Lane", "3 Birch Court"].map(
 			(street) =>
 				pending.find((h) => h.street === street) as (typeof pending)[number],
@@ -384,7 +384,7 @@ it("changes the roster only by a reviewed decision, and undoes it", () =>
 			actor,
 		);
 		const after = await readOwnership(db, actor);
-		expect(after.pending).toEqual([]);
+		expect(after.changes.filter((h) => h.pending)).toEqual([]);
 		expect(after.homes.map((h) => h.state)).toEqual([
 			"agrees",
 			"agrees",
@@ -461,7 +461,9 @@ it("changes the roster only by a reviewed decision, and undoes it", () =>
 		]);
 		// Sign-in access stays closed until a person gives it again.
 		expect(await grants()).toEqual([]);
-		expect((await readOwnership(db, actor)).pending).toHaveLength(2);
+		expect(
+			(await readOwnership(db, actor)).changes.filter((h) => h.pending),
+		).toHaveLength(2);
 
 		// Keeping the roster is a decision too, and a newer deed asks again.
 		const keep = options.parse({
@@ -625,4 +627,167 @@ it("keeps named mappings that follow their columns", () =>
 		await expect(save("Other", other)).rejects.toThrow(MigrationError);
 		await editPreset(db, a, { action: "remove", id: kept.id });
 		expect(await listPresets(db, a)).toEqual([]);
+	}));
+
+it("adds former owners and corrects a first day from older deeds", () =>
+	association(async (kit) => {
+		const load = await everything(kit);
+		const { db, resident, operator, act } = kit;
+		const actor = await operator([
+			"migration.manage",
+			"properties.view",
+			"properties.correct",
+			"properties.transfer",
+		]);
+		const [ana] = await db
+			.select()
+			.from(schema.people)
+			.where(eq(schema.people.name, "Ana Rivera"));
+		await resident(ana.id);
+		await db
+			.update(schema.propertyRelationships)
+			.set({ startsOn: "2021-01-01" })
+			.where(eq(schema.propertyRelationships.personId, ana.id));
+		const before = (await readOwnership(db, actor)).homes;
+		const home = before.find((h) => h.street === "12 Alder Lane");
+		if (!home) throw new Error("No home");
+		// One deed typed in by hand, as the form on the page of a home sends it.
+		const typed: PublicPlan = {
+			type: "transfers",
+			sheet: 0,
+			header: 0,
+			basis: "index",
+			mapping: {
+				street: 0,
+				recorded: 1,
+				grantor: 2,
+				grantee: 3,
+				instrument: 4,
+			},
+		};
+		const deed = (memo = "") =>
+			`street,recorded,grantor,grantee,instrument${memo}\n"12 Alder Lane","2011-05-04","Birch Homes LLC","Jo Diaz; Lee Park","2011-00000077"\n`;
+		const rows = [{ row: 2, home: home.id, kind: "sale" as const }];
+		const held = await standing(kit);
+		await (await load(deed(), typed, rows)).apply();
+		expect(await standing(kit)).toBe(held);
+		// The same deed from another sheet adds nothing.
+		expect(
+			(await (await load(deed(",memo"), typed, rows)).preview()).blockers,
+		).toEqual(["Every row is already recorded. There is nothing to add."]);
+
+		const listed = async () =>
+			(await readOwnership(db, actor)).changes.find((h) => h.id === home.id);
+		const found = await listed();
+		expect(found).toMatchObject({
+			// The right owner is on the roster, so this is no open question.
+			pending: false,
+			former: [
+				{ name: "Jo Diaz", on: "2011-05-04", until: "2020-03-01", like: [] },
+				{ name: "Lee Park", on: "2011-05-04", until: "2020-03-01" },
+			],
+			corrections: [{ was: "2021-01-01", on: "2020-03-01" }],
+		});
+		if (!found?.last) throw new Error("No review");
+		const review = (choice: object) =>
+			options.parse({
+				sourceId: found.sourceId,
+				agreement: "Reviewed by the secretary",
+				plan: {
+					type: "titles",
+					homes: [{ home: home.id, transfer: found.last?.id, ...choice }],
+				},
+			});
+		const run = async (choice: object) => {
+			const plan = review(choice);
+			const preview = await act({ kind: "rehearse", options: plan }, actor);
+			if (!preview || preview.blockers.length)
+				throw new Error(preview?.blockers.join());
+			expect(preview.warnings).toEqual([]);
+			const applied = await act(
+				{
+					kind: "apply",
+					options: plan,
+					confirmation: {
+						snapshot: preview.snapshot,
+						rows: 1,
+						debits: "0",
+						archived: "0",
+						attachments: 0,
+					},
+				},
+				actor,
+			);
+			return { preview, id: applied?.id };
+		};
+		const choice = {
+			ends: [],
+			starts: [],
+			past: found.former.map(({ like: _like, ...f }) => ({
+				...f,
+				kind: "individual",
+				match: null,
+			})),
+			corrected: found.corrections.map(({ link, on, transfer }) => ({
+				link,
+				on,
+				transfer,
+			})),
+		};
+		// Nobody becomes a current owner this way.
+		await expect(
+			run({
+				...choice,
+				starts: found.former.map(({ name, on, transfer }) => ({
+					name,
+					on,
+					transfer,
+					kind: "individual",
+					match: null,
+				})),
+			}),
+		).rejects.toThrow("already agrees with the record of title");
+		const owned = () =>
+			db
+				.select({
+					name: schema.people.name,
+					startsOn: schema.propertyRelationships.startsOn,
+					endsOn: schema.propertyRelationships.endsOn,
+				})
+				.from(schema.propertyRelationships)
+				.innerJoin(
+					schema.people,
+					eq(schema.people.id, schema.propertyRelationships.personId),
+				)
+				.where(eq(schema.propertyRelationships.propertyId, home.id))
+				.orderBy(schema.people.name);
+		const { id, preview } = await run(choice);
+		expect(preview.totals.counts).toMatchObject({ former: 2, corrected: 1 });
+		expect(await owned()).toEqual([
+			{ name: "Ana Rivera", startsOn: "2020-03-01", endsOn: null },
+			{ name: "Jo Diaz", startsOn: "2011-05-04", endsOn: "2020-03-01" },
+			{ name: "Lee Park", startsOn: "2011-05-04", endsOn: "2020-03-01" },
+		]);
+		expect(await listed()).toBeUndefined();
+		// Each change names its deed: two days for a former owner, one corrected.
+		expect(await db.select().from(schema.titleDecisionLinks)).toHaveLength(5);
+		// The other homes still wait for their own answer, and access is as it was.
+		const after = await readOwnership(db, actor);
+		expect(after.changes.filter((h) => h.pending)).toHaveLength(2);
+		expect(JSON.parse(await standing(kit)).slice(2)).toEqual(
+			JSON.parse(held).slice(2),
+		);
+
+		await act({ kind: "undo", id, reason: "Wrong deed" }, actor);
+		expect(await standing(kit)).toBe(held);
+		// Keeping the roster settles it until another file adds to the deeds.
+		await run({ keep: "The older deed is about a part of the land" });
+		expect(await listed()).toBeUndefined();
+		await (
+			await load(
+				"street,recorded,grantor,grantee,instrument\n12 Alder Lane,2013-06-07,Jo Diaz; Lee Park,Jo Diaz,2013-00000099\n",
+				typed,
+			)
+		).apply();
+		expect(await listed()).toMatchObject({ pending: false });
 	}));

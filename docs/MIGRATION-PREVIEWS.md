@@ -118,7 +118,9 @@ Files from an assessor, a recording office or a state register go through the sa
 
 **Saved mappings** keep the columns by heading, the date order and the type of list under a name you choose. Loading one on a file without one of its headings asks for that field again.
 
-**Roster changes** are their own batch, applied from **Ownership**. They need `properties.correct` and `properties.transfer` too. Each ended or new relationship keeps the deed behind it. Ending an ownership does what a completed sale does: access to that home, billing contacts and automatic payments end. Undoing the batch restores the relationships and billing contacts, but not sign-in access or automatic payments.
+**Roster changes** are their own batch, applied from **Ownership**. They need `properties.correct` and `properties.transfer` too. Each ended or new relationship keeps the deed behind it. Ending an ownership does what a completed sale does: access to that home, billing contacts and automatic payments end. The same batch can add former owners whom an older deed names, as ownership that has already ended, and correct the first day of a present owner. Neither touches access, bills or votes. Undoing the batch restores the relationships, first days and billing contacts, but not sign-in access or automatic payments.
+
+**One deed typed in** on a home becomes a file with one row and follows the same steps.
 
 ## Rehearse and apply
 
@@ -160,6 +162,8 @@ Grant `custody.export` and the applicable source actions in the same context. Ch
 | Document versions | documents.export and current visibility of each revision, including any applicable publication controls. Withdrawal of access to one version blocks the saved copy. |
 | Mailbox | mailbox.view and mailbox.export for the same mailbox. Received, sent and partially delivered correspondence with attachments. |
 | Migration | migration.manage and properties.view. Applied batches in the range with original sources, attachments, mappings and decisions. |
+| Ownership and public records | properties.view for all properties. Transfers with their sources, roster decisions, recorded documents and state filings dated in the range, assessments of its roll years, and every home, parcel and the association record. Copies of documents belong to their own scope, and original files to the migration scope. |
+| Matters with their logs and files | matters.view, or being added to a matter. Matters opened or logged in the range that the person can open, each with its whole log, people, actions and the files they can open. Linked email stays in the mailbox scope. Losing access to one matter or file blocks the saved copy. |
 | Office history | access.manage. Offices, terms starting in the range and access and custody audit events. Excludes ballots, participation, credentials and audit payloads. |
 
 Every download rechecks current authority. A successor with equivalent authority can retrieve a retained copy. The original officer attribution stays in the manifest. Store downloaded copies securely and account for them outside the application.

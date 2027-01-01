@@ -22,6 +22,8 @@ Residents never see matters, and neither do committees.
 
 People added by name can open a matter in each case.
 
+![A matter: its state, next actions and linked records beside a log of entries with dates, authors, a question for counsel and its answer](../images/matter.png)
+
 ## Open a matter
 
 1. Open **Matters → Open a matter**. Or start from a home in **Properties**, which links the home for you.
@@ -46,6 +48,8 @@ To keep an email thread with the matter, link it under **Correspondence**. It st
 1. Invite the person under **Offices and access** and give them an office, such as Association counsel. It needs no grants.
 2. In the matter, press **Add a person**, choose the account and say whether they only read or also add entries. Set a last day if you know it.
 
+They get an email that says they were added, without naming the matter. While [mail is limited](settings.md#mail-while-you-prepare), the message to an address that is not allowed is held, and the page says so. An administrator can [release it](settings.md#held-mail).
+
 They see this matter and no other. They cannot change it, close it or add people. Their access ends when you remove them, on the last day, or when their office ends. What they wrote stays.
 
 ## Close it
@@ -56,5 +60,6 @@ Enter the outcome and a closing note. The matter stays readable under **Closed**
 
 - Each time somebody opens a matter, the audit log records it.
 - A matter for **Named people only** needs a responsible office. If you open one, you are added to it. To change a matter to this later, add yourself first if you do not act in that office.
-- A due date sends no reminder by itself.
+- A due date sends no reminder by itself. Adding a person is the only step that sends mail.
+- To hand over matters with their logs and files, use [Records custody](../MIGRATION-PREVIEWS.md#records-custody). The package holds only what its maker can open.
 - This is a record, not legal advice. It files nothing with a court or an office.

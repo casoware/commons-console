@@ -131,6 +131,14 @@ export type PublicPlan = z.infer<typeof publicPlan>;
 
 const day = z.iso.date().refine((d) => !d.startsWith("0000"));
 const at = { home: z.uuid(), transfer: z.uuid() };
+const person = {
+	name: z.string().trim().min(1).max(200),
+	kind: z.enum(["individual", "trust", "entity"]),
+	// A person already on the roster, or null for a new one.
+	match: z.uuid().nullable(),
+	// Somebody else has the same name. They are not the same.
+	separate: z.literal(true).optional(),
+};
 // The roster after a transfer, one choice for each home.
 export const titleChoice = z.union([
 	z.strictObject({ ...at, keep: note }),
@@ -150,17 +158,30 @@ export const titleChoice = z.union([
 		starts: z
 			.array(
 				z.strictObject({
-					name: z.string().trim().min(1).max(200),
-					kind: z.enum(["individual", "trust", "entity"]),
-					// A person already on the roster, or null for a new one.
-					match: z.uuid().nullable(),
-					// Somebody else has the same name. They are not the same.
-					separate: z.literal(true).optional(),
+					...person,
 					on: day,
 					transfer: z.uuid(),
 				}),
 			)
 			.max(20),
+		// Owners in older deeds whom the roster does not know.
+		past: z
+			.array(
+				z.strictObject({
+					...person,
+					on: day,
+					transfer: z.uuid(),
+					until: day,
+					left: z.uuid(),
+				}),
+			)
+			.max(60)
+			.optional(),
+		// Owners whose ownership began on another day than the roster says.
+		corrected: z
+			.array(z.strictObject({ link: z.uuid(), on: day, transfer: z.uuid() }))
+			.max(20)
+			.optional(),
 	}),
 ]);
 export type TitleChoice = z.infer<typeof titleChoice>;
@@ -246,4 +267,6 @@ export const publicCounts: Record<string, string> = {
 	pending: "Homes whose roster differs",
 	applied: "Homes changed",
 	kept: "Homes kept as they are",
+	former: "Former owners added",
+	corrected: "First days of ownership corrected",
 };

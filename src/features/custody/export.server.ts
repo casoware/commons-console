@@ -40,6 +40,8 @@ import { type Actor, can } from "../access/access-sql.server";
 import type { LedgerTransaction as Tx } from "../accounting/setup.server";
 import { libraryVersion } from "../documents/publications.server";
 import { attachmentStore } from "../mail/attachments.server";
+import { readsAny } from "../matters/access.server";
+import { matterRecords } from "../matters/matters.server";
 import {
 	access,
 	author,
@@ -47,6 +49,7 @@ import {
 	hash,
 	sourceStore,
 } from "../migration/files.server";
+import { ownershipRecords } from "../ownership/ownership.server";
 import type { Change, Scope } from "./model";
 
 type Input = Extract<Change, { kind: "prepare" }>;
@@ -65,9 +68,13 @@ export function rights(a: Actor, scope: Scope, mailboxId?: string | null) {
 					? can(a, "access.manage")
 					: scope === "documents"
 						? can(a, "documents.export")
-						: mailboxId
-							? boxRight(a, mailboxId)
-							: sql`false`;
+						: scope === "ownership"
+							? can(a, "properties.view")
+							: scope === "matters"
+								? readsAny(a)
+								: mailboxId
+									? boxRight(a, mailboxId)
+									: sql`false`;
 	return sql<boolean>`(${can(a, "custody.export")} and ${nested})`;
 }
 export function allowedBoxes(a: Actor) {
@@ -101,6 +108,7 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 		records?: number;
 	}[] = [];
 	const ids: string[] = [];
+	const matters: string[] = [];
 	function add(path: string, data: Buffer, name?: string, count?: number) {
 		size += data.byteLength;
 		check(size <= sizeLimit && !members[path], reduce);
@@ -327,6 +335,27 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 			const { source, bytes } = await files.read(tx, a, id);
 			attachment(id, bytes, source.name);
 		}
+	} else if (scope === "ownership") {
+		const parts = await ownershipRecords(tx, a, { from, through }, limit);
+		for (const [key, rows] of Object.entries(parts)) table(key, rows);
+	} else if (scope === "matters") {
+		const { files: papers, ...parts } = await matterRecords(
+			tx,
+			a,
+			{ from, through },
+			limit,
+		);
+		for (const [key, rows] of Object.entries(parts)) table(key, rows);
+		matters.push(...parts.matters.map((m) => m.id));
+		for (const paper of papers) {
+			ids.push(paper.id);
+			const bytes = await readPrivate(
+				"documents",
+				paper.storageKey,
+				paper.sha256,
+			);
+			attachment(paper.id, bytes, paper.name);
+		}
 	} else {
 		table(
 			"offices",
@@ -381,5 +410,12 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 	);
 	const bytes = Buffer.from(zipSync(members, { level: 0 }));
 	check(bytes.byteLength <= sizeLimit, reduce);
-	return { bytes, records, files, versions: ids, digest: hash(bytes) };
+	return {
+		bytes,
+		records,
+		files,
+		versions: ids,
+		matters,
+		digest: hash(bytes),
+	};
 }

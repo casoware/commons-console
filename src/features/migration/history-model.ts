@@ -240,6 +240,8 @@ export type Created = {
 		until: string | null;
 		contact?: { primary: boolean; createdBy: string; createdAt: string };
 	}[];
+	// Relationships whose first day this batch corrected, with the day before.
+	started?: { id: string; on: string; from: string | null }[];
 };
 export type Outcome = {
 	row: number;

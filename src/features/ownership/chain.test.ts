@@ -192,3 +192,52 @@ it("proposes roster changes from the record of title", () => {
 		spelled: [{ roster: "Kofi Ossei", title: "Kofi Osei" }],
 	});
 });
+
+it("names former owners and first days that only older deeds know", () => {
+	const older = deed("older", {
+		recordedOn: "2011-05-04",
+		grantors: ["Birch Homes LLC"],
+		grantees: ["Jo Diaz", "Lee Park"],
+	});
+	const split = deed("split", {
+		recordedOn: "2015-02-02",
+		grantors: ["Jo Diaz", "Lee Park"],
+		grantees: ["Jo Diaz"],
+		kind: "family",
+	});
+	const sold = deed("sold", {
+		recordedOn: "2020-03-10",
+		closedOn: "2020-03-01",
+		grantors: ["Jo Diaz"],
+		grantees: ["Ana Rivera"],
+	});
+	const chain = [sold, split, older];
+	const found = examine(chain, [owner("Ana M Rivera", "2021-01-01")]);
+	expect(found).toMatchObject({
+		state: "agrees",
+		former: [
+			// Each left by another deed. Jo stayed through the first one.
+			{ name: "Lee Park", on: "2011-05-04", until: "2015-02-02" },
+			{ name: "Jo Diaz", on: "2011-05-04", until: "2020-03-01", left: "sold" },
+		],
+		corrections: [{ was: "2021-01-01", on: "2020-03-01", transfer: "sold" }],
+	});
+	// Either day of the deed is right, and nobody is added twice.
+	expect(
+		examine(chain, [owner("Ana Rivera", "2020-03-10")], ["Lee Park"]),
+	).toMatchObject({ former: [{ name: "Jo Diaz" }], corrections: [] });
+	// Only the recording is known. A first day shortly before it is the closing.
+	const index = [
+		deed("index", { recordedOn: "2020-03-10", grantees: ["Ana"] }),
+	];
+	const starts = (day: string) =>
+		examine(index, [owner("Ana", day)]).corrections.length;
+	expect(starts("2020-02-20")).toBe(0);
+	expect(starts("2020-04-20")).toBe(1);
+	expect(starts("2018-02-20")).toBe(1);
+	// A seller who also buys owned the home before. No deed here says since when.
+	expect(examine([split], [owner("Jo Diaz", "2001-01-01")])).toMatchObject({
+		former: [],
+		corrections: [],
+	});
+});

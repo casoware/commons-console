@@ -79,6 +79,7 @@ export function Rehearsal({
 	act,
 	adjust,
 	decide,
+	rows,
 	done,
 }: {
 	options: Options;
@@ -88,6 +89,8 @@ export function Rehearsal({
 	adjust?: (row: number, change: Exception | null) => void;
 	// Public records have decisions of their own for each row.
 	decide?: (row: Outcome) => ReactNode;
+	// What the rows are, where they come from no file.
+	rows?: string;
 	done: () => void;
 }) {
 	const broken = result.rows.some((r) => r.issues.length);
@@ -106,7 +109,11 @@ export function Rehearsal({
 	);
 	const homes = options.plan.type === "titles";
 	const asked = [
-		["rows", homes ? "Homes you reviewed" : "Rows", String(totals.rows)],
+		[
+			"rows",
+			rows ?? (homes ? "Homes you reviewed" : "Rows"),
+			String(totals.rows),
+		],
 		...(totals.inflow || totals.outflow
 			? [
 					["inflow", "Money in (USD)", totals.inflow ?? "0"],
@@ -289,7 +296,7 @@ export function Rehearsal({
 					}}
 				>
 					<h4 className="font-medium">
-						{homes
+						{homes || rows
 							? "Confirm these changes"
 							: "Enter the totals of your source"}
 					</h4>

@@ -276,6 +276,7 @@ async function prepare(pool: pg.Pool, root: string, before?: string) {
 	return {
 		db,
 		pool,
+		root,
 		upgrade,
 		a,
 		files,

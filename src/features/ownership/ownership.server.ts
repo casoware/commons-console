@@ -4,6 +4,7 @@ import {
 	desc,
 	eq,
 	getTableColumns,
+	inArray,
 	isNull,
 	or,
 	sql,
@@ -17,9 +18,11 @@ import {
 	entityRecord,
 	documentVersions as files,
 	instruments,
+	propertyRelationships as links,
 	parcels,
 	people,
 	properties,
+	titleDecisionLinks,
 	titleDecisions,
 	titleTransfers,
 	user,
@@ -220,7 +223,7 @@ export async function readOwnership(db: Database, a: Actor) {
 					years.set(year, counts);
 				}
 			const open = await library(tx, a);
-			const waiting = titles.filter((h) => h.pending);
+			const waiting = titles.filter((h) => h.pending || h.history);
 			// People with a like name, so that nobody enters one person twice.
 			const everybody = waiting.length
 				? await tx
@@ -229,6 +232,8 @@ export async function readOwnership(db: Database, a: Actor) {
 						.where(view(a))
 						.orderBy(asc(people.name), asc(people.id))
 				: [];
+			const like = (name: string) =>
+				everybody.filter((p) => compareNames(p.name, name));
 			const [entity] = await tx
 				.select({
 					...getTableColumns(entityRecord),
@@ -248,8 +253,10 @@ export async function readOwnership(db: Database, a: Actor) {
 				years: [...years]
 					.sort(([x], [y]) => y - x)
 					.map(([year, kinds]) => ({ year, kinds })),
-				pending: sortHomes(waiting, (h) => h.street).map((h) => ({
+				changes: sortHomes(waiting, (h) => h.street).map((h) => ({
 					id: h.id,
+					// The owners differ. Without this only older deeds have something to add.
+					pending: h.pending,
 					street: shortAddress(h.street),
 					roster: h.roster.map(({ id, name, kind, startsOn }) => ({
 						id,
@@ -272,9 +279,11 @@ export async function readOwnership(db: Database, a: Actor) {
 						...h.title.proposal,
 						starts: h.title.proposal.starts.map((s) => ({
 							...s,
-							like: everybody.filter((p) => compareNames(p.name, s.name)),
+							like: like(s.name),
 						})),
 					},
+					former: h.title.former.map((f) => ({ ...f, like: like(f.name) })),
+					corrections: h.title.corrections,
 					sourceId: h.title.last
 						? (h.transfers
 								.find((t) => t.id === h.title.last?.id)
@@ -358,7 +367,13 @@ export async function readHome(db: Database, a: Actor, id: string) {
 	return db.transaction(
 		async (tx) => {
 			const [rights] = await tx
-				.select({ view: rule, edit: edit(a), today: day })
+				.select({
+					view: rule,
+					edit: edit(a),
+					// Typing in a transfer is an import of one row.
+					type: sql<boolean>`(${edit(a)} and ${can(a, "migration.manage")})`,
+					today: day,
+				})
 				.from(sql`(values(1)) as rights`);
 			ensure(rights.view);
 			const [home] = await readTitles(
@@ -374,6 +389,7 @@ export async function readHome(db: Database, a: Actor, id: string) {
 				summary: summary(home, roll, rights.today),
 				title: home.title,
 				decision: home.decision,
+				older: home.history,
 				parcels: land,
 				// The newest roll names somebody the newest deed does not.
 				rollDiffers:
@@ -634,4 +650,97 @@ export async function changeOwnership(db: Database, a: Actor, x: Change) {
 			}
 		}
 	});
+}
+
+// The public records of a period for a package of records. Parcels and the
+// association's own record have no day and are always part of it.
+export async function ownershipRecords(
+	tx: Pick<Database, "select">,
+	a: Actor,
+	{ from, through }: { from: string; through: string },
+	limit: number,
+) {
+	const rule = view(a);
+	const homes = await readTitles(tx, () => rule);
+	const transfers = homes.flatMap((h) =>
+		h.transfers
+			.filter((t) => t.day >= from && t.day <= through)
+			.map((t) => ({ home: h.id, ...t })),
+	);
+	const chosen = transfers.map((t) => t.id);
+	return {
+		homes: homes.map(({ id, lot, street, status }) => ({
+			id,
+			lot,
+			street,
+			status,
+		})),
+		transfers,
+		decisions: await tx
+			.select()
+			.from(titleDecisions)
+			.where(and(rule, inArray(titleDecisions.transferId, chosen)))
+			.orderBy(asc(titleDecisions.createdAt))
+			.limit(limit),
+		changes: await tx
+			.select({
+				decisionId: titleDecisionLinks.decisionId,
+				transferId: titleDecisionLinks.transferId,
+				change: titleDecisionLinks.change,
+				home: links.propertyId,
+				person: people.name,
+				role: links.role,
+				startsOn: links.startsOn,
+				endsOn: links.endsOn,
+			})
+			.from(titleDecisionLinks)
+			.innerJoin(
+				titleDecisions,
+				eq(titleDecisions.id, titleDecisionLinks.decisionId),
+			)
+			.innerJoin(links, eq(links.id, titleDecisionLinks.relationshipId))
+			.leftJoin(people, eq(people.id, links.personId))
+			.where(and(rule, inArray(titleDecisions.transferId, chosen)))
+			.limit(limit),
+		parcels: await tx
+			.select()
+			.from(parcels)
+			.where(rule)
+			.orderBy(asc(parcels.number))
+			.limit(limit),
+		rolls: await tx
+			.select()
+			.from(assessments)
+			.where(
+				and(
+					rule,
+					sql`${assessments.year} between ${Number(from.slice(0, 4))} and ${Number(through.slice(0, 4))}`,
+				),
+			)
+			.orderBy(asc(assessments.year), asc(assessments.row))
+			.limit(limit),
+		instruments: await tx
+			.select()
+			.from(instruments)
+			.where(
+				and(
+					rule,
+					sql`${instruments.recordedOn} between ${from}::date and ${through}::date`,
+				),
+			)
+			.orderBy(asc(instruments.recordedOn), asc(instruments.id))
+			.limit(limit),
+		association: await tx.select().from(entityRecord).where(rule),
+		filings: await tx
+			.select()
+			.from(entityFilings)
+			.where(
+				and(
+					rule,
+					sql`${entityFilings.filedOn} between ${from}::date and ${through}::date`,
+				),
+			)
+			.orderBy(asc(entityFilings.filedOn), asc(entityFilings.id))
+			.limit(limit),
+	};
 }

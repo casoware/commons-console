@@ -1,5 +1,5 @@
 {
-  "id": "810a1bd4-805d-48b4-874f-86543c5153ac",
+  "id": "1a6f925b-7e32-4405-a567-fc3fe9de9175",
   "prevId": "6865ed8c-5719-404b-babb-881aebe27947",
   "version": "7",
   "dialect": "postgresql",
@@ -12457,6 +12457,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "matters": {
+          "name": "matters",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "from_day": {
           "name": "from_day",
           "type": "date",
@@ -20638,7 +20645,7 @@
       "checkConstraints": {
         "title_decision_reason": {
           "name": "title_decision_reason",
-          "value": "\"title_decision\".\"action\"='applied' or \"title_decision\".\"reason\" is not null"
+          "value": "\"title_decision\".\"action\"<>'kept' or \"title_decision\".\"reason\" is not null"
         }
       },
       "isRLSEnabled": false

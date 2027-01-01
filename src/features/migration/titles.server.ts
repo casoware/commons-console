@@ -21,8 +21,13 @@ import { type Batch, type Context, empty } from "./batch.server";
 import { key } from "./cells";
 import { check } from "./files.server";
 import type { Outcome } from "./history-model";
+import type { TitleChoice } from "./public-model";
 
 type Link = typeof links.$inferSelect;
+type Named = Pick<
+	Exclude<TitleChoice, { keep: string }>["starts"][number],
+	"name" | "kind" | "match" | "separate"
+>;
 // Changes the roster after recorded transfers, one reviewed decision for each
 // home. Ownership starts and ends on the day of the deed that proves it.
 export async function titles(c: Context): Promise<Batch> {
@@ -55,6 +60,8 @@ export async function titles(c: Context): Promise<Batch> {
 	const evidence: (typeof titleDecisionLinks.$inferInsert)[] = [];
 	const ends: { home: string; on: string; links: Link[] }[] = [];
 	const newLinks: Link[] = [];
+	const pastLinks: string[] = [];
+	const corrected: { home: string; on: string; link: Link }[] = [];
 	// One new person for each name, also when they bought two homes.
 	const newPeople = new Map<
 		string,
@@ -79,7 +86,11 @@ export async function titles(c: Context): Promise<Batch> {
 			add("");
 			continue;
 		}
-		if (home.title.state !== "differs") {
+		const differs = home.title.state === "differs";
+		// Older deeds can add to the roster although it agrees with the newest.
+		const now =
+			"keep" in choice || choice.ends.length > 0 || choice.starts.length > 0;
+		if (now && !differs && !("keep" in choice && home.history)) {
 			issues.push("The roster already agrees with the record of title");
 			add("");
 			continue;
@@ -102,15 +113,19 @@ export async function titles(c: Context): Promise<Batch> {
 		// The relationships of the home as they will be, to check each new one.
 		let after = existing.filter((l) => l.propertyId === home.id);
 		const words: string[] = [];
-		const attempt = (next: Omit<Link, "createdAt">, individual: boolean) => {
-			const link = { ...next, createdAt: new Date() };
+		const valid = (link: Link, others: Link[], individual: boolean) => {
 			try {
-				validateLink(link, after, individual);
+				validateLink(link, others, individual);
+				return true;
 			} catch (error) {
 				if (!(error instanceof RegisterError)) throw error;
 				issues.push(error.message);
-				return;
+				return false;
 			}
+		};
+		const attempt = (next: Omit<Link, "createdAt">, individual: boolean) => {
+			const link = { ...next, createdAt: new Date() };
+			if (!valid(link, after, individual)) return;
 			after.push(link);
 			newLinks.push(link);
 			return link;
@@ -127,6 +142,44 @@ export async function titles(c: Context): Promise<Batch> {
 			if (on > c.today) issues.push("A date is in the future");
 			if (!chain.has(transfer)) issues.push("Choose the transfer again");
 		};
+		for (const fix of choice.corrected ?? []) {
+			const link = after.find((l) => l.id === fix.link);
+			const owner = home.roster.find((r) => r.id === fix.link);
+			if (!link || !owner) {
+				issues.push("An owner on the roster changed. Review this home again");
+				continue;
+			}
+			late(fix.on, fix.transfer);
+			if (link.startsOn === fix.on) {
+				issues.push(
+					`${owner.name} already starts on ${displayDay(fix.on)}. Review this home again`,
+				);
+				continue;
+			}
+			if (
+				after.some(
+					(l) =>
+						l.representsId === link.personId && (l.startsOn ?? "") < fix.on,
+				)
+			)
+				issues.push(
+					`${owner.name} has a representative from an earlier day. Correct that in Properties first`,
+				);
+			const others = after.filter((l) => l !== link);
+			const next = { ...link, startsOn: fix.on };
+			if (!valid(next, others, owner.kind === "individual")) continue;
+			after = [...others, next];
+			corrected.push({ home: home.id, on: fix.on, link });
+			evidence.push({
+				decisionId: decision.id,
+				relationshipId: link.id,
+				transferId: fix.transfer,
+				change: "corrected",
+			});
+			words.push(
+				`${owner.name} starts ${displayDay(fix.on)}, not ${displayDay(link.startsOn) || "on an unknown day"}`,
+			);
+		}
 		for (const end of choice.ends) {
 			const link = after.find(
 				(l) => l.id === end.link && home.roster.some((r) => r.id === l.id),
@@ -163,57 +216,87 @@ export async function titles(c: Context): Promise<Batch> {
 				});
 			words.push(`${name} ends ${displayDay(end.on)}`);
 		}
+		// The person a name of a deed stands for: one on the roster or a new one.
+		const who = (start: Named, mailing: string | null) => {
+			if (start.match) {
+				const known = byId.get(start.match);
+				if (known) return known;
+				issues.push("A person on the roster changed. Review this home again");
+				return;
+			}
+			const same = roster.find((p) => compareNames(p.name, start.name));
+			if (same && !start.separate) {
+				issues.push(
+					`${same.name} is already on the roster. Say whether ${start.name} is the same person`,
+				);
+				return;
+			}
+			const at = `${start.kind} ${key(start.name)}`;
+			const person = newPeople.get(at) ?? {
+				id: randomUUID(),
+				name: start.name,
+				kind: start.kind,
+				mailingAddress: null,
+			};
+			person.mailingAddress ??= mailing;
+			newPeople.set(at, person);
+			return person;
+		};
+		const owns = (person: { id: string; kind: string }, on: string) => ({
+			...base(on),
+			personId: person.id,
+			representsId: null,
+			role: "owner" as const,
+			residence: "unknown" as const,
+		});
+		for (const former of choice.past ?? []) {
+			late(former.on, former.transfer);
+			late(former.until, former.left);
+			// Where somebody lived while they owned a home says nothing about today.
+			const person = who(former, null);
+			const link =
+				person &&
+				attempt(
+					{ ...owns(person, former.on), endsOn: former.until },
+					person.kind === "individual",
+				);
+			if (!link) continue;
+			pastLinks.push(link.id);
+			evidence.push(
+				{
+					decisionId: decision.id,
+					relationshipId: link.id,
+					transferId: former.transfer,
+					change: "starts",
+				},
+				{
+					decisionId: decision.id,
+					relationshipId: link.id,
+					transferId: former.left,
+					change: "ends",
+				},
+			);
+			words.push(
+				`${person.name} owned it ${displayDay(former.on)} to ${displayDay(former.until)}`,
+			);
+		}
 		for (const start of choice.starts) {
 			late(start.on, start.transfer);
-			const same = roster.filter((p) => compareNames(p.name, start.name));
-			let personId = start.match;
-			if (start.match && !byId.has(start.match)) {
-				issues.push("A person on the roster changed. Review this home again");
-				continue;
-			}
-			if (!start.match) {
-				if (same.length && !start.separate) {
-					issues.push(
-						`${same[0].name} is already on the roster. Say whether ${start.name} is the same person`,
-					);
-					continue;
-				}
-				const at = `${start.kind} ${key(start.name)}`;
-				const mailing = chain.get(start.transfer)?.mailing ?? null;
-				const person = newPeople.get(at) ?? {
-					id: randomUUID(),
-					name: start.name,
-					kind: start.kind,
-					mailingAddress: mailing,
-				};
-				newPeople.set(at, person);
-				personId = person.id;
-			}
-			if (!personId) continue;
-			const kind = start.match
-				? (byId.get(start.match)?.kind ?? "individual")
-				: start.kind;
+			const person = who(start, chain.get(start.transfer)?.mailing ?? null);
+			if (!person) continue;
 			const link = attempt(
-				{
-					...base(start.on),
-					personId,
-					representsId: null,
-					role: "owner",
-					residence: "unknown",
-				},
-				kind === "individual",
+				owns(person, start.on),
+				person.kind === "individual",
 			);
 			if (!link) continue;
-			incoming.push({ personId, kind, on: start.on });
+			incoming.push({ personId: person.id, kind: person.kind, on: start.on });
 			evidence.push({
 				decisionId: decision.id,
 				relationshipId: link.id,
 				transferId: start.transfer,
 				change: "starts",
 			});
-			words.push(
-				`${start.match ? byId.get(start.match)?.name : start.name} starts ${displayDay(start.on)}`,
-			);
+			words.push(`${person.name} starts ${displayDay(start.on)}`);
 		}
 		for (const end of choice.ends) {
 			if (!end.stay) continue;
@@ -251,15 +334,20 @@ export async function titles(c: Context): Promise<Batch> {
 					: `${person.name} represents the new owner`,
 			);
 		}
-		if (!choice.ends.length && !choice.starts.length)
+		if (!now && !choice.past?.length && !choice.corrected?.length)
 			issues.push("Nothing changes. Keep the roster and give a reason");
 		if (
+			now &&
 			!after.some(
 				(l) => l.role === "owner" && (!l.endsOn || l.endsOn > c.today),
 			)
 		)
 			issues.push("The home would have no owner");
-		decisions.push({ ...decision, action: "applied", reason: null });
+		decisions.push({
+			...decision,
+			action: now ? "applied" : "history",
+			reason: null,
+		});
 		totals.counts.applied = (totals.counts.applied ?? 0) + 1;
 		add(words.join(". "));
 	}
@@ -315,6 +403,28 @@ export async function titles(c: Context): Promise<Batch> {
 		warnings.push(
 			`${several(billed, "invoice dated", "invoices dated")} after the transfer ${billed === 1 ? "names" : "name"} a former owner. ${billed === 1 ? "It stays as it is." : "They stay as they are."} Correct ${billed === 1 ? "it" : "them"} in Billing.`,
 		);
+	let before = 0;
+	for (const { home, on, link } of corrected) {
+		if (!link.personId) continue;
+		const [{ n }] = await tx
+			.select({ n: sql<number>`count(*)::int` })
+			.from(invoices)
+			.where(
+				and(
+					allowed,
+					eq(invoices.propertyId, home),
+					eq(invoices.payerId, link.personId),
+					sql`${invoices.issueDate}<${on}`,
+				),
+			);
+		before += n;
+	}
+	if (before)
+		warnings.push(
+			`${several(before, "invoice dated", "invoices dated")} before a corrected first day ${before === 1 ? "names" : "name"} that owner. ${before === 1 ? "It stays as it is." : "They stay as they are."} Correct ${before === 1 ? "it" : "them"} in Billing.`,
+		);
+	if (pastLinks.length) totals.counts.former = pastLinks.length;
+	if (corrected.length) totals.counts.corrected = corrected.length;
 	totals.rows = plan.homes.length;
 	totals.lots = totals.counts.applied ?? 0;
 	totals.people = newPeople.size;
@@ -351,6 +461,17 @@ export async function titles(c: Context): Promise<Batch> {
 					.values(newLinks.map(({ createdAt: _createdAt, ...l }) => l));
 			created.people = [...newPeople.values()].map((p) => p.id);
 			created.links = [...fresh];
+			if (pastLinks.length) created.past = pastLinks;
+			if (corrected.length) created.started = [];
+			for (const { on, link } of corrected) {
+				const [done] = await tx
+					.update(links)
+					.set({ startsOn: on })
+					.where(and(allowed, eq(links.id, link.id)))
+					.returning({ id: links.id });
+				check(done);
+				created.started?.push({ id: link.id, on, from: link.startsOn });
+			}
 			created.ended = [];
 			for (const { home, on, links: gone } of ends) {
 				const removed = await endOwnership(

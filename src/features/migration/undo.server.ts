@@ -314,7 +314,7 @@ export async function undo(
 	const removed = await tx
 		.delete(archive)
 		.where(and(gate, eq(archive.runId, id), isNull(archive.entryId)));
-	const { lots = [], ended: restored = [] } = created;
+	const { lots = [], ended: restored = [], started = [] } = created;
 	await unused(async () => {
 		await tx
 			.update(parcels)
@@ -369,6 +369,23 @@ export async function undo(
 		await tx
 			.delete(propertyRelationships)
 			.where(and(gate, inArray(propertyRelationships.id, created.links)));
+		for (const { id: link, on, from } of started) {
+			const [back] = await tx
+				.update(propertyRelationships)
+				.set({ startsOn: from })
+				.where(
+					and(
+						gate,
+						eq(propertyRelationships.id, link),
+						eq(propertyRelationships.startsOn, on),
+						sql`(property_relationship.ends_on is null or ${from}::date is null or property_relationship.ends_on>${from}::date)`,
+						sql`not exists(select 1 from property_relationship r where r.property_id=property_relationship.property_id and r.person_id=property_relationship.person_id and r.role=property_relationship.role and r.represents_id is not distinct from property_relationship.represents_id and r.id<>property_relationship.id
+ and (r.ends_on is null or ${from}::date is null or r.ends_on>${from}::date) and (property_relationship.ends_on is null or coalesce(r.starts_on,'-infinity')<property_relationship.ends_on))`,
+					),
+				)
+				.returning({ id: propertyRelationships.id });
+			check(back, "A relationship this batch corrected was changed since.");
+		}
 		// The ownership comes back with its billing recipient. Sign-in rights and
 		// automatic payments do not: a person gives those.
 		for (const { id: link, on, until, contact } of restored) {

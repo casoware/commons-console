@@ -127,6 +127,8 @@ export const byDay = (a: Transfer, b: Transfer) =>
 
 const apart = (a: string, b: string) =>
 	Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+// A deed can reach the recording office this long after the closing.
+const recordingDays = 120;
 const shareName = (a: readonly string[], b: readonly string[]) =>
 	a.some((name) => listed(name, b));
 // Whether two descriptions are of one conveyance of the same home. A reference
@@ -163,7 +165,9 @@ export function match(
 	const near =
 		(recorded !== null && recorded <= 7) ||
 		(closed !== null && closed <= 7) ||
-		(recorded === null && closed === null && across.some((d) => d <= 120));
+		(recorded === null &&
+			closed === null &&
+			across.some((d) => d <= recordingDays));
 	if (!near || !shareName(row.grantees, known.grantees)) return null;
 	// Two references that differ may be a slip of the pen or two deeds.
 	const conflict =
@@ -261,6 +265,22 @@ export type Proposal = {
 	}[];
 	starts: { name: string; on: string; transfer: string }[];
 };
+// What older deeds say that the roster does not. Neither changes who owns the
+// home now.
+export type Former = {
+	name: string;
+	on: string;
+	transfer: string;
+	until: string;
+	left: string;
+};
+export type Correction = {
+	link: string;
+	name: string;
+	was: string | null;
+	on: string;
+	transfer: string;
+};
 export type Title = {
 	owners: string[];
 	// When the newest owner of record and the household came.
@@ -274,10 +294,35 @@ export type Title = {
 	missing: string[];
 	extra: string[];
 	proposal: Proposal | null;
+	former: Former[];
+	corrections: Correction[];
 };
+// People a deed named as buyers and a later one left out, by the order of the
+// deeds. Nobody the roster already knows as an owner, now or before.
+function departed(chain: readonly Transfer[], known: readonly string[]) {
+	const found: Former[] = [];
+	chain.forEach((left, at) => {
+		for (const name of at ? chain[at - 1].grantees : []) {
+			if (!left.grantees.length || listed(name, left.grantees)) continue;
+			let from = at - 1;
+			while (from > 0 && listed(name, chain[from - 1].grantees)) from--;
+			if (listed(name, known) || chain[from].day >= left.day) continue;
+			found.push({
+				name,
+				on: chain[from].day,
+				transfer: chain[from].id,
+				until: left.day,
+				left: left.id,
+			});
+		}
+	});
+	return found;
+}
 export function examine(
 	transfers: readonly Transfer[],
 	roster: readonly RosterOwner[],
+	// Owners the roster lists as former ones.
+	past: readonly string[] = [],
 ): Title {
 	const chain = [...transfers].sort(byDay);
 	const last = chain.at(-1) ?? null;
@@ -292,6 +337,8 @@ export function examine(
 			missing: [],
 			extra: [],
 			proposal: null,
+			former: [],
+			corrections: [],
 		};
 	// Where a name last joined the title and stayed on it.
 	const joined = (name: string) => {
@@ -343,7 +390,39 @@ export function examine(
 						return { name, on: from.day, transfer: from.id };
 					}),
 				};
+	const corrections =
+		state === "ahead"
+			? []
+			: roster.flatMap((r): Correction[] => {
+					const name = last.grantees.find((g) => compareNames(g, r.name));
+					const from = name && joined(name);
+					// Somebody who also signed as a seller owned the home before, and no
+					// deed here says since when.
+					if (!from || listed(name, from.grantors)) return [];
+					const { startsOn } = r;
+					const days = [from.day, from.closed?.value, from.recorded?.value];
+					// Without a closing date, a first day shortly before the recording
+					// is the closing.
+					const closing =
+						!from.closed &&
+						!!startsOn &&
+						startsOn < from.day &&
+						apart(startsOn, from.day) <= recordingDays;
+					return closing || days.includes(startsOn ?? "")
+						? []
+						: [
+								{
+									link: r.id,
+									name: r.name,
+									was: r.startsOn,
+									on: from.day,
+									transfer: from.id,
+								},
+							];
+				});
 	return {
+		former: departed(chain, [...roster.map((r) => r.name), ...past]),
+		corrections,
 		owners: last.grantees,
 		since:
 			last.grantees

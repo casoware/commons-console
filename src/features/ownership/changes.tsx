@@ -10,7 +10,7 @@ import { displayDay, transferKinds } from "./model";
 import { isOrganization, isTrust } from "./names";
 import { card, grid, small, value } from "./view";
 
-type Home = Ownership["pending"][number];
+type Home = Ownership["changes"][number];
 const kinds = {
 	individual: "Individual",
 	trust: "Trust",
@@ -20,41 +20,66 @@ const kindOf = (name: string): keyof typeof kinds =>
 	isTrust(name) ? "trust" : isOrganization(name) ? "entity" : "individual";
 const keeps = "keep";
 
+// Who owns the home now is only in question when the newest deed says so.
+const current = ({ pending, proposal }: Home) =>
+	pending && proposal ? proposal : { ends: [], starts: [] };
 // The choice the deeds suggest. Undefined when a person has to answer first.
 function suggested(home: Home): TitleChoice | undefined {
-	const { proposal, last } = home;
-	if (!proposal || !last) return;
+	const { proposal, last, former, corrections } = home;
+	if (!last || (home.pending && !proposal)) return;
+	const { ends, starts } = current(home);
 	if (
-		proposal.starts.some((s) => s.like.length) ||
-		proposal.ends.some((e) => !e.on)
+		[...starts, ...former].some((s) => s.like.length) ||
+		ends.some((e) => !e.on)
 	)
 		return;
 	return {
 		home: home.id,
 		transfer: last.id,
-		ends: proposal.ends.map((e) => ({
+		ends: ends.map((e) => ({
 			link: e.link,
 			on: e.on ?? "",
 			transfer: e.transfer,
 			...(e.stays ? { stay: "occupant" as const } : {}),
 		})),
-		starts: proposal.starts.map((s) => ({
+		starts: starts.map((s) => ({
 			name: s.name,
 			kind: kindOf(s.name),
 			match: null,
 			on: s.on,
 			transfer: s.transfer,
 		})),
+		past: former.map(({ like: _like, ...f }) => ({
+			...f,
+			kind: kindOf(f.name),
+			match: null,
+		})),
+		corrected: corrections.map(({ link, on, transfer }) => ({
+			link,
+			on,
+			transfer,
+		})),
 	};
 }
 function read(home: Home, d: FormData): TitleChoice | undefined {
-	const { proposal, last } = home;
-	if (!proposal || !last) return;
+	const { last, former, corrections } = home;
+	if (!last) return;
 	const base = { home: home.id, transfer: last.id };
 	if (d.has(keeps)) return { ...base, keep: value(d, "reason") };
+	const { ends, starts } = current(home);
+	const named = (at: string) => {
+		const who = value(d, `who-${at}`);
+		return {
+			name: value(d, `name-${at}`),
+			kind: value(d, `kind-${at}`) as keyof typeof kinds,
+			match: who === "new" || who === "separate" ? null : who,
+			...(who === "separate" ? { separate: true as const } : {}),
+			on: value(d, `start-${at}`),
+		};
+	};
 	return {
 		...base,
-		ends: proposal.ends
+		ends: ends
 			.filter((e) => value(d, `stay-${e.link}`) !== "owner")
 			.map((e) => {
 				const stay = value(d, `stay-${e.link}`);
@@ -65,18 +90,51 @@ function read(home: Home, d: FormData): TitleChoice | undefined {
 					...(stay === "occupant" || stay === "representative" ? { stay } : {}),
 				};
 			}),
-		starts: proposal.starts.map((s, i) => {
-			const who = value(d, `who-${i}`);
-			return {
-				name: value(d, `name-${i}`),
-				kind: value(d, `kind-${i}`) as keyof typeof kinds,
-				match: who === "new" || who === "separate" ? null : who,
-				...(who === "separate" ? { separate: true as const } : {}),
-				on: value(d, `start-${i}`),
-				transfer: s.transfer,
-			};
-		}),
+		starts: starts.map((s, i) => ({
+			...named(String(i)),
+			transfer: s.transfer,
+		})),
+		past: former.flatMap((f, i) =>
+			d.has(`past-${i}`)
+				? [
+						{
+							...named(`past-${i}`),
+							transfer: f.transfer,
+							until: value(d, `until-${i}`),
+							left: f.left,
+						},
+					]
+				: [],
+		),
+		corrected: corrections.flatMap((c) =>
+			d.has(`fix-${c.link}`)
+				? [
+						{
+							link: c.link,
+							on: value(d, `first-${c.link}`),
+							transfer: c.transfer,
+						},
+					]
+				: [],
+		),
 	};
+}
+// What a choice does, in words.
+function outcome(home: Home, choice: Exclude<TitleChoice, { keep: string }>) {
+	const names = new Map(home.roster.map((r) => [r.id, r.name]));
+	return [
+		...choice.ends.map(
+			(e) =>
+				`${names.get(e.link)} ends ${displayDay(e.on)}${e.stay === "occupant" ? " and stays as resident" : e.stay ? " and represents the new owner" : ""}`,
+		),
+		...choice.starts.map((s) => `${s.name} starts ${displayDay(s.on)}`),
+		...(choice.corrected ?? []).map(
+			(c) => `${names.get(c.link)} starts ${displayDay(c.on)}`,
+		),
+		...(choice.past ?? []).map(
+			(p) => `${p.name} owned it ${displayDay(p.on)} to ${displayDay(p.until)}`,
+		),
+	].join(". ");
 }
 
 export function Changes({
@@ -86,7 +144,9 @@ export function Changes({
 	data: Ownership;
 	refresh: () => Promise<unknown>;
 }) {
-	const { pending, rights } = data;
+	const { changes, rights } = data;
+	const pending = changes.filter((h) => h.pending);
+	const older = changes.filter((h) => !h.pending);
 	const [chosen, setChosen] = useState<Record<string, TitleChoice>>({});
 	const [agreement, setAgreement] = useState("");
 	const [notice, setNotice] = useState("");
@@ -124,11 +184,20 @@ export function Changes({
 		const { [id]: _old, ...rest } = chosen;
 		setChosen(choice ? { ...rest, [id]: choice } : rest);
 	};
-	const plain = pending.flatMap((h) => {
+	const plain = changes.flatMap((h) => {
 		const choice = suggested(h);
 		return choice && !chosen[h.id] ? [choice] : [];
 	});
-	const picked = pending.filter((h) => chosen[h.id]);
+	const picked = changes.filter((h) => chosen[h.id]);
+	const review = (home: Home) => (
+		<Review
+			key={home.id}
+			home={home}
+			may={rights.apply}
+			choice={chosen[home.id]}
+			choose={(choice) => choose(home.id, choice)}
+		/>
+	);
 	return (
 		<fieldset disabled={busy} className="grid min-w-0 gap-4">
 			{notice && (
@@ -142,7 +211,7 @@ export function Changes({
 			{!pending.length && (
 				<p>The roster agrees with every recorded transfer, or was kept.</p>
 			)}
-			{pending.length > 0 && !rights.apply && (
+			{changes.length > 0 && !rights.apply && (
 				<p>
 					Changing the roster needs the rights to migrate records, to correct
 					properties and to transfer homes.
@@ -163,15 +232,16 @@ export function Changes({
 					Include {plain.length} homes as suggested
 				</button>
 			)}
-			{pending.map((home) => (
-				<Review
-					key={home.id}
-					home={home}
-					may={rights.apply}
-					choice={chosen[home.id]}
-					choose={(choice) => choose(home.id, choice)}
-				/>
-			))}
+			{pending.map(review)}
+			{older.length > 0 && (
+				<h2
+					className="text-lg font-semibold"
+					title="These homes have the right owner. Older deeds name former owners or another first day."
+				>
+					Former owners and first days · {older.length}
+				</h2>
+			)}
+			{older.map(review)}
 			{picked.length > 0 && (
 				<form
 					className={card}
@@ -235,8 +305,9 @@ function Review({
 	choose: (choice?: TitleChoice) => void;
 }) {
 	const [keep, setKeep] = useState(false);
-	const { proposal, last } = home;
-	if (!proposal || !last) return null;
+	const { proposal, last, former, corrections } = home;
+	if (!last) return null;
+	const { ends, starts } = current(home);
 	const deed = (id: string) => {
 		const t = home.transfers.find((x) => x.id === id);
 		return t ? `${transferKinds[t.kind]}, ${displayDay(t.day)}` : "";
@@ -255,9 +326,10 @@ function Review({
 				</h2>
 				<p>
 					{transferKinds[last.kind]}, {displayDay(last.day)}.{" "}
-					{proposal.household === "continues"
-						? "The same household keeps the home."
-						: "A new household."}
+					{home.pending &&
+						(proposal?.household === "continues"
+							? "The same household keeps the home."
+							: "A new household.")}
 				</p>
 			</div>
 			{choice ? (
@@ -265,17 +337,7 @@ function Review({
 					<p>
 						{"keep" in choice
 							? `The roster stays: ${choice.keep}`
-							: [
-									...choice.ends.map((e) => {
-										const name = proposal.ends.find(
-											(p) => p.link === e.link,
-										)?.name;
-										return `${name} ends ${displayDay(e.on)}${e.stay === "occupant" ? " and stays as resident" : e.stay ? " and represents the new owner" : ""}`;
-									}),
-									...choice.starts.map(
-										(s) => `${s.name} starts ${displayDay(s.on)}`,
-									),
-								].join(". ")}
+							: outcome(home, choice)}
 					</p>
 					<button type="button" className={button} onClick={() => choose()}>
 						Change
@@ -291,7 +353,7 @@ function Review({
 				>
 					<fieldset disabled={!may} className="grid min-w-0 gap-3">
 						{!keep &&
-							proposal.ends.map((e) => (
+							ends.map((e) => (
 								<fieldset key={e.link} className={`${grid} border-l-2 pl-3`}>
 									<legend className="font-medium">
 										{e.name}{" "}
@@ -328,7 +390,7 @@ function Review({
 								</fieldset>
 							))}
 						{!keep &&
-							proposal.starts.map((s, i) => (
+							starts.map((s, i) => (
 								<fieldset
 									key={s.name}
 									className={`${grid} border-l-2 border-l-primary pl-3`}
@@ -336,53 +398,7 @@ function Review({
 									<legend className="font-medium">
 										{s.name} <span className={small}>on the deed as owner</span>
 									</legend>
-									{s.like.length > 0 ? (
-										<label>
-											Who this is
-											<select
-												name={`who-${i}`}
-												className={input}
-												required
-												defaultValue=""
-											>
-												<option value="">Choose</option>
-												{s.like.map((p) => (
-													<option key={p.id} value={p.id}>
-														{p.name}, already on the roster
-													</option>
-												))}
-												<option value="separate">
-													Another person with this name
-												</option>
-											</select>
-										</label>
-									) : (
-										<input type="hidden" name={`who-${i}`} value="new" />
-									)}
-									<label>
-										Name on the roster
-										<input
-											name={`name-${i}`}
-											className={input}
-											required
-											maxLength={200}
-											defaultValue={s.name}
-										/>
-									</label>
-									<label>
-										Kind
-										<select
-											name={`kind-${i}`}
-											className={input}
-											defaultValue={kindOf(s.name)}
-										>
-											{Object.entries(kinds).map(([id, label]) => (
-												<option key={id} value={id}>
-													{label}
-												</option>
-											))}
-										</select>
-									</label>
+									<Person at={String(i)} name={s.name} like={s.like} />
 									<label>
 										Owner from
 										<input
@@ -395,6 +411,38 @@ function Review({
 										<span className={small}>{deed(s.transfer)}</span>
 									</label>
 								</fieldset>
+							))}
+						{!keep &&
+							corrections.map((c) => (
+								<fieldset key={c.link} className={`${grid} border-l-2 pl-3`}>
+									<legend className="font-medium">
+										<label>
+											<input
+												type="checkbox"
+												name={`fix-${c.link}`}
+												defaultChecked
+											/>{" "}
+											Correct the first day of {c.name}
+										</label>
+									</legend>
+									<label>
+										Owner from
+										<input
+											type="date"
+											name={`first-${c.link}`}
+											defaultValue={c.on}
+											className={input}
+										/>
+										<span className={small}>
+											{deed(c.transfer)}. The roster says{" "}
+											{displayDay(c.was) || "nothing"}.
+										</span>
+									</label>
+								</fieldset>
+							))}
+						{!keep &&
+							former.map((f, i) => (
+								<Former key={`${f.name}-${f.on}`} item={f} at={i} deed={deed} />
 							))}
 						<label>
 							<input
@@ -425,5 +473,114 @@ function Review({
 				</form>
 			)}
 		</section>
+	);
+}
+
+// Who a name on a deed is, and how the roster writes it.
+function Person({
+	at,
+	name,
+	like,
+}: {
+	at: string;
+	name: string;
+	like: Home["former"][number]["like"];
+}) {
+	return (
+		<>
+			{like.length > 0 ? (
+				<label>
+					Who this is
+					<select name={`who-${at}`} className={input} required defaultValue="">
+						<option value="">Choose</option>
+						{like.map((p) => (
+							<option key={p.id} value={p.id}>
+								{p.name}, already on the roster
+							</option>
+						))}
+						<option value="separate">Another person with this name</option>
+					</select>
+				</label>
+			) : (
+				<input type="hidden" name={`who-${at}`} value="new" />
+			)}
+			<label>
+				Name on the roster
+				<input
+					name={`name-${at}`}
+					className={input}
+					required
+					maxLength={200}
+					defaultValue={name}
+				/>
+			</label>
+			<label>
+				Kind
+				<select
+					name={`kind-${at}`}
+					className={input}
+					defaultValue={kindOf(name)}
+				>
+					{Object.entries(kinds).map(([id, label]) => (
+						<option key={id} value={id}>
+							{label}
+						</option>
+					))}
+				</select>
+			</label>
+		</>
+	);
+}
+function Former({
+	item: f,
+	at,
+	deed,
+}: {
+	item: Home["former"][number];
+	at: number;
+	deed: (id: string) => string;
+}) {
+	const [add, setAdd] = useState(true);
+	return (
+		<fieldset className={`${grid} border-l-2 pl-3`}>
+			<legend className="font-medium">
+				<label>
+					<input
+						type="checkbox"
+						name={`past-${at}`}
+						checked={add}
+						onChange={(e) => setAdd(e.target.checked)}
+					/>{" "}
+					Add {f.name} as a former owner
+				</label>
+			</legend>
+			{add && (
+				<>
+					<Person at={`past-${at}`} name={f.name} like={f.like} />
+					<label>
+						Owner from
+						<input
+							type="date"
+							required
+							name={`start-past-${at}`}
+							defaultValue={f.on}
+							className={input}
+						/>
+						<span className={small}>{deed(f.transfer)}</span>
+					</label>
+					<label>
+						Owner until
+						<input
+							type="date"
+							required
+							name={`until-${at}`}
+							defaultValue={f.until}
+							className={input}
+						/>
+						<span className={small}>{deed(f.left)}</span>
+					</label>
+				</>
+			)}
+		</fieldset>
 	);
 }
