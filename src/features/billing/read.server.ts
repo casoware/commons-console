@@ -3,6 +3,7 @@ import {
 	asc,
 	desc,
 	eq,
+	getTableColumns,
 	isNotNull,
 	isNull,
 	type SQLWrapper,
@@ -15,8 +16,10 @@ import {
 	documentAccess,
 	documentVersions,
 	funds,
+	journalEntries,
 	ledgerAccounts,
 	people,
+	user,
 } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access.server";
 import {
@@ -200,8 +203,15 @@ export async function readBilling(actor: Actor) {
 					.where(view)
 					.orderBy(desc(billingDeliveries.createdAt)),
 				deposits: await tx
-					.select()
+					.select({
+						...getTableColumns(deposits),
+						reversedOn: journalEntries.accountingDate,
+						reversedBy: user.name,
+						reason: journalEntries.reference,
+					})
 					.from(deposits)
+					.leftJoin(journalEntries, eq(journalEntries.id, deposits.reversalId))
+					.leftJoin(user, eq(user.id, journalEntries.actorId))
 					.where(view)
 					.orderBy(desc(deposits.createdAt)),
 			};

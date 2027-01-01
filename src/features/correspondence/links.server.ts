@@ -258,7 +258,7 @@ export async function panel(
 				and(
 					scope,
 					rights(a).bills,
-					sql`(${payables.entryId}=${anchor.id} or exists(select 1 from payable_payment pm where pm.entry_id=${anchor.id} and pm.payable_id=${payables.id}))`,
+					sql`(${anchor.id} in (${payables.entryId},${payables.voidEntryId}) or exists(select 1 from payable_payment pm where ${anchor.id} in (pm.entry_id,pm.void_entry_id) and pm.payable_id=${payables.id}))`,
 				),
 			);
 		for (const item of charges) sources.push({ ...item, kind: "invoice" });

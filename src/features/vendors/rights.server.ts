@@ -42,6 +42,9 @@ export function rights(a: Actor) {
 		review: scoped(...records, "accounting.approve"),
 		approve: scoped(...records, "accounting.approve", "accounting.post"),
 		pay: scoped(...records, "payables.pay", "accounting.post"),
+		// Undoing a posting is a correction. Neither drafting, paying nor
+		// approving allows it.
+		correct: scoped(...records, "accounting.correct"),
 	};
 }
 export async function lock(tx: Tx, access: SQL<boolean>) {

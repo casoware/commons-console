@@ -13,6 +13,7 @@ Start with **Offices and access**. Assign actions to a person or to an office wi
 | Review, reject or request details | Payable access and an enabled `accounting.approve` grant within its limit |
 | Approve and post | Review authority and `accounting.post` |
 | Record a completed bank payment | Payable access, `payables.pay` and `accounting.post` |
+| Void a posted payment, bill or credit | Payable access and `accounting.correct` |
 
 No payable approval grant applies until an administrator enables it in **Vendors → Authority**. Set a maximum per obligation or explicitly select no amount limit. Choose whether preparers may review and register conflicted reviewers. A current delegate exercises the same grant and limit while the underlying term and delegation are active. A claimant cannot review their own reimbursement.
 
@@ -22,9 +23,22 @@ Configure an open fiscal period, fund, expense account, payables control mapping
 
 1. In **Payables**, draft a bill or expense. For a named claimant, use **Reimbursements**. Attach a private upload or select a received email. A linked email remains in its original mailbox and requires current mailbox read access. Upload a separate invoice if authorized reviewers need access to that file.
 2. Confirm the vendor, expense account, fund, service date and amount. Submit for review. A returned draft keeps earlier evidence when a new file is added.
-3. Review the original evidence and duplicate warnings. Compare possible matches by reference, amount or shared evidence. Explain any decision to proceed with a possible duplicate. Approval posts the expense and liability in the same transaction.
+3. Review the original evidence and duplicate warnings. A likely duplicate has the same payee and the same invoice number, or the same amount and service date. Explain any decision to proceed with one. A similar record is only noted: the same amount within two weeks, or shared evidence. A regular bill of the same amount each month gets no warning. Approval posts the expense and liability in the same transaction.
 4. Use **Apply vendor credit** on an open bill to draft an offset for review. An approved credit uses the original fund and accounts. It reduces the balance without moving cash.
 5. Record a completed check or external payment with its reference, bank account, payment date and accounting date. The application records partial or full settlement against the original control account. Match the bank line in Accounting.
+
+## Correct a posted record
+
+Posted entries never change. A void posts a linked reversal and keeps the original record with the date, person and reason. It requires `accounting.correct`, which drafting, paying and approving do not include. Someone with a registered conflict with the vendor, or the claimant of a reimbursement, cannot void it. A corrected bill goes through review and approval again.
+
+- **Void payment** covers a wrong amount, a wrong bill or a check that was never issued. The bill owes exactly that amount again. Record the right payment afterward. The same check number can be used again. Voiding does not stop a check or recover money.
+- **Void bill** removes the amount still owed and the matching expense. Amounts already paid or credited stay recorded. Void the payments or credits first to remove those too. This is the only way for a fully settled bill. Voiding a payment of a bill that is already void removes its remaining expense and leaves nothing owed.
+- **Void credit** returns the credited amount to the balance of the original bill.
+- **Enter a corrected bill** on a voided bill starts a draft with the same details. Attach the evidence again.
+
+Choose an accounting date in an open period, on or after the latest activity of the bill. If the original period is closed, use the current one. The reversal records the original date. A payment matched in a completed reconciliation cannot be voided until that reconciliation is reopened. A cleared date set outside a completed reconciliation is removed with the void.
+
+A record that was never posted needs no void. Return it, reject it or edit the draft.
 
 Retire a vendor to remove it from new intake. Existing records, references, payments and balances remain available.
 
@@ -42,4 +56,4 @@ To enable a reminder, enter both a deadline and an earlier reminder date. Assign
 
 Expand a vendor's activity to review bids, decisions, contract dates, service records, restricted uploads, bills, credits and disbursements. Correspondence has separate access checks. Open a payable to follow the evidence and review history. For payments, open the posted journal entry or bank register and follow the active statement match. Reopening a statement removes its match until completion.
 
-Fiscal-year spend totals use the posted bank credit on vendor payments. Credits applied against a bill reduce the amount owed without creating spend. Reimbursements to individual claimants are separate. The totals link to vendor reports for the selected fiscal period with accounting export access. Retiring a vendor preserves this history.
+Fiscal-year spend totals use the posted bank credit on vendor payments. Credits applied against a bill reduce the amount owed without creating spend. Reimbursements to individual claimants are separate. A voided payment is subtracted in the fiscal year of its reversal. The totals link to vendor reports for the selected fiscal period with accounting export access. Retiring a vendor preserves this history.

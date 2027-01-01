@@ -1,18 +1,120 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { formatAmount } from "#/features/accounting/journal";
 import { input, primary } from "#/features/accounting/style";
 import {
 	Account,
 	amount,
+	type Books,
 	Correction,
 	card,
 	DeliveryControls,
 	grid,
+	link,
 	Pdf,
 	type Screen,
 	value,
 } from "./controls";
 import { receiptKinds, total } from "./model";
+
+function Undo({
+	books,
+	action,
+	id,
+	save,
+	title,
+	button,
+	children,
+}: {
+	books: Books;
+	action: "returned" | "undeposit";
+	id: string;
+	save: Screen["save"];
+	title: string;
+	button: string;
+	children: ReactNode;
+}) {
+	return (
+		<details>
+			<summary className="cursor-pointer font-medium">{title}</summary>
+			<form
+				className="mt-2 space-y-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					const fields = new FormData(event.currentTarget);
+					void save({
+						action,
+						id,
+						reason: value(fields, "reason"),
+						accountingDate: value(fields, "date"),
+					});
+				}}
+			>
+				<p>{children}</p>
+				<div className={grid}>
+					<label>
+						{action === "returned" ? "Returned on" : "Accounting date"}
+						<input
+							name="date"
+							type="date"
+							required
+							max={books.access.today}
+							defaultValue={
+								action === "undeposit" ? books.access.today : undefined
+							}
+							className={input}
+						/>
+					</label>
+					<label>
+						Reason
+						<input name="reason" required maxLength={120} className={input} />
+					</label>
+				</div>
+				<button type="submit" className={primary}>
+					{button}
+				</button>
+			</form>
+		</details>
+	);
+}
+type Receipt = Books["receipts"][number];
+// The deposit stays. The bank took this amount back and the owner owes it again.
+function Returned({
+	books,
+	row,
+	save,
+}: {
+	books: Books;
+	row: Receipt;
+	save: Screen["save"];
+}) {
+	const owed = new Map<string, number>();
+	for (const part of books.allocations)
+		if (part.receiptId === row.id)
+			owed.set(part.invoiceId, (owed.get(part.invoiceId) ?? 0) + part.cents);
+	return (
+		<Undo
+			books={books}
+			action="returned"
+			id={row.id}
+			save={save}
+			title="Record as returned by the bank"
+			button={`Record return · ${formatAmount(row.amount)}`}
+		>
+			The bank took back {formatAmount(row.amount)} from {row.payer.name},{" "}
+			{row.reference}. The register shows that withdrawal on the return date.{" "}
+			{[...owed].map(([id, cents]) => {
+				const invoice = books.invoices.find((i) => i.id === id);
+				return (
+					invoice &&
+					`Invoice ${invoice.displayNumber} goes from ${formatAmount(invoice.remaining)} to ${formatAmount(invoice.remaining + cents)} owed. `
+				);
+			})}
+			{row.creditDelta > 0 &&
+				`Unapplied credit of ${formatAmount(row.creditDelta)} is removed. `}
+			If the payment was entered in error, reverse its deposit first.
+		</Undo>
+	);
+}
 
 export function Payments({ books, save, deliver }: Screen) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
@@ -245,7 +347,9 @@ export function Payments({ books, save, deliver }: Screen) {
 					<p>
 						{row.receivedOn} · {row.reference} ·{" "}
 						{row.reversalId
-							? "Reversed"
+							? row.returnId
+								? "Returned by the bank"
+								: "Reversed"
 							: row.depositId
 								? "Deposited"
 								: !row.imported &&
@@ -281,9 +385,13 @@ export function Payments({ books, save, deliver }: Screen) {
 								email={row.payer.email}
 								address={row.payer.address}
 							/>
-							{books.access.correct && row.kind !== "provider" && (
-								<Correction action="reverse" id={row.id} save={save} />
-							)}
+							{books.access.correct &&
+								row.kind !== "provider" &&
+								(row.depositId ? (
+									<Returned books={books} row={row} save={save} />
+								) : (
+									<Correction action="reverse" id={row.id} save={save} />
+								))}
 						</>
 					)}
 				</article>
@@ -392,25 +500,88 @@ export function Deposits({ books, save }: Screen) {
 					</button>
 				</form>
 			)}
-			{books.deposits.map((batch) => (
-				<article key={batch.id} className={card}>
-					<h2 className="font-semibold">
-						{batch.depositedOn} · {batch.reference} ·{" "}
-						{formatAmount(batch.totalCents)}
-					</h2>
-					{books.receipts
-						.filter((r) => r.depositId === batch.id)
-						.map((r) => (
-							<p key={r.id}>
-								{r.payer.name} · {r.reference} · {formatAmount(r.amount)}{" "}
-								{r.returnId && "· Returned"}
+			{books.deposits.map((batch) => {
+				const held = books.receipts.filter(
+					(r) =>
+						r.depositId === batch.id || batch.reversedReceipts?.includes(r.id),
+				);
+				const back = held.filter((r) => r.returnId);
+				const free = total(
+					held.filter((r) => !r.returnId).map((r) => r.amount),
+				);
+				return (
+					<article key={batch.id} className={card}>
+						<h2 className="font-semibold">
+							{batch.depositedOn} · {batch.reference} ·{" "}
+							{formatAmount(batch.totalCents)}
+							{batch.reversalId && " · Reversed"}
+						</h2>
+						{batch.reversalId && (
+							<p>
+								Reversed on {batch.reversedOn} by {batch.reversedBy} ·{" "}
+								{batch.reason}
 							</p>
+						)}
+						<p className="flex flex-wrap gap-3">
+							<a
+								className={link}
+								href={`/app/accounting?entry=${batch.entryId}`}
+							>
+								Journal entry
+							</a>
+							{batch.reversalId && (
+								<a
+									className={link}
+									href={`/app/accounting?entry=${batch.reversalId}`}
+								>
+									Reversal
+								</a>
+							)}
+						</p>
+						{held.map((r) => (
+							<div key={r.id}>
+								<p>
+									{r.payer.name} · {r.reference} · {formatAmount(r.amount)}{" "}
+									{r.returnId && "· Returned"}
+								</p>
+								{books.access.correct && !batch.reversalId && !r.reversalId && (
+									<Returned books={books} row={r} save={save} />
+								)}
+							</div>
 						))}
-					{books.access.export && (
-						<Pdf type="deposit" title="Print deposit batch" id={batch.id} />
-					)}
-				</article>
-			))}
+						{books.access.export && (
+							<Pdf type="deposit" title="Print deposit batch" id={batch.id} />
+						)}
+						{books.access.correct && !batch.reversalId && (
+							<Undo
+								books={books}
+								action="undeposit"
+								id={batch.id}
+								save={async (input) => {
+									const saved = await save(input);
+									if (saved)
+										setChosen(
+											held.filter((r) => !r.reversalId).map((r) => r.id),
+										);
+									return saved;
+								}}
+								title="Reverse this deposit"
+								button={`Reverse deposit · ${formatAmount(batch.totalCents)}`}
+							>
+								Use this when the batch was recorded in error, for example with
+								a wrong check, date or bank. It takes{" "}
+								{formatAmount(batch.totalCents)} back out of the bank register
+								and returns {formatAmount(free)} in {held.length - back.length}{" "}
+								{held.length - back.length === 1 ? "payment" : "payments"} to
+								undeposited, selected for a new batch. What owners owe does not
+								change.{" "}
+								{back.length > 0 &&
+									`The bank movement for ${back.length} returned ${back.length === 1 ? "payment" : "payments"} is reversed too. Those stay returned.`}
+							</Undo>
+						)}
+					</article>
+				);
+			})}
 		</>
 	);
 }

@@ -16,7 +16,11 @@ An accounting view grant opens the billing workspace. Posting, correcting, sendi
 
 Use **Payments** to record the payer, date and reference. Select invoices in the same property and fund. The allocation policy applies across open installments. Excess stays with the payer, property and fund as unapplied credit. Refund entries record an external refund already made. They do not move money at a bank. Give the reason and offset for a credit memo, adjustment or write-off.
 
-In **Deposits**, select checks, cash or external receipts and the receiving register. Each receipt can enter one batch. Print the batch from its record. Returning a deposited check reverses the receipt and offsets the bank movement. Apply or reverse related credit activity in the correct order first.
+In **Deposits**, select checks, cash or external receipts and the receiving register. Each receipt can enter one batch. Print the batch from its record. Apply or reverse related credit activity in the correct order before the corrections below. Both require the correction grant.
+
+- A check the bank sent back: choose **Record as returned by the bank** on the payment or its batch. The deposit stays. The return posts as its own bank withdrawal on the return date, and each invoice the check paid owes that amount again. It appears under **Returned payments** in the treasurer review.
+- A batch recorded in error: choose **Reverse this deposit**. The linked reversal takes the whole deposit out of the register and makes its payments undeposited again. They come back selected for a new batch. Clear a check that does not belong before recording it. Bank movements for returned checks in the batch are reversed too, and those payments stay returned. Reopen any completed reconciliation that matched the deposit first.
+- A deposited payment entered in error: reverse its deposit, then reverse the payment and record both again.
 
 Email requires the current recipient address, current authority and recorded email permission. Each explicit send is a separate attempt. Check for actual delivery before resending an uncertain attempt. A message sent after a payment or credit starts with the current balance and any payment still processing. Email contains billing details and the signed-in resident link. The original PDF is available through authenticated access. For paper delivery, print the record or assessment pack and separately record the mailing date.
 

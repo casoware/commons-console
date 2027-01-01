@@ -169,17 +169,30 @@ export function evidenceStore(root?: string) {
 }
 export const store = evidenceStore();
 
-export async function duplicates(tx: Tx, a: Actor, allowed: SQL<boolean>) {
+const window = 14;
+const daysApart = (a: string, b: string) =>
+	Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+export type Match = { id: string; other: string; likely: boolean; why: string };
+
+// A likely duplicate needs a written reason before approval. A note only points
+// the reviewer at a similar record. A regular bill of the same amount is neither.
+export async function duplicates(
+	tx: Tx,
+	a: Actor,
+	allowed: SQL<boolean>,
+): Promise<Match[]> {
 	const rows = await tx
 		.select({
 			id: payables.id,
 			vendor: payables.vendorId,
 			claimant: payables.claimantId,
+			credit: sql<boolean>`${payables.kind}='credit'`,
 			number: payables.invoiceNumber,
+			day: payables.serviceDate,
 			cents: payables.cents,
 		})
 		.from(payables)
-		.where(and(allowed, sql`${payables.state}<>'rejected'`));
+		.where(and(allowed, sql`${payables.state} not in ('rejected','void')`));
 	const keys = await tx
 		.select({ id: evidence.payableId, digest: evidence.digest })
 		.from(evidence)
@@ -195,27 +208,43 @@ export async function duplicates(tx: Tx, a: Actor, allowed: SQL<boolean>) {
 		.innerJoin(messages, eq(messages.id, evidence.messageId))
 		.leftJoin(mailFiles, eq(mailFiles.messageId, messages.id))
 		.where(and(allowed, visibleMail(a)));
-	const byKey = new Map<string, Set<string>>();
+	const matches = new Map<string, Match>();
+	// Checks run from the strongest to the weakest. The first one found wins.
+	function match(x: string, y: string, likely: boolean, why: string) {
+		for (const [id, other] of [
+			[x, y],
+			[y, x],
+		])
+			if (!matches.has(`${id}/${other}`))
+				matches.set(`${id}/${other}`, { id, other, likely, why });
+	}
+	const payees = new Map<string, typeof rows>();
+	for (const row of rows) {
+		const key = `${row.vendor ?? row.claimant}/${row.credit}`;
+		payees.set(key, [...(payees.get(key) ?? []), row]);
+	}
+	const number = (value: string) => value.trim().toLowerCase();
+	for (const group of payees.values())
+		for (const [index, x] of group.entries())
+			for (const y of group.slice(index + 1))
+				if (number(x.number) === number(y.number))
+					match(x.id, y.id, true, "the same invoice number");
+				else if (x.cents === y.cents && x.day === y.day)
+					match(x.id, y.id, true, "the same amount and date");
+				else if (x.cents === y.cents && daysApart(x.day, y.day) <= window)
+					match(x.id, y.id, false, "the same amount within two weeks");
 	const open = new Set(rows.map((r) => r.id));
-	function track(id: string, key: string) {
-		if (!open.has(id)) return;
-		const set = byKey.get(key) ?? new Set<string>();
-		set.add(id);
-		byKey.set(key, set);
-	}
-	for (const r of rows) {
-		const who = r.vendor ?? r.claimant;
-		track(r.id, `${who}:ref:${r.number.trim().toLowerCase()}`);
-		track(r.id, `${who}:amount:${r.cents}`);
-	}
+	const sources = new Map<string, Set<string>>();
+	const track = (id: string, key: string) => {
+		if (open.has(id))
+			sources.set(key, (sources.get(key) ?? new Set<string>()).add(id));
+	};
 	for (const row of [...linked, ...keys])
 		if (row.digest) track(row.id, `file:${row.digest}`);
 	for (const row of linked) track(row.id, `mail:${row.messageId}`);
-	return [
-		...new Set(
-			[...byKey.values()]
-				.filter((ids) => ids.size > 1)
-				.flatMap((ids) => [...ids]),
-		),
-	];
+	for (const shared of sources.values())
+		for (const x of shared)
+			for (const y of shared)
+				if (x < y) match(x, y, false, "the same attached evidence");
+	return [...matches.values()];
 }

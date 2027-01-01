@@ -23,6 +23,7 @@ import {
 	balanceError,
 	type EntryInput,
 	entrySchema,
+	formatAmount,
 	nextOccurrence,
 	repeatSchema,
 	reverseSchema,
@@ -225,11 +226,13 @@ async function original(tx: Tx, actor: Poster, id: string, permission: string) {
 }
 
 // Source transactions are reversed only by the originating module in its own transaction.
+// Pass `cents` to reverse part of an entry whose lines all carry one amount.
 export async function reverseEntry(
 	tx: Tx,
 	actor: Poster,
 	request: z.infer<typeof reverseSchema>,
 	sourceType?: string,
+	cents?: number,
 ) {
 	const { entryId, accountingDate, reference } = reverseSchema.parse(request);
 	const { entry, items } = await original(
@@ -247,6 +250,16 @@ export async function reverseEntry(
 		throw new AccountingError(
 			"Use the originating record to correct this posting.",
 		);
+	const whole = items[0].cents;
+	if (
+		cents !== undefined &&
+		(cents <= 0 || items.some((l) => l.cents !== whole || l.cents < cents))
+	)
+		throw new AccountingError("The reversal must fit the original posting.");
+	const part =
+		cents !== undefined && cents < whole
+			? ` · Reverses ${formatAmount(cents)} of ${formatAmount(whole)}`
+			: "";
 	const originalLines = items.map(
 		(line): Snapshot => ({
 			accountId: line.accountId,
@@ -259,7 +272,7 @@ export async function reverseEntry(
 			propertyId: line.propertyId,
 			payerId: line.payerId,
 			vendorId: line.vendorId,
-			cents: line.cents,
+			cents: cents ?? line.cents,
 			side: line.side === "debit" ? "credit" : "debit",
 			memo: line.memo,
 		}),
@@ -269,6 +282,7 @@ export async function reverseEntry(
 		sourceId: entry.id,
 		accountingDate,
 		reference,
+		memo: `Original entry dated ${entry.accountingDate}${part}`,
 		currency: entry.currency,
 		kind: "reversal",
 		lines: originalLines.map(({ fundId, accountId, side, cents }) => ({

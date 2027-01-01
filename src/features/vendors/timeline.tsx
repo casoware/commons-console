@@ -47,7 +47,7 @@ function History({
 	const service = [
 		...records.filter((r) => r.kind === "service").map((r) => r.effective),
 		...bills
-			.filter((b) => b.entryId && b.kind !== "credit")
+			.filter((b) => b.entryId && b.kind !== "credit" && b.state !== "void")
 			.map((b) => b.serviceDate),
 	]
 		.filter((d) => d <= data.contracts.today)
@@ -154,6 +154,11 @@ function History({
 								{fund?.code} · {code?.code} {code?.name}
 							</a>
 						)}
+						{b.voidEntryId && (
+							<a className="underline" href={recordUrl("entry", b.voidEntryId)}>
+								Reversal
+							</a>
+						)}
 					</div>
 					{(b.state === "approved" || b.state === "partial") && (
 						<strong>
@@ -188,6 +193,7 @@ function History({
 		});
 		for (const { lineId, accountingDate, payment: p } of payments) {
 			const match = data.timeline.matches.find((m) => m.line === lineId);
+			const undone = data.voids.find((v) => v.entryId === p.voidEntryId);
 			items.push({
 				id: p.id,
 				day: accountingDate,
@@ -203,7 +209,14 @@ function History({
 						>
 							Bank register
 						</a>
-						{match ? (
+						{undone ? (
+							<a
+								className="underline"
+								href={recordUrl("entry", undone.entryId)}
+							>
+								Voided {undone.accountingDate} · {undone.reason}
+							</a>
+						) : match ? (
 							<a
 								className="underline"
 								href={`/api/statements?id=${match.statement}`}

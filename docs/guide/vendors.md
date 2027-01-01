@@ -12,6 +12,7 @@ Who the association hires, what was agreed, and how each bill was approved and p
 | Draft bills | `payables · view`, `payables · draft` and `accounting · view` |
 | Approve and post | `accounting · approve` within an enabled limit, and `accounting · post` |
 | Record a payment | `payables · pay` and `accounting · post` |
+| Void a posted payment, bill or credit | `accounting · correct` |
 
 Nobody can approve a bill until an administrator enables a limit under **Vendors → Authority**. The same place sets conflicts of interest. You cannot review your own reimbursement.
 
@@ -26,7 +27,17 @@ Nobody can approve a bill until an administrator enables a limit under **Vendors
 5. Pay by check or through your bank, then use **Record a completed payment**.
 6. Match the bank line in [Accounting](accounting.md).
 
+A warning marks a likely duplicate: the same payee with the same invoice number, or with the same amount and date. Approving it needs a written reason.
+
 A vendor credit can be applied against an open bill. It moves no cash.
+
+## Fix a mistake
+
+1. Open the bill in **Payables**.
+2. For a wrong amount, a wrong bill or a check never issued, use **Void payment** and give the reason. The bill owes that amount again.
+3. For a wrong bill, void its payments first if they are wrong too, then use **Void bill**. **Enter a corrected bill** starts a new draft with the same details.
+
+The original stays visible as voided and links to its reversal. If the payment was matched in a completed bank reconciliation, reopen that reconciliation first. If the month is closed, date the void in the current open period.
 
 ## Bids, contracts and renewals
 

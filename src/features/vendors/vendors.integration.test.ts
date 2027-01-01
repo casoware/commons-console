@@ -270,7 +270,18 @@ it("isolates vendor details, enforces approval limits, and ties advances, credit
 			evidence,
 		});
 		await save({ action: "submit", id: credit, revision: 1 });
-		await expect(save({ ...approval, id: credit }, reviewer)).rejects.toThrow();
+		expect(
+			(await readVendors(db, reviewer, {})).attention.filter(
+				(m) => m.id === credit,
+			),
+		).toEqual([
+			{
+				id: credit,
+				other: id,
+				likely: false,
+				why: "the same attached evidence",
+			},
+		]);
 		await save(
 			{ ...approval, id: credit, reason: "Original and credit on one file" },
 			reviewer,
@@ -367,7 +378,9 @@ it("isolates vendor details, enforces approval limits, and ties advances, credit
 		});
 		const duplicate = await save(fromMail);
 		const shown = await readVendors(db, adminUser, { mail: true });
-		expect(shown.attention).toContain(duplicate);
+		expect(shown.attention.some((m) => m.id === duplicate && m.likely)).toBe(
+			true,
+		);
 		expect(shown.links[0].messageId).toBe(message.id);
 		expect(shown.mail[0].id).toBe(message.id);
 		const hidden = await readVendors(db, reviewer, { mail: true });

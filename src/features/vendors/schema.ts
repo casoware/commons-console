@@ -146,11 +146,14 @@ export const payables = pgTable(
 				"partial",
 				"paid",
 				"applied",
+				"void",
 			],
 		})
 			.notNull()
 			.default("draft"),
 		entryId: uuid("entry_id").references(() => journalEntries.id),
+		// Reverses the accrual still unpaid. A voided record keeps what was settled.
+		voidEntryId: uuid("void_entry_id").references(() => journalEntries.id),
 		revision: revision(),
 		...author(),
 	},
@@ -162,6 +165,11 @@ export const payables = pgTable(
 		index("payable_actor").on(t.actorId),
 		index("payable_due").on(t.state, t.dueDate),
 		uniqueIndex("payable_entry").on(t.entryId),
+		uniqueIndex("payable_void_entry").on(t.voidEntryId),
+		check(
+			"payable_voided",
+			sql`(${t.state}='void')=(${t.voidEntryId} is not null)`,
+		),
 		check(
 			"payable_kind",
 			sql`${t.kind} in ('bill','expense','credit','reimbursement') and (${t.kind}='reimbursement')=(${t.vendorId} is null) and (${t.kind}='reimbursement')=(${t.claimantId} is not null)`,
@@ -174,7 +182,7 @@ export const payables = pgTable(
 			"payable_step",
 			sql`((${t.state} in ('draft','review','returned','rejected') and ${t.entryId} is null and ${t.controlId} is null and ${t.settled}=0) or
  (${t.entryId} is not null and ${t.controlId} is not null and ((${t.state}='approved' and ${t.settled}=0) or
- (${t.state}='partial' and ${t.settled}>0 and ${t.settled}<${t.cents}) or (${t.state} in ('paid','applied') and ${t.settled}=${t.cents}))))`,
+ (${t.state}='partial' and ${t.settled}>0 and ${t.settled}<${t.cents}) or (${t.state}='void' and ${t.settled}<${t.cents}) or (${t.state} in ('paid','applied') and ${t.settled}=${t.cents}))))`,
 		),
 	],
 );
@@ -248,10 +256,15 @@ export const payablePayments = pgTable(
 		entryId: uuid("entry_id")
 			.notNull()
 			.references(() => journalEntries.id),
+		voidEntryId: uuid("void_entry_id").references(() => journalEntries.id),
 	},
 	(t) => [
 		uniqueIndex("payable_payment_entry").on(t.entryId),
-		uniqueIndex("payable_payment_ref").on(t.payableId, t.bankId, t.reference),
+		uniqueIndex("payable_payment_void_entry").on(t.voidEntryId),
+		// A voided check can be recorded again with the right amount.
+		uniqueIndex("payable_payment_ref")
+			.on(t.payableId, t.bankId, t.reference)
+			.where(sql`${t.voidEntryId} is null`),
 		index("payable_payment_bank").on(t.bankId),
 		index("payable_payment_actor").on(t.actorId),
 		check(
