@@ -27,7 +27,12 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { quote } from "./fee";
-import { notify, type Queue } from "./notice.server";
+import {
+	type Alert,
+	alertReviewers,
+	notify,
+	type Queue,
+} from "./notice.server";
 import { type Answer, submissionFiles, submissions } from "./schema";
 
 const maxBytes = 16 * 1024 * 1024;
@@ -301,6 +306,7 @@ export function createIntake(
 	db: Database,
 	files = createPrivateFiles(["forms"]),
 	queue: Queue = notify,
+	alert: Alert = alertReviewers,
 ) {
 	async function submit(actor: Actor | null, request: Request) {
 		const keys: string[] = [];
@@ -345,6 +351,7 @@ export function createIntake(
 						fee: p.fee,
 						reviewerId: p.reviewerId,
 						mailboxId: p.mailboxId,
+						notify: p.notify,
 					})
 					.from(p)
 					.where(
@@ -425,6 +432,7 @@ export function createIntake(
 					metadata: { officeId: actor?.officeId ?? null, revisionId },
 				});
 				await queue(tx, saved.id, 1);
+				if (current.notify.length) await alert(tx, saved.id, current.notify);
 				committing = true;
 				return saved;
 			});

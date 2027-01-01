@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
 	billingDeliveries,
+	formAlerts,
 	formNotices,
 	mailAttempts,
 	mailMessages,
@@ -165,6 +166,16 @@ async function resume(tx: Tx, { kind, ref, sealed }: Row, queue: Queue) {
 			if (rows.length) await queue(tx, "forms.notify", { id: ref });
 			return !!rows.length;
 		}
+		case "form.review": {
+			const rows = await tx
+				.update(formAlerts)
+				.set({ state: "pending" })
+				.where(and(eq(formAlerts.id, ref), eq(formAlerts.state, "restricted")))
+				.returning({ id: formAlerts.id });
+			if (rows.length)
+				await queue(tx, "forms.notify", { id: ref, reviewer: true });
+			return !!rows.length;
+		}
 		case "account.invitation": {
 			const [row] = await tx
 				.select({ current: invited(ref) })
@@ -253,6 +264,12 @@ async function drop(tx: Tx, { kind, ref }: Row) {
 				.where(
 					and(eq(formNotices.id, ref), eq(formNotices.state, "restricted")),
 				);
+			return;
+		case "form.review":
+			await tx
+				.update(formAlerts)
+				.set({ state: "discarded" })
+				.where(and(eq(formAlerts.id, ref), eq(formAlerts.state, "restricted")));
 	}
 }
 

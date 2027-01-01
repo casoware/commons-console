@@ -3,9 +3,16 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { user } from "#/db/schema";
 import { env } from "#/env";
+import type { HeldKind } from "#/features/outbound/model";
+import { publications } from "#/features/site/schema";
 import type { Database } from "#/features/site/site.server";
 import { defineJob } from "#/integrations/jobs/types";
-import { formNotices as notices, submissions } from "./schema";
+import { reviewers } from "./routing.server";
+import {
+	formAlerts as alerts,
+	formNotices as notices,
+	submissions,
+} from "./schema";
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Queue = (
 	tx: Tx,
@@ -22,6 +29,23 @@ export const notify: Queue = async (tx, submissionId, version) => {
 	);
 	await sendJobInTransaction(tx, "forms.notify", { id: row.id });
 };
+/** Tells the reviewers whom the form names that a submission arrived. */
+export const alertReviewers = async (
+	tx: Tx,
+	submissionId: string,
+	userIds: string[],
+) => {
+	const rows = await tx
+		.insert(alerts)
+		.values(userIds.map((userId) => ({ submissionId, userId })))
+		.returning({ id: alerts.id });
+	const { sendJobInTransaction } = await import(
+		"#/integrations/jobs/client.server"
+	);
+	for (const { id } of rows)
+		await sendJobInTransaction(tx, "forms.notify", { id, reviewer: true });
+};
+export type Alert = typeof alertReviewers;
 export function digest(token: string) {
 	return createHash("sha256").update(token).digest("hex");
 }
@@ -29,15 +53,19 @@ async function deliver(
 	address: string,
 	text: string,
 	from: { ref: string; database: Database },
+	{ subject, kind }: { subject: string; kind: HeldKind } = {
+		subject: "Commons Console submission receipt",
+		kind: "form.receipt",
+	},
 ) {
 	const { getApplicationEmail } = await import("#/lib/email.server");
 	const { outcome } = await getApplicationEmail().sendEmail(
 		{
 			to: [{ address }],
-			subject: "Commons Console submission receipt",
+			subject,
 			text,
 		},
-		{ kind: "form.receipt", ...from },
+		{ kind, ...from },
 	);
 	return outcome === "held" ? outcome : outcome === "accepted";
 }
@@ -113,16 +141,66 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 		.where(eq(notices.id, id));
 	return { accepted };
 }
+/** The right to review may have ended since the form was written. */
+export async function deliverAlert(db: Database, id: string, send = deliver) {
+	const settle = (state: (typeof alerts.$inferSelect)["state"]) =>
+		db.update(alerts).set({ state }).where(eq(alerts.id, id));
+	const [claim] = await db
+		.update(alerts)
+		.set({ state: "sending", attemptedAt: sql`statement_timestamp()` })
+		.where(and(eq(alerts.id, id), eq(alerts.state, "pending")))
+		.returning({
+			submissionId: alerts.submissionId,
+			userId: alerts.userId,
+		});
+	if (!claim) return { skipped: true };
+	const [row] = await db
+		.select({
+			title: publications.title,
+			reviewerId: submissions.reviewerId,
+			mailboxId: submissions.mailboxId,
+		})
+		.from(submissions)
+		.innerJoin(publications, eq(publications.id, submissions.revisionId))
+		.where(eq(submissions.id, claim.submissionId));
+	const [reader] = row ? await reviewers(db, row, claim.userId) : [];
+	if (!reader) {
+		await settle("skipped");
+		return { skipped: true };
+	}
+	const text = [
+		`A submission of “${row.title}” arrived.`,
+		`Reference ${claim.submissionId}`,
+		"Sign in to review it.",
+		new URL("/app/forms", env.APP_BASE_URL).href,
+	].join("\n\n");
+	let accepted: Awaited<ReturnType<typeof deliver>> = false;
+	try {
+		accepted = await send(
+			reader.email,
+			text,
+			{ ref: id, database: db },
+			{ subject: "Commons Console submission to review", kind: "form.review" },
+		);
+	} catch {}
+	await settle(
+		accepted === "held" ? "restricted" : accepted ? "accepted" : "uncertain",
+	);
+	return accepted === "held" ? { held: true } : { accepted };
+}
 export const formNotice = defineJob({
-	payload: z.strictObject({ id: z.uuid() }),
+	payload: z.strictObject({
+		id: z.uuid(),
+		reviewer: z.literal(true).optional(),
+	}),
 	queue: {
 		deleteAfterSeconds: 86400,
 		expireInSeconds: 120,
 		retryDelay: 10,
 		retryLimit: 0,
 	},
-	async handler({ id }) {
+	async handler({ id, reviewer }) {
 		const { db } = await import("#/db");
-		return deliverNotice(db, id);
+		return reviewer ? deliverAlert(db, id) : deliverNotice(db, id);
 	},
 });

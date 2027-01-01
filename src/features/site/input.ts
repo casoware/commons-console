@@ -84,6 +84,7 @@ export const content = z
 		fee: feePolicy.nullable().optional(),
 		fields: z.array(field).max(80),
 		route: route.optional(),
+		notify: z.array(z.string().min(1).max(128)).max(50).default([]),
 		template: z
 			.enum([
 				"contact",
@@ -115,7 +116,7 @@ export const content = z
 		if (value.email && value.section !== "contact")
 			error("Only board contacts may include a public email.");
 		if (value.section !== "form") {
-			if (value.template || value.route || value.fee)
+			if (value.template || value.route || value.fee || value.notify.length)
 				error("Invalid form configuration.");
 			if (value.fields.length || value.audience !== "public" || !value.body)
 				error("Provide public page content.");

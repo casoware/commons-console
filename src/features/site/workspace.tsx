@@ -266,6 +266,7 @@ function Editor({
 					fields,
 					title: value("title"),
 					route: value("route"),
+					notify: form.getAll("notify").map(String),
 					template: templateKey || undefined,
 					body: text,
 					email: value("email"),
@@ -385,7 +386,12 @@ function Editor({
 						/>
 					</label>
 				</div>
-				{forms && <Destination selected={previous?.route} />}
+				{forms && (
+					<Destination
+						selected={previous?.route}
+						notify={previous?.notify ?? []}
+					/>
+				)}
 				{templateKey === "survey" && (
 					<p>
 						Advisory survey only. Responses are identified submissions, never

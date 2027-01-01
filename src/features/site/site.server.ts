@@ -19,7 +19,7 @@ import {
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
-import { resolveRoute } from "../forms/routing.server";
+import { resolveReviewers, resolveRoute } from "../forms/routing.server";
 import { edit } from "./input";
 import { publications as p } from "./schema";
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
@@ -80,6 +80,7 @@ export async function workspace(db: Database, actor: Actor, forms: boolean) {
 			fields: p.fields,
 			fee: p.fee,
 			template: p.template,
+			notify: p.notify,
 			route: sql<string>`coalesce('person:'||${p.reviewerId},'mailbox:'||${p.mailboxId}::text,'')`,
 			reviewedAt: p.reviewedAt,
 			withdrawnAt: p.withdrawnAt,
@@ -145,6 +146,13 @@ export async function update(
 			const destination = forms
 				? await resolveRoute(tx, actor, route ?? "", "forms.manage")
 				: {};
+			if (content.notify.length)
+				content.notify = await resolveReviewers(
+					tx,
+					actor,
+					route ?? "",
+					content.notify,
+				);
 			const [record] = await tx
 				.insert(p)
 				.values({

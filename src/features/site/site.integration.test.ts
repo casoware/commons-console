@@ -11,8 +11,14 @@ import * as schema from "#/db/schema";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createIntake } from "../forms/intake.server";
-import { deliverNotice, type Queue } from "../forms/notice.server";
+import {
+	type Alert,
+	deliverAlert,
+	deliverNotice,
+	type Queue,
+} from "../forms/notice.server";
 import { createReview } from "../forms/review.server";
+import { notifiable } from "../forms/routing.server";
 import type { Field } from "./input";
 import { published, update, workspace } from "./site.server";
 
@@ -58,6 +64,11 @@ const field = (type: Field["type"], label: string): Field => ({
 	choices: [],
 });
 let root: string;
+const tell: Alert = async (tx, submissionId, userIds) => {
+	await tx
+		.insert(schema.formAlerts)
+		.values(userIds.map((userId) => ({ submissionId, userId })));
+};
 let service: ReturnType<typeof createIntake>;
 describe("reviewed publication and bounded form intake", () => {
 	beforeAll(async () => {
@@ -66,6 +77,7 @@ describe("reviewed publication and bounded form intake", () => {
 			db,
 			createPrivateFiles(["forms"], root),
 			async () => {},
+			tell,
 		);
 		await admin.query(`CREATE DATABASE "${name}"`);
 		await migrate(db, { migrationsFolder: "drizzle" });
@@ -302,5 +314,114 @@ describe("reviewed publication and bounded form intake", () => {
 		await expect(
 			review.file(member, new Request(`${url}&format=json`)),
 		).rejects.toThrow();
+	});
+	it("tells only the named reviewers who can still review the form", async () => {
+		const grant = (
+			userId: string,
+			action: string,
+			scope: { mailboxId?: string } = {},
+		) => ({ userId, action, role: "board", ...scope });
+		const [officer, outsider] = [actor(), actor()];
+		await db.insert(schema.user).values(
+			[officer, outsider].map(({ userId }, i) => ({
+				id: userId,
+				name: ["Kofi Osei", "Lee Park"][i],
+				email: `${userId}@example.test`,
+				emailVerified: true,
+				twoFactorEnabled: true,
+			})),
+		);
+		const [inbox] = await db
+			.insert(schema.mailboxes)
+			.values({ title: "Board", address: "board@example.test", kind: "board" })
+			.returning();
+		const [office] = await db
+			.insert(schema.offices)
+			.values({ title: "Secretary", kind: "officer" })
+			.returning();
+		const mailboxId = inbox.id;
+		// The officer reviews and reads the inbox for the office. The outsider may
+		// review but not read the inbox, and the editor reads it without reviewing.
+		await db.insert(schema.officeTerms).values({
+			officeId: office.id,
+			userId: officer.userId,
+			startsAt: new Date(0),
+			endsAt: new Date("2099-01-01"),
+		});
+		await db.insert(schema.accessGrants).values([
+			{ role: "officer", action: "forms.review", officeId: office.id },
+			{
+				role: "officer",
+				action: "mailbox.view",
+				officeId: office.id,
+				mailboxId,
+			},
+			grant(outsider.userId, "forms.review"),
+			grant(board.userId, "mailbox.view", { mailboxId }),
+			grant(board.userId, "mailbox.manage", { mailboxId }),
+		]);
+		const route = `mailbox:${mailboxId}`;
+		const names = async (to: string) =>
+			(await notifiable(db, board, to)).map((row) => row.id);
+		expect(await names(route)).toEqual([officer.userId]);
+		expect(await names(`person:${outsider.userId}`)).toEqual([outsider.userId]);
+		expect(await names("")).toEqual([]);
+		await expect(notifiable(db, officer, route)).rejects.toThrow();
+
+		const form = {
+			...base,
+			section: "form",
+			title: "Gate request",
+			route,
+			fields: [field("text", "Why")],
+		};
+		for (const notify of [[outsider.userId], [officer.userId, board.userId]])
+			await expect(draft({ ...form, notify })).rejects.toThrow();
+		await expect(
+			draft({ ...base, notify: [officer.userId] }),
+		).rejects.toThrow();
+		const id = await draft({ ...form, notify: [officer.userId] });
+		await release(id, true);
+		const submitted = async () => {
+			const open = await service.open(null, id);
+			if (!open) throw new Error("Missing form");
+			const { a, b } = JSON.parse(open.payload);
+			const data = new FormData();
+			data.set("payload", open.payload);
+			data.set("signature", open.signature);
+			data.set("check", String(a + b));
+			data.set("receiptEmail", "receipt@example.test");
+			data.set(form.fields[0].id, "A private reason");
+			const result = await service.submit(null, post(data));
+			if (!result.ok) throw new Error(result.message);
+			const [alert] = await db
+				.select()
+				.from(schema.formAlerts)
+				.where(eq(schema.formAlerts.submissionId, result.receipt.id));
+			return alert.id;
+		};
+		const sent: unknown[][] = [];
+		const send = async (...all: unknown[]) => {
+			sent.push(all);
+			return true;
+		};
+		const first = await submitted();
+		expect(await deliverAlert(db, first, send)).toEqual({ accepted: true });
+		expect(sent).toEqual([
+			[
+				`${officer.userId}@example.test`,
+				expect.stringContaining("A submission of “Gate request” arrived."),
+				{ ref: first, database: db },
+				expect.objectContaining({ kind: "form.review" }),
+			],
+		]);
+		expect(String(sent[0][1])).not.toContain("private reason");
+		// A second delivery of the job sends nothing.
+		expect(await deliverAlert(db, first, send)).toEqual({ skipped: true });
+		// The term ends before the message goes out.
+		const second = await submitted();
+		await db.update(schema.officeTerms).set({ revokedAt: new Date() });
+		expect(await deliverAlert(db, second, send)).toEqual({ skipped: true });
+		expect(sent).toHaveLength(1);
 	});
 });

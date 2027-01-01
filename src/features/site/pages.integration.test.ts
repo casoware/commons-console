@@ -13,7 +13,7 @@ import { createPrivateFiles } from "#/lib/private-files.server";
 import * as notices from "../communications/notices.server";
 import { templateFields, templates } from "../forms/templates";
 import { update as meet } from "../meetings/meetings.server";
-import { borrowAccountColumns } from "../migration/testing";
+import { borrowAccountColumns, borrowColumns } from "../migration/testing";
 import { createSiteImages, plainJpeg } from "./images.server";
 import { defaultLayout, defaultPages, pageList, type Section } from "./pages";
 import {
@@ -107,7 +107,13 @@ describe("public pages", () => {
 		journal.entries = journal.entries.slice(0, target);
 		await writeFile(path, JSON.stringify(journal));
 		await migrate(drizzle(pool), { migrationsFolder: join(folder, "drizzle") });
-		giveBack = await borrowAccountColumns(pool);
+		const back = [
+			await borrowAccountColumns(pool),
+			await borrowColumns(pool, s.publications),
+		];
+		giveBack = async () => {
+			for (const give of back) await give();
+		};
 		for (const { userId, sessionId } of [editor, owner]) {
 			await pool.query(
 				`insert into "user"(id,name,email,email_verified,two_factor_enabled) values ($1,'Test',$1||'@example.test',true,true)`,

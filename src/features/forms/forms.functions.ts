@@ -11,7 +11,7 @@ export const openForm = createServerFn({ method: "POST" })
 		}
 	});
 
-import { followup as input, reviewInput } from "./review-input";
+import { followup as input, reviewInput, route } from "./review-input";
 export const listRequests = createServerFn({ method: "POST" }).handler(
 	async () => {
 		const { withReview } = await import("./request.server");
@@ -38,6 +38,12 @@ export const destinationChoices = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		const { choices } = await import("./request.server");
 		return choices(data);
+	});
+export const reviewerChoices = createServerFn({ method: "POST" })
+	.validator(route)
+	.handler(async ({ data }) => {
+		const { reviewerChoices } = await import("./request.server");
+		return reviewerChoices(data);
 	});
 export const externalFollowup = createServerFn({ method: "POST" })
 	.validator(input)

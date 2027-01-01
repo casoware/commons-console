@@ -34,6 +34,7 @@ export const kinds = {
 	announcement: { label: "Announcement" },
 	mailbox: { label: "Shared mailbox message" },
 	"form.receipt": { label: "Form receipt" },
+	"form.review": { label: "Form submission to review" },
 	notification: { label: "Notification" },
 } satisfies Record<string, { label: string; never?: string }>;
 export type HeldKind = keyof typeof kinds;
@@ -79,6 +80,16 @@ export const limits = z.strictObject({
 	confirmation: z.string().max(100).optional(),
 });
 export type LimitsInput = z.input<typeof limits>;
+
+// `before` is the list the form was filled with, to notice another editor.
+export const sharedList = z.strictObject({
+	before: z.array(z.string()).max(1000),
+	addresses: lines(
+		z.string().trim().toLowerCase().max(254).pipe(z.email()),
+		500,
+	),
+});
+export type SharedList = z.input<typeof sharedList>;
 
 export const heldPage = 500;
 export const heldQuery = z.strictObject({
