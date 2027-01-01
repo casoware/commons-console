@@ -16,7 +16,6 @@
     "organizations",
     "audit-log",
     "notifications",
-    "api-platform",
     "postgres-jobs",
     "better-auth",
     "authorization"

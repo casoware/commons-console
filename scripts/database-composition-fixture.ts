@@ -36,7 +36,6 @@ try {
 	assert.deepEqual(journal.entries.slice(0, 6).map((entry: { tag: string }) => entry.tag), ["0000_gray_the_fallen", "0001_pretty_kat_farrell", "0002_even_nighthawk", "0003_audit_log", "0004_search", "0004_tough_mindworm"]);
 	assert.equal(await readFile("src/db/schema.ts", "utf8").then(source => source.includes("integrations/import-export")), false);
 	run(["run", "db:migrate"]);
-	run(["run", "api-platform:smoke"]);
 	run(["run", "audit-log:smoke"]);
 	run(["run", "search:smoke"]);
 	run(["run", "jobs:migrate"]);
@@ -48,7 +47,7 @@ try {
 		const result = await pool.query(
 			"SELECT tablename FROM pg_tables WHERE schemaname='public'",
 		);
-		for (const table of ["user", "project", "apikey", "audit_event", "notification"])
+		for (const table of ["user", "project", "audit_event", "notification"])
 			assert.ok(result.rows.some((row) => row.tablename === table));
 		const vector = await pool.query(
 			"SELECT attgenerated FROM pg_attribute WHERE attrelid = 'project'::regclass AND attname = 'search_vector'",
@@ -62,7 +61,7 @@ try {
 		await pool.end();
 	}
 	console.info(
-		"Reviewed API + Audit + Jobs + Search + Notifications composition preserved all schemas and migration history",
+		"Reviewed Audit + Jobs + Search + Notifications composition preserved all schemas and migration history",
 	);
 } finally {
 	await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);

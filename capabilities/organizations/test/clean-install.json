@@ -18,7 +18,6 @@
     "notifications",
     "authorization",
     "feature-flags",
-    "api-platform",
     "postgres-jobs"
   ],
   "expectedFiles": [

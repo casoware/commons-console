@@ -17,7 +17,6 @@
     "organizations",
     "audit-log",
     "notifications",
-    "api-platform",
     "postgres-jobs",
     "feature-flags"
   ],

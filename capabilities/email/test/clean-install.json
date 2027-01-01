@@ -9,7 +9,6 @@
     "drizzle",
     "better-auth",
     "postgres-jobs",
-    "api-platform",
     "observability"
   ],
   "expectedFiles": [
