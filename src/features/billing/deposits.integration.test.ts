@@ -587,7 +587,7 @@ it("matches a payout that is less than its deposits, and takes the fee back with
 	// these rows. A fee must leave them alone.
 	const applied = () =>
 		db
-			.select({ receipt: s.receipts, allocation: s.allocations })
+			.select({ allocation: s.allocations, reversed: s.receipts.reversalId })
 			.from(s.allocations)
 			.innerJoin(s.receipts, eq(s.receipts.id, s.allocations.receiptId))
 			.orderBy(s.allocations.receiptId);
