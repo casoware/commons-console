@@ -40,7 +40,7 @@ Approved co-owners see the same household obligation. Each person sees only thei
 
 ## Schedules and collections
 
-**Collections** shows installment aging by issue period and property. The settlement percentage includes all applied receipts and credits. Invoice rules take precedence over a single charge type and then the association default. A disabled override blocks the broader rule. Due-day overrides affect the review date for a single installment. Original documents and automatic debit dates remain unchanged.
+**Collections** shows installment aging by issue period and property. The settlement percentage includes all applied receipts and credits. Invoice rules take precedence over a single charge type and then the association default. A disabled override blocks the broader rule. Aging, reminders, escalation and late charges count from the due date on the invoice, or on each installment. Grace days are added to that date for late charges only. The days until a late charge invoice is due apply to the new penalty invoice.
 
 Record a reason for waivers, plans and disputes. Pending payments and active exceptions exclude follow-up and penalties. Review the proposed charge before approving each new penalty invoice. Grace must elapse first. A recurring fee requires an explicit repeat interval. Record the actual date for paper follow-up. Review email history before resending.
 

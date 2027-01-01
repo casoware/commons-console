@@ -183,11 +183,11 @@ export function Collections({ books }: Screen) {
 						<p className="sm:col-span-2">
 							Invoice exceptions take priority over charge type and association
 							rules. Use one fee and a maximum. Blank fee fields leave penalties
-							off. Single due date overrides affect collection review only. The
-							original invoice stays unchanged.
+							off. Aging, reminders and late charges count from the due date on
+							the invoice. Grace days are added to that date for late charges.
 						</p>
 						{Object.entries({
-							due: "Days from issue to collection due date",
+							due: "Days until a late charge invoice is due",
 							grace: "Grace days",
 							bps: "Rate in basis points",
 							repeat: "Repeat charge after days",

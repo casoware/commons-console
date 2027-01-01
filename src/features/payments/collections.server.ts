@@ -76,14 +76,10 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 				["waiver", "plan", "dispute", "release"].includes(e.kind),
 			);
 			const parts = row.installments.map((part) => {
-				const dueOn =
-					rule?.dueDays != null && row.installments.length === 1
-						? plusDays(row.issueDate, rule.dueDays)
-						: part.dueOn;
-				const age = dayDistance(dueOn, day);
+				const age = dayDistance(part.dueOn, day);
 				return {
 					age,
-					dueOn,
+					dueOn: part.dueOn,
 					bucket: bucket(age),
 					remaining: part.remaining,
 					cents: part.cents,
