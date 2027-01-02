@@ -8,7 +8,10 @@ import * as schema from "./schema.ts";
 const state = globalThis as typeof globalThis & {
 	__commonsConsolePool?: Pool;
 };
-const createPool = () => new Pool({ connectionString: env.DATABASE_URL });
+// Without just-in-time compilation: the access rules make queries long, and
+// compiling one took longer than running it.
+const createPool = () =>
+	new Pool({ connectionString: env.DATABASE_URL, options: "-c jit=off" });
 const client = state.__commonsConsolePool ?? createPool();
 if (process.env.NODE_ENV === "production") state.__commonsConsolePool = client;
 export const db = drizzle({ client, schema });
