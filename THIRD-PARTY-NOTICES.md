@@ -10,7 +10,7 @@ Some interface parts started as components of the projects below. They were rewr
 | `src/components/ui/file-upload.tsx` | [Dice UI](https://github.com/sadmann7/diceui): `file-upload` | MIT, Copyright (c) 2024 Sadman Sakib |
 | `src/components/ui/number-ticker.tsx`, `blur-fade.tsx` | [Magic UI](https://github.com/magicuidesign/magicui): `number-ticker`, `blur-fade` | MIT, Copyright (c) Magic UI |
 | `BridgeChart` in `src/integrations/charts/Chart.tsx` | [chartpatch](https://github.com/ChristenJacquottet/chartpatch): `waterfall-variance` | MIT, Copyright (c) 2026 Christen Jacquottet |
-| Sections of the public site in `src/features/site/page-view.tsx` and the footer in `shell.tsx` | [Tailark blocks](https://github.com/tailark/blocks): hero, features, FAQ and footer | MIT, Copyright (c) 2025 Irung |
+| The home page opening, cards and questions in `src/features/site/page-view.tsx` and the footer in `shell.tsx` | [Tailark blocks](https://github.com/tailark/blocks): hero, features, FAQ and footer | MIT, Copyright (c) 2025 Irung |
 
 ## MIT License
 

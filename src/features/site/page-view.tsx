@@ -1,12 +1,24 @@
+// The opening of the home page, the cards and the questions are adapted from
+// Tailark blocks. See THIRD-PARTY-NOTICES.md.
 import {
+	IconCalendarEvent,
 	IconCalendarPlus,
 	IconDownload,
+	IconExternalLink,
 	IconFileText,
+	IconForms,
+	IconHome,
+	IconKey,
 	IconMail,
 	IconMapPin,
+	IconMessage,
+	IconNews,
 	IconPin,
+	IconPlus,
+	IconUser,
 } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { BlurFade } from "#/components/ui/blur-fade";
 import { fileOf } from "#/features/references/names";
 import { type Picture, scenes } from "./pages";
 import type { FilledPage, FilledSection } from "./pages.server";
@@ -73,6 +85,19 @@ function Buttons({
 		</div>
 	);
 }
+// A card shows where it leads.
+const leads = [
+	[/^\/(app|sign-in)/, IconUser],
+	[/^\/forms/, IconForms],
+	[/^\/(records|documents)/, IconFileText],
+	[/^\/contact/, IconMessage],
+	[/^\/events/, IconCalendarEvent],
+	[/^\/news/, IconNews],
+	[/^\/resale/, IconKey],
+	[/^https:/, IconExternalLink],
+] as const;
+const leadOf = (href: string) =>
+	leads.find(([start]) => start.test(href))?.[1] ?? IconHome;
 const Empty = ({ children }: { children: ReactNode }) => (
 	<p className="text-muted-foreground">{children}</p>
 );
@@ -253,20 +278,30 @@ function Content({ row }: { row: FilledSection }) {
 		case "cards":
 			return (
 				<ul className="grid gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3">
-					{row.cards.map((item) => (
-						<li key={item.title + item.href}>
-							<a
-								href={item.href}
-								className={`${card} group flex h-full flex-col gap-2`}
-							>
-								<span className="flex items-start justify-between gap-3 text-lg font-semibold leading-snug group-hover:underline">
-									{item.title}
-									<span className="mt-1 shrink-0 text-primary">{arrow}</span>
-								</span>
-								<span className="text-muted-foreground">{item.text}</span>
-							</a>
-						</li>
-					))}
+					{row.cards.map((item) => {
+						const Lead = leadOf(item.href);
+						return (
+							<li key={item.title + item.href}>
+								<a
+									href={item.href}
+									className={`${card} group flex h-full flex-col gap-2`}
+								>
+									<span className="mb-1 flex items-center justify-between gap-3 text-primary">
+										<span className="grid size-10 place-items-center rounded-md border bg-background">
+											<Lead size={22} aria-hidden />
+										</span>
+										<span className="transition-transform group-hover:translate-x-1 motion-reduce:transition-none">
+											{arrow}
+										</span>
+									</span>
+									<span className="text-balance text-lg font-semibold leading-snug group-hover:underline">
+										{item.title}
+									</span>
+									<span className="text-muted-foreground">{item.text}</span>
+								</a>
+							</li>
+						);
+					})}
 				</ul>
 			);
 		case "photos":
@@ -401,11 +436,16 @@ function Content({ row }: { row: FilledSection }) {
 			return (
 				<div className="divide-y">
 					{row.items.map((item) => (
-						<details key={item.id} className="py-3 first:pt-0 last:pb-0">
-							<summary className="cursor-pointer text-lg font-medium">
+						<details key={item.id} className="group py-3 first:pt-0 last:pb-0">
+							<summary className="flex cursor-pointer list-none items-start justify-between gap-4 text-lg font-medium hover:underline [&::-webkit-details-marker]:hidden">
 								{item.title}
+								<IconPlus
+									size={20}
+									aria-hidden
+									className="mt-1 shrink-0 text-primary transition-transform group-open:rotate-45 motion-reduce:transition-none"
+								/>
 							</summary>
-							<div className="pt-2">
+							<div className="max-w-prose pt-2">
 								<Body text={item.body} />
 							</div>
 						</details>
@@ -441,15 +481,21 @@ function SectionView({ row }: { row: FilledSection }) {
 	// Cards and photos have frames of their own. So does wide text with a picture.
 	const open =
 		row.kind === "cards" || row.kind === "photos" || row.kind === "text";
+	// Wide questions stand beside their heading.
+	const beside = row.kind === "questions" && !row.half && !!row.heading;
 	return (
-		<section
-			className={`min-w-0 space-y-4 ${row.half ? "" : "@3xl:col-span-2"} ${open && !row.half ? "py-2" : card}`}
-		>
-			{row.heading && row.kind !== "text" && (
-				<h2 className="text-2xl font-bold leading-snug">{row.heading}</h2>
-			)}
-			<Content row={row} />
-		</section>
+		<BlurFade className={`min-w-0 ${row.half ? "" : "@3xl:col-span-2"}`}>
+			<section
+				className={`min-w-0 ${beside ? "grid gap-x-10 gap-y-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "space-y-4"} ${open && !row.half ? "py-2" : card}`}
+			>
+				{row.heading && row.kind !== "text" && (
+					<h2 className="text-balance text-2xl font-bold leading-snug">
+						{row.heading}
+					</h2>
+				)}
+				<Content row={row} />
+			</section>
+		</BlurFade>
 	);
 }
 export function PageView({
@@ -460,13 +506,13 @@ export function PageView({
 	home?: boolean;
 }) {
 	const { picture } = page;
-	const lead = (
-		<PageHeading title={page.title}>
+	const words = (
+		<>
 			<div className="text-lg leading-relaxed">
 				<Body text={page.intro} />
 			</div>
 			<Buttons rows={page.buttons} lead />
-		</PageHeading>
+		</>
 	);
 	return (
 		<div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 @2xl:px-6 @2xl:py-8">
@@ -477,9 +523,12 @@ export function PageView({
 						className="aspect-3/2 object-top @2xl:aspect-5/2"
 					/>
 					<div
-						className={`${card} relative mx-3 -mt-10 @2xl:mx-10 @2xl:-mt-16 @2xl:max-w-3xl @2xl:p-9`}
+						className={`${card} relative mx-3 -mt-10 grid gap-x-10 gap-y-3 @2xl:mx-10 @2xl:-mt-16 @2xl:p-9 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]`}
 					>
-						{lead}
+						<h1 className="text-balance text-3xl font-bold leading-tight tracking-tight @2xl:text-5xl">
+							{page.title}
+						</h1>
+						<div className="space-y-3">{words}</div>
 					</div>
 				</div>
 			) : (
@@ -490,7 +539,7 @@ export function PageView({
 							: "max-w-3xl"
 					}
 				>
-					{lead}
+					<PageHeading title={page.title}>{words}</PageHeading>
 					{picture && <PictureView picture={picture} className="aspect-2/1" />}
 				</div>
 			)}
