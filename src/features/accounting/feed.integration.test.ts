@@ -34,7 +34,10 @@ const setup = Buffer.from(
 	`https://bridge.simplefin.org/simplefin/claim/${claimPath}`,
 ).toString("base64");
 const accessUrl = `https://treasurer:${secret}@bridge.simplefin.org/simplefin`;
-const today = new Date().toISOString().slice(0, 10);
+// The association's day. In UTC the evening belongs to tomorrow already.
+const today = new Date().toLocaleDateString("en-CA", {
+	timeZone: "America/New_York",
+});
 const day = (ago: number) =>
 	new Date(Date.parse(today) - ago * 86400000).toISOString().slice(0, 10);
 const noon = (on: string) => Date.parse(`${on}T17:00:00Z`) / 1000;

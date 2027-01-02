@@ -24,6 +24,7 @@ import {
 } from "#/features/access/access-sql.server";
 import { needsRight } from "#/features/access/rights";
 import { attachable } from "#/features/documents/publications.server";
+import { dayOf } from "#/features/properties/access.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -182,7 +183,10 @@ export async function readFinance(
 					.where(view)
 					.orderBy(desc(budgetRevisions.revision)),
 				imports: await tx
-					.select(receipt)
+					.select({
+						...receipt,
+						importedOn: dayOf(statementImports.createdAt),
+					})
 					.from(statementImports)
 					.where(view)
 					.orderBy(desc(statementImports.createdAt)),
