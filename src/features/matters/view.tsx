@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { Actions, DialogButton, useClose } from "#/components/dialog";
 import { fileOf } from "#/features/references/names";
 import {
 	RecordLink,
@@ -55,6 +56,7 @@ function Save({
 	const client = useQueryClient();
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState("");
+	const close = useClose();
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const form = event.currentTarget;
@@ -67,6 +69,7 @@ function Save({
 			if (error || !id) return setNotice(error ?? "");
 			form.reset();
 			done?.(id);
+			close();
 			await client.invalidateQueries({ queryKey: ["matters"] });
 		} catch {
 			setNotice("Check the fields and try again.");
@@ -78,23 +81,18 @@ function Save({
 		<form className="grid min-w-0 gap-3" onSubmit={submit}>
 			{children}
 			{notice && <p role="alert">{notice}</p>}
-			<button
-				type="submit"
-				disabled={busy}
-				className={`${quiet ? button : primary} justify-self-start`}
-			>
-				{label}
-			</button>
+			<Actions>
+				<button
+					type="submit"
+					disabled={busy}
+					className={quiet ? button : primary}
+				>
+					{label}
+				</button>
+			</Actions>
 		</form>
 	);
 }
-const More = ({ title, children }: { title: string; children: ReactNode }) => (
-	<details>
-		<summary className="cursor-pointer">{title}</summary>
-		<div className="mt-2">{children}</div>
-	</details>
-);
-
 function Details({
 	offices,
 	matter,
@@ -336,13 +334,13 @@ export function MattersAbout({
 			<h2 className={heading}>Matters</h2>
 			{query.data.rows.length > 0 && <Rows rows={query.data.rows} />}
 			{query.data.rights.manage && (
-				<More title="Open a matter about this record">
+				<DialogButton wide label="Open a matter about this record">
 					<NewMatter
 						offices={query.data.offices}
 						about={{ kind, id }}
 						done={() => {}}
 					/>
-				</More>
+				</DialogButton>
 			)}
 		</section>
 	);
@@ -404,12 +402,12 @@ export function MatterPage({
 					</ul>
 				)}
 				{m.manages && (
-					<div className="grid gap-2">
-						<More title="Link a record">
+					<div className="flex flex-wrap items-center gap-2">
+						<DialogButton label="Link a record">
 							<LinkRecord id={m.id} />
-						</More>
+						</DialogButton>
 						{!closed && (
-							<More title="Edit">
+							<DialogButton wide label="Edit">
 								<Save
 									label="Save changes"
 									build={(d) => ({
@@ -421,7 +419,7 @@ export function MatterPage({
 								>
 									<Details offices={offices} matter={m} />
 								</Save>
-							</More>
+							</DialogButton>
 						)}
 						{!closed && (
 							<Save
@@ -451,9 +449,9 @@ export function MatterPage({
 								})}
 							/>
 						) : (
-							<More title="Close this matter">
+							<DialogButton label="Close this matter">
 								<CloseMatter matter={m} />
-							</More>
+							</DialogButton>
 						)}
 					</div>
 				)}
@@ -469,31 +467,28 @@ export function MatterPage({
 								<p className="whitespace-pre-line">{q.body}</p>
 								<By entry={q} />
 								{m.writes && (
-									<More title="Answer">
+									<DialogButton wide label="Answer">
 										<EntryForm matter={m} kind="answer" refersTo={q.id} />
-									</More>
+									</DialogButton>
 								)}
 							</li>
 						))}
 					</ul>
 					{m.writes && (
-						<More title="Ask a question">
+						<DialogButton wide label="Ask a question">
 							<EntryForm matter={m} kind="question" />
-						</More>
+						</DialogButton>
 					)}
 				</section>
 			)}
 			<section className={card}>
 				<h2 className="text-lg font-semibold">Log</h2>
 				{m.writes && (
-					<details open={!m.entries.length}>
-						<summary className="cursor-pointer font-medium">
-							Add an entry
-						</summary>
-						<div className="mt-2">
+					<div>
+						<DialogButton label="Add an entry" className={primary} wide>
 							<EntryForm matter={m} />
-						</div>
-					</details>
+						</DialogButton>
+					</div>
 				)}
 				<ol className="divide-y">
 					{m.entries.map((e) => (
@@ -649,7 +644,7 @@ function Next({ matter: m }: { matter: Matter }) {
 						</p>
 						{t.note && <p className={small}>{t.note}</p>}
 						{m.manages && (
-							<More title="Done">
+							<DialogButton label="Done" title="Record an action as done">
 								<Save
 									label="Record as done"
 									build={(d) => ({
@@ -670,13 +665,14 @@ function Next({ matter: m }: { matter: Matter }) {
 										/>
 									</label>
 								</Save>
-							</More>
+							</DialogButton>
 						)}
 					</li>
 				))}
 			</ul>
 			{done.length > 0 && (
-				<More title={`Done · ${done.length}`}>
+				<details>
+					<summary className="cursor-pointer">Done · {done.length}</summary>
 					<ul className="divide-y">
 						{done.map((t) => (
 							<li key={t.id} className="py-1">
@@ -685,10 +681,10 @@ function Next({ matter: m }: { matter: Matter }) {
 							</li>
 						))}
 					</ul>
-				</More>
+				</details>
 			)}
 			{m.manages && m.status !== "closed" && (
-				<More title="Add a next action">
+				<DialogButton wide label="Add a next action">
 					<Save
 						label="Add action"
 						build={(d) => ({
@@ -719,7 +715,7 @@ function Next({ matter: m }: { matter: Matter }) {
 							</label>
 						</div>
 					</Save>
-				</More>
+				</DialogButton>
 			)}
 		</section>
 	);
@@ -775,9 +771,9 @@ function LogEntry({ entry: e, matter: m }: { entry: Entry; matter: Matter }) {
 			)}
 			<By entry={e} />
 			{m.writes && (
-				<More title="Correct">
+				<DialogButton wide label="Correct">
 					<EntryForm matter={m} kind={e.kind} corrects={e} />
-				</More>
+				</DialogButton>
 			)}
 		</li>
 	);
@@ -793,7 +789,6 @@ function EntryForm({
 	refersTo?: string;
 	corrects?: Entry;
 }) {
-	const [round, setRound] = useState(0);
 	// An answer that is corrected stays an answer to its question.
 	const target =
 		corrects?.kind === "answer"
@@ -801,7 +796,6 @@ function EntryForm({
 			: (corrects?.id ?? refersTo);
 	return (
 		<Save
-			key={round}
 			label={
 				corrects
 					? "Add correction"
@@ -811,7 +805,6 @@ function EntryForm({
 							? "Add answer"
 							: "Add entry"
 			}
-			done={() => setRound(round + 1)}
 			build={(d) => ({
 				action: "entry",
 				id: m.id,
@@ -916,7 +909,7 @@ function Parties({ matter: m }: { matter: Matter }) {
 				))}
 			</ul>
 			{m.manages && (
-				<More title="Add a person">
+				<DialogButton wide label="Add a person">
 					<Save
 						label="Give access"
 						done={async () => {
@@ -988,7 +981,7 @@ function Parties({ matter: m }: { matter: Matter }) {
 						</p>
 						<HeldNotice addresses={chosen ? [chosen] : []} />
 					</Save>
-				</More>
+				</DialogButton>
 			)}
 			{told && <p role="status">{told}</p>}
 		</section>

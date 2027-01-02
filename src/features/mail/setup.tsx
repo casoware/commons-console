@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { Actions, Dialog, useClose } from "#/components/dialog";
 import { button, input, secondary } from "#/features/account/security";
 import { connections, type Setup, setup } from "./input";
 import { mailboxSetup } from "./mail.functions";
-import { type Box, field, minor, row, split } from "./view";
+import { type Box, field, minor, split } from "./view";
 
 type Saved = NonNullable<
 	Extract<
@@ -30,8 +31,10 @@ function Server({
 		...new Set([...(current ? [current] : []), ...connections[leg]]),
 	];
 	return (
-		<fieldset className="grid min-w-0 gap-3 rounded-lg border p-3">
-			<legend className="px-1 font-semibold">{title}</legend>
+		<fieldset className="grid min-w-0 gap-3">
+			<legend className="mb-2 w-full border-t pt-3 font-semibold">
+				{title}
+			</legend>
 			<div className={split}>
 				<label>
 					Server
@@ -113,6 +116,7 @@ function Fields({
 	const [busy, setBusy] = useState("");
 	const [notice, setNotice] = useState("");
 	const [checks, setChecks] = useState<Checks>([]);
+	const close = useClose();
 	function read(): Setup | undefined {
 		if (!form.current?.reportValidity()) return;
 		const d = new FormData(form.current);
@@ -151,7 +155,10 @@ function Fields({
 				setChecks(result.test.checks);
 			} else if ("save" in result && result.save) {
 				setNotice(result.save.message);
-				if (result.save.saved) await done();
+				if (result.save.saved) {
+					await done();
+					close();
+				}
 			}
 		} catch {
 			setNotice("Could not reach the app. Check your access and try again.");
@@ -162,7 +169,7 @@ function Fields({
 	return (
 		<form
 			ref={form}
-			className="mt-3 grid min-w-0 gap-3"
+			className="grid min-w-0 gap-3"
 			onSubmit={(e) => {
 				e.preventDefault();
 				void run("save");
@@ -226,7 +233,7 @@ function Fields({
 						/>
 					</label>
 				</div>
-				<div className={row}>
+				<Actions>
 					<button
 						type="button"
 						className={secondary}
@@ -237,7 +244,7 @@ function Fields({
 					<button type="submit" className={button}>
 						Save connection
 					</button>
-				</div>
+				</Actions>
 			</fieldset>
 			<div role="status">
 				{notice && <p>{notice}</p>}
@@ -264,8 +271,8 @@ export function Connection({
 	refresh: () => Promise<unknown>;
 }) {
 	const fresh = box.syncState === "unconfigured";
-	const [open, setOpen] = useState(fresh);
-	const [saves, setSaves] = useState(0);
+	const [open, setOpen] = useState(false);
+	const [saved, setSaved] = useState(false);
 	const query = useQuery({
 		queryKey: ["mailbox-setup", box.id],
 		queryFn: () => mailboxSetup({ data: { kind: "read", mailboxId: box.id } }),
@@ -274,39 +281,48 @@ export function Connection({
 		retry: false,
 		refetchOnWindowFocus: false,
 	});
-	const saved =
+	const current =
 		query.data && "current" in query.data ? query.data.current : null;
 	return (
-		<details
-			className="rounded-lg border p-3"
-			open={open}
-			onToggle={(e) => setOpen(e.currentTarget.open)}
-		>
-			<summary className="cursor-pointer font-semibold">
+		<>
+			<button
+				type="button"
+				className={fresh ? button : secondary}
+				aria-haspopup="dialog"
+				onClick={() => {
+					setSaved(false);
+					setOpen(true);
+				}}
+			>
 				{fresh ? "Connect this mailbox" : "Connection"}
-			</summary>
-			{query.isError ? (
-				<p role="alert">Connection settings unavailable.</p>
-			) : !query.data ? (
-				<p>Loading connection settings…</p>
-			) : (
-				<Fields
-					// Saving clears the password fields.
-					key={saves}
-					box={box}
-					saved={saved ?? null}
-					done={async () => {
-						await query.refetch();
-						await refresh();
-						setSaves((n) => n + 1);
-					}}
-				/>
-			)}
-			{saves > 0 && (
+			</button>
+			{saved && (
 				<p role="status" className={minor}>
 					Connection saved. The next sync starts within five minutes.
 				</p>
 			)}
-		</details>
+			{open && (
+				<Dialog
+					title={fresh ? "Connect this mailbox" : "Connection"}
+					wide
+					close={() => setOpen(false)}
+				>
+					{query.isError ? (
+						<p role="alert">Connection settings unavailable.</p>
+					) : !query.data ? (
+						<p>Loading connection settings…</p>
+					) : (
+						<Fields
+							box={box}
+							saved={current ?? null}
+							done={async () => {
+								await refresh();
+								setSaved(true);
+							}}
+						/>
+					)}
+				</Dialog>
+			)}
+		</>
 	);
 }

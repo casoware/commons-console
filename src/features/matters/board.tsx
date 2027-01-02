@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog } from "#/components/dialog";
 import { Kanban } from "#/components/ui/kanban";
 import { RowLink } from "#/features/references/reference";
-import { Dialog } from "../documents/dialog";
 import { displayDay } from "../ownership/model";
 import { alertTag, small, tag } from "../ownership/view";
 import { kinds, statuses } from "./input";

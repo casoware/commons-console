@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Hint } from "#/components/hint";
 import { PageHeader } from "#/components/section";
+import { Setting } from "#/components/settings";
 import { button, input, secondary } from "#/features/account/security";
 import { MailboxPeople } from "#/features/personal/mailbox-people";
 import { Held } from "./held";
@@ -48,9 +50,9 @@ export function Manage({
 					>
 						Sync now
 					</button>
+					<Connection box={box} refresh={refresh} />
 				</div>
 				<Held box={box} items={data.held} update={update} />
-				<Connection box={box} refresh={refresh} />
 				<form
 					className="grid min-w-0 gap-3"
 					onSubmit={(e) => {
@@ -68,40 +70,39 @@ export function Manage({
 						});
 					}}
 				>
-					<label>
-						<input
-							// Connecting turns this on. Saving must not turn it off again.
-							key={String(box.autoSync)}
-							type="checkbox"
-							name="autoSync"
-							defaultChecked={box.autoSync}
-							disabled={box.syncState === "unconfigured"}
-						/>{" "}
-						Sync automatically every five minutes
-					</label>
-					<label>
-						Text around the signature of whoever sends
-						<textarea
-							className={input}
-							defaultValue={box.signature}
-							name="signature"
-							rows={5}
-							placeholder={"{signature}\n\n{association}"}
-							maxLength={5000}
-						/>
-						<span className={minor}>
-							{"{signature}"} is the signature of the person. Without it, their
-							signature comes first. {"{name}"}, {"{office}"}, {"{mailbox}"} and{" "}
-							{"{association}"} are filled in.
-						</span>
-					</label>
-					<p>
-						Saved replies{" "}
-						<span className={minor}>
-							Short texts to insert in an answer. {"{name}"}, {"{office}"},{" "}
-							{"{mailbox}"} and {"{association}"} are filled in.
-						</span>
-					</p>
+					<div>
+						<Setting label="Sync automatically every five minutes">
+							<input
+								// Connecting turns this on. Saving must not turn it off again.
+								key={String(box.autoSync)}
+								type="checkbox"
+								name="autoSync"
+								defaultChecked={box.autoSync}
+								disabled={box.syncState === "unconfigured"}
+							/>
+						</Setting>
+						<Setting
+							label="Text around the signature of whoever sends"
+							hint="{signature} is the signature of the person. Without it, their signature comes first. {name}, {office}, {mailbox} and {association} are filled in."
+						>
+							<textarea
+								className={input}
+								defaultValue={box.signature}
+								name="signature"
+								rows={5}
+								placeholder={"{signature}\n\n{association}"}
+								maxLength={5000}
+							/>
+						</Setting>
+					</div>
+					<h3 className="font-semibold">
+						Saved replies
+						<Hint>
+							{
+								"Short texts to insert in an answer. {name}, {office}, {mailbox} and {association} are filled in."
+							}
+						</Hint>
+					</h3>
 					{templates.map((t) => (
 						<fieldset className={panel} key={t.key}>
 							<label>
@@ -127,7 +128,7 @@ export function Manage({
 							</label>
 							<button
 								type="button"
-								className={secondary}
+								className={`${secondary} justify-self-start`}
 								onClick={() =>
 									setTemplates(templates.filter((v) => v.key !== t.key))
 								}

@@ -1,3 +1,4 @@
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { input, secondary } from "#/features/account/security";
 import { reasonText } from "./health";
 import {
@@ -26,7 +27,7 @@ export function Held({
 }) {
 	if (!items.length) return null;
 	return (
-		<section className="grid min-w-0 gap-3 rounded-lg border p-3">
+		<section className="grid min-w-0 gap-3 border-t pt-3">
 			<h3 className="font-semibold">Messages set aside ({box.held})</h3>
 			<p className={minor}>
 				These could not be imported. They are still at your mail provider. Read
@@ -64,31 +65,30 @@ export function Held({
 									? "Trying again with the next sync"
 									: "Try again"}
 							</button>
-							<form
-								className={`${row} min-w-0 flex-1`}
-								onSubmit={(e) => {
-									e.preventDefault();
-									void update({
-										kind: "dismissHeld",
-										mailboxId: box.id,
-										itemId: item.id,
-										reason: field(new FormData(e.currentTarget), "reason"),
-									});
-								}}
-							>
-								<label className="min-w-40 flex-1">
-									Reason to dismiss
-									<input
-										name="reason"
-										required
-										maxLength={200}
-										className={input}
-									/>
-								</label>
-								<button type="submit" className={secondary}>
-									Dismiss
-								</button>
-							</form>
+							<DialogButton label="Dismiss">
+								<DialogForm
+									label="Dismiss"
+									save={(d) =>
+										update({
+											kind: "dismissHeld",
+											mailboxId: box.id,
+											itemId: item.id,
+											reason: field(d, "reason"),
+										})
+									}
+								>
+									<p>{item.subject ?? "(No subject available)"}</p>
+									<label>
+										Reason to dismiss
+										<input
+											name="reason"
+											required
+											maxLength={200}
+											className={input}
+										/>
+									</label>
+								</DialogForm>
+							</DialogButton>
 						</div>
 					</li>
 				))}

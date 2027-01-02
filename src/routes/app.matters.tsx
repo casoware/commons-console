@@ -2,10 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { Filter, PageHeader, Section, segment } from "#/components/section";
+import { Dialog } from "#/components/dialog";
+import {
+	Filter,
+	PageHeader,
+	Search,
+	Section,
+	segment,
+} from "#/components/section";
 import { SplitView } from "#/components/split-view";
-import { button, input } from "#/features/accounting/style";
-import { Dialog } from "#/features/documents/dialog";
+import { primary } from "#/features/accounting/style";
 import { Board } from "#/features/matters/board";
 import { type Kind, kinds } from "#/features/matters/input";
 import { loadMatter, loadMatters } from "#/features/matters/matters.functions";
@@ -79,14 +85,10 @@ function MattersPage() {
 	) : (
 		<div className="grid min-w-0 gap-3">
 			<div className="flex min-w-0 flex-wrap items-center gap-2">
-				<input
-					type="search"
-					aria-label="Search matters"
-					placeholder="Search"
-					className={`${input} max-w-md min-w-0 flex-1 basis-48`}
+				<Search
+					label="Search matters"
 					value={search}
-					maxLength={120}
-					onChange={(e) => setSearch(e.target.value)}
+					onChange={(words) => setSearch(words.slice(0, 120))}
 				/>
 				<Filter
 					label="Kind"
@@ -171,7 +173,7 @@ function MattersPage() {
 						{list.data?.rights.manage && (
 							<button
 								type="button"
-								className={button}
+								className={primary}
 								onClick={() => setNewOne(true)}
 							>
 								Open a matter
