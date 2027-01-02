@@ -34,8 +34,20 @@ type Row = {
 	state?: string;
 	order: number;
 };
-const debits = (entry: Entry) =>
-	entry.lines.reduce((n, row) => n + (row.side === "debit" ? row.cents : 0), 0);
+/** What an entry moved. The pair that keeps two funds in balance counts once. */
+const moved = (entry: Entry, equity: Set<string>) => {
+	const sum = (side: "debit" | "credit", own: boolean) =>
+		entry.lines.reduce(
+			(n, row) =>
+				n +
+				(row.side === side && (!own || equity.has(row.accountId))
+					? row.cents
+					: 0),
+			0,
+		);
+	const all = sum("debit", false);
+	return all - Math.min(sum("debit", true), sum("credit", true)) || all;
+};
 
 /** Every entry of the books, or the register of one account. */
 export function Transactions(props: PageProps & { record?: string }) {
@@ -107,23 +119,31 @@ export function Transactions(props: PageProps & { record?: string }) {
 					balance: running,
 					state: on
 						? "Reconciled"
-						: matched.has(line.id)
-							? "At the bank"
-							: "Not at the bank yet",
+						: entry.kind === "opening"
+							? ""
+							: matched.has(line.id)
+								? "At the bank"
+								: "Not at the bank yet",
 					order: all.length,
 				});
 			}
 		all.reverse();
-	} else
+	} else {
+		const equity = new Set(
+			setup.accounts
+				.filter((row) => row.kind === "equity")
+				.map((row) => row.id),
+		);
 		for (const entry of data.entries)
 			if (!fund || entry.lines.some((line) => line.fundId === fund.id))
 				all.push({
 					id: entry.id,
 					entry,
-					amount: debits(entry),
+					amount: moved(entry, equity),
 					balance: null,
 					order: -all.length,
 				});
+	}
 	const inRange = all.filter(
 		({ entry }) =>
 			!range ||
@@ -218,22 +238,32 @@ export function Transactions(props: PageProps & { record?: string }) {
 			title: account ? "Other side" : "Accounts",
 			value: (one) => others(one.entry, account?.id),
 			show: (one) => (
-				<span className="block min-w-48">{others(one.entry, account?.id)}</span>
-			),
-			wide: true,
-		},
-		{
-			title: "From",
-			value: (one) => origin(one.entry.sourceType),
-			show: (one) => (
-				<span className="whitespace-nowrap">
-					{one.entry.sourceType === "manual"
-						? entryKinds[one.entry.kind]
-						: origin(one.entry.sourceType)}
+				<span
+					className="block min-w-48 lg:max-w-88 lg:truncate"
+					title={others(one.entry, account?.id)}
+				>
+					{others(one.entry, account?.id)}
 				</span>
 			),
 			wide: true,
 		},
+		// In a register, the entry itself says it.
+		...(account
+			? []
+			: [
+					{
+						title: "From",
+						value: (one: Row) => origin(one.entry.sourceType),
+						show: (one: Row) => (
+							<span className="whitespace-nowrap">
+								{one.entry.sourceType === "manual"
+									? entryKinds[one.entry.kind]
+									: origin(one.entry.sourceType)}
+							</span>
+						),
+						wide: true as const,
+					},
+				]),
 		...(account && !fund && setup.funds.length > 1
 			? [
 					{

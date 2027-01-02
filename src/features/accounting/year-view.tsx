@@ -71,10 +71,10 @@ export function FiscalYears({ setup, figures, open }: PageProps) {
 							) : row.endsOn < figures.today ? (
 								<button
 									type="button"
-									className="underline"
+									className="whitespace-nowrap underline"
 									onClick={() => open("close")}
 								>
-									Open, over
+									Over, not closed
 								</button>
 							) : (
 								"Current"

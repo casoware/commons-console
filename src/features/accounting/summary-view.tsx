@@ -214,7 +214,7 @@ export function Summary(props: PageProps) {
 			</section>
 			<div className="grid gap-8 lg:grid-cols-2">
 				{found && figures.banks.length > 0 && (
-					<section className="min-w-0 space-y-2">
+					<section className="relative min-w-0 space-y-2 overflow-x-clip">
 						<h2 className="text-base font-semibold">
 							At the bank, last twelve months
 						</h2>

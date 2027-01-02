@@ -839,7 +839,11 @@ function Evidence({ id }: { id: string }) {
 		queryFn: async () => {
 			const response = await fetch(`/api/documents?version=${id}`);
 			if (!response.ok) throw new Error("You cannot open the statement.");
-			return response.blob();
+			// Files are served without their type.
+			const file = await response.blob();
+			return (await file.slice(0, 5).text()) === "%PDF-"
+				? new Blob([file], { type: "application/pdf" })
+				: file;
 		},
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,

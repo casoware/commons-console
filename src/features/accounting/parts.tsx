@@ -10,7 +10,11 @@ export const books = "books";
 /** What was changed here is read again everywhere. */
 export function useReread() {
 	const cache = useQueryClient();
-	return () => cache.invalidateQueries({ queryKey: [books] });
+	return () => {
+		// The counts beside the menu.
+		void cache.invalidateQueries({ queryKey: ["menu"] });
+		return cache.invalidateQueries({ queryKey: [books] });
+	};
 }
 
 type Answer = { error: string | null };

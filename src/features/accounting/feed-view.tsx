@@ -142,11 +142,14 @@ export function FeedSetup({
 								);
 								if (!answer || !first) return;
 								const { data: now } = await query.refetch();
-								if (now)
-									await act(
+								// A month at a time. What is left over comes by itself.
+								for (let left = now ? 4 : 0; now && left > 0; left--) {
+									const read = await act(
 										{ operation: "sync", connectionId: now.id },
 										"Connected. The first lines are under Bank.",
 									);
+									if (!read || !("behind" in read) || !read.behind) break;
+								}
 							}}
 						/>
 					)}

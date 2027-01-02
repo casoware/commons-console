@@ -11,7 +11,7 @@ import { input } from "./style";
 import type { PageProps } from "./workspace";
 
 /** What the application posts by itself, and the accounts it uses for it. */
-export function Posting({ setup, scope, open }: PageProps) {
+export function Posting({ setup, figures, scope, open }: PageProps) {
 	const query = useQuery({
 		queryKey: [books, "posting", scope],
 		queryFn: () => getPosting(),
@@ -48,9 +48,12 @@ export function Posting({ setup, scope, open }: PageProps) {
 	// Something that cannot post until an account is chosen.
 	const blocked = (event: PostingEvent) =>
 		(!event.online || online) && (!event.apart || funds.length > 1);
+	// A fee is kept from payments online, and from a deposit now and then.
+	const needed = (purpose: Purpose) => purpose !== "processorFees" || online;
 	const missing = (event: PostingEvent) =>
 		[...event.debit, ...event.credit].filter(
-			(side): side is Purpose => typeof side === "string" && !account(side),
+			(side): side is Purpose =>
+				typeof side === "string" && !account(side) && needed(side),
 		);
 	const side = (event: PostingEvent, sides: PostingEvent["debit"]) =>
 		sides.map((one) => {
@@ -67,7 +70,7 @@ export function Posting({ setup, scope, open }: PageProps) {
 					key={one}
 					type="button"
 					title={`${purposes[one][0]}. Choose another account.`}
-					className={`block min-h-8 text-left underline decoration-dotted underline-offset-4 ${now ? "" : blocked(event) ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+					className={`block min-h-8 text-left underline decoration-dotted underline-offset-4 ${now ? "" : blocked(event) && needed(one) ? "font-semibold text-destructive" : "text-muted-foreground"}`}
 					onClick={() => setEditing(one)}
 				>
 					{label}
@@ -199,7 +202,11 @@ export function Posting({ setup, scope, open }: PageProps) {
 							<option value="">Not chosen</option>
 							{setup.accounts
 								.filter(
-									(row) => row.active && row.kind === purposes[editing][1],
+									(row) =>
+										row.active &&
+										row.kind === purposes[editing][1] &&
+										(editing === "cash" ||
+											!figures.banks.some((bank) => bank.accountId === row.id)),
 								)
 								.map((row) => (
 									<option key={row.id} value={row.id}>
@@ -210,7 +217,8 @@ export function Posting({ setup, scope, open }: PageProps) {
 					</label>
 					<p className="text-muted-foreground">
 						Any active account of the type{" "}
-						{accountKinds[purposes[editing][1]].toLowerCase()} fits. Used for{" "}
+						{accountKinds[purposes[editing][1]].toLowerCase()} fits, except a
+						bank account. Used for{" "}
 						{users.map((event) => event.title.toLowerCase()).join(", ")}.
 					</p>
 					<p className="text-muted-foreground">

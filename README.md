@@ -2,7 +2,7 @@
 
 Commons Console is a self-hosted application for one homeowners association. Residents use **My homes** to manage contact preferences, see balances and follow requests. Volunteers sign in individually and switch to an office to work on association records. The public site shows material released to visitors.
 
-![Treasurer review for a sample association, with fund figures and a list of exceptions to work through](docs/images/treasurer-review.png)
+![The start page of accounting for a sample association: bank balances, what needs doing with counts, and the money in each fund](docs/images/accounting-start.png)
 
 | | |
 | --- | --- |

@@ -87,7 +87,7 @@ export function Chart({
 		{
 			title: "Type",
 			value: (r) => order.indexOf(r.kind),
-			show: (r) => kinds[r.kind],
+			show: (r) => <span className="whitespace-nowrap">{kinds[r.kind]}</span>,
 			wide: true,
 		},
 		{

@@ -119,6 +119,7 @@ async function prepare(kit: Kit) {
 		a,
 		db,
 		operating: operating.id,
+		cash: cash.id,
 		reserve: reserve.id,
 		repairs: repairs.id,
 		charges: charges.id,
@@ -455,4 +456,28 @@ it("shows its figures only to somebody who may see the books", () =>
 			f.db.transaction((tx) => startOf(tx as Tx, stranger, f.checking)),
 		).rejects.toThrow();
 		expect((await readFigures(f.a, f.db)).banks).toHaveLength(2);
+	}));
+
+it("posts to any account of the right type, but never holds what is owed in a bank account", () =>
+	books(async (f) => {
+		const [due] = await f.db
+			.insert(s.ledgerAccounts)
+			.values({ code: "1200", name: "Due from owners", kind: "asset" })
+			.returning();
+		const choose = (accountId: string, purpose: "receivables" | "cash") =>
+			changeSetup(
+				f.a,
+				{
+					operation: "map",
+					fundId: f.operating,
+					purpose,
+					accountId,
+					revision: 0,
+				},
+				f.db,
+			);
+		await expect(choose(f.repairs, "receivables")).rejects.toThrow(/type/);
+		await expect(choose(f.cash, "receivables")).rejects.toThrow(/bank/);
+		await choose(due.id, "receivables");
+		await choose(f.cash, "cash");
 	}));

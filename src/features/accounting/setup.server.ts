@@ -18,6 +18,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
+import { bankAccounts } from "./finance-schema";
 import { endBefore } from "./fiscal";
 import { currentYears, dropUnusedYears, ensureYears } from "./fiscal.server";
 import { postingPurposes } from "./posting";
@@ -208,6 +209,15 @@ export async function changeSetup(
 					if (!account)
 						throw new AccountingError(
 							"Choose an active account of the matching type.",
+						);
+					// What is owed or on its way is not at the bank yet.
+					const [bank] = await tx
+						.select({ id: bankAccounts.id })
+						.from(bankAccounts)
+						.where(and(permitted, eq(bankAccounts.accountId, input.accountId)));
+					if (bank && input.purpose !== "cash")
+						throw new AccountingError(
+							"This is a bank account. Choose the account that holds the amount until it is there.",
 						);
 				}
 				const [previous] = await tx

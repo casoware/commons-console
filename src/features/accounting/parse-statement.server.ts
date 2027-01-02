@@ -137,6 +137,14 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 			(row) => row[found?.positions.get("date") ?? -1] ?? "",
 		);
 		const parts = dates.map((day) => day.split(/[/.-]/).map(Number));
+		const at = found?.positions.get("status") ?? -1;
+		// Only words that say whether a row is posted.
+		if (
+			sample.every((row) =>
+				states.includes((row[at] ?? "").trim().toLowerCase()),
+			)
+		)
+			guess.status = named("status");
 		guess.order = dates.every((day) => /^\d{4}-/.test(day.trim()))
 			? "iso"
 			: parts.some(([first]) => first > 12)
@@ -161,6 +169,7 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 	}
 }
 
+const states = ["pending", "posted", "cleared", "complete", "completed"];
 function csvRows(source: string, mapping: StatementMapping) {
 	const grid = readGrid(source);
 	const { order, ...chosen } = mapping;
@@ -196,13 +205,7 @@ function csvRows(source: string, mapping: StatementMapping) {
 		try {
 			if (cells.length !== titles.length) fail(invalid);
 			const status = get("status").toLowerCase();
-			if (
-				mapping.status &&
-				!["pending", "posted", "cleared", "complete", "completed"].includes(
-					status,
-				)
-			)
-				fail(invalid);
+			if (mapping.status && !states.includes(status)) fail(invalid);
 			// An empty amount is a mistake. Only a written zero is a memo.
 			let written = "";
 			const read = (value: string) => {

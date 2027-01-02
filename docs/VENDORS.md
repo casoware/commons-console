@@ -17,7 +17,7 @@ Start with **Offices and access**. Assign actions to a person or to an office wi
 
 No payable approval grant applies until a superuser enables it in **Vendors → Authority**. Set a maximum per obligation or explicitly select no amount limit. Whoever entered a bill cannot approve it unless this is allowed there. It compares people, so a second office does not help. Register conflicted reviewers under **Conflicts**. Somebody who holds the right through several offices decides under one whose limit covers the bill. Limits are not added up. A current delegate exercises the same grant and limit while the underlying term and delegation are active. A claimant cannot review their own reimbursement.
 
-Configure an open fiscal period, fund, expense account, payables control mapping and bank register in Accounting. Add a vendor with its service categories and responsible office. Keep tax details, payment instructions and remittance information in the restricted record. Protect the application secret used to encrypt those fields.
+Set up a fund, expense account, the account for bills under **Automatic posting** and a bank account in Accounting. Add a vendor with its service categories and responsible office. Keep tax details, payment instructions and remittance information in the restricted record. Protect the application secret used to encrypt those fields.
 
 ## From evidence to settlement
 

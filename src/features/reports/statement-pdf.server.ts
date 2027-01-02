@@ -53,10 +53,12 @@ export async function statementPdf(
 						size,
 					),
 				);
+				// A short title stays on one line, and a long one wraps.
 				const head = Math.max(
-					...column.title
-						.split(" ")
-						.map((word) => width(word, true, size - 0.5)),
+					...(column.title.length > 14
+						? column.title.split(" ")
+						: [column.title]
+					).map((word) => width(word, true, size - 0.5)),
 				);
 				const most = Math.max(
 					head,
@@ -188,10 +190,14 @@ export async function statementPdf(
 			const space = before[line.kind] + height + after[line.kind];
 			// A heading stays with the line below it, and a sum with the one above.
 			const next = lines[index + 1];
+			const room = (one?: Line) => (one ? heightOf(one) + before[one.kind] : 0);
 			const follows =
-				next && (line.kind === "section" || next.kind !== "line")
-					? heightOf(next) + before[next.kind]
-					: 0;
+				line.kind === "section"
+					? room(next) +
+						(lines[index + 2]?.kind === "line" ? 0 : room(lines[index + 2]))
+					: next && next.kind !== "line"
+						? room(next)
+						: 0;
 			if (y + space + (next?.kind === "section" ? 0 : follows) > bottom)
 				page(false);
 			y += before[line.kind];

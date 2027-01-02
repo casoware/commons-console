@@ -180,6 +180,6 @@ export async function describeBook(
 			line.party = names.join(" ");
 			line.about = `${payments.length === 1 ? "payment" : `deposit of ${payments.length} payments`}${invoices.length ? ` of ${invoices.length === 1 ? "invoice" : "invoices"} ${some(invoices.sort(), 3)}` : ""} by ${some(names, 2)}`;
 		} else
-			line.about = `${origin(line.type).toLowerCase()} “${line.reference}”`;
+			line.about = `${line.type === "manual" ? "entry" : origin(line.type).toLowerCase()} “${line.reference}”`;
 	}
 }

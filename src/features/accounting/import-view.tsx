@@ -435,7 +435,9 @@ export function ImportLines({
 										<span className="[overflow-wrap:anywhere]">
 											<span className="tabular-nums">{row.occurredOn}</span> ·{" "}
 											{row.description}
-											{row.checkNumber && ` · Check ${row.checkNumber}`}
+											{row.checkNumber &&
+												!row.description.includes(row.checkNumber) &&
+												` · Check ${row.checkNumber}`}
 											{row.reference && ` · Ref. ${row.reference}`}
 											{row.pending && " · Pending"}
 											<span className="ml-2 text-xs text-muted-foreground">

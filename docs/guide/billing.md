@@ -8,7 +8,7 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 ## Prepare once
 
-1. In **Accounting**, set up funds, income accounts, an open period and the posting mappings.
+1. In **Accounting**, set up funds, income accounts and automatic posting.
 2. In **Billing → Settings**, set the invoice title, number prefix, terms, payment instructions, the partial installment rule and the allocation order.
 
 ## Issue an assessment

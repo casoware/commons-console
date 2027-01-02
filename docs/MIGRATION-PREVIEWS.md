@@ -41,7 +41,7 @@ Map the name and type of each account. Accounts without a code get a suggested o
 
 ## Charges, payments and other records
 
-First set up the association's name and remittance address, funds, accounts, posting rules, billing settings and an open accounting period. Rows that post need `accounting.view` and `accounting.post`.
+First set up the association's name and remittance address, funds, accounts, automatic posting and billing settings. Fiscal years of earlier rows are added by themselves. Rows that post need `accounting.view` and `accounting.post`.
 
 Choose **Agreed opening balances** or **Full history**, and the cutover, which is the last day kept in the earlier system. Batches with money must agree on both. Homes, people and documents fix neither. You can import as many worksheets as you need until you declare the opening complete. Other postings on or before the cutover block the import.
 
@@ -59,7 +59,7 @@ Every row needs a record type and a date through the cutover. Map the record ID 
 | Budget, statement, document, notice | Private records you can search, with an optional supporting file. Nothing is published or sent. |
 | Request, gap | Open work with a recorded resolution, or an explanation of a missing part of the source. |
 
-A charge can be split into assessment, late fees and legal cost, from columns or for one row in the rehearsal. Each part becomes its own line on the invoice. Late fees and legal cost post to the income accounts you choose for the batch, under opening balances too. Without a choice, late fees use the account in the posting mappings. Under opening balances, those income accounts are then among the balances you declare. A row with a zero amount, or a word you marked **Leave out**, is left out and counted.
+A charge can be split into assessment, late fees and legal cost, from columns or for one row in the rehearsal. Each part becomes its own line on the invoice. Late fees and legal cost post to the income accounts you choose for the batch, under opening balances too. Without a choice, late fees use the account under automatic posting. Under opening balances, those income accounts are then among the balances you declare. A row with a zero amount, or a word you marked **Leave out**, is left out and counted.
 
 Map **Invoice number or period** to put several charge rows on one invoice. Rows of the same home with the same value become one invoice with a line for each row. A full date counts as its year. The earliest charge date is the invoice date and, under full history, the posting date. Each due date stays as an installment. Rows that bill different people or funds are refused.
 
@@ -99,7 +99,7 @@ The rehearsal shows the ledger row of each payment. It lists payments without on
 
 ### Processing fees
 
-A card or ACH service often deposits less than the payments of a batch. Choose the expense account for **Processor fees** of each fund under **Accounting → Posting mappings**. Then map **Processing fee** for the payments. If the file has no fee column but names the ledger row of each payment, select that the difference is the processing fee. Each deposit then shares its difference among its payments by amount.
+A card or ACH service often deposits less than the payments of a batch. Choose the expense account for **Processor fees** of each fund under **Accounting → Automatic posting**. Then map **Processing fee** for the payments. If the file has no fee column but names the ledger row of each payment, select that the difference is the processing fee. Each deposit then shares its difference among its payments by amount.
 
 The payments of a deposit, less their fees, must equal it to the cent. One balanced entry applies the payments to the charges, debits the fee as an expense and leaves the bank as imported. Income comes out at what the owners paid. A deposit that the ledger split between assessments and late fees keeps that split.
 

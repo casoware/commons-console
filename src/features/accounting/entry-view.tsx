@@ -105,7 +105,7 @@ export function EntryDetail({
 									</span>
 								)}
 							</td>
-							<td>{line.fundName}</td>
+							<td className="whitespace-nowrap">{line.fundName}</td>
 							{(["debit", "credit"] as const).map((side) => (
 								<td
 									key={side}

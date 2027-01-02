@@ -148,9 +148,13 @@ export function BankReview(props: PageProps) {
 	const [opened, setOpened] = useState("");
 	const [ids, setIds] = useState<string[]>([]);
 	const [asking, setAsking] = useState<"line" | "rules" | "aside" | "unread">();
+	// The account with lines to review, and still the same after the last one.
+	const [first] = useState(
+		() => (figures.banks.find((row) => row.review) ?? figures.banks[0])?.id,
+	);
 	const bank =
 		figures.banks.find((row) => row.code === at.bank) ??
-		figures.banks.find((row) => row.review) ??
+		figures.banks.find((row) => row.id === first) ??
 		figures.banks[0];
 	if (!bank)
 		return (
@@ -350,15 +354,26 @@ export function BankReview(props: PageProps) {
 			);
 		const first = own[0];
 		if (!first) return null;
+		const others = [...new Set(first.other.map((row) => row.accountId))];
+		const moved = others.find((id) =>
+			figures.banks.some((row) => row.accountId === id),
+		);
 		return (
 			<>
-				{first.recorded ? "Recorded to " : "Matched to "}
+				{first.recorded
+					? moved
+						? "Transfer, "
+						: "Recorded to "
+					: "Matched to "}
 				<RecordLink kind="entry" id={first.entryId} className="underline">
-					{first.recorded && first.other.length
-						? first.other.map((row) => name(row.accountId)).join(", ")
+					{first.recorded && others.length
+						? moved
+							? name(moved)
+							: others.map(name).join(", ")
 						: first.reference}
 				</RecordLink>
-				{` · ${first.day}`}
+				{" · "}
+				<span className="whitespace-nowrap">{first.day}</span>
 				{own.length > 1 && ` and ${own.length - 1} more`}
 			</>
 		);
@@ -456,6 +471,7 @@ export function BankReview(props: PageProps) {
 					{line.occurredOn}
 				</span>
 			),
+			wide: true,
 		},
 		{
 			title: "Description",
@@ -463,6 +479,9 @@ export function BankReview(props: PageProps) {
 			grows: true,
 			show: (line) => (
 				<div className="min-w-32 py-1">
+					<div className="text-xs text-muted-foreground tabular-nums md:hidden">
+						{line.occurredOn}
+					</div>
 					{tab === "review" && may ? (
 						<Opener open={opened === line.id} onClick={() => toggle(line.id)}>
 							{line.description}

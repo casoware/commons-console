@@ -57,13 +57,17 @@ type Books = {
 	view: SQL<boolean>;
 	name: string;
 	fiscal: FiscalEnd;
+	zone: string;
 	// The first day of the books.
 	first: string;
 	accounts: Account[];
 	funds: Fund[];
 	banks: Set<string>;
+	// What automatic posting uses each account for.
+	purposes: Map<string, string[]>;
 	request: StatementRequest;
 };
+const owners = new Set(["receivables", "unapplied", "undeposited"]);
 const safe = (value: string | null) => {
 	const cents = Number(value ?? 0);
 	requireBilling(
@@ -142,6 +146,7 @@ async function open(tx: Tx, actor: Actor, request: StatementRequest) {
 			legal: association.legalName,
 			month: association.fiscalEndMonth,
 			day: association.fiscalEndDay,
+			zone: association.timezone,
 			first: sql<
 				string | null
 			>`(select min(accounting_date)::text from journal_entry)`,
@@ -155,6 +160,7 @@ async function open(tx: Tx, actor: Actor, request: StatementRequest) {
 		view,
 		name: fullName(settings) ?? "",
 		fiscal: { month: settings.month, day: settings.day },
+		zone: settings.zone,
 		first: settings.first ?? request.from,
 		accounts: await tx
 			.select()
@@ -166,6 +172,20 @@ async function open(tx: Tx, actor: Actor, request: StatementRequest) {
 			.from(fundTable)
 			.where(view)
 			.orderBy(asc(fundTable.code)),
+		purposes: new Map(
+			(
+				await tx
+					.select({
+						id: postingMappings.accountId,
+						purposes: sql<
+							string[]
+						>`array_agg(${postingMappings.purpose}::text)`,
+					})
+					.from(postingMappings)
+					.where(view)
+					.groupBy(postingMappings.accountId)
+			).flatMap((row) => (row.id ? [[row.id, row.purposes]] : [])),
+		),
 		banks: new Set(
 			(
 				await tx
@@ -493,7 +513,13 @@ async function incomeStatement(books: Books) {
 			books,
 			[
 				set.columns[0],
-				{ title: `Budget, year to ${dayTitle(year.endsOn)}`, kind: "amount" },
+				{
+					title:
+						year.endsOn.slice(5) === "12-31"
+							? `Budget ${year.endsOn.slice(0, 4)}`
+							: `Budget, year to ${dayTitle(year.endsOn)}`,
+					kind: "amount",
+				},
 				{ title: whole ? "Better or (worse)" : "Left", kind: "amount" },
 				{ title: "Used", kind: "share" },
 			],
@@ -575,7 +601,7 @@ async function cashReport(books: Books) {
 	type Move = Awaited<ReturnType<typeof counterparts>>[number];
 	const sum = (slice: Slice, which: (row: Move) => boolean) =>
 		total((moves.get(slice) ?? []).filter(which).map((row) => row.cents));
-	out.row("total", "Cash at the start", (slice) => add(slice, before, held));
+	out.row("line", "Cash at the start", (slice) => add(slice, before, held));
 	out.row("line", "Opening balances entered", (slice) =>
 		sum(slice, (row) => row.type === "opening"),
 	);
@@ -585,6 +611,22 @@ async function cashReport(books: Books) {
 	] as const) {
 		const side = inward ? 1 : -1;
 		out.section(label);
+		// What the money was for, where the account only names a step on the way.
+		const named = (account: (typeof books.accounts)[number]) => {
+			const purposes = books.purposes.get(account.id);
+			const plain = purposes?.some((one) => owners.has(one))
+				? inward
+					? "From owners"
+					: "Back to owners"
+				: purposes?.includes("payables")
+					? inward
+						? "Back from vendors"
+						: "Vendor bills"
+					: null;
+			return plain
+				? `${plain} (${account.code} · ${account.name})`
+				: `${account.code} · ${account.name}`;
+		};
 		for (const account of books.accounts)
 			for (const transfer of [false, true])
 				out.row(
@@ -593,7 +635,7 @@ async function cashReport(books: Books) {
 						? inward
 							? "Transfers from other funds"
 							: "Transfers to other funds"
-						: `${account.code} · ${account.name}`,
+						: named(account),
 					(slice) =>
 						side *
 						sum(
@@ -640,7 +682,7 @@ async function reserveReport(books: Books) {
 	const own = ofKinds(books, "equity", "income", "expense");
 	const equity = ofKinds(books, "equity");
 	const real = ofKinds(books, "asset", "liability");
-	out.row("total", "Balance at the start", (slice) => -add(slice, before, own));
+	out.row("line", "Balance at the start", (slice) => -add(slice, before, own));
 	out.section("Added");
 	out.accounts(list(books, "income"), change, -1);
 	for (const [type, label] of [
@@ -961,7 +1003,7 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 		[
 			{ title: "Date", kind: "text" },
 			{ title: "Details", kind: "text" },
-			{ title: "Amount", kind: "amount" },
+			{ title: id === "roll" ? "Outstanding" : "Amount", kind: "amount" },
 		],
 		{
 			about: id === "vendors" ? "Vendor" : id === "roll" ? "Invoice" : "Kind",
@@ -977,16 +1019,22 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 						cells: [row.date ?? "", row.detail, row.amount],
 					}),
 				),
-				{
-					kind: "total",
-					label: "Total",
-					cells: ["", "", total(rows.map((row) => row.amount))],
-				},
+				...(rows.length
+					? [
+							{
+								kind: "total" as const,
+								label: "Total",
+								cells: ["", "", total(rows.map((row) => row.amount))],
+							},
+						]
+					: []),
 			],
 			notes:
 				id === "vendors" && !report.privateVendors
 					? ["Your rights do not show vendor bills."]
-					: [],
+					: id === "roll"
+						? ["Invoices of an assessment for several homes."]
+						: [],
 		},
 	);
 }
@@ -1081,7 +1129,7 @@ function reconciliationReport(
 			about: "Item",
 			lines,
 			notes: [
-				`Finished on ${longDay(record.createdAt.toISOString().slice(0, 10))} by ${by}.`,
+				`Finished on ${record.createdAt.toLocaleDateString("en-US", { dateStyle: "long", timeZone: books.zone })} by ${by}.`,
 				record.basis
 					? `Imported entries settled together: ${record.basis}`
 					: record.evidenceId

@@ -216,7 +216,10 @@ export function Rows<T>({
 										</td>
 									)}
 									{columns.map((one) => (
-										<td key={one.title} className={cell(one)}>
+										<td
+											key={one.title}
+											className={`${cell(one)} ${/^\d{4}-\d\d-\d\d/.test(String(one.value(row))) ? "whitespace-nowrap" : ""}`}
+										>
 											{one.show ? one.show(row) : one.value(row)}
 										</td>
 									))}

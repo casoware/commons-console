@@ -1,46 +1,78 @@
 # Accounting
 
-A journal by fund, with budgets, bank reconciliation, reports and period close.
+The books by fund: bank review, reconciliation, financial statements, budgets and period close.
+
+![The start page of accounting: balances of the bank accounts, what needs doing with counts, and the money in each fund](../images/accounting-start.png)
+
+**At a glance** lists what needs doing. Each row opens the right list.
+
+## The monthly routine
+
+### 1. Review the bank
+
+![Bank review: each line shows its amount and a suggestion with the reason, and one line is open to choose an entry, record a new one or set it aside](../images/bank-review.png)
+
+**Bank** shows the lines of a bank account that still need an answer, each with a suggestion.
+
+| The suggestion says | Do this |
+|---|---|
+| Matches a payment, bill or entry | **Accept**. To take all clear matches at once, press **Choose the … with one clear match**, then accept them. Shift and click chooses a range. |
+| Looks like a transfer | **Record transfer**. It answers the lines of both accounts. |
+| Bank fee, interest, or a rule | **Record** |
+| Several entries have this amount, or nothing found | **Choose**. The row opens in place. Pick the entry, record a new one to an account and fund, split it, or set it aside with a reason. |
+| Looks like the pending line of another day | **Same line**, or open it if they are two |
+
+Tick **Suggest this from now on** while you record a line to make a rule. Later lines with the same text get the same suggestion. A rule never records anything by itself.
+
+**Pending** lines wait until the bank posts them. **Done** shows what each line was matched to, with **Undo**.
+
+### 2. Reconcile against the statement
+
+![Reconciliation: entries ticked beside the bank's statement, with the difference at zero](../images/reconciliation.png)
+
+1. Under **Reconcile**, press **Start with a statement** and add the bank’s PDF. The closing date and balance are read from it when it holds text. Compare them, then start.
+2. Entries matched in bank review are ticked already. Tick what else the statement shows.
+3. When the difference is zero, press **Finish**. The entries through that date are then locked, and the reconciliation report is ready to print.
+
+You can leave and come back. Your ticks are kept.
+
+### 3. Look at the reports
+
+![A balance sheet with a column for the year before](../images/report.png)
+
+Choose a report, then the period: this year to date, last year, an earlier year, a month, a quarter or other dates. Compare with the period before, the year before or the budget, for all funds, one fund or the funds side by side. Press a figure to see the entries behind it. **Print** and **PDF** give the same statement, and **CSV** its figures.
+
+### 4. Close the month
+
+Under **Close and archive**, press **Close a period**. Closing keeps the statements as they are and stops entries in those dates. A summary for residents can be approved and published separately.
+
+## Set up once
+
+1. **Chart of accounts** and **Funds**: add what you use, for example an operating and a reserve fund.
+2. **Bank accounts and feed**: add each bank account. Connect the read-only feed if your bank supports it. It refreshes by itself every morning.
+3. **Automatic posting**: choose the accounts for invoices, payments, deposits and bills. What is missing is marked.
+4. **Transactions → New entry**: enter verified opening balances, with the type **Opening balances**.
+
+The fiscal year starts in January unless you change it under **Fiscal year**. Years are added by themselves.
+
+Without a feed, use **Import lines from a file** in the row of the bank account. It reads CSV and OFX downloads, and shows what is new and what is here already before it adds anything.
 
 ## Who can do what
 
 | Task | Grant |
 |---|---|
 | Look, without posting | `accounting · view` |
-| Ordinary entries | `accounting · post` |
-| Accounts, funds, periods, adjustments and reversals | `accounting · correct` |
-| PDF and CSV downloads | `accounting · export` |
-
-## Set up
-
-1. Confirm the fiscal year end in **Settings**, then add periods under **Fiscal periods**.
-2. Add accounts under **Accounts** and funds under **Funds**, for example operating and reserve.
-3. Under **Posting mappings**, choose the accounts each fund uses.
-4. Under **Registers**, add each checking or savings account.
-5. Post verified opening balances. None are assumed.
-
-## Day to day
-
-- **Journal** and **Registers** show 20 records per page. Press a heading to sort by it, and a reference to open the record above the table.
-- **Journal**: **New journal entry** with a reference, date, lines and optional evidence. Every fund has to balance by itself. To fix a posted entry, use **Reverse entry** and post a new one.
-- **Budgets**: record allowances per fund and year. Amendments keep the earlier figures.
-- **Statements**: import a CSV or OFX file, or connect the read-only SimpleFIN feed. Pick the columns from the file’s own names. Confirm possible copies, then match each bank line, record it (fee, interest, transfer or other) or set it aside with a reason. An import posts nothing by itself. With the feed, the bank’s balance is compared with the register, pending lines wait in their own list, and messages from the bank appear above the lines. When a payout is less than the payments in it, choose them and record the difference as the [processing fee](../ACCOUNTING.md#processing-fees).
-
-## Month and year end
-
-![A completed bank reconciliation: statement and book balances agree, and each bank line is listed with the ledger entry matched to it](../images/reconciliation.png)
-
-![Bank lines that need attention: the open one has a suggested match to accept and the choices to record it, choose register entries or set it aside, above the list of the others](../images/statement-lines.png)
-
-1. **Reconcile**: pick the register, enter the statement’s dates and balances, and add the bank’s PDF if you have it. Decide every bank line, and complete when the differences are zero. A month without transactions works the same way.
-2. **Treasurer review**, which Accounting opens on: work through the open exceptions.
-3. **Reports**: run the statements for a date range and fund, and download PDF or CSV.
-4. **Close and archive**: preview, review and lock the period with its board packet. A separate member summary can be approved and published to households.
+| New entries | `accounting · post` |
+| Bank review, reconciliation, accounts, funds, budgets and reversals | `accounting · correct` |
+| Record a new entry from a bank line | `accounting · post` and `accounting · correct` |
+| Print, PDF and CSV | `accounting · export` |
+| Close a period | `accounting · correct` and `accounting · approve` |
+| Disconnect the bank feed | `accounting · correct` and `access · manage` |
 
 ## Limits
 
 - Accrual accounting in US dollars.
-- Posted entries cannot be edited or deleted.
+- Posted entries cannot be edited or deleted. Open the entry under **Transactions** and press **Reverse**, then post a new one.
 - Reversing an entry that billing or vendor payments created is done there, so both stay in step.
 - Dating a correction into a closed period means reopening it, with a reason.
 

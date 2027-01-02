@@ -155,6 +155,12 @@ const confirmText =
 	"Type the name as it is shown to disconnect the feed. Nothing was changed.";
 const behindBy = (through: Date | null) =>
 	!through || Date.now() - through.getTime() > 48 * 3600000;
+// One refresh reads a month at most, so the last one may have left days over.
+const daysLeft = (feed: { through: Date | null; syncedAt: Date | null }) =>
+	behindBy(feed.through) ||
+	(!!feed.through &&
+		!!feed.syncedAt &&
+		feed.syncedAt.getTime() - feed.through.getTime() > 3600000);
 const paymentText =
 	"SimpleFIN asks for payment of its subscription. Renew it in your SimpleFIN account, then refresh.";
 
@@ -168,18 +174,17 @@ async function spend(
 ) {
 	await io.db.transaction(async (tx) => {
 		const [feed] = await tx
-			.select({ requests: bankFeed.requests, through: bankFeed.through })
+			.select({
+				requests: bankFeed.requests,
+				through: bankFeed.through,
+				syncedAt: bankFeed.syncedAt,
+			})
 			.from(bankFeed)
 			.where(where)
 			.for("update");
 		if (!feed) throw new AccountingError(unavailable);
 		const limits = io.limits ?? feedLimits;
-		const use = feedUse(
-			feed.requests,
-			behindBy(feed.through),
-			Date.now(),
-			limits,
-		);
+		const use = feedUse(feed.requests, daysLeft(feed), Date.now(), limits);
 		if (use.used + asked > limits.provider || (manual && use.next))
 			throw new AccountingError(
 				`The bank feed was asked ${use.manual} times by hand and ${use.used} times in all in the last day, and the provider limits this. ${manual ? `Ask again ${use.next ? `after ${use.next.toLocaleTimeString("en-US", { timeZone: await zoneOf(tx), hour: "numeric", minute: "2-digit" })}` : "later"}. ` : ""}The feed refreshes by itself every morning.`,
@@ -298,7 +303,7 @@ export async function feedStatus(actor: Actor, database: Io["db"] = db) {
 		failure,
 		notices,
 		stale: behindBy(feed.syncedAt) || behindBy(feed.through),
-		use: feedUse(feed.requests, behindBy(feed.through)),
+		use: feedUse(feed.requests, daysLeft(feed)),
 		// Taking the connection away asks for more than the right to correct.
 		manage,
 		confirm: await confirmation(database, allowed, feed.mapped),
@@ -657,7 +662,7 @@ export async function configureFeed(
 	actor: Actor,
 	input: FeedAction,
 	io: Io = live(),
-): Promise<{ updated: true; note?: string }> {
+): Promise<{ updated: true; note?: string; behind?: boolean }> {
 	const asked = actor;
 	actor = under(actor, "accounting.correct");
 	const allowed = modify(actor);
@@ -1041,7 +1046,9 @@ async function sync(
 			await logChange(tx, actor, "feed", id, "sync", counts);
 			return {
 				updated: true,
-				behind: !notices.length && behindBy(all ? earliest(progress) : null),
+				behind:
+					!notices.length &&
+					readings.some(({ end }) => end < Math.floor(now / 1000)),
 				note: notices.length
 					? `Refresh complete. ${notices.map((notice) => notice.text).join(" ")}`
 					: undefined,
