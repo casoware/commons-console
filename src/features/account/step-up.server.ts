@@ -5,7 +5,7 @@ import { confirmMinutes } from "./step-up";
 
 type Reader = Pick<typeof db, "select">;
 
-/** This session accepted an emailed code, link or second factor just now. */
+/** This session accepted an emailed code or a second factor just now. */
 export const recentlyConfirmed = (sessionId: string | SQLWrapper) =>
 	sql<boolean>`exists(select 1 from "session" proof where proof.id=${sessionId}
  and proof.verified_at>statement_timestamp()-${sql.raw(`interval '${confirmMinutes} minutes'`)})`;

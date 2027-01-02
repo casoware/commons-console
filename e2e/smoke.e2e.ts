@@ -9,8 +9,7 @@ test("public landing and protected return-after-login", async ({ page }) => {
  await expect(page.getByLabel("Email address")).toBeVisible();
  await page.getByLabel("Email address").fill("nobody@example.test");
  await page.getByRole("button", {name:"Continue"}).click();
- await expect(page.getByRole("button", {name:"Email me a sign-in link"})).toBeVisible();
- await expect(page.getByRole("button", {name:"Email me a 6-digit code"})).toBeVisible();
+ await expect(page.getByRole("button", {name:"Email me a sign-in message"})).toBeVisible();
  await page.getByRole("button", {name:"Use my password"}).click();
  await expect(page.getByLabel("Password", {exact:true})).toBeVisible();
  await page.getByRole("button", {name:"Forgot password?"}).click();

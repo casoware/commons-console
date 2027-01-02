@@ -409,8 +409,8 @@ export async function changeAccount(
 			.for("update");
 		ensure(target);
 		ensure(target.allowed, await whyNot(tx, target.id));
-		// The team reads what arrives there, whoever asks included, so a message with
-		// a link or code is not for the person alone. A superuser can allow it.
+		// The team reads what arrives there, whoever asks included, so a message to
+		// sign in with is not for the person alone. A superuser can allow it.
 		const personal = async (email: string) => {
 			const [row] = await tx
 				.select({ team: teamAddress(email) })
@@ -560,10 +560,7 @@ async function sendSignIn(action: "link" | "reset", email: string) {
 		if (action === "reset")
 			await auth.api.requestPasswordReset({ body: { email } });
 		else
-			await auth.api.signInMagicLink({
-				body: { email, callbackURL: "/app" },
-				headers: new Headers(),
-			});
+			await auth.api.sendVerificationOTP({ body: { email, type: "sign-in" } });
 		ensure(
 			!nothingMailed(),
 			"The message was not sent. Refresh and try again.",

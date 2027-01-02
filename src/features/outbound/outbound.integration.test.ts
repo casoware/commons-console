@@ -27,7 +27,7 @@ import {
 	MailHeld,
 	openMail,
 	passwordMail,
-	signInLink,
+	signInMail,
 } from "../account/mail.server";
 import { deliver as sendRecovery } from "../account/recovery.server";
 import {
@@ -572,20 +572,14 @@ afterAll(async () => {
 const secret = "secret-credential-1234567890";
 const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 	[
-		"sign-in link",
-		"account.link",
-		(to) =>
-			deliverMail(signInLink(to, `https://example.test/${secret}`, "/app")),
+		"sign-in message",
+		"account.signin",
+		(to) => deliverMail(signInMail(to, secret, "/app")),
 	],
 	[
-		"sign-in code",
+		"confirmation code",
 		"account.code",
-		(to) => deliverMail(codeMail(to, secret, "sign-in")),
-	],
-	[
-		"second factor",
-		"account.code",
-		(to) => deliverMail(codeMail(to, secret, "factor")),
+		(to) => deliverMail(codeMail(to, secret, "confirm")),
 	],
 	[
 		"email change code",
@@ -1128,7 +1122,7 @@ it("keeps an invitation encrypted, sends it on release, and never offers a sign-
 		await expect(deliverMail(invitation)).rejects.toBeInstanceOf(MailHeld);
 		await expect(deliverMail(invitation)).rejects.toBeInstanceOf(MailHeld);
 		await expect(
-			deliverMail(codeMail(invitee, secret, "sign-in")),
+			deliverMail(signInMail(invitee, secret)),
 		).rejects.toBeInstanceOf(MailHeld);
 		const rows = await waiting();
 		expect(rows).toHaveLength(2);

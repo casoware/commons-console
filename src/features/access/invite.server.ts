@@ -27,7 +27,7 @@ export const invitation =
 		text: [
 			`${to.name}, you have been invited to sign in to ${name}.`,
 			`Open ${invitationLink("/sign-in", to.email)}`,
-			`Sign in with this email address, ${to.email}. Choose a sign-in link or a code, and it arrives by email. You then set up an authenticator app on your phone.`,
+			`Sign in with this email address, ${to.email}. Press “Email me a sign-in message”, then use the code or the link in it. You then set up an authenticator app on your phone.`,
 			"If you did not expect this invitation, ignore this message.",
 			sentBy(name, "an administrator invited this address"),
 		].join("\n\n"),

@@ -45,9 +45,6 @@ export const user = pgTable(
 		email: text("email").notNull().unique(),
 		twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 		emailVerified: boolean("email_verified").default(false).notNull(),
-		// The password came from an emailed link and no other factor has backed it
-		// since. Until then it proves no more than access to the mailbox.
-		passwordByMail: boolean("password_by_mail").default(false).notNull(),
 		image: text("image"),
 		lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
 		// An administrator closed the account. Its address moves to closedAddress,
@@ -88,9 +85,7 @@ export const session = pgTable(
 			.defaultNow()
 			.notNull(),
 		factorVerified: boolean("factor_verified").default(false).notNull(),
-		// What the first step of this sign-in proved. Empty for earlier sessions.
-		signedInBy: text("signed_in_by", { enum: ["email", "password", "social"] }),
-		// The last emailed code, link or second factor accepted in this session.
+		// The last emailed code or second factor accepted in this session.
 		verifiedAt: timestamp("verified_at", { mode: "date", withTimezone: true }),
 		// In their personal account, somebody with rights beyond a home sees those
 		// unless they chose their home. It changes what the screens show and gives

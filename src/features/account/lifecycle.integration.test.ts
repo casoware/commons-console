@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "#/db";
 import {
@@ -98,20 +98,37 @@ async function mailFor(address: string) {
 		});
 	return found;
 }
+/** The newest message for an address. Stops at it, so it opens few others. */
+async function lastMail(address: string) {
+	const { rows } = await db.execute<{ sealed: string }>(
+		sql`select data->>'sealed' sealed from pgboss.job where name='account.email' order by created_on desc`,
+	);
+	let found: AccountMail | undefined;
+	for (const { sealed } of rows) {
+		await openMail(sealed, async (mail) => {
+			if (mail.to === address) found = mail;
+		});
+		if (found) return found;
+	}
+}
 async function lastCode(address: string) {
-	const code = (await mailFor(address)).at(-1)?.text.match(/\b\d{6}\b/)?.[0];
+	const code = (await lastMail(address))?.text.match(/\b\d{6}\b/)?.[0];
 	if (!code) throw new Error("No code was sent");
 	secrets.push(code);
 	return code;
 }
-async function lastLink(address: string) {
-	const mail = (await mailFor(address)).at(-1);
+function readLink(mail?: AccountMail) {
 	const link = new URL(mail?.text.match(/https?:\S+/)?.[0] ?? "");
-	// Nothing secret in the part of the address that servers see.
-	expect(link.search).toBe("");
-	const token = new URLSearchParams(link.hash.slice(1)).get("link") ?? "";
-	secrets.push(token);
-	return token;
+	expect(link.pathname).toBe("/sign-in");
+	// Nothing where a proxy or a mail program could drop it.
+	expect(link.hash).toBe("");
+	const otp = link.searchParams.get("code") ?? "";
+	secrets.push(otp);
+	return {
+		email: link.searchParams.get("email"),
+		otp,
+		redirect: link.searchParams.get("redirect"),
+	};
 }
 async function person(elevated = false) {
 	const id = randomUUID(),
@@ -194,78 +211,75 @@ describe("account lifecycle", () => {
 		await stopJobsClient();
 	});
 
-	it("signs a resident in with one use of an emailed link or code", async () => {
+	it("signs a resident in with one message, whose code and link are one", async () => {
 		const { id, email } = await person();
-		const client = await byCode(email);
+		const client = browser();
+		const ask = async (redirect = "/app") => {
+			expect(
+				(
+					await client.post(
+						`email-otp/send-verification-otp?redirect=${encodeURIComponent(redirect)}`,
+						{ email, type: "sign-in" },
+					)
+				).status,
+			).toBe(200);
+			const mail = await lastMail(email);
+			const link = readLink(mail);
+			const typed = mail?.text.match(/^Code: (\d{6})$/m)?.[1];
+			// One credential in two forms, and neither where a phone shows it.
+			expect(link).toEqual({ email, otp: typed, redirect: link.redirect });
+			expect(mail?.subject).not.toContain(typed);
+			expect(mail?.html?.match(/<div[^>]*>([^&]*)/)?.[1]).not.toContain(typed);
+			return link;
+		};
+		const enter = (who: Browser, { email, otp }: typeof first, from = base) =>
+			who.post("sign-in/email-otp", { email, otp }, from);
+
+		const first = await ask("/app/voting?view=open");
+		expect(first.redirect).toBe("/app/voting?view=open");
+		expect((await ask("https://elsewhere.example.test")).redirect).toBeNull();
+		// The newer message replaced the first.
+		expect((await enter(client, first)).ok).toBe(false);
+
+		// Typed where it was asked for. Then the link in another browser is used up.
+		const second = await ask();
+		expect((await enter(client, second)).status).toBe(200);
 		expect(await client.verified()).toBe(true);
-		const replay = browser();
-		expect(
-			(
-				await replay.post("sign-in/email-otp", {
-					email,
-					otp: await lastCode(email),
-				})
-			).ok,
-		).toBe(false);
+		const other = browser();
+		expect((await enter(other, second)).ok).toBe(false);
+		expect(await other.verified()).toBe(false);
 
-		const request = { email, callbackURL: "/app/resident" };
-		expect((await client.post("sign-in/magic-link", request)).status).toBe(200);
-		const token = await lastLink(email);
-		const stored = JSON.stringify(
-			await db
-				.select()
-				.from(verification)
-				.where(like(verification.value, `%${email}%`)),
-		);
-		expect(stored).toContain(email);
-		expect(stored).not.toContain(token);
-		const second = browser();
-		// Opening the address, or posting from elsewhere, must not use it up.
+		// The link in another browser first. Then the code is used up.
+		const third = await ask();
+		// Opening it, or posting from another site, signs nobody in.
 		const opened = await handleAuth(
-			new Request(`${base}/api/auth/magic-link/verify?token=${token}`),
+			new Request(
+				`${base}/api/auth/sign-in/email-otp?email=${email}&otp=${third.otp}`,
+			),
+			undefined,
+			pace,
 		);
-		expect(opened.status).toBe(403);
+		expect(opened.ok).toBe(false);
+		expect(opened.headers.getSetCookie()).toEqual([]);
 		expect(
-			(
-				await second.post(
-					"magic-link/verify",
-					{ token },
-					"https://elsewhere.example.test",
-				)
-			).status,
+			(await enter(other, third, "https://elsewhere.example.test")).status,
 		).toBe(403);
-		expect((await second.post("magic-link/verify", { token })).status).toBe(
-			200,
-		);
-		expect(await second.verified()).toBe(true);
-		const third = browser();
-		expect((await third.post("magic-link/verify", { token })).ok).toBe(false);
-		expect(await third.verified()).toBe(false);
+		expect((await enter(other, third)).status).toBe(200);
+		expect(await other.verified()).toBe(true);
+		expect((await enter(browser(), third)).ok).toBe(false);
 
-		// Both expire.
-		await client.post("sign-in/magic-link", request);
-		const late = await lastLink(email);
-		await client.post("email-otp/send-verification-otp", {
-			email,
-			type: "sign-in",
-		});
-		const otp = await lastCode(email);
+		// It expires.
+		const late = await ask();
 		await db
 			.update(verification)
 			.set({ expiresAt: new Date(Date.now() - 1000) });
-		expect((await third.post("magic-link/verify", { token: late })).ok).toBe(
-			false,
-		);
-		expect((await third.post("sign-in/email-otp", { email, otp })).ok).toBe(
-			false,
-		);
-		// A message that waited too long is not sent at all.
+		expect((await enter(browser(), late)).ok).toBe(false);
 		const [row] = await db
 			.select({ verified: user.emailVerified })
 			.from(user)
 			.where(eq(user.id, id));
 		expect(row.verified).toBe(true);
-	}, 60000);
+	});
 
 	it("answers the same for an address without an account", async () => {
 		const { email } = await person();
@@ -277,7 +291,6 @@ describe("account lifecycle", () => {
 				)
 			).rows[0].n;
 		for (const [path, extra] of [
-			["sign-in/magic-link", { callbackURL: "/app" }],
 			["email-otp/send-verification-otp", { type: "sign-in" }],
 			["request-password-reset", {}],
 			["sign-in/email", { password: "not the password" }],
@@ -298,7 +311,7 @@ describe("account lifecycle", () => {
 			}
 			expect(answers[1]).toEqual(answers[0]);
 		}
-		expect((await mailFor(email)).length).toBe(3);
+		expect((await mailFor(email)).length).toBe(2);
 		expect(await mailFor(unknown)).toEqual([]);
 	}, 60000);
 
@@ -339,7 +352,6 @@ describe("account lifecycle", () => {
 			};
 		};
 		for (const [path, body] of [
-			["sign-in/magic-link", {}],
 			["email-otp/send-verification-otp", { type: "sign-in" }],
 			["request-password-reset", { redirectTo: "/sign-in" }],
 			["sign-in/email-otp", { otp: "000000" }],
@@ -403,8 +415,9 @@ describe("account lifecycle", () => {
 				{ email: address, otp: String(randomInt(100000, 999999)) },
 				10,
 			);
-			// Links, codes and resets share one allowance.
-			await spend("sign-in/magic-link", { email: address }, 6);
+			// Sign-in messages and resets share one allowance.
+			const message = { email: address, type: "sign-in" };
+			await spend("email-otp/send-verification-otp", message, 6);
 			expect(
 				(await client.post("request-password-reset", { email: address }))
 					.status,
@@ -413,7 +426,7 @@ describe("account lifecycle", () => {
 				.update(accountAttempts)
 				.set({ resetsAt: new Date(Date.now() - 1000) });
 			expect(
-				(await client.post("sign-in/magic-link", { email: address })).status,
+				(await client.post("email-otp/send-verification-otp", message)).status,
 			).toBe(200);
 		}
 	}, 60000);
@@ -430,17 +443,9 @@ describe("account lifecycle", () => {
 		const { backupCodes } = await enroll(client);
 		expect(await client.verified()).toBe(true);
 
-		const link = browser();
-		await link.post("sign-in/magic-link", { email, callbackURL: "/app" });
-		await link.post("magic-link/verify", { token: await lastLink(email) });
+		const link = await byCode(email);
 		expect(await link.verified()).toBe(false);
 		expect((await link.state()).phase).toBe("challenge");
-		// The mailbox was the first factor, so it cannot be the second.
-		expect((await link.state()).emailedCode).toBe(false);
-		expect((await link.post("two-factor/send-otp", {})).status).toBe(403);
-		expect(
-			(await link.post("two-factor/verify-otp", { code: "000000" })).status,
-		).toBe(403);
 		for (const [path, body] of [
 			["link-social", { provider: "google", callbackURL: "/app/security" }],
 			["two-factor/generate-backup-codes", {}],
@@ -451,11 +456,6 @@ describe("account lifecycle", () => {
 			["update-user", { name: "Other" }],
 		] as const)
 			expect((await link.post(path, body)).ok, path).toBe(false);
-		// Confirming the address again changes nothing about that.
-		expect((await sendConfirmationCode(link.headers())).ok).toBe(true);
-		expect(
-			(await acceptConfirmationCode(link.headers(), await lastCode(email))).ok,
-		).toBe(true);
 		expect(await link.verified()).toBe(false);
 		expect(
 			(
@@ -465,23 +465,6 @@ describe("account lifecycle", () => {
 			).status,
 		).toBe(200);
 		expect(await link.verified()).toBe(true);
-
-		// A social sign-in starts a session with no second factor either.
-		const social = await byCode(email);
-		await db
-			.update(session)
-			.set({ signedInBy: "social", verifiedAt: null })
-			.where(and(eq(session.userId, id), eq(session.factorVerified, false)));
-		expect(await social.verified()).toBe(false);
-		expect((await social.post("two-factor/send-otp", {})).status).toBe(200);
-		expect(
-			(
-				await social.post("two-factor/verify-otp", {
-					code: await lastCode(email),
-				})
-			).status,
-		).toBe(200);
-		expect(await social.verified()).toBe(true);
 
 		// Losing the authority leaves the authenticator and ends the demand for it.
 		await db
@@ -494,27 +477,67 @@ describe("account lifecycle", () => {
 		expect(kept.twoFactorEnabled).toBe(true);
 	}, 60000);
 
-	it("accepts an emailed code behind a password, but not behind one reset by email", async () => {
-		const { id, email } = await person(true);
+	it("never takes an email for the second factor", async () => {
+		const { email } = await person(true);
 		const client = await byCode(email);
 		const first = password();
-		const { app } = await enroll(client);
+		const { app, backupCodes } = await enroll(client);
 		await savePassword(await client.actor(), first);
-		const officer = browser();
-		const challenge = await officer.post("sign-in/email", {
-			email,
-			password: first,
-		});
-		expect((await challenge.json()).twoFactorRedirect).toBe(true);
-		expect((await officer.post("two-factor/send-otp", {})).status).toBe(200);
-		const code = await lastCode(email);
-		expect((await officer.post("two-factor/verify-otp", { code })).status).toBe(
-			200,
-		);
+		const signIn = async (secret: string) => {
+			const officer = browser();
+			const answer = await officer.post("sign-in/email", {
+				email,
+				password: secret,
+			});
+			expect(await answer.json()).toEqual({
+				twoFactorRedirect: true,
+				twoFactorMethods: ["totp"],
+			});
+			return officer;
+		};
+		const queued = async () =>
+			(
+				await db.execute<{ n: number }>(
+					sql`select count(*)::int n from pgboss.job where name='account.email'`,
+				)
+			).rows[0].n;
+		const refused = async (who: Browser) => {
+			const sent = await queued();
+			for (const [path, body] of [
+				["two-factor/send-otp", {}],
+				["two-factor/verify-otp", { code: "000000" }],
+			] as const)
+				expect((await who.post(path, body)).status, path).toBe(403);
+			expect(await queued()).toBe(sent);
+			expect(await who.verified()).toBe(false);
+		};
+		// After a password, after a message, and in a session that is complete.
+		const officer = await signIn(first);
+		await refused(officer);
+		const mailed = await byCode(email);
+		await refused(mailed);
+		const unasked = await queued();
+		for (const headers of [mailed.headers(), client.headers()]) {
+			for (const answer of [
+				await sendConfirmationCode(headers),
+				await acceptConfirmationCode(headers, "000000"),
+			])
+				expect(answer).toEqual({
+					ok: false,
+					message: "Use your authenticator or a recovery code.",
+				});
+		}
+		expect(await queued()).toBe(unasked);
+		const use = (who: Browser) =>
+			who.post("two-factor/verify-backup-code", { code: backupCodes[0] });
+		expect((await use(officer)).status).toBe(200);
 		expect(await officer.verified()).toBe(true);
+		// A recovery code works once.
+		expect((await use(mailed)).ok).toBe(false);
+		expect(await mailed.verified()).toBe(false);
 
 		await officer.post("request-password-reset", { email });
-		const mail = (await mailFor(email)).at(-1);
+		const mail = await lastMail(email);
 		const token = new URLSearchParams(
 			new URL(mail?.text.match(/https?:\S+/)?.[0] ?? "").hash.slice(1),
 		).get("reset");
@@ -523,20 +546,14 @@ describe("account lifecycle", () => {
 			(await officer.post("reset-password", { token, newPassword: second }))
 				.status,
 		).toBe(200);
-		const thief = browser();
-		await thief.post("sign-in/email", { email, password: second });
-		expect((await thief.post("two-factor/send-otp", {})).status).toBe(403);
-		expect(
-			(await thief.post("two-factor/verify-otp", { code: "000000" })).status,
-		).toBe(403);
+		const thief = await signIn(second);
+		await refused(thief);
 		expect(
 			(await thief.post("two-factor/verify-totp", { code: await app.totp() }))
 				.status,
 		).toBe(200);
 		expect(await thief.verified()).toBe(true);
-		const [row] = await db.select().from(user).where(eq(user.id, id));
-		expect(row.passwordByMail).toBe(false);
-	}, 60000);
+	});
 
 	it("asks for a fresh code before sensitive changes, on the server", async () => {
 		const { id, email } = await person();
@@ -637,13 +654,11 @@ describe("account lifecycle", () => {
 		await expect(
 			start({ kind: "authenticator", code: "000000" }),
 		).rejects.toThrow();
-		await expect(
-			start({ kind: "email", password: "not the password" }),
-		).rejects.toThrow();
-		await expect(start({ kind: "email" })).rejects.toThrow();
 		await start({ kind: "authenticator", code: await app.totp() });
-		await start({ kind: "recovery", code: backupCodes[0] });
-		const next = read(await start({ kind: "email", password: secret }));
+		const next = read(await start({ kind: "recovery", code: backupCodes[0] }));
+		await expect(
+			start({ kind: "recovery", code: backupCodes[0] }),
+		).rejects.toThrow();
 		// Until the new entry is confirmed, the old one keeps working.
 		await expect(finishReplacement(actor, "000000")).rejects.toThrow();
 		const during = browser();
@@ -817,7 +832,6 @@ describe("account lifecycle", () => {
 			const answers = [];
 			for (const address of [email, `${randomUUID()}@example.test`])
 				for (const [path, extra] of [
-					["sign-in/magic-link", { callbackURL: "/app" }],
 					["email-otp/send-verification-otp", { type: "sign-in" }],
 					["request-password-reset", {}],
 				] as const)

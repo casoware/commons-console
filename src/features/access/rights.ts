@@ -98,7 +98,10 @@ const rights: Record<Action, readonly [Area, string]> = {
 	],
 	"accounts.view": [areas[11], "See accounts and how people sign in"],
 	"accounts.invite": [areas[11], "Send invitations again"],
-	"accounts.reset": [areas[11], "Send sign-in links and password messages"],
+	"accounts.reset": [
+		areas[11],
+		"Send messages to sign in with or to choose a password",
+	],
 	"accounts.address": [areas[11], "Start a change of address"],
 	"accounts.sessions": [areas[11], "Sign people out everywhere"],
 	"accounts.close": [areas[11], "Close and reopen accounts"],

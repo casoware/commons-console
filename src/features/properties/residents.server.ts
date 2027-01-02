@@ -78,7 +78,7 @@ export async function sendInvitation(
 				: `This invitation from ${name} is for these homes:\n${homes.map((home) => `- ${home.name}, before ${displayDay(home.expiresOn)}`).join("\n")}`,
 			`Open ${invitationLink("/app/resident", email)}`,
 			setup
-				? `Sign in with this email address, ${email}. You need no password. Choose a sign-in link or a code, and it arrives by email.`
+				? `Sign in with this email address, ${email}. You need no password. Press “Email me a sign-in message”, then use the code or the link in it.`
 				: "Sign in with your existing account.",
 			homes.length === 1
 				? `Press Claim invitation before ${displayDay(first.expiresOn)}. A board member then approves your access to ${first.name}.`

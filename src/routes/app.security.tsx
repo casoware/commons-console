@@ -112,7 +112,7 @@ function Account({ view }: { view: View }) {
 	const [busy, setBusy] = useState(false);
 	const [sure, setSure] = useState("");
 	const [address, setAddress] = useState("");
-	const [proof, setProof] = useState<"authenticator" | "recovery" | "email">(
+	const [proof, setProof] = useState<"authenticator" | "recovery">(
 		"authenticator",
 	);
 	const [uri, setUri] = useState("");
@@ -220,7 +220,7 @@ function Account({ view }: { view: View }) {
 			<div className="space-y-6" hidden={view !== "sign-in"}>
 				<Block of="address">
 					<p className="break-words text-sm">
-						{data.email} · links and codes go here
+						{data.email} · sign-in messages go here
 					</p>
 					{toggle("email", "Change email address")}
 					{open === "email" && (
@@ -436,13 +436,7 @@ function Account({ view }: { view: View }) {
 										changeAccount({
 											data: {
 												action: "replace authenticator",
-												proof:
-													proof === "email"
-														? {
-																kind: proof,
-																password: value("password") || undefined,
-															}
-														: { kind: proof, code: value("code") },
+												proof: { kind: proof, code: value("code") },
 											},
 										}),
 									);
@@ -464,21 +458,14 @@ function Account({ view }: { view: View }) {
 										My current authenticator
 									</option>
 									<option value="recovery">A recovery code</option>
-									<option value="email">
-										{data.password
-											? "An emailed code and my password"
-											: "An emailed code"}
-									</option>
 								</select>
 							</label>
-							{proof === "email"
-								? data.password && passwordField
-								: codeField(
-										proof === "recovery"
-											? "Recovery code"
-											: "Six-digit authenticator code",
-										proof !== "recovery",
-									)}
+							{codeField(
+								proof === "recovery"
+									? "Recovery code"
+									: "Six-digit authenticator code",
+								proof !== "recovery",
+							)}
 							{submit("Show the new QR code")}
 						</form>
 					)}

@@ -5,8 +5,8 @@ import { z } from "zod";
 const again =
 	"Not kept, because it holds a sign-in secret. The person can ask for a new one.";
 export const kinds = {
-	"account.link": { label: "Sign-in link", never: again },
-	"account.code": { label: "Sign-in code", never: again },
+	"account.signin": { label: "Sign-in message", never: again },
+	"account.code": { label: "Confirmation code", never: again },
 	"account.password": { label: "Password setup link", never: again },
 	"account.recovery": {
 		label: "Account recovery link",

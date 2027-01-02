@@ -13,6 +13,7 @@ import { PublicError } from "#/lib/public-error";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
 import { heldText } from "../outbound/model";
 import { mailName, sentBy } from "../site/name.server";
+import { codeMinutes } from "./step-up";
 
 const content = z.strictObject({
 	// Invitations are written by the features that invite. Everything else is
@@ -20,7 +21,7 @@ const content = z.strictObject({
 	kind: z
 		.enum([
 			"account.invitation",
-			"account.link",
+			"account.signin",
 			"account.code",
 			"account.password",
 			"account.change",
@@ -31,7 +32,7 @@ const content = z.strictObject({
 	subject: z.string(),
 	text: z.string(),
 	html: z.string().optional(),
-	// Skip a code or link that has expired while the queue was stopped.
+	// Skip a secret that has expired while the queue was stopped.
 	expiresAt: z.number().optional(),
 	// Anybody can type an address on the sign-in screen. Deliver only to accounts.
 	accountOnly: z.boolean().optional(),
@@ -56,59 +57,64 @@ function page(
 		lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("");
 	return `<!doctype html><html lang="en"><body><div style="display:none;max-height:0;overflow:hidden">${escapeHtml(opening)}${padding}</div><h1>${escapeHtml(heading)}</h1>${body}${paragraphs([opening, ...notes])}<hr><p><small>${escapeHtml(footer)}</small></p></body></html>`;
 }
+const large = (code: string) =>
+	`<p style="font-size:2em;letter-spacing:.2em"><strong>${escapeHtml(code)}</strong></p>`;
 const ignore = "If you did not ask for this, ignore this message.";
 const helped =
-	"Somebody at the association sent you this to help you sign in. Only you can use it. Nobody else has the link, and nobody from the association will ask you for it.";
+	"Somebody at the association sent you this to help you sign in. Only you can use it. Nobody else has the code or the link, and nobody from the association will ask you for them.";
 const later = (minutes: number) => Date.now() + minutes * 60_000;
 
-// Tokens travel in the fragment, which browsers keep out of requests, access
-// logs and referrers. The page asks for a click, so mail scanners that open
-// links do not use them up.
-export const signInLink =
-	(to: string, token: string, destination: string): NamedMail =>
+/**
+ * The one message to sign in with. Its link carries the same code to the page
+ * where it can be typed, in the query, because some proxies and mail programs
+ * drop a fragment. The page asks for a click, so mail scanners that open links
+ * do not use it up.
+ */
+export const signInMail =
+	(to: string, code: string, destination?: string): NamedMail =>
 	(name) => {
 		const link = new URL("/sign-in", env.APP_BASE_URL);
-		link.hash = new URLSearchParams({
-			link: token,
-			to: safeInternalRedirect(destination),
-		}).toString();
+		const path = safeInternalRedirect(destination);
+		if (path !== safeInternalRedirect(undefined))
+			link.searchParams.set("redirect", path);
+		link.searchParams.set("email", to);
+		link.searchParams.set("code", code);
 		const heading = `Sign in to ${name}`;
-		const works = "The link works once and expires in 15 minutes.";
 		const help = fromAdministrator();
+		const use = help
+			? "Open the link on any device, or enter the code on the sign-in page under “I have a code”."
+			: "Enter the code on the sign-in page, or open the link on any device.";
+		const works = `Either signs you in once, within ${codeMinutes} minutes, and then both stop working. A newer message replaces this one.`;
 		const warning = help ? helped : ignore;
 		const footer = sentBy(
 			name,
-			help ? helping : "somebody asked to sign in with this address",
+			help
+				? helping
+				: "somebody asked on the sign-in page to sign in with this address",
 		);
 		return {
-			kind: "account.link",
+			kind: "account.signin",
 			to,
 			subject: heading,
 			text: [
 				heading,
-				`Open the link below to sign in. ${works} ${warning}`,
+				`${use} ${works}`,
+				`Code: ${code}`,
 				link.href,
+				warning,
 				footer,
 			].join("\n\n"),
 			html: page(
 				heading,
-				`<p><a href="${escapeHtml(link.href)}">${escapeHtml(heading)}</a></p>`,
-				[works, warning],
+				`${large(code)}<p><a href="${escapeHtml(link.href)}">${escapeHtml(heading)}</a></p>`,
+				[use, works, warning],
 				footer,
 			),
-			expiresAt: later(15),
+			expiresAt: later(codeMinutes),
 			accountOnly: true,
 		};
 	};
 const purposes = {
-	"sign-in": {
-		title: "Your sign-in code",
-		because: "somebody asked to sign in with this address",
-	},
-	factor: {
-		title: "Your code to finish signing in",
-		because: "somebody is signing in to your account",
-	},
 	confirm: {
 		title: "Your confirmation code",
 		because: "somebody is using your account",
@@ -122,10 +128,9 @@ export const codeMail =
 	(to: string, code: string, purpose: keyof typeof purposes): NamedMail =>
 	(name) => {
 		const { title, because } = purposes[purpose];
-		const works =
-			"It works once, within 10 minutes. Nobody from the association will ask you for it.";
+		const works = `It works once, within ${codeMinutes} minutes. Nobody from the association will ask you for it.`;
 		const warning =
-			purpose === "factor" || purpose === "confirm"
+			purpose === "confirm"
 				? "If you did not ask for this, somebody may be using your account. Change your password and sign out other devices under Account security."
 				: ignore;
 		const footer = sentBy(name, because);
@@ -142,12 +147,11 @@ export const codeMail =
 			].join("\n\n"),
 			html: page(
 				title,
-				`<p style="font-size:2em;letter-spacing:.2em"><strong>${escapeHtml(code)}</strong></p>`,
+				large(code),
 				[`Enter it on the page that asked for it. ${works}`, warning],
 				footer,
 			),
-			expiresAt: later(10),
-			...(purpose === "sign-in" ? { accountOnly: true } : {}),
+			expiresAt: later(codeMinutes),
 		};
 	};
 export const passwordMail =
@@ -232,7 +236,7 @@ export const addressMail =
 		};
 	};
 // No credential inside. Typing the address on the sign-in screen sends a
-// fresh link or code, so an invitation never expires on its own.
+// fresh message, so an invitation never expires on its own.
 export function invitationLink(path: string, email: string) {
 	const link = new URL(path, env.APP_BASE_URL);
 	link.hash = new URLSearchParams({ email }).toString();

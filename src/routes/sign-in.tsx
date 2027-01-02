@@ -15,6 +15,7 @@ import {
 	RecoveryCodes,
 	secondary,
 } from "#/features/account/security";
+import { codeMinutes } from "#/features/account/step-up";
 import { PublicScreen } from "#/features/site/shell";
 import { siteFrame } from "#/features/site/site.functions";
 import { authClient } from "#/lib/auth-client";
@@ -24,6 +25,9 @@ export const Route = createFileRoute("/sign-in")({
 	validateSearch: z.object({
 		redirect: z.string().optional(),
 		error: z.string().optional(),
+		// From the link in a sign-in message. The router reads digits as a number.
+		email: z.string().optional().catch(undefined),
+		code: z.union([z.string(), z.number()]).optional().catch(undefined),
 	}),
 	loader: async () => {
 		const [initial, frame] = await Promise.all([getSignInState(), siteFrame()]);
@@ -50,9 +54,7 @@ const titles = {
 	start: "Sign in",
 	choose: "Sign in",
 	password: "Enter your password",
-	link: "Finish signing in",
 	address: "Confirm your new address",
-	sent: "Check your email",
 	code: "Enter your code",
 	enroll: "Set up your authenticator",
 	confirm: "Set up your authenticator",
@@ -66,19 +68,22 @@ type Step = keyof typeof titles;
 const factors = {
 	app: "Use your authenticator",
 	recovery: "Use a recovery code",
-	email: "Email me a code",
 };
 type Factor = keyof typeof factors;
 const sixDigits = ["code", "challenge", "confirm"];
 function SignIn() {
 	const { initial, frame } = Route.useLoaderData();
 	const community = useLoaderData({ from: "__root__" })?.name;
-	const { redirect, error } = Route.useSearch();
-	const [destination, setDestination] = useState(
-		safeInternalRedirect(redirect),
+	const { redirect, error, email: linkedEmail, code } = Route.useSearch();
+	const [destination] = useState(safeInternalRedirect(redirect));
+	// What the opened link brought. The address bar loses it, and nothing happens
+	// until the person presses the button.
+	const [linked, setLinked] = useState(
+		linkedEmail && code !== undefined ? String(code) : "",
 	);
-	const [step, setStep] = useState<Step>(initial.phase);
-	const [email, setEmail] = useState("");
+	const [step, setStep] = useState<Step>(linked ? "code" : initial.phase);
+	const [email, setEmail] = useState((linked && linkedEmail) || "");
+	const [sent, setSent] = useState(false);
 	const [recovering, setRecovering] = useState(false);
 	const [token, setToken] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -91,34 +96,34 @@ function SignIn() {
 		null,
 	);
 	const [factor, setFactor] = useState<Factor>("app");
-	const [emailedCode, setEmailedCode] = useState(initial.emailedCode);
 	const [hasPassword, setHasPassword] = useState(initial.password);
 	const [hydrated, setHydrated] = useState(false);
 	useEffect(() => {
 		const fragment = new URLSearchParams(location.hash.slice(1));
 		const recover = fragment.get("recover");
 		const reset = recover ?? fragment.get("reset");
-		const link = fragment.get("link");
 		const address = fragment.get("address");
 		const invited = fragment.get("email");
 		if (recover) setRecovering(true);
 		if (invited) setEmail(invited);
-		if (reset || link) {
-			setToken(reset ?? link ?? "");
-			setStep(reset ? "reset" : "link");
-			const target = fragment.get("to");
-			if (link && target) setDestination(safeInternalRedirect(target));
+		if (reset) {
+			setToken(reset);
+			setStep("reset");
 		}
 		if (address) {
 			setToken(address);
 			setStep("address");
 		}
-		if (reset || link || address || invited)
+		const query = new URLSearchParams(location.search);
+		if (reset || address || invited || query.has("code")) {
+			query.delete("email");
+			query.delete("code");
 			window.history.replaceState(
 				window.history.state,
 				"",
-				location.pathname + location.search,
+				location.pathname + (query.size ? `?${query}` : ""),
 			);
+		}
 		setHydrated(true);
 	}, []);
 	function next(phase: Step) {
@@ -128,7 +133,6 @@ function SignIn() {
 	// The first step worked. The server decides what this account still needs.
 	async function proceed(password?: string) {
 		const state = await getSignInState();
-		setEmailedCode(state.emailedCode);
 		setHasPassword(state.password);
 		if (state.phase === "ready") window.location.assign(destination);
 		else if (state.phase === "start") {
@@ -152,26 +156,20 @@ function SignIn() {
 		}
 	}
 	// Says the same for every address.
-	const send = (kind: "link" | "code") =>
+	const send = () =>
 		attempt(async () => {
-			const { error } =
-				kind === "link"
-					? await authClient.signIn.magicLink({
-							email,
-							callbackURL: destination,
-						})
-					: await authClient.emailOtp.sendVerificationOtp({
-							email,
-							type: "sign-in",
-						});
+			const { error } = await authClient.emailOtp.sendVerificationOtp({
+				email,
+				type: "sign-in",
+				// For the link in the message, which may open in another browser.
+				fetchOptions: { query: { redirect: destination } },
+			});
 			if (error) setMessage(slow(error) ?? "Check the email address.");
-			else next(kind === "link" ? "sent" : "code");
-		});
-	const sendFactor = () =>
-		attempt(async () => {
-			const { error } = await authClient.twoFactor.sendOtp();
-			if (error) setMessage(error.message ?? "Could not send a code.");
-			else setMessage("We sent a code to your email address.");
+			else {
+				setLinked("");
+				setSent(true);
+				next("code");
+			}
 		});
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -182,20 +180,6 @@ function SignIn() {
 			if (step === "start") {
 				setEmail(String(fields.get("email") ?? "").trim());
 				next("choose");
-			} else if (step === "link") {
-				const response = await fetch("/api/auth/magic-link/verify", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ token }),
-				});
-				setToken("");
-				if (response.ok) await proceed();
-				else {
-					next("start");
-					setMessage(
-						"This link has expired or was already used. Enter your email address for a new one.",
-					);
-				}
 			} else if (step === "address") {
 				const done = await confirmNewAddress({ data: { token } });
 				setToken("");
@@ -212,7 +196,8 @@ function SignIn() {
 				});
 				if (error)
 					setMessage(
-						slow(error) ?? "Check the code and try again, or send a new one.",
+						slow(error) ??
+							"This code does not work. It may have expired or been used. Check it, or send a new message.",
 					);
 				else await proceed();
 			} else if (step === "forgot") {
@@ -251,24 +236,21 @@ function SignIn() {
 				if (response.error)
 					setMessage(
 						slow(response.error) ??
-							"Check your email and password and try again. If you never set a password, go back and choose a link or a code.",
+							"Check your email and password and try again. If you never set a password, go back and choose a sign-in message.",
 					);
 				else if (
 					"twoFactorRedirect" in response.data &&
 					response.data.twoFactorRedirect
-				) {
-					setEmailedCode(true);
+				)
 					next("challenge");
-				} else await proceed(password);
+				else await proceed(password);
 			} else if (step === "enroll") {
 				await enroll(password || undefined);
 			} else if (step === "challenge" || step === "confirm") {
 				const result =
 					step === "confirm" || factor === "app"
 						? await authClient.twoFactor.verifyTotp({ code })
-						: factor === "recovery"
-							? await authClient.twoFactor.verifyBackupCode({ code })
-							: await authClient.twoFactor.verifyOtp({ code });
+						: await authClient.twoFactor.verifyBackupCode({ code });
 				if (result.error)
 					setMessage(
 						slow(result.error) ??
@@ -294,10 +276,10 @@ function SignIn() {
 	}
 	const needsCode = sixDigits.includes(step);
 	const recovery = step === "challenge" && factor === "recovery";
+	const otherFactor: Factor = factor === "app" ? "recovery" : "app";
 	const submits: Partial<Record<Step, string>> = {
 		start: "Continue",
 		password: "Sign in",
-		link: "Finish signing in",
 		address: "Use this address",
 		code: "Sign in",
 		forgot: "Send reset link",
@@ -321,9 +303,11 @@ function SignIn() {
 					>
 						{step === "reset" && recovering
 							? "Recover your account"
-							: titles[step] === titles.start && community
-								? `${titles.start} to ${community}`
-								: titles[step]}
+							: step === "code" && linked
+								? "Finish signing in"
+								: titles[step] === titles.start && community
+									? `${titles.start} to ${community}`
+									: titles[step]}
 					</h1>
 					<form
 						key={step}
@@ -364,13 +348,15 @@ function SignIn() {
 								/>
 							</label>
 						)}
-						{["choose", "sent", "code", "password"].includes(step) && (
+						{["choose", "code", "password"].includes(step) && (
 							<p className="break-words">
-								{step === "sent"
-									? `If ${email} has an account, a sign-in link is on its way. Open it on this device. It expires in 15 minutes.`
-									: step === "code"
-										? `If ${email} has an account, a code is on its way. It expires in 10 minutes.`
-										: email}
+								{step !== "code"
+									? email
+									: linked
+										? `Sign in on this device as ${email}.`
+										: sent
+											? `If ${email} has an account, a message is on its way. Enter the code from it, or open the link in it on any device. Both work for ${codeMinutes} minutes.`
+											: `Enter the code from the newest message to ${email}.`}
 							</p>
 						)}
 						{step === "choose" && (
@@ -379,17 +365,9 @@ function SignIn() {
 									type="button"
 									className={`${button} w-full`}
 									disabled={busy}
-									onClick={() => send("link")}
+									onClick={send}
 								>
-									Email me a sign-in link
-								</button>
-								<button
-									type="button"
-									className={outline}
-									disabled={busy}
-									onClick={() => send("code")}
-								>
-									Email me a 6-digit code
+									Email me a sign-in message
 								</button>
 								<button
 									type="button"
@@ -397,6 +375,17 @@ function SignIn() {
 									onClick={() => next("password")}
 								>
 									Use my password
+								</button>
+								<button
+									type="button"
+									className={`${secondary} pt-2`}
+									onClick={() => {
+										setLinked("");
+										setSent(false);
+										next("code");
+									}}
+								>
+									I have a code
 								</button>
 							</div>
 						)}
@@ -461,12 +450,12 @@ function SignIn() {
 							<label className="block font-medium">
 								{recovery
 									? "Recovery code"
-									: step === "code" ||
-											(step === "challenge" && factor === "email")
+									: step === "code"
 										? "Six-digit code from your email"
 										: "Six-digit authenticator code"}
 								<input
-									key={factor}
+									key={`${factor} ${linked}`}
+									defaultValue={step === "code" ? linked : undefined}
 									name="code"
 									required
 									className={input}
@@ -494,40 +483,32 @@ function SignIn() {
 						)}
 					</form>
 					{step === "challenge" && (
-						<div className="flex flex-wrap gap-x-4 gap-y-2">
-							{(Object.keys(factors) as Factor[])
-								.filter(
-									(id) =>
-										(id !== factor || id === "email") &&
-										(id !== "email" || emailedCode),
-								)
-								.map((id) => (
-									<button
-										key={id}
-										type="button"
-										className={secondary}
-										disabled={busy}
-										onClick={() => {
-											setFactor(id);
-											setMessage("");
-											if (id === "email") void sendFactor();
-										}}
-									>
-										{id === "email" && factor === "email"
-											? "Send a new code"
-											: factors[id]}
-									</button>
-								))}
-						</div>
+						<>
+							<button
+								type="button"
+								className={secondary}
+								disabled={busy}
+								onClick={() => {
+									setFactor(otherFactor);
+									setMessage("");
+								}}
+							>
+								{factors[otherFactor]}
+							</button>
+							<p className="text-sm text-muted-foreground">
+								Lost your authenticator and your recovery codes? Ask the
+								superuser of the association to reset them.
+							</p>
+						</>
 					)}
-					{(step === "sent" || step === "code") && (
+					{step === "code" && (
 						<button
 							type="button"
 							className={secondary}
 							disabled={busy}
-							onClick={() => send(step === "sent" ? "link" : "code")}
+							onClick={send}
 						>
-							{step === "sent" ? "Send a new link" : "Send a new code"}
+							Send a new message
 						</button>
 					)}
 					{(step === "password" || (step === "enroll" && hasPassword)) && (
@@ -563,7 +544,7 @@ function SignIn() {
 							type="button"
 							className={`${secondary} block`}
 							onClick={async () => {
-								if (["choose", "password", "sent", "code"].includes(step)) {
+								if (["choose", "password", "code"].includes(step)) {
 									next(step === "choose" ? "start" : "choose");
 									return;
 								}
@@ -575,7 +556,7 @@ function SignIn() {
 								? "Sign out"
 								: step === "choose"
 									? "Use another email address"
-									: ["password", "sent", "code"].includes(step)
+									: ["password", "code"].includes(step)
 										? "Choose another way"
 										: "Back to sign in"}
 						</button>

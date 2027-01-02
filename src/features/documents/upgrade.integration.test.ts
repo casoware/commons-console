@@ -63,6 +63,10 @@ it("opens no earlier file for anyone but the board, and no evidence", async () =
 			[id],
 		);
 		await pool.query(
+			`insert into two_factor(id,user_id,secret,backup_codes,verified) values ($1,$1,'sealed','sealed',true)`,
+			[id],
+		);
+		await pool.query(
 			`insert into session(id,user_id,token,expires_at,factor_verified,created_at,updated_at) values ($1,$2,$1,now()+interval '1 hour',true,now(),now())`,
 			[sessionId, id],
 		);

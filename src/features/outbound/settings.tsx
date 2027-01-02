@@ -79,7 +79,7 @@ export function MailLimits() {
 				</label>
 				<p className={hint}>
 					Applies to all mail from this installation, including scheduled mail
-					and sign-in links. Other messages are held under Operations. A
+					and sign-in messages. Other messages are held under Operations. A
 					superuser always receives mail.
 				</p>
 				<label className={label}>

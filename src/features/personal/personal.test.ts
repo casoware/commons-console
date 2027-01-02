@@ -39,7 +39,6 @@ const columns = {
 			"image",
 			"created_at",
 			"updated_at",
-			"password_by_mail",
 			"two_factor_enabled",
 			"last_sign_in_at",
 			"closed_at",

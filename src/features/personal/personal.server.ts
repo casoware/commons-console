@@ -327,7 +327,7 @@ const events: Record<string, string> = {
 	"access.level": "",
 	"access.remind": "Invitation sent again",
 	"account.help.invite": "Invitation sent again",
-	"account.help.link": "A sign-in link asked for",
+	"account.help.link": "A sign-in message asked for",
 	"account.help.reset": "A message to choose a new password asked for",
 	"account.settings": "",
 	"account.change.password": "Password",

@@ -25,6 +25,7 @@ import { SharedCheck } from "#/features/access/shared";
 import { zonedFormat } from "#/features/access/time";
 import { confirmed } from "#/features/account/confirm";
 import { button, input, secondary } from "#/features/account/security";
+import { codeMinutes } from "#/features/account/step-up";
 import { willHold } from "#/features/outbound/model";
 import { heldAmong } from "#/features/outbound/outbound.functions";
 import { Bulk } from "#/features/personal/bulk";
@@ -370,7 +371,7 @@ function Accounts({ view, only }: { view: View; only?: Level }) {
 								</p>
 								<p>
 									{[
-										"Emailed link or code",
+										"Emailed message",
 										...a.methods.map((id) => methods[id] ?? id),
 										...(a.authenticator ? ["authenticator"] : []),
 									].join(", ")}
@@ -599,8 +600,8 @@ const messages: Record<Message, { button: string; does: string }> = {
 		does: "How to sign in for the first time.",
 	},
 	link: {
-		button: "Send a sign-in link",
-		does: "Signs in with one press, without a password. Works for 15 minutes.",
+		button: "Send a sign-in message",
+		does: `A code and a link that sign in once, without a password. Works for ${codeMinutes} minutes.`,
 	},
 	reset: {
 		button: "Send a message to choose a password",
@@ -633,7 +634,7 @@ function HelpSignIn({
 	return (
 		<div className="max-w-xl space-y-3 rounded-lg border p-3">
 			<p className="break-words">
-				The message goes to {address} and nowhere else. You do not see the link
+				The message goes to {address} and nowhere else. You do not see what is
 				in it.
 			</p>
 			{!!held.data?.length && (

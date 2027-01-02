@@ -8,7 +8,7 @@ const day = 24 * 60 * 60;
 export const rules = {
 	signIn: {
 		label: "Sign-in steps from one network",
-		hint: "Passwords, codes, opened links, recovery and address confirmation",
+		hint: "Passwords, codes, recovery and address confirmation",
 		start: 300,
 		min: 10,
 		max: 5000,
@@ -16,7 +16,7 @@ export const rules = {
 	},
 	mail: {
 		label: "Sign-in messages asked for from one network",
-		hint: "Links, codes and password resets, to any address",
+		hint: "Messages to sign in with or to choose a password, to any address",
 		start: 60,
 		min: 5,
 		max: 2000,

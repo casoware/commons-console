@@ -34,12 +34,7 @@ test("enabled capabilities are complete, opt-in and include their requirements",
 	// requireMail, and every caller withMail. The account lifecycle test covers
 	// what happens when the hand-over fails.
 	const auth = readFileSync("src/lib/auth.ts", "utf8");
-	for (const callback of [
-		"sendResetPassword",
-		"sendMagicLink",
-		"sendVerificationOTP",
-		"sendOTP",
-	])
+	for (const callback of ["sendResetPassword", "sendVerificationOTP"])
 		expect(auth.split(`async ${callback}(`)[1]?.split("await ")[1]).toMatch(
 			/^requireMail\(/,
 		);

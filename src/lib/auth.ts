@@ -6,7 +6,6 @@ import {
 	getSessionFromCtx,
 } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
-import { magicLink } from "better-auth/plugins/magic-link";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { and, eq, exists, gt, isNull, ne, sql } from "drizzle-orm";
@@ -31,12 +30,12 @@ import {
 	nothingMailed,
 	passwordMail,
 	requireMail,
-	signInLink,
+	signInMail,
 	withMail,
 } from "#/features/account/mail.server";
 import { cancelPending } from "#/features/account/pending.server";
 import { recordChange } from "#/features/account/record.server";
-import { confirmFirst } from "#/features/account/step-up";
+import { codeMinutes, confirmFirst } from "#/features/account/step-up";
 import { recentlyConfirmed } from "#/features/account/step-up.server";
 import { count, forgive, ruleOf } from "#/features/account/throttle.server";
 import {
@@ -88,8 +87,6 @@ const publicPaths = new Set([
 	"/sign-out",
 	"/sign-in/email",
 	"/sign-in/social",
-	"/sign-in/magic-link",
-	"/magic-link/verify",
 	"/email-otp/send-verification-otp",
 	"/sign-in/email-otp",
 	"/callback/:id",
@@ -97,8 +94,6 @@ const publicPaths = new Set([
 	"/reset-password",
 	"/two-factor/verify-totp",
 	"/two-factor/verify-backup-code",
-	"/two-factor/send-otp",
-	"/two-factor/verify-otp",
 	"/error",
 ]);
 const protectedPaths = new Set(["/revoke-other-sessions"]);
@@ -112,7 +107,6 @@ const sensitivePaths = new Set([
 const factorPaths = new Set([
 	"/two-factor/verify-totp",
 	"/two-factor/verify-backup-code",
-	"/two-factor/verify-otp",
 ]);
 function deny(message = "Sign-in required."): never {
 	throw new APIError("FORBIDDEN", { message });
@@ -144,7 +138,7 @@ async function within(
 
 // Residents need a session. An account with more authority also needs the
 // second factor in this exact session. Another tab, a social login or an
-// emailed link is not enough. The register decides, not the sign-in method.
+// emailed message is not enough. The register decides, not the sign-in method.
 async function isVerified(current: { id: string; userId: string }) {
 	const [row] = await db
 		.select({ id: session.id })
@@ -174,38 +168,10 @@ async function hasPassword(userId: string) {
 	return !!row;
 }
 
-// An emailed code is a second factor only after a password or a social
-// sign-in. After an emailed link, code or password reset it would prove the
-// same mailbox twice.
-async function emailedCodeAllowed(ctx: HookContext) {
-	const current = await getSessionFromCtx(ctx);
-	if (current) {
-		if (!current.user.twoFactorEnabled) return false;
-		const [row] = await db
-			.select({ by: session.signedInBy })
-			.from(session)
-			.where(eq(session.id, current.session.id));
-		return row?.by === "password" || row?.by === "social";
-	}
-	const pending = await pendingUser(ctx);
-	if (!pending) return true; // The endpoint reports the missing challenge.
-	const [row] = await db
-		.select({ byMail: user.passwordByMail })
-		.from(user)
-		.where(eq(user.id, pending));
-	return !!row && !row.byMail;
-}
-// After a password, Better Auth holds the challenge in a signed cookie.
-async function pendingUser(ctx: HookContext) {
-	const challenge = await ctx.getSignedCookie(
-		ctx.context.createAuthCookie("two_factor").name,
-		ctx.context.secret,
-	);
-	const found =
-		challenge &&
-		(await ctx.context.internalAdapter.findVerificationValue(challenge));
-	return found ? found.value : null;
-}
+// Where the person wanted to go, for a link that opens in another browser. The
+// endpoint takes no such field, so the page puts it into the address.
+const destination = (request?: Request) =>
+	request && (new URL(request.url).searchParams.get("redirect") ?? undefined);
 
 // Requests that finish setting up an authenticator.
 const enrolling = new WeakSet<Request>();
@@ -219,12 +185,6 @@ export const auth = betterAuth({
 	verification: { storeIdentifier: "hashed" },
 	session: {
 		additionalFields: {
-			signedInBy: {
-				type: "string",
-				required: false,
-				input: false,
-				returned: false,
-			},
 			verifiedAt: {
 				type: "date",
 				required: false,
@@ -244,22 +204,8 @@ export const auth = betterAuth({
 						.from(user)
 						.where(and(eq(user.id, created.userId), isNull(user.closedAt)));
 					if (!open) return false;
-					switch (ctx?.path) {
-						case "/magic-link/verify":
-						case "/sign-in/email-otp":
-							return { data: { signedInBy: "email", verifiedAt: new Date() } };
-						case "/callback/:id":
-							return { data: { signedInBy: "social" } };
-						case "/sign-in/email": {
-							const [row] = await db
-								.select({ byMail: user.passwordByMail })
-								.from(user)
-								.where(eq(user.id, created.userId));
-							return {
-								data: { signedInBy: row?.byMail ? "email" : "password" },
-							};
-						}
-					}
+					if (ctx?.path === "/sign-in/email-otp")
+						return { data: { verifiedAt: new Date() } };
 				},
 				async after(created) {
 					await db
@@ -304,7 +250,6 @@ export const auth = betterAuth({
 					.update(user)
 					.set({
 						emailVerified: true,
-						passwordByMail: true,
 						updatedAt: new Date(),
 					})
 					.where(eq(user.id, recipient.id));
@@ -344,45 +289,29 @@ export const auth = betterAuth({
 	// process cannot reset it. The hook below counts per account.
 	rateLimit: { enabled: false },
 	plugins: [
-		magicLink({
-			disableSignUp: true,
-			expiresIn: 900,
-			storeToken: "hashed",
-			async sendMagicLink({ email, token, url }) {
-				const destination = new URL(url).searchParams.get("callbackURL");
-				await requireMail(signInLink(email, token, destination ?? "/app"));
-			},
-		}),
+		// The sign-in message holds one code twice: to type, and in a link that
+		// fills it in on any device. Using either uses up both.
 		emailOTP({
 			disableSignUp: true,
-			expiresIn: 600,
+			expiresIn: codeMinutes * 60,
 			otpLength: 6,
 			storeOTP: "hashed",
 			changeEmail: { enabled: true },
-			async sendVerificationOTP({ email, otp, type }) {
+			async sendVerificationOTP({ email, otp, type }, ctx) {
 				await requireMail(
-					codeMail(
-						email,
-						otp,
-						type === "sign-in"
-							? "sign-in"
-							: type === "change-email"
-								? "address"
-								: "confirm",
-					),
+					type === "sign-in"
+						? signInMail(email, otp, destination(ctx?.request))
+						: codeMail(
+								email,
+								otp,
+								type === "change-email" ? "address" : "confirm",
+							),
 				);
 			},
 		}),
 		twoFactor({
 			issuer: "Commons Console",
 			allowPasswordless: true,
-			otpOptions: {
-				period: 10,
-				storeOTP: "hashed",
-				async sendOTP({ user: recipient, otp }) {
-					await requireMail(codeMail(recipient.email, otp, "factor"));
-				},
-			},
 		}),
 		tanstackStartCookies(),
 	],
@@ -402,32 +331,18 @@ export const auth = betterAuth({
 					if (ctx.body.type !== "sign-in") deny();
 					await within(ctx, "mail", email);
 					return;
-				case "/sign-in/magic-link":
 				case "/request-password-reset":
 					await within(ctx, "mail", email);
 					return;
 				case "/sign-in/email-otp":
 					await within(ctx, "code", email);
 					return;
-				case "/two-factor/send-otp": {
-					if (!(await emailedCodeAllowed(ctx)))
-						deny(
-							"An emailed code is not enough here. Use your authenticator or a recovery code.",
-						);
-					const current = await getSessionFromCtx(ctx);
-					const id = current?.user.id ?? (await pendingUser(ctx));
-					if (id) await within(ctx, "confirm", id);
-					return;
-				}
-				case "/two-factor/verify-otp":
 				case "/two-factor/verify-totp":
 				case "/two-factor/verify-backup-code": {
 					const current = await getSessionFromCtx(ctx);
 					// Better Auth locks out repeated failures only during sign-in.
 					if (current) await within(ctx, "factor", current.user.id);
-					if (ctx.path === "/two-factor/verify-otp") {
-						if (!(await emailedCodeAllowed(ctx))) deny();
-					} else if (current && !current.user.twoFactorEnabled)
+					if (current && !current.user.twoFactorEnabled)
 						enrolling.add(ctx.request);
 					return;
 				}
@@ -479,7 +394,7 @@ export const auth = betterAuth({
 					!(result instanceof Error)
 				)
 					await requireMail((name) => ({
-						...codeMail(email.data, "000000", "sign-in")(name),
+						...signInMail(email.data, "000000", destination(ctx.request))(name),
 						expiresAt: 1,
 					}));
 				return;
@@ -536,12 +451,6 @@ export const auth = betterAuth({
 				.returning({ userId: session.userId });
 			if (!updated) deny();
 			await forgive("factor", updated.userId);
-			// A factor other than the mailbox now stands behind the password.
-			if (ctx.path !== "/two-factor/verify-otp")
-				await db
-					.update(user)
-					.set({ passwordByMail: false })
-					.where(eq(user.id, updated.userId));
 			if (ctx.request && enrolling.has(ctx.request))
 				await (await recordChange(db, updated.userId, "authenticator"))();
 		}),
@@ -576,12 +485,7 @@ export async function signInState(headers: Headers) {
 			providers: offered(headers),
 			password: false,
 			recent: false,
-			emailedCode: true,
 		};
-	const [row] = await db
-		.select({ by: session.signedInBy })
-		.from(session)
-		.where(eq(session.id, current.session.id));
 	return {
 		phase: (await isVerified(current.session))
 			? ("ready" as const)
@@ -591,38 +495,14 @@ export async function signInState(headers: Headers) {
 		providers: offered(headers),
 		password: await hasPassword(current.user.id),
 		recent: await isRecent(current.session.id),
-		emailedCode: row?.by === "password" || row?.by === "social",
 	};
-}
-
-// The link in the message opens a page, and its button posts the token here.
-// Better Auth reads it from the query of a GET, which would put it in logs.
-const linkToken = z.strictObject({ token: z.string().min(16).max(128) });
-async function verifyLink(request: Request, handler: typeof auth.handler) {
-	const expired = (status = 400) =>
-		Response.json(
-			{ message: "This link has expired or was already used." },
-			{ status, headers: { "Cache-Control": "no-store" } },
-		);
-	if (request.method !== "POST" || !fromOwnPage(request)) return expired(403);
-	const body = linkToken.safeParse(await request.json().catch(() => null));
-	if (!body.success) return expired();
-	const url = new URL("/api/auth/magic-link/verify", env.APP_BASE_URL);
-	url.searchParams.set("token", body.data.token);
-	const headers = new Headers(request.headers);
-	for (const name of ["content-type", "content-length"]) headers.delete(name);
-	const response = await handler(new Request(url, { headers }));
-	// Failures come back as a redirect to an error page.
-	return response.ok || response.status === 429 ? response : expired();
 }
 
 // What a request costs. Everything not named here is a step of signing in.
 const sends = new Set([
-	"/sign-in/magic-link",
 	"/email-otp/send-verification-otp",
 	"/email-otp/request-email-change",
 	"/request-password-reset",
-	"/two-factor/send-otp",
 ]);
 const free = new Set(["/get-session", "/sign-out"]);
 // An account and an address without one take different work here.
@@ -711,8 +591,9 @@ function sameRefusal(response: Response) {
 }
 async function route(request: Request, handler: typeof auth.handler) {
 	const { pathname } = new URL(request.url);
-	if (pathname.endsWith("/magic-link/verify"))
-		return verifyLink(request, handler);
+	// Nobody may sign a browser in from another site, to somebody else's account.
+	if (authPath(request) === "/sign-in/email-otp" && !fromOwnPage(request))
+		return answer(403, "Sign in on the page of the association.");
 	if (pathname.includes("/callback/"))
 		return sameRefusal(await handler(request));
 	if (!pathname.includes("/two-factor/")) return handler(request);

@@ -145,10 +145,6 @@ export async function savePassword(
 				providerId: "credential",
 				password: encoded,
 			});
-		await tx
-			.update(user)
-			.set({ passwordByMail: false })
-			.where(eq(user.id, a.userId));
 		await tx.delete(verification).where(eq(verification.value, a.userId));
 		await endOthers(tx, a);
 		return "password";
@@ -156,8 +152,8 @@ export async function savePassword(
 }
 
 /**
- * Remove a password or a linked account. An emailed link or code always works
- * for a resident. An account with more authority keeps a password or a linked
+ * Remove a password or a linked account. An emailed message always works for a
+ * resident. An account with more authority keeps a password or a linked
  * account beside its authenticator.
  */
 export async function removeMethod(
@@ -211,9 +207,7 @@ export async function removeAuthenticator(a: Actor, database: Database = db) {
 // The new key waits beside the old one until a code proves that it was added.
 // Abandoning the change therefore leaves the old authenticator working.
 const replacement = (a: Actor) => `authenticator:${a.sessionId}`;
-export type Proof =
-	| { kind: "authenticator" | "recovery"; code: string }
-	| { kind: "email"; password?: string };
+export type Proof = { kind: "authenticator" | "recovery"; code: string };
 
 export async function startReplacement(
 	a: Actor,
@@ -224,10 +218,7 @@ export async function startReplacement(
 	const { auth } = await import("#/lib/auth");
 	const context = await auth.$context;
 	const [owner] = await database
-		.select({
-			email: user.email,
-			elevated: sql<boolean>`${elevated(a.userId)}`,
-		})
+		.select({ email: user.email })
 		.from(user)
 		.where(
 			and(eq(user.id, a.userId), eq(user.twoFactorEnabled, true), signedIn(a)),
@@ -238,41 +229,15 @@ export async function startReplacement(
 		await attempt("factor", a.userId, database),
 		"Too many attempts. Wait a few minutes and try again.",
 	);
-	if (proof.kind === "email") {
-		check(await hasConfirmed(database, a), confirmFirst);
-		const [credential] = await database
-			.select({ password: account.password })
-			.from(account)
-			.where(
-				and(eq(account.userId, a.userId), eq(account.providerId, "credential")),
-			);
-		if (credential?.password)
-			check(
-				proof.password &&
-					proof.password.length <= context.password.config.maxPasswordLength &&
-					(await context.password.verify({
-						hash: credential.password,
-						password: proof.password,
-					})),
-				"Check your password and try again.",
-			);
-		// Without a password, the mailbox would be the only proof.
-		else
-			check(
-				!owner.elevated,
-				"Use your current authenticator or a recovery code.",
-			);
-	} else {
-		const body = { code: proof.code };
-		const accepted = await (proof.kind === "recovery"
-			? auth.api.verifyBackupCode({ body, headers })
-			: auth.api.verifyTOTP({ body, headers })
-		).then(
-			() => true,
-			() => false,
-		);
-		check(accepted, "Check the code and try again.");
-	}
+	const body = { code: proof.code };
+	const accepted = await (proof.kind === "recovery"
+		? auth.api.verifyBackupCode({ body, headers })
+		: auth.api.verifyTOTP({ body, headers })
+	).then(
+		() => true,
+		() => false,
+	);
+	check(accepted, "Check the code and try again.");
 	const secret = generateRandomString(32);
 	await context.internalAdapter.deleteVerificationByIdentifier(replacement(a));
 	const stored = await context.internalAdapter.createVerificationValue({

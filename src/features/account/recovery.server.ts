@@ -324,7 +324,6 @@ export async function completeRecovery(
 			.update(user)
 			.set({
 				twoFactorEnabled: false,
-				passwordByMail: true,
 				updatedAt: new Date(),
 			})
 			.where(eq(user.id, target.id));

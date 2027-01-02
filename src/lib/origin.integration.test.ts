@@ -100,23 +100,24 @@ async function lastText() {
 		});
 	return text;
 }
-const askLink = (client: ReturnType<typeof browser>) =>
-	client.post("sign-in/magic-link", { email, callbackURL: "/app" });
+const ask = (client: ReturnType<typeof browser>) =>
+	client.post("email-otp/send-verification-otp", { email, type: "sign-in" });
+async function lastLink() {
+	const text = await lastText();
+	const { origin, searchParams } = new URL(text.match(/https?:\S+/)?.[0] ?? "");
+	// Links use the primary address, wherever they were asked for.
+	expect(origin).toBe(primary);
+	expect(text).not.toContain(second);
+	return { email, otp: searchParams.get("code") };
+}
 
 it.each([primary, second])(
 	"signs in and changes something at %s",
 	async (origin) => {
 		const client = browser(origin);
-		expect((await askLink(client)).status).toBe(200);
-		const text = await lastText();
-		// Links use the primary address, wherever they were asked for.
-		expect(text).toContain(`${primary}/sign-in#`);
-		expect(text).not.toContain(second);
-		const link = new URL(text.match(/https?:\S+/)?.[0] ?? "");
-		const token = new URLSearchParams(link.hash.slice(1)).get("link");
-		expect((await client.post("magic-link/verify", { token })).status).toBe(
-			200,
-		);
+		expect((await ask(client)).status).toBe(200);
+		const link = await lastLink();
+		expect((await client.post("sign-in/email-otp", link)).status).toBe(200);
 		expect(await verifiedSession(client.headers())).toBeTruthy();
 		expect(
 			fromOwnPage(
@@ -133,10 +134,8 @@ it.each([primary, second])(
 
 it("refuses every other address", async () => {
 	const own = browser(second);
-	expect((await askLink(own)).status).toBe(200);
-	const text = await lastText();
-	const link = new URL(text.match(/https?:\S+/)?.[0] ?? "");
-	const token = new URLSearchParams(link.hash.slice(1)).get("link");
+	expect((await ask(own)).status).toBe(200);
+	const link = await lastLink();
 	for (const origin of [
 		foreign,
 		"https://other.example.test",
@@ -156,7 +155,7 @@ it("refuses every other address", async () => {
 				undefined,
 				pace,
 			);
-		expect((await post("magic-link/verify", { token })).status).toBe(403);
+		expect((await post("sign-in/email-otp", link)).status).toBe(403);
 		headers.set("cookie", "better-auth.session_token=anything");
 		for (const [path, body] of [
 			["sign-in/email", { email, password: randomUUID() }],
@@ -169,7 +168,7 @@ it("refuses every other address", async () => {
 	}
 	expect(fromOwnPage(new Request(second, { method: "POST" }))).toBe(false);
 	// Nobody used the link up, and it works where it belongs.
-	expect((await own.post("magic-link/verify", { token })).status).toBe(200);
+	expect((await own.post("sign-in/email-otp", link)).status).toBe(200);
 });
 
 it("offers Google and Facebook only where they return to", () => {
@@ -182,10 +181,9 @@ it("offers Google and Facebook only where they return to", () => {
 
 it("takes an import file and gives it back at the second address only", async () => {
 	const client = browser(second);
-	await askLink(client);
-	const link = new URL((await lastText()).match(/https?:\S+/)?.[0] ?? "");
-	const token = new URLSearchParams(link.hash.slice(1)).get("link");
-	expect((await client.post("magic-link/verify", { token })).status).toBe(200);
+	await ask(client);
+	const link = await lastLink();
+	expect((await client.post("sign-in/email-otp", link)).status).toBe(200);
 	const created = await db
 		.insert(association)
 		.values({ administratorId: id, acceptedAt: new Date() })

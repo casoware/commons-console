@@ -18,6 +18,17 @@ function refused(result: unknown) {
 	);
 }
 
+type Way = "app" | "recovery" | "mail";
+const asks = {
+	app: "Enter the code from your authenticator app.",
+	recovery: "Enter one of your recovery codes. It works once.",
+};
+const others: Record<Way, string> = {
+	app: "Use my authenticator",
+	recovery: "Use a recovery code",
+	mail: "Email me a code instead",
+};
+
 let ask: (() => Promise<boolean>) | undefined;
 /**
  * Run a sensitive change. When the server wants a fresh code, ask for it and
@@ -31,13 +42,16 @@ export async function confirmed<T>(change: () => Promise<T>): Promise<T> {
 export function ConfirmDialog({
 	email,
 	authenticator,
+	byMail,
 }: {
 	email: string;
 	authenticator: boolean;
+	// False for somebody whose role needs the authenticator.
+	byMail: boolean;
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const answer = useRef<(confirmed: boolean) => void>(undefined);
-	const [byApp, setByApp] = useState(authenticator);
+	const [by, setBy] = useState<Way>(authenticator ? "app" : "mail");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [code, setCode] = useState("");
@@ -55,7 +69,7 @@ export function ConfirmDialog({
 		answer.current?.(false);
 		setCode("");
 		setMessage("");
-		setByApp(authenticator);
+		setBy(authenticator ? "app" : "mail");
 		dialog.current?.showModal();
 		if (!authenticator) void send();
 		return new Promise((resolve) => {
@@ -80,10 +94,11 @@ export function ConfirmDialog({
 		setBusy(true);
 		setMessage("");
 		try {
-			if (byApp) {
-				const { error } = await authClient.twoFactor.verifyTotp({
-					code: code.trim(),
-				});
+			if (by !== "mail") {
+				const given = { code: code.trim() };
+				const { error } = await (by === "app"
+					? authClient.twoFactor.verifyTotp(given)
+					: authClient.twoFactor.verifyBackupCode(given));
 				if (error) setMessage("Check the code and try again.");
 				else finish(true);
 			} else {
@@ -109,19 +124,18 @@ export function ConfirmDialog({
 					Confirm that it is you
 				</h2>
 				<p className="break-words">
-					{byApp
-						? "Enter the code from your authenticator app."
-						: `Enter the code we sent to ${email}.`}
+					{by === "mail" ? `Enter the code we sent to ${email}.` : asks[by]}
 				</p>
 				<label className="block font-medium">
-					Six-digit code
+					{by === "recovery" ? "Recovery code" : "Six-digit code"}
 					<input
+						key={by}
 						className={input}
 						value={code}
 						onChange={(e) => setCode(e.target.value)}
 						required
-						pattern="\s*[0-9]{6}\s*"
-						inputMode="numeric"
+						pattern={by === "recovery" ? undefined : "\\s*[0-9]{6}\\s*"}
+						inputMode={by === "recovery" ? "text" : "numeric"}
 						autoComplete="one-time-code"
 					/>
 				</label>
@@ -132,17 +146,25 @@ export function ConfirmDialog({
 					<button type="submit" className={button} disabled={busy}>
 						Confirm
 					</button>
-					<button
-						type="button"
-						className={secondary}
-						onClick={() => {
-							setByApp(false);
-							setCode("");
-							void send();
-						}}
-					>
-						{byApp ? "Email me a code instead" : "Send a new code"}
-					</button>
+					{(Object.keys(others) as Way[])
+						.filter((way) =>
+							way === "mail" ? byMail : authenticator && way !== by,
+						)
+						.map((way) => (
+							<button
+								key={way}
+								type="button"
+								className={secondary}
+								onClick={() => {
+									setBy(way);
+									setCode("");
+									setMessage("");
+									if (way === "mail") void send();
+								}}
+							>
+								{way === by ? "Send a new code" : others[way]}
+							</button>
+						))}
 					<button
 						type="button"
 						className={secondary}

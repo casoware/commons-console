@@ -210,7 +210,7 @@ async function verifyAccount() {
 		// Changing how an account signs in needs more than its password.
 		await auth("email-otp/send-verification-otp", { email, type: "sign-in" });
 		const message = await captured(inbox, (item) =>
-			item.Subject.startsWith("Your sign-in code"),
+			item.Subject.startsWith("Sign in to"),
 		);
 		await auth("sign-in/email-otp", {
 			email,

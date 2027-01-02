@@ -470,12 +470,10 @@ it("reaches no credential, ballot, consent or proxy", () =>
 			userId: ann.userId,
 			password: "fixture-hash",
 		});
-		await db.insert(s.twoFactor).values({
-			id: randomUUID(),
-			userId: ann.userId,
-			secret: "fixture-key",
-			backupCodes: "fixture-codes",
-		});
+		await db
+			.update(s.twoFactor)
+			.set({ secret: "fixture-key", backupCodes: "fixture-codes" })
+			.where(eq(s.twoFactor.userId, ann.userId));
 		const account = async () =>
 			(await db.select().from(s.user).where(eq(s.user.id, ann.userId)))[0];
 		const kept = async () => ({

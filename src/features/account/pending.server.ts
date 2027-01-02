@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import type { db } from "#/db";
 import { addressChanges, recoveries, verification } from "#/db/schema";
 
@@ -29,8 +29,6 @@ export async function cancelPending(
 				verification.identifier,
 				codes.map((kind) => stored(`${kind}-otp-${email}`)),
 			),
-			// A sign-in link names its address in the stored value.
-			sql`position(${`"email":${JSON.stringify(email)}`} in lower(${verification.value}))>0`,
 		),
 	);
 	await tx

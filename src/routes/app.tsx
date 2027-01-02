@@ -150,7 +150,11 @@ function App() {
 					<Outlet />
 				)}
 			</Shell>
-			<ConfirmDialog email={user.email} authenticator={user.authenticator} />
+			<ConfirmDialog
+				email={user.email}
+				authenticator={user.authenticator}
+				byMail={user.byMail}
+			/>
 		</>
 	);
 }

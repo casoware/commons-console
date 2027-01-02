@@ -79,6 +79,7 @@ const lastMail = async (address: string) => {
 		text,
 		code: text.match(/\b\d{6}\b/)?.[0] ?? "",
 		fragment: new URLSearchParams(link ? new URL(link).hash.slice(1) : ""),
+		query: new URLSearchParams(link ? new URL(link).search : ""),
 	};
 };
 const fresh = () => `${randomUUID()}@example.test`;
@@ -193,22 +194,16 @@ describe("account administration", () => {
 		const client = await byCode(email);
 		const password = randomUUID();
 		await savePassword(await requireActor(client.headers()), password);
-		// Under way when the account closes: a code, a link and a new password.
+		// Under way when the account closes: a sign-in message and a new password.
 		const waiting = browser();
 		await waiting.post("email-otp/send-verification-otp", {
 			email,
 			type: "sign-in",
 		});
 		const { code } = await lastMail(email);
-		await waiting.post("sign-in/magic-link", { email, callbackURL: "/app" });
-		const link = (await lastMail(email)).fragment.get("link") ?? "";
 		await waiting.post("request-password-reset", { email });
 		const reset = (await lastMail(email)).fragment.get("reset") ?? "";
-		expect([code.length, link.length > 20, reset.length > 20]).toEqual([
-			6,
-			true,
-			true,
-		]);
+		expect([code.length, reset.length > 20]).toEqual([6, true]);
 		await move(admin, id, fresh());
 
 		expect(await client.verified()).toBe(true);
@@ -234,14 +229,12 @@ describe("account administration", () => {
 			for (const [path, body] of [
 				["sign-in/email", { email: address, password }],
 				["sign-in/email-otp", { email: address, otp: code }],
-				["sign-in/magic-link", { email: address, callbackURL: "/app" }],
 				[
 					"email-otp/send-verification-otp",
 					{ email: address, type: "sign-in" },
 				],
 				["request-password-reset", { email: address }],
 				["reset-password", { token: reset, newPassword: password }],
-				["magic-link/verify", { token: link }],
 			] as const) {
 				waits.length = 0;
 				const response = await browser().post(path, body);
@@ -258,13 +251,9 @@ describe("account administration", () => {
 		};
 		const closed = await answers(email);
 		expect(closed).toEqual(await answers(fresh()));
-		for (const refused of [0, 1, 5, 6])
+		for (const refused of [0, 1, 4])
 			expect(closed[refused].status).toBeGreaterThan(399);
-		// Opening a link asks for no address, so it has nothing to hide.
-		expect(closed.map(({ held }) => held)).toEqual([
-			...Array.from({ length: 6 }, () => [250]),
-			[],
-		]);
+		expect(closed.map(({ held }) => held)).toEqual(closed.map(() => [250]));
 		expect(await mailFor(email)).toHaveLength(sent);
 		expect(
 			await db.select().from(s.session).where(eq(s.session.userId, id)),
@@ -591,7 +580,7 @@ describe("account administration", () => {
 		const send = (action: "link" | "reset" | "invite", userId = id) =>
 			change(helper, { action, userId });
 		for (const [action, key] of [
-			["link", "link"],
+			["link", "code"],
 			["reset", "reset"],
 		] as const) {
 			const sent = (await mailFor(email)).length;
@@ -607,10 +596,10 @@ describe("account administration", () => {
 			// One message, for the person. None for whoever asked.
 			expect(await everywhere()).toBe(all + 1);
 			expect(await mailFor(email)).toHaveLength(sent + 1);
-			const { text, fragment } = await lastMail(email);
+			const { text, fragment, query } = await lastMail(email);
 			expect(text).toContain("an administrator of the association sent it");
-			const secret = fragment.get(key) ?? "";
-			expect(secret.length).toBeGreaterThan(20);
+			const secret = (key === "code" ? query : fragment).get(key) ?? "";
+			expect(secret.length).toBe(key === "code" ? 6 : 24);
 			const [event, ...more] = await recorded(`account.help.${action}`, id);
 			expect(more).toEqual([]);
 			expect(event).toMatchObject({
@@ -622,13 +611,15 @@ describe("account administration", () => {
 				await listAccounts(db, helper),
 				await readSettings(db, helper, { userId: id }),
 			]);
-			expect(seen).not.toContain(secret);
+			// Six digits turn up by chance inside a longer number.
+			expect(seen.split(/[^A-Za-z0-9_-]+/)).not.toContain(secret);
 			expect(seen).toContain("Hal Helper");
-			if (key === "link") {
+			if (key === "code") {
 				const client = browser();
 				expect(
-					(await client.post("magic-link/verify", { token: secret })).status,
-				).toBeLessThan(400);
+					(await client.post("sign-in/email-otp", { email, otp: secret }))
+						.status,
+				).toBe(200);
 				expect(await client.verified()).toBe(true);
 			} else {
 				const password = randomUUID();

@@ -40,10 +40,6 @@ const change = z.discriminatedUnion("action", [
 		proof: z.discriminatedUnion("kind", [
 			z.strictObject({ kind: z.literal("authenticator"), code }),
 			z.strictObject({ kind: z.literal("recovery"), code }),
-			z.strictObject({
-				kind: z.literal("email"),
-				password: password.optional(),
-			}),
 		]),
 	}),
 	z.strictObject({ action: z.literal("finish replacement"), code }),
@@ -97,8 +93,8 @@ export const changeAccount = createServerFn({ method: "POST" })
 		}
 	});
 
-// A code for an action that needs more than an open session. It works for any
-// signed-in browser, also one that still has to set up an authenticator, and
+// A code for an action that needs more than an open session. It works for a
+// resident and in a browser that still has to set up an authenticator, and
 // gives that session nothing except the recent confirmation.
 export const sendConfirmation = createServerFn({ method: "POST" }).handler(
 	async () => {
@@ -130,6 +126,13 @@ export const getCurrentUser = createServerFn({ method: "GET" }).handler(
 		const current = await verifiedSession(getRequestHeaders());
 		if (!current) return null;
 		const { id, name, email, twoFactorEnabled } = current.user;
-		return { id, name, email, authenticator: !!twoFactorEnabled };
+		const { confirmsByMail } = await import("./confirm.server");
+		return {
+			id,
+			name,
+			email,
+			authenticator: !!twoFactorEnabled,
+			byMail: !twoFactorEnabled || (await confirmsByMail(id)),
+		};
 	},
 );

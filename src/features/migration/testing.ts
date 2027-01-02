@@ -138,6 +138,14 @@ async function prepare(
 			emailVerified: true,
 			twoFactorEnabled: true,
 		});
+		// The flag stands for an authenticator, and an upgrade checks that.
+		await db.insert(schema.twoFactor).values({
+			id: a.userId,
+			userId: a.userId,
+			secret: "sealed secret",
+			backupCodes: "sealed codes",
+			verified: true,
+		});
 		await db.insert(schema.session).values({
 			id: a.sessionId,
 			userId: a.userId,
