@@ -1,5 +1,6 @@
-import { IconCheck, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import { useRef, useState } from "react";
+import { FileUploadItem, FileUploadList } from "#/components/ui/file-upload";
 import { maxBytes } from "./names";
 import { button, count, plain } from "./styles";
 
@@ -212,29 +213,21 @@ export function UploadPanel({
 					</button>
 				)}
 			</header>
-			<ul className="max-h-72 divide-y overflow-y-auto">
+			<FileUploadList>
 				{shown.map((entry) => (
-					<li key={entry.id} className="space-y-1 px-3 py-2">
-						<div className="flex items-start gap-2">
-							<span className="min-w-0 flex-1 break-words">{entry.name}</span>
-							{entry.state === "done" ? (
-								<IconCheck
-									size={16}
-									className="mt-0.5 shrink-0 text-success"
-									aria-label="Added"
-								/>
-							) : entry.state === "sending" ? (
-								<progress
-									className="mt-1.5 h-1.5 w-24 accent-primary"
-									value={entry.progress}
-									aria-label={`Progress of ${entry.name}`}
-								/>
-							) : (
-								entry.state === "waiting" && (
-									<span className="text-muted-foreground">Waiting</span>
-								)
-							)}
-						</div>
+					<FileUploadItem
+						key={entry.id}
+						name={entry.name}
+						size={entry.file?.size}
+						state={
+							entry.state === "waiting" ||
+							entry.state === "sending" ||
+							entry.state === "done"
+								? entry.state
+								: "stopped"
+						}
+						progress={entry.progress}
+					>
 						{entry.state === "done" && !entry.documentId && (
 							<p className="text-muted-foreground">
 								In {name(entry.folderId)}. Only the board can open it.
@@ -282,9 +275,9 @@ export function UploadPanel({
 									Try again
 								</button>
 							)}
-					</li>
+					</FileUploadItem>
 				))}
-			</ul>
+			</FileUploadList>
 		</section>
 	);
 }

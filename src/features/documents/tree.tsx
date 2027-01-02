@@ -1,224 +1,215 @@
 import {
-	IconChevronRight,
-	IconFolder,
-	IconFolderOpen,
-	IconFolders,
-} from "@tabler/icons-react";
+	type HotkeyConfig,
+	hotkeysCoreFeature,
+	type ItemInstance,
+	syncDataLoaderFeature,
+	type TreeInstance,
+} from "@headless-tree/core";
+import { useTree } from "@headless-tree/react";
+import { IconFolder, IconFolderOpen, IconFolders } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Tree, TreeItem, TreeToggle } from "#/components/ui/tree";
+import { cn } from "#/lib/utils";
 import { at } from "./address";
 import { type Audience, audiences, audienceWords, widens } from "./audience";
 import { AudienceMark, audienceIcons, audienceInk } from "./audience-mark";
 import { type Place, useDesk, useDrop } from "./desk";
 import { count } from "./styles";
 
-type Node = Place | null;
-const idOf = (node: Node) => node?.id ?? "";
+// The entry above all folders. It has no folder and cannot be closed.
+const all = "";
 
 /**
  * The folders. Arrows walk through them and open or close them, Enter shows
- * one, F2 gives it another name and Alt with an arrow moves it up or down.
+ * one, F2 gives it another name and Alt with an arrow moves it up or down. What
+ * is dragged follows the same rules here as in the list.
  */
 export function FolderTree({ current }: { current: string | null }) {
-	const { data, change, open, dragging } = useDesk();
-	const { tree, rights } = data;
-	const above = (id: string | null): string[] => {
-		const place = tree.find((one) => one.id === id);
+	const { data, change, open } = useDesk();
+	const { tree: places, rights } = data;
+	const byId = useMemo(
+		() => new Map(places.map((place) => [place.id, place])),
+		[places],
+	);
+	const above = (id?: string | null): string[] => {
+		const place = byId.get(id ?? "");
 		return place ? [...above(place.parentId), place.id] : [];
 	};
-	const [expanded, setExpanded] = useState(() => new Set(above(current)));
+	const [opened, setOpened] = useState(() => above(current));
 	// The way to what the page shows is open. After that it is up to the person.
 	const way = above(current).slice(0, -1).join(" ");
 	useEffect(() => {
-		if (way) setExpanded((all) => new Set([...all, ...way.split(" ")]));
+		if (way) setOpened((ids) => [...new Set([...ids, ...way.split(" ")])]);
 	}, [way]);
-	const toggle = (id: string, to?: boolean) =>
-		setExpanded((all) => {
-			const next = new Set(all);
-			if (to ?? !next.has(id)) next.add(id);
-			else next.delete(id);
-			return next;
-		});
-	const inside = (id: string | null) =>
-		tree.filter((place) => place.parentId === id);
-	const walk = (id: string | null): Place[] =>
-		inside(id).flatMap((place) =>
-			expanded.has(place.id) ? [place, ...walk(place.id)] : [place],
-		);
-	const nodes: Node[] = [null, ...walk(null)];
+	// A new list makes the tree read the folders again.
+	const expandedItems = useMemo(
+		() => [all, ...opened.filter((id) => byId.has(id))],
+		[opened, byId],
+	);
 	// One entry takes part in the order of the Tab key: the last one used.
-	const [focus, setFocus] = useState<string>();
-	const active = nodes.some((node) => idOf(node) === focus)
-		? focus
-		: nodes.some((node) => idOf(node) === (current ?? ""))
-			? (current ?? "")
-			: "";
-	const box = useRef<HTMLDivElement>(null);
-	const go = (node?: Node) => {
-		if (node === undefined) return;
-		const id = idOf(node);
-		setFocus(id);
-		box.current
-			?.querySelector<HTMLElement>(`[data-folder="${id}"]`)
-			?.focus({ preventScroll: false });
-	};
-	function press(event: KeyboardEvent, node: Node) {
-		if (event.ctrlKey || event.metaKey) return;
-		const index = nodes.indexOf(node);
-		const children = node ? inside(node.id) : [];
-		const order = (down: boolean) => {
-			if (node && rights.folders)
-				void change({ action: "order", id: node.id, down });
-		};
-		const keys: Record<string, () => void> = event.altKey
-			? { ArrowUp: () => order(false), ArrowDown: () => order(true) }
-			: {
-					ArrowDown: () => go(nodes[index + 1]),
-					ArrowUp: () => go(nodes[index - 1]),
-					Home: () => go(nodes[0]),
-					End: () => go(nodes.at(-1)),
-					ArrowRight: () => {
-						if (!node) go(nodes[1]);
-						else if (!children.length) return;
-						else if (expanded.has(node.id)) go(children[0]);
-						else toggle(node.id, true);
-					},
-					ArrowLeft: () => {
-						if (node && children.length && expanded.has(node.id))
-							toggle(node.id, false);
-						else if (node)
-							go(tree.find((one) => one.id === node.parentId) ?? null);
-					},
-					F2: () => {
-						if (node && rights.folders)
-							open({
-								kind: "rename",
-								id: node.id,
-								name: node.name,
-								folder: true,
-							});
-					},
-				};
-		const act =
-			keys[event.key] ??
+	const [used, setUsed] = useState<string | null>(null);
+	const seen = (id: string | null) =>
+		id === all ||
+		(id !== null &&
+			byId.has(id) &&
+			above(id)
+				.slice(0, -1)
+				.every((one) => opened.includes(one)));
+	const focusedItem = seen(used) ? used : seen(current) ? current : all;
+	const folder = (one: TreeInstance<string>) =>
+		byId.get(one.getFocusedItem().getId());
+	const order = (down: boolean): HotkeyConfig<string> => ({
+		hotkey: down ? "Alt+ArrowDown" : "Alt+ArrowUp",
+		preventDefault: true,
+		handler: (_, one) => {
+			const place = folder(one);
+			if (place && rights.folders)
+				void change({ action: "order", id: place.id, down });
+		},
+	});
+	const tree = useTree<string>({
+		rootItemId: "root",
+		initialState: { expandedItems: [] },
+		state: { expandedItems, focusedItem },
+		setExpandedItems: setOpened,
+		setFocusedItem: setUsed,
+		dataLoader: {
+			getItem: (id) => id,
+			getChildren: (id) =>
+				id === "root"
+					? [all]
+					: places
+							.filter((place) => (place.parentId ?? all) === id)
+							.map((place) => place.id),
+		},
+		getItemName: (item) => byId.get(item.getId())?.name ?? "All documents",
+		isItemFolder: (item) => item.getChildren().length > 0,
+		features: [syncDataLoaderFeature, hotkeysCoreFeature],
+		hotkeys: {
+			focusFirstItem: { hotkey: "Home", preventDefault: true },
+			focusLastItem: { hotkey: "End", preventDefault: true },
+			expandOrDown: {
+				hotkey: "ArrowRight",
+				preventDefault: true,
+				isEnabled: (one) => one.getFocusedItem().isFolder(),
+			},
+			customRename: {
+				hotkey: "F2",
+				preventDefault: true,
+				handler: (_, one) => {
+					const place = folder(one);
+					if (place && rights.folders)
+						open({
+							kind: "rename",
+							id: place.id,
+							name: place.name,
+							folder: true,
+						});
+				},
+			},
+			customUp: order(false),
+			customDown: order(true),
 			// A letter goes to the next folder that begins with it.
-			(!event.altKey && /^[\p{L}\p{N}]$/u.test(event.key)
-				? () =>
-						go(
-							[...nodes.slice(index + 1), ...nodes.slice(0, index)].find(
-								(one) =>
-									one?.name.toLowerCase().startsWith(event.key.toLowerCase()),
-							),
-						)
-				: undefined);
-		if (!act) return;
-		event.preventDefault();
-		act();
-	}
+			customLetter: {
+				hotkey: "LetterOrNumber",
+				preventDefault: true,
+				handler: (event, one) => {
+					const items = one.getItems();
+					const from = one.getFocusedItem().getItemMeta().index;
+					const letter = event.key.toLowerCase();
+					const next = [...items.slice(from + 1), ...items.slice(0, from)].find(
+						(item) =>
+							byId.get(item.getId())?.name.toLowerCase().startsWith(letter),
+					);
+					next?.setFocused();
+					one.updateDomFocus();
+				},
+			},
+		},
+	});
 	return (
-		<div ref={box} role="tree" aria-label="Folders">
-			{nodes.map((node) => {
-				const id = idOf(node);
-				return (
-					<Entry
-						key={id}
-						node={node}
-						level={above(node?.id ?? null).length}
-						current={(current ?? "") === id}
-						tabbable={active === id}
-						expanded={
-							node && inside(node.id).length ? expanded.has(node.id) : undefined
-						}
-						parent={tree.find((one) => one.id === node?.parentId)?.audience}
-						toggle={(to) => toggle(id, to)}
-						onFocus={() => setFocus(id)}
-						onKeyDown={(event) => press(event, node)}
-						faded={!!dragging?.folders.some((one) => one.id === id)}
-					/>
-				);
-			})}
-		</div>
+		<Tree tree={tree} label="Folders">
+			{tree.getItems().map((item) => (
+				<Entry
+					key={item.getKey()}
+					item={item}
+					place={byId.get(item.getId())}
+					parent={byId.get(byId.get(item.getId())?.parentId ?? "")?.audience}
+					current={(current ?? all) === item.getId()}
+				/>
+			))}
+		</Tree>
 	);
 }
 
 function Entry({
-	node,
-	level,
-	current,
-	tabbable,
-	expanded,
+	item,
+	place,
 	parent,
-	toggle,
-	faded,
-	...keys
+	current,
 }: {
-	node: Node;
-	level: number;
-	current: boolean;
-	tabbable: boolean;
-	expanded?: boolean;
+	item: ItemInstance<string>;
+	// None for what stands for all documents.
+	place?: Place;
 	parent?: Audience;
-	toggle: (to?: boolean) => void;
-	faded: boolean;
-	onFocus: () => void;
-	onKeyDown: (event: KeyboardEvent) => void;
+	current: boolean;
 }) {
-	const { data, drag } = useDesk();
-	const { over, props } = useDrop(node?.id ?? null);
+	const { data, drag, dragging } = useDesk();
+	const { over, props } = useDrop(place?.id ?? null);
+	const expandable = !!place && item.isFolder();
+	const opened = item.isExpanded();
 	// Resting on a closed folder opens it, to drop further inside.
 	useEffect(() => {
-		if (!over || expanded !== false) return;
-		const timer = setTimeout(() => toggle(true), 700);
+		if (!over || !expandable || opened) return;
+		const timer = setTimeout(() => item.expand(), 700);
 		return () => clearTimeout(timer);
 	});
-	const Mark = !node ? IconFolders : expanded ? IconFolderOpen : IconFolder;
-	const draggable = !!node && data.rights.folders;
+	const Mark = !place
+		? IconFolders
+		: expandable && opened
+			? IconFolderOpen
+			: IconFolder;
+	const draggable = !!place && data.rights.folders;
 	return (
-		<Link
-			{...at(node?.path ?? "")}
-			activeOptions={{ exact: true }}
-			role="treeitem"
-			aria-level={level + 1}
-			aria-expanded={expanded}
+		<TreeItem
+			item={item}
+			expandable={expandable}
+			// The entry for all documents has no arrow, and its folders stand below
+			// its name.
+			style={
+				place
+					? { paddingLeft: `${item.getItemMeta().level * 0.875 - 0.75}rem` }
+					: { paddingLeft: "0.25rem" }
+			}
+			render={
+				<Link {...at(place?.path ?? "")} activeOptions={{ exact: true }} />
+			}
 			aria-selected={current}
 			aria-current={current ? "page" : undefined}
-			tabIndex={tabbable ? 0 : -1}
-			data-folder={node?.id ?? ""}
-			title={node?.name}
-			className={`section-link gap-1.5 pr-1.5 ${over ? "bg-primary/15 outline-2 outline-primary -outline-offset-2" : ""} ${faded ? "opacity-50" : ""}`}
-			style={{ paddingLeft: `${level * 0.875 - (level ? 0.75 : -0.25)}rem` }}
+			title={place?.name}
+			className={cn(
+				over && "bg-primary/15 outline-2 outline-primary -outline-offset-2",
+				dragging?.folders.some((one) => one.id === place?.id) && "opacity-50",
+			)}
 			draggable={draggable}
 			onDragStart={(event) => {
-				if (!node || !draggable) return;
+				if (!place || !draggable) return;
 				event.dataTransfer.effectAllowed = "move";
-				event.dataTransfer.setData("text/plain", node.name);
-				drag({ folders: [node], documents: [] });
+				event.dataTransfer.setData("text/plain", place.name);
+				drag({ folders: [place], documents: [] });
 			}}
 			onDragEnd={() => drag(undefined)}
 			{...props}
-			{...keys}
 		>
-			{node && (
-				// The arrow keys do the same. This one is for the pointer.
-				<span
-					aria-hidden
-					className={`grid size-5 shrink-0 place-items-center rounded ${expanded === undefined ? "invisible" : "hover:bg-muted"}`}
-					onClick={(event) => {
-						event.preventDefault();
-						event.stopPropagation();
-						toggle();
-					}}
-				>
-					<IconChevronRight size={14} className={expanded ? "rotate-90" : ""} />
-				</span>
-			)}
+			{place && <TreeToggle item={item} expandable={expandable} />}
 			<Mark size={16} className="shrink-0" aria-hidden />
 			<span className="min-w-0 flex-1 leading-5 break-words">
-				{node?.name ?? "All documents"}
+				{item.getItemName()}
 			</span>
-			{node && <Inside place={node} />}
-			{node && <AudienceMark audience={node.audience} parent={parent} />}
-		</Link>
+			{place && <Inside place={place} />}
+			{place && <AudienceMark audience={place.audience} parent={parent} />}
+		</TreeItem>
 	);
 }
 // What is in a folder or below it and open to more people than the folder is.

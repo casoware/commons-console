@@ -147,39 +147,50 @@ export function SiteShell({
 				{children}
 			</main>
 			<footer className="mt-12 border-t bg-sidebar text-sm text-sidebar-foreground">
+				{/* The columns are adapted from a Tailark footer. */}
 				<div
-					className={`${width} grid gap-8 py-8 @2xl:grid-cols-[minmax(0,1fr)_auto]`}
+					className={`${width} grid gap-x-10 gap-y-8 py-10 @2xl:grid-cols-2 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]`}
 				>
-					<div className="space-y-2">
-						<p className="font-serif text-lg font-bold">
+					<div className="space-y-2 @2xl:max-@4xl:col-span-2">
+						<p className="text-balance font-serif text-lg font-bold">
 							{shell?.fullName || name}
 						</p>
 						{shell?.footer.text && <Body text={shell.footer.text} />}
-						{shell?.footer.address && (
-							<address className="whitespace-pre-line not-italic">
-								{shell.footer.address}
-							</address>
-						)}
-						{shell?.footer.email && (
-							<a
-								className="inline-block text-primary underline"
-								href={`mailto:${shell.footer.email}`}
-							>
-								{shell.footer.email}
-							</a>
-						)}
 					</div>
-					<nav aria-label="Footer" className="@2xl:min-w-56">
-						<ul className="grid grid-cols-2 gap-x-8 gap-y-2">
+					{(shell?.footer.address || shell?.footer.email) && (
+						<div className="space-y-2">
+							{shell.footer.address && (
+								<address className="whitespace-pre-line not-italic">
+									{shell.footer.address}
+								</address>
+							)}
+							{shell.footer.email && (
+								<a
+									className="inline-block text-primary underline"
+									href={`mailto:${shell.footer.email}`}
+								>
+									{shell.footer.email}
+								</a>
+							)}
+						</div>
+					)}
+					<nav aria-label="Footer" className="@4xl:col-start-3">
+						<ul className="grid grid-cols-2 gap-x-8 gap-y-1">
 							{shell?.menu.map((row) => (
 								<li key={row.page}>
-									<Link to={row.path} className="hover:underline">
+									<Link
+										to={row.path}
+										className="inline-block py-1 hover:underline"
+									>
 										{row.label}
 									</Link>
 								</li>
 							))}
 							<li>
-								<Link to={account.to} className="hover:underline">
+								<Link
+									to={account.to}
+									className="inline-block py-1 hover:underline"
+								>
 									{account.label}
 								</Link>
 							</li>

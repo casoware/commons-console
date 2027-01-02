@@ -106,6 +106,8 @@ export async function listMatters(db: Database, a: Actor, input: Filter) {
 			title: matters.title,
 			kind: matters.kind,
 			status: matters.status,
+			revision: matters.revision,
+			manages: manageable(a, sql`matter.id`),
 			sensitivity: matters.sensitivity,
 			office: offices.title,
 			createdAt: matters.createdAt,
@@ -126,7 +128,9 @@ export async function listMatters(db: Database, a: Actor, input: Filter) {
 					? sql`exists(select 1 from ${subjects} where ${subjects.matterId}=matter.id and ${subjects.removedAt} is null and ${subjects[input.about.kind]}=${input.about.id})`
 					: input.status === "closed"
 						? eq(matters.status, "closed")
-						: ne(matters.status, "closed"),
+						: input.status === "board"
+							? sql`(${matters.status}<>'closed' or ${matters.closedAt}>statement_timestamp()-interval '30 days')`
+							: ne(matters.status, "closed"),
 				input.kind ? eq(matters.kind, input.kind) : undefined,
 			),
 		)

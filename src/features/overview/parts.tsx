@@ -2,18 +2,21 @@ import type { ReactNode } from "react";
 
 /** A part of the overview: a heading, how many there are and where all are. */
 export function Part({
+	id,
 	title,
 	count,
 	all,
 	children,
 }: {
+	// For a link to it from the same page.
+	id?: string;
 	title: string;
 	count?: number;
 	all?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
-		<section className="min-w-0">
+		<section id={id} className="min-w-0">
 			<div className="flex items-baseline gap-2 border-b pb-1.5">
 				<h2 className="text-base font-semibold">{title}</h2>
 				{!!count && (

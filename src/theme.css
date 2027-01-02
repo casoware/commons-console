@@ -24,10 +24,10 @@
   --border: oklch(0.662 0.066 66);
   --input: oklch(0.57 0.071 62);
   --ring: oklch(0.52 0.137 246);
-  --chart-1: oklch(0.672 0.198 45);
+  --chart-1: oklch(0.64 0.198 45);
   --chart-2: oklch(0.62 0.13 236);
   --chart-3: oklch(0.38 0.122 268);
-  --chart-4: oklch(0.667 0.136 75);
+  --chart-4: oklch(0.635 0.136 75);
   --chart-5: oklch(0.56 0.118 140);
   --sidebar: oklch(0.942 0.021 79);
   --sidebar-foreground: oklch(0.246 0.088 268);

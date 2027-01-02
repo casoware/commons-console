@@ -132,7 +132,8 @@ export type Command = z.input<typeof command>;
 export type Change = z.output<typeof command>;
 export const query = z.strictObject({
 	matter: id.optional(),
-	status: z.enum(["active", "closed"]).default("active"),
+	// The board also shows what was closed lately.
+	status: z.enum(["active", "closed", "board"]).default("active"),
 	kind: keys(kinds).optional(),
 	search: z.string().trim().max(120).default(""),
 	// Matters about one record, for its own page.

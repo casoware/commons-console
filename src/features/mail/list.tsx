@@ -222,6 +222,11 @@ export function ConversationList({
 								)}
 								{t.subject}
 							</span>
+							{t.begins && (
+								<span className="line-clamp-1 break-all text-xs">
+									{t.begins}
+								</span>
+							)}
 							<span className={`${minor} block truncate`}>
 								{[
 									many && available.find((b) => b.id === t.mailboxId)?.title,

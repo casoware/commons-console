@@ -6,6 +6,7 @@ import { readActor } from "../access/access.server";
 import { createReview } from "../forms/review.server";
 import { inbox } from "../mail/inbox.server";
 import { lookup } from "../mail/input";
+import { datesBetween } from "../meetings/dates.server";
 import { workspace } from "../meetings/meetings.server";
 import { associations } from "../migration/testing";
 import { listHeld } from "../outbound/held.server";
@@ -20,7 +21,6 @@ const none = {
 	bankAt: null,
 	bills: 0,
 	otherBills: 0,
-	meeting: null,
 	held: 0,
 	aside: 0,
 	tasks: 0,
@@ -125,12 +125,20 @@ it("counts only what the person may open", () =>
 			...none,
 			bank: 1,
 		});
+		const day = (days: number) =>
+			new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+		const dates = async (rights: string[]) =>
+			datesBetween(db, await operator(rights), { from: day(0), to: day(9) });
 		expect(
-			await waiting(db, await operator(["meetings.manage"])),
-		).toMatchObject({
-			...none,
-			meeting: { title: "Board 1", approved: false },
-		});
+			(await dates(["meetings.manage"])).map(({ title, note }) => [
+				title,
+				note,
+			]),
+		).toEqual([
+			["Board 1", "Hall · Not approved yet"],
+			["Board 2", "Hall · Not approved yet"],
+		]);
+		expect(await dates(["accounting.view"])).toEqual([]);
 		const administrator = await operator(["access.manage"]);
 		expect(await waiting(db, administrator)).toEqual({ ...none, held: 1 });
 		expect((await listHeld(db, administrator, {})).matching).toBe(1);

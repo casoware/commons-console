@@ -200,6 +200,10 @@ export async function inbox(database: Database, a: Actor, input: Lookup) {
 			lastMessageAt: threads.lastMessageAt,
 			followUp: threads.followUp,
 			unread: unread(a),
+			// How the newest message begins. Drafts belong to who writes them.
+			begins: sql<
+				string | null
+			>`(select left(btrim(regexp_replace(left(m.body,1000),'\\s+',' ','g')),160) from mail_message m where m.thread_id="mail_thread"."id" and m.status<>'draft' and not m.incomplete order by m.received_at desc limit 1)`,
 		})
 		.from(threads)
 		.where(
@@ -388,6 +392,21 @@ export async function glance(database: Reader, a: Actor, limit = 6) {
 		return { count: all.n, rows };
 	};
 	return { unassigned: await list("unassigned"), mine: await list("mine") };
+}
+
+/** Conversations this person has not read, as the folder for them counts. */
+export async function unreadMail(database: Reader, a: Actor) {
+	const [all] = await database
+		.select({ n: sql<number>`count(*)::int` })
+		.from(threads)
+		.where(
+			and(
+				right(a, "view", threads.mailboxId),
+				sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
+				unread(a),
+			),
+		);
+	return all.n;
 }
 
 async function conversation(database: Database, a: Actor, id: string) {

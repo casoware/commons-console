@@ -150,6 +150,7 @@ const inside: Record<string, ScreenPart[]> = {
 	"/app/meetings": [
 		...parts({
 			upcoming: "Upcoming",
+			calendar: "Calendar",
 			earlier: "Earlier",
 			notices: "Notices",
 		}),

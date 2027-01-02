@@ -43,7 +43,7 @@ When all balances are in, open **Declare the opening complete** under **Import h
 
 ## Export records
 
-With `custody · export` and the rights for the records themselves, open **Administration → Export → Prepare a package**, choose a scope and dates, and press **Prepare package**. You get a ZIP with data, attachments and checksums under **Packages**. Holds and retention periods apply to saved packages.
+With `custody · export` and the rights for the records themselves, open **Administration → Export → Prepare a package**, choose a scope and a period, and press **Prepare package**. You get a ZIP with data, attachments and checksums under **Packages**. Holds and retention periods apply to saved packages.
 
 ## Check backups and jobs
 

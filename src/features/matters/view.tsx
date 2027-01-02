@@ -35,7 +35,7 @@ import {
 export type List = Awaited<ReturnType<typeof loadMatters>>;
 export type Matter = Awaited<ReturnType<typeof loadMatter>>;
 type Entry = Matter["entries"][number];
-const today = () => new Date().toLocaleDateString("en-CA");
+export const today = () => new Date().toLocaleDateString("en-CA");
 
 // Sends one change and reads the matters again.
 function Save({
@@ -217,6 +217,38 @@ export function NewMatter({
 			})}
 		>
 			<Details offices={offices} />
+		</Save>
+	);
+}
+
+/** Ends a matter with its outcome. */
+export function CloseMatter({
+	matter: m,
+	done,
+}: {
+	matter: { id: string; revision: number };
+	done?: () => void;
+}) {
+	return (
+		<Save
+			label="Close matter"
+			done={done}
+			build={(d) => ({
+				action: "close",
+				id: m.id,
+				revision: m.revision,
+				outcome: value(d, "outcome"),
+				note: value(d, "note"),
+			})}
+		>
+			<label>
+				Outcome
+				<input name="outcome" required maxLength={200} className={input} />
+			</label>
+			<label>
+				Closing note
+				<textarea name="note" maxLength={4000} className={input} />
+			</label>
 		</Save>
 	);
 }
@@ -420,30 +452,7 @@ export function MatterPage({
 							/>
 						) : (
 							<More title="Close this matter">
-								<Save
-									label="Close matter"
-									build={(d) => ({
-										action: "close",
-										id: m.id,
-										revision: m.revision,
-										outcome: value(d, "outcome"),
-										note: value(d, "note"),
-									})}
-								>
-									<label>
-										Outcome
-										<input
-											name="outcome"
-											required
-											maxLength={200}
-											className={input}
-										/>
-									</label>
-									<label>
-										Closing note
-										<textarea name="note" maxLength={4000} className={input} />
-									</label>
-								</Save>
+								<CloseMatter matter={m} />
 							</More>
 						)}
 					</div>

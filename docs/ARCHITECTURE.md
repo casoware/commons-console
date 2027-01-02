@@ -40,6 +40,25 @@ A route builds its page from these parts:
 | `Frame` in `src/components/frame.tsx` | The decorated frame, for one thing on a screen that must not be missed |
 | `RecordLink`, `RowLink`, `Reference` in `src/features/references/reference.tsx` | A link that opens one record on its screen, the same as a whole row, and the reference with its copy buttons |
 
+Parts that are not about the layout stand in `src/components/ui`. They started as components of other projects, which [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) names, and take every color, line and corner from the theme. Use the one that fits before you write or add another:
+
+| Need | Use |
+|---|---|
+| A figure that leads to a screen | `StatRow` with `Stat` in `stat.tsx`. `NumberTicker` is for headline totals only. |
+| The parts of one whole, or how far an upload is | `SegmentBar`, `Progress` in `progress.tsx` |
+| Values over time or side by side | `Chart` in `src/integrations/charts`, loaded with `lazy`. `series` draws several, `stacked` adds them up, and the same values follow as a table. |
+| How one total becomes another, such as budget against actual | `BridgeChart` beside it |
+| What happened | `Timeline` |
+| Dates to look at | `MonthView` and `AgendaView` in `event-calendar.tsx` |
+| A period | `DateSelector`, with the quarters and years of the fiscal year. A single day stays a native date field. |
+| Records by their state, where moving one is the change | `Kanban`, beside the list and never in place of it |
+| Things inside things | `Tree` with `useTree` of Headless Tree |
+| Files on their way | The parts of `file-upload.tsx`. The queue and the request belong to the screen. |
+| A few choices or details beside a control | `Popover`. A form opens in place or in a dialog. |
+| Records as a table | `Listing`, which draws the `DataTable` of `src/components/data-table.tsx` |
+
+A chart needs a question it answers and stands beside the number it explains. Series have one order of colors, so neighbors stay apart for people who see fewer colors, and a legend names them. Nothing moves for somebody who asks for less motion. There is no second chart, table or icon library.
+
 A route that uses `Section` itself sets `staticData: { section: true }`. The shell puts every other page into one. `app.inbox.tsx` and `src/features/mail` are the example for a list with records, `app.vendors.tsx` for a screen with pages and tables, `app.index.tsx` for a page of short lists.
 
 A page is an address: `validateSearch` reads it from `view`. Put no internal identifier in an address or on the screen. A record has an address of its own, see [Addresses and references](#addresses-and-references).

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
 import { PageHeader, Section } from "#/components/section";
+import { DateSelector } from "#/components/ui/date-selector";
 import { button, input, primary } from "#/features/accounting/style";
 import {
 	getCustody,
@@ -12,6 +13,7 @@ import {
 import { change, labels, type Scope } from "#/features/custody/model";
 import { fileOf } from "#/features/references/names";
 import { pageIn, useOpenRecord } from "#/features/references/record";
+import { periodChoices, type Range } from "#/features/reports/periods";
 
 const views = ["packages", "prepare", "retention"] as const;
 export const Route = createFileRoute("/app/export")({
@@ -49,12 +51,14 @@ function Export() {
 	const [busy, setBusy] = useState(false);
 	const [notice, status] = useState("");
 	const [scope, choose] = useState("");
+	const [picked, pick] = useState<Range>();
 	const { data, refetch, isError } = useQuery({
 		queryKey: ["custody", user.id, access.officeId],
 		queryFn: () => getCustody(),
 		gcTime: 0,
 		retry: false,
 	});
+	const range = picked ?? (data && periodChoices(data.today, data.fiscal)[0]);
 	async function submit(input: unknown) {
 		const result = change.safeParse(input);
 		if (!result.success)
@@ -103,8 +107,8 @@ function Export() {
 								void submit({
 									kind: "prepare",
 									scope,
-									from: text(d, "from"),
-									through: text(d, "through"),
+									from: range?.from,
+									through: range?.to,
 									mailboxId: text(d, "box") || undefined,
 								});
 							}}
@@ -138,19 +142,16 @@ function Export() {
 										</select>
 									</label>
 								)}
-								<label>
-									From
-									<input required type="date" name="from" className={input} />
-								</label>
-								<label>
-									Through
-									<input
-										required
-										type="date"
-										name="through"
-										className={input}
+								<div>
+									<span aria-hidden>Period</span>
+									<DateSelector
+										value={range}
+										onChange={(range) => range && pick(range)}
+										today={data.today}
+										fiscal={data.fiscal}
+										className="mt-1 w-full"
 									/>
-								</label>
+								</div>
 							</div>
 							<p>
 								Inclusive dates ·{" "}

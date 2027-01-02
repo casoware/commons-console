@@ -36,6 +36,7 @@ import {
 } from "../documents/publications.server";
 import { readable } from "../matters/access.server";
 import { check, type Database } from "../migration/files.server";
+import { today } from "../properties/access.server";
 import { allowedBoxes, bundle, rights, sizeLimit } from "./export.server";
 import { type Change, labels, type Scope } from "./model";
 
@@ -92,6 +93,11 @@ export async function custody(db: Database, a: Actor) {
 			ownership: rights(a, "ownership"),
 			matters: rights(a, "matters"),
 			voting: rights(a, "voting"),
+			today: sql<string>`${today}::text`,
+			fiscal: {
+				month: association.fiscalEndMonth,
+				day: association.fiscalEndDay,
+			},
 		})
 		.from(association)
 		.where(or(manager, read));
@@ -137,6 +143,8 @@ export async function custody(db: Database, a: Actor) {
 		.orderBy(desc(packs.createdAt));
 	return {
 		manager: info.manager,
+		today: info.today,
+		fiscal: info.fiscal,
 		boxes,
 		options: scopes.filter((s) => (s === "mail" ? boxes.length : info[s])),
 		list,

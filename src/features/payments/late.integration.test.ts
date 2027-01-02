@@ -22,6 +22,7 @@ import {
 	reverseReceipt,
 } from "../billing/settlement.server";
 import { assemble } from "../forms/statements.server";
+import { money } from "../overview/money.server";
 import type { StatementRequest } from "../reports/statement";
 import { buildStatement } from "../reports/statements.server";
 import {
@@ -434,6 +435,11 @@ it("charges nothing without a rule, and each cycle once under one", async () => 
 	expect((await open(bill)).parts.map((part) => part.remaining)).toEqual([
 		0, 1000, 1000, 1000, 1000,
 	]);
+	// The overview counts the late charges too, or it would contradict Billing.
+	expect(await money(db, manager)).toMatchObject({
+		owed: { cents: await ties("2030-06-20") },
+		year: { billed: 14000, collected: 10000, waived: 0 },
+	});
 	await noon("2030-08-20");
 	expect(await apply()).toEqual(nothing);
 	for (const { id } of await charges(bill)) await remove(id, 0);
