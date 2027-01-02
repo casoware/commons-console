@@ -170,6 +170,7 @@ export function Chart({
 				tickLine={false}
 				axisLine={{ stroke: "var(--border, #8884)" }}
 				minTickGap={12}
+				interval="equidistantPreserveStart"
 			/>
 			<YAxis
 				tick={axisText}
