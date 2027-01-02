@@ -410,3 +410,118 @@ it("packs ownership records and matters by the rules of their screens", () =>
 			);
 		await expect(unpack(board, all)).rejects.toThrow();
 	}));
+
+it("keeps the last evening of a year in the package of that year", () =>
+	association(async ({ db, operator, root }) => {
+		const a = await operator([
+			"custody.export",
+			"matters.view",
+			"matters.manage",
+			"voting.certify",
+		]);
+		const [box] = await db
+			.insert(schema.mailboxes)
+			.values({ title: "Board", address: "b@example.test", kind: "general" })
+			.returning();
+		await db.insert(schema.accessGrants).values(
+			["mailbox.view", "mailbox.export"].map((action) => ({
+				role: "administrator",
+				action,
+				userId: a.userId,
+				mailboxId: box.id,
+			})),
+		);
+		const [thread] = await db
+			.insert(schema.mailThreads)
+			.values({ mailboxId: box.id, subject: "Sample" })
+			.returning();
+		const [meeting] = await db
+			.insert(schema.meetings)
+			.values({
+				title: "Annual meeting",
+				kind: "annual",
+				audience: "members",
+				location: "Hall",
+				startsAt: new Date("2031-02-01T23:00:00Z"),
+				endsAt: new Date("2031-02-02T01:00:00Z"),
+				agenda: "Budget",
+				createdBy: a.userId,
+			})
+			.returning();
+		// Half past seven in the evening and just before midnight of December 31
+		// where the association is, and just after. In UTC all are in January.
+		const clock = {
+			evening: "2031-01-01T00:30:00Z",
+			late: "2031-01-01T04:59:59Z",
+			january: "2031-01-01T05:00:00Z",
+		};
+		for (const [name, at] of Object.entries(clock)) {
+			const createdAt = new Date(at);
+			await db.insert(schema.mailMessages).values({
+				mailboxId: box.id,
+				threadId: thread.id,
+				status: "received",
+				subject: name,
+				sender: "test",
+				headerId: name,
+				body: "",
+				receivedAt: createdAt,
+			});
+			await db.insert(schema.matters).values({
+				actorId: a.userId,
+				createdAt,
+				title: name,
+				kind: "town",
+				sensitivity: "board",
+				summary: "",
+			});
+			await db.insert(schema.votes).values({
+				createdBy: a.userId,
+				createdAt,
+				meetingId: meeting.id,
+				meetingRevision: 1,
+				familyId: randomUUID(),
+				revision: 1,
+				binding: false,
+				rules: {} as never,
+				question: { title: name } as never,
+			});
+		}
+		const names = async (
+			scope: "mail" | "matters" | "voting",
+			file: string,
+			year: number,
+		) => {
+			const id = await changeCustody(
+				db,
+				a,
+				{
+					kind: "prepare",
+					scope,
+					from: `${year}-01-01`,
+					through: `${year}-12-31`,
+					...(scope === "mail" ? { mailboxId: box.id } : {}),
+				},
+				root,
+			);
+			const copy = await download(db, a, id, root);
+			const pack = unzipSync(new Uint8Array(await copy.arrayBuffer()));
+			return JSON.parse(Buffer.from(pack[file]).toString())
+				.map(
+					(row: {
+						subject?: string;
+						title?: string;
+						question?: { title: string };
+					}) => row.subject ?? row.title ?? row.question?.title,
+				)
+				.sort();
+		};
+		for (const [scope, file] of [
+			["mail", "messages.json"],
+			["matters", "matters.json"],
+			["voting", "contests.json"],
+		] as const) {
+			expect(await names(scope, file, 2030)).toEqual(["evening", "late"]);
+			expect(await names(scope, file, 2031)).toEqual(["january"]);
+		}
+	}));

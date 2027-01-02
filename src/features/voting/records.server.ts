@@ -1,7 +1,7 @@
 import { and, eq, inArray, type SQLWrapper, sql } from "drizzle-orm";
 import { documentVersions as files, user } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
-import type { Database } from "../properties/access.server";
+import { type Database, dayOf } from "../properties/access.server";
 import { entitlement } from "./roll.server";
 import {
 	ballotIssues,
@@ -47,7 +47,7 @@ export async function votingRecords(
 		.where(
 			and(
 				mine,
-				sql`(${v.createdAt} at time zone 'UTC')::date between ${from}::date and ${through}::date`,
+				sql`${dayOf(v.createdAt)}::date between ${from}::date and ${through}::date`,
 			),
 		)
 		.limit(limit);

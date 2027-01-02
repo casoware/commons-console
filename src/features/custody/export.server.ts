@@ -51,6 +51,7 @@ import {
 	sourceStore,
 } from "../migration/files.server";
 import { ownershipRecords } from "../ownership/ownership.server";
+import { dayOf } from "../properties/access.server";
 import { votingReader, votingRecords } from "../voting/records.server";
 import type { Change, Scope } from "./model";
 
@@ -98,8 +99,7 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 	check(permit);
 	const day = (field: SQLWrapper) =>
 		and(allowed, sql`${field} between ${from}::date and ${through}::date`);
-	const instant = (field: SQLWrapper) =>
-		day(sql`(${field} at time zone 'UTC')::date`);
+	const instant = (field: SQLWrapper) => day(sql`${dayOf(field)}::date`);
 	let records = 0,
 		size = 0,
 		files = 0;

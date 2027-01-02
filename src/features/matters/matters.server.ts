@@ -41,7 +41,12 @@ import {
 import { allowed, choices } from "../correspondence/links.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import { wants } from "../notifications/choices.server";
-import { type Database, ensure, today } from "../properties/access.server";
+import {
+	type Database,
+	dayOf,
+	ensure,
+	today,
+} from "../properties/access.server";
 import { finder, shortAddress } from "../properties/address";
 import { sentBy } from "../site/name.server";
 import { manageable, readable, readsAny, writable } from "./access.server";
@@ -705,7 +710,7 @@ export async function matterRecords(
 		.where(
 			and(
 				readable(a, sql`matter.id`),
-				sql`(${within(sql`(matter.created_at at time zone 'UTC')::date`)} or exists(select 1 from matter_entry e where e.matter_id=matter.id and ${within(sql`e.occurred_on`)}))`,
+				sql`(${within(sql`${dayOf(sql`matter.created_at`)}::date`)} or exists(select 1 from matter_entry e where e.matter_id=matter.id and ${within(sql`e.occurred_on`)}))`,
 			),
 		)
 		.orderBy(asc(matters.createdAt), asc(matters.id))

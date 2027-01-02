@@ -168,7 +168,8 @@ function Export() {
 														: scope === "voting"
 															? "Votes drafted in the period, with their registers, participation, results, and signed certificates. No choices."
 															: "Document version creation dates."}{" "}
-								Timestamps use UTC.
+								Days run from midnight to midnight where the association is.
+								Times inside the files are in UTC.
 							</p>
 							<p>
 								Packages include a checksum manifest. Anyone with the same
