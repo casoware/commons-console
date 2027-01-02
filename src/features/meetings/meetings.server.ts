@@ -91,7 +91,7 @@ async function ensureNoOpenVote(tx: Database, meetingId: string) {
 export const staff = (a: Actor) =>
 	or(can(a, "meetings.manage"), can(a, "meetings.approve"));
 export function resolutionEligible(a: Actor, id: string | SQLWrapper) {
-	return sql<boolean>`exists(select 1 from ${resolutions} join ${m} on meeting.id=meeting_resolution.meeting_id where meeting_resolution.id=${id} and ${resolutions.decision}='adopted' and ${m.minutesApprovedAt} is not null and (${readable(a)} or ${staff(a)}))`;
+	return sql<boolean>`exists(select 1 from ${resolutions} join ${m} on meeting.id=meeting_resolution.meeting_id where meeting_resolution.id=${id} and ${resolutions.decision}='adopted' and (${readable(a)} or ${staff(a)}))`;
 }
 // Name the attached files the person can open, and drop the others. A meeting
 // refers to a library document and a checklist update has evidence. Asked once

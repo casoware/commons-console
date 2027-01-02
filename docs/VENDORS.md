@@ -46,7 +46,7 @@ Retire a vendor to remove it from new intake. Existing records, references, paym
 
 In **Contracts**, use directory edit access to record each proposal. Reuse the exact project name for competing bids. Compare prices alongside their basis and service scope. Give each new selection round a distinct project name.
 
-Recording a selection requires directory access, `vendors.approve`, no registered conflict with the selected vendor and access to an adopted board resolution in approved minutes. Check the actual resolution against the proposal. Save the selection rationale and contract dates. Other directory users can see the selection. Meeting details remain subject to meeting access. Selecting a bid closes the project and creates no accounting entry.
+Recording a selection requires directory access, `vendors.approve` and no registered conflict with the selected vendor. Save the contract dates, with a note if wanted. An adopted board resolution can be linked to the selection, whether or not the minutes of its meeting are approved. The list offers the board resolutions you can read. A link is optional. Other directory users can see the selection. Meeting details remain subject to meeting access. Selecting a bid closes the project and creates no accounting entry.
 
 Record service history with directory edit access. Use restricted records to attach proposals, signed agreements, insurance certificates, coverage details, licenses and tax status. These records and every uploaded file also require `vendors.private`. Choose a previous record to retain its history when replacing it. File downloads recheck access and file integrity.
 

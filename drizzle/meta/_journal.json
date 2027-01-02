@@ -547,6 +547,13 @@
       "when": 1798862275357,
       "tag": "0077_open_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798864842378,
+      "tag": "0078_optional_vendor_resolution",
+      "breakpoints": true
     }
   ]
 }

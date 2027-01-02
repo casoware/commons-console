@@ -302,9 +302,7 @@ export const vendorContracts = pgTable(
 		id: id(),
 		bidId: bid().notNull().unique(),
 		project: text("project").notNull().unique(),
-		resolutionId: uuid("resolution_id")
-			.notNull()
-			.references(() => meetingResolutions.id),
+		resolutionId: uuid("resolution_id").references(() => meetingResolutions.id),
 		rationale: text("rationale").notNull(),
 		starts: date("starts").notNull(),
 		ends: date("ends"),

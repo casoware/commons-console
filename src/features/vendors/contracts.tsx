@@ -150,7 +150,7 @@ function Award({ data, save, bidId }: { bidId: string } & Props) {
 		if (
 			await save({
 				action: "award",
-				resolutionId: field(d, "resolutionId"),
+				resolutionId: field(d, "resolutionId") || null,
 				bidId,
 				rationale: field(d, "rationale"),
 				starts: field(d, "starts"),
@@ -169,61 +169,48 @@ function Award({ data, save, bidId }: { bidId: string } & Props) {
 	return (
 		<details>
 			<summary className={titles}>Record board selection</summary>
-			{!resolutions.length ? (
-				<p>No available adopted board resolutions with approved minutes.</p>
-			) : (
-				<form className="mt-3 grid gap-3" onSubmit={submit}>
-					<label>
-						Board resolution
-						<select
-							className={input}
-							name="resolutionId"
-							defaultValue=""
-							required
-						>
-							<option value="" disabled>
-								Choose resolution
+			<form className="mt-3 grid gap-3" onSubmit={submit}>
+				<label>
+					Board resolution (optional)
+					<select className={input} name="resolutionId" defaultValue="">
+						<option value="">None</option>
+						{apart(resolutions, (r) => `${r.meeting} · ${r.title}`).map((r) => (
+							<option key={r.id} value={r.id}>
+								{r.label}
 							</option>
-							{apart(resolutions, (r) => `${r.meeting} · ${r.title}`).map(
-								(r) => (
-									<option key={r.id} value={r.id}>
-										{r.label}
-									</option>
-								),
-							)}
-						</select>
-					</label>
-					<label>
-						Selection rationale
-						<textarea name="rationale" className={input} required />
-					</label>
-					<div className="grid min-w-0 gap-3 sm:grid-cols-3">
-						<Day label="Starts" name="starts" required />
-						<Day label="Ends" name="ends" />
-						<Day label="Expiry reminder" name="expiresReminder" />
-						{["renew", "cancel"].map((k) => (
-							<fieldset
-								key={k}
-								className="col-span-full grid min-w-0 gap-3 sm:grid-cols-3"
-							>
-								<legend className="font-semibold">
-									{k === "renew" ? "Renewal" : "Cancellation"} notice
-								</legend>
-								<Day label="Window opens" name={`${k}Opens`} />
-								<Day label="Deadline" name={`${k}By`} />
-								<Day label="Reminder" name={`${k}Reminder`} />
-							</fieldset>
 						))}
-					</div>
-					<p className={hint}>
-						Only dated reminders reach the responsible office. Selection closes
-						this project to further bids.
-					</p>
-					<button type="submit" className={primary}>
-						Confirm contract
-					</button>
-				</form>
-			)}
+					</select>
+				</label>
+				<label>
+					Note (optional)
+					<textarea name="rationale" className={input} />
+				</label>
+				<div className="grid min-w-0 gap-3 sm:grid-cols-3">
+					<Day label="Starts" name="starts" required />
+					<Day label="Ends" name="ends" />
+					<Day label="Expiry reminder" name="expiresReminder" />
+					{["renew", "cancel"].map((k) => (
+						<fieldset
+							key={k}
+							className="col-span-full grid min-w-0 gap-3 sm:grid-cols-3"
+						>
+							<legend className="font-semibold">
+								{k === "renew" ? "Renewal" : "Cancellation"} notice
+							</legend>
+							<Day label="Window opens" name={`${k}Opens`} />
+							<Day label="Deadline" name={`${k}By`} />
+							<Day label="Reminder" name={`${k}Reminder`} />
+						</fieldset>
+					))}
+				</div>
+				<p className={hint}>
+					Only dated reminders reach the responsible office. Selection closes
+					this project to further bids.
+				</p>
+				<button type="submit" className={primary}>
+					Confirm contract
+				</button>
+			</form>
 		</details>
 	);
 }
@@ -523,12 +510,14 @@ export function Contracts(props: Props) {
 												Selected · {signed.starts}
 												{signed.ends && ` to ${signed.ends}`}
 											</strong>
-											<p>
-												{signed.resolution
-													? `${signed.meeting} · ${signed.resolution}`
-													: "Board resolution on file"}
-											</p>
-											<p>{signed.rationale}</p>
+											{signed.linked && (
+												<p>
+													{signed.resolution
+														? `${signed.meeting} · ${signed.resolution}`
+														: "Board resolution on file"}
+												</p>
+											)}
+											{signed.rationale && <p>{signed.rationale}</p>}
 											<p>{office(b.vendorId)}</p>
 											{window(
 												"Renewal",
