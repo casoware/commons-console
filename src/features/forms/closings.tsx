@@ -68,13 +68,7 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 	const [search, setSearch] = useState("");
 	const [propertyId, setHome] = useState(home?.id ?? "");
 	const [expectedOn, setDay] = useState("");
-	const query = useQuery({
-		queryKey: ["closings", "choices", search],
-		queryFn: () => loadClosingChoices({ data: search }),
-		placeholderData: (previous) => previous,
-		retry: false,
-		gcTime: 0,
-	});
+	const query = useChoices(search);
 	const near = useQuery({
 		queryKey: ["closings", "near", propertyId, expectedOn],
 		queryFn: () => loadClosingsNear({ data: { propertyId, expectedOn } }),
@@ -86,19 +80,11 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 	const data = query.data;
 	if (!data) return <p role="status">Loading…</p>;
 	async function save(form: FormData) {
-		const v = (name: string) => String(form.get(name) ?? "");
 		const input = closingInput.safeParse({
 			propertyId,
 			expectedOn,
-			reporter: v("reporter"),
-			contact: v("contact"),
-			email: v("email").trim(),
-			phone: v("phone"),
-			buyers: v("buyers"),
-			notes: v("notes"),
-			threadId: v("thread") || null,
-			matterId: v("matter") || null,
-			units: v("units"),
+			...detailsOf(form),
+			units: String(form.get("units") ?? ""),
 			another: form.has("another"),
 		});
 		if (!input.success) {
@@ -173,41 +159,7 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 					</label>
 				</div>
 			)}
-			<label>
-				Who reported it
-				<select className={field} required name="reporter" defaultValue="">
-					<option disabled value="">
-						Choose
-					</option>
-					{Object.entries(reporters).map(([key, label]) => (
-						<option key={key} value={key}>
-							{label}
-						</option>
-					))}
-				</select>
-			</label>
-			<label>
-				Contact name
-				<input className={field} name="contact" maxLength={200} />
-			</label>
-			<label>
-				<span>
-					Contact email
-					<Hint>
-						Recording sends nothing. Later this address gets the decision, your
-						questions and a link to the closing statement once it is released.
-					</Hint>
-				</span>
-				<input type="email" className={field} name="email" maxLength={254} />
-			</label>
-			<label>
-				Contact phone
-				<input type="tel" className={field} name="phone" maxLength={60} />
-			</label>
-			<label className="col-span-full">
-				Buyers, as far as known
-				<input className={field} name="buyers" maxLength={500} />
-			</label>
+			<Details choices={data} search={search} find={setSearch} />
 			{data.units && (
 				<label>
 					{data.units}
@@ -221,16 +173,146 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 					/>
 				</label>
 			)}
+		</DialogForm>
+	);
+}
+
+type Choices = Awaited<ReturnType<typeof loadClosingChoices>>;
+const moment = (value: string | Date) =>
+	new Date(value).toLocaleString("en-US", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	});
+/** What was reported, to enter or to correct. */
+function Details({
+	choices,
+	search,
+	find,
+	now,
+}: {
+	choices: Choices;
+	search: string;
+	find: (words: string) => void;
+	now?: NonNullable<Closing["details"]>;
+}) {
+	const [email, setEmail] = useState(now?.email ?? "");
+	// A matter that is closed by now is not offered, but it can stay.
+	const matters =
+		now?.matter && !choices.matters.some((row) => row.id === now.matter?.id)
+			? [{ id: now.matter.id, label: now.matter.title }, ...choices.matters]
+			: choices.matters;
+	const threads = choices.threads.filter(
+		(row) => !now?.threads.some(({ id }) => id === row.id),
+	);
+	return (
+		<>
+			<label>
+				Who reported it
+				<select
+					className={field}
+					required
+					name="reporter"
+					defaultValue={now?.reporter ?? ""}
+				>
+					<option disabled value="">
+						Choose
+					</option>
+					{Object.entries(reporters).map(([key, label]) => (
+						<option key={key} value={key}>
+							{label}
+						</option>
+					))}
+				</select>
+			</label>
+			<label>
+				Contact name
+				<input
+					className={field}
+					name="contact"
+					defaultValue={now?.contact ?? ""}
+					maxLength={200}
+				/>
+			</label>
+			<label>
+				<span>
+					Contact email
+					<Hint>
+						Saving sends nothing. Later this address gets the decision, your
+						questions and a link to the closing statement once it is released.
+					</Hint>
+				</span>
+				<input
+					type="email"
+					className={field}
+					name="email"
+					maxLength={254}
+					value={email}
+					onChange={(event) => setEmail(event.target.value)}
+				/>
+			</label>
+			{!!now?.mailed.length && email.trim() !== (now.email ?? "") && (
+				<div
+					role="status"
+					className="col-span-full grid gap-1 border-l-4 border-warning pl-3"
+				>
+					{now.mailed.map((row) => (
+						<p key={row.address}>
+							{row.address} was sent{" "}
+							{row.count === 1 ? "1 message" : `${row.count} messages`} with the
+							status and a private link, the last on {moment(row.last)}.
+							{row.until &&
+								` That link still works until ${moment(row.until)}.`}
+						</p>
+					))}
+					<p>
+						Saving sends nothing.{" "}
+						{email.trim()
+							? "Only later messages go to the new address, and with them the link to a released statement."
+							: "Without an address nobody gets a later message."}
+					</p>
+				</div>
+			)}
+			<label>
+				Contact phone
+				<input
+					type="tel"
+					className={field}
+					name="phone"
+					defaultValue={now?.phone ?? ""}
+					maxLength={60}
+				/>
+			</label>
+			<label className="col-span-full">
+				Buyers, as far as known
+				<input
+					className={field}
+					name="buyers"
+					defaultValue={now?.buyers ?? ""}
+					maxLength={500}
+				/>
+			</label>
 			<label className="col-span-full">
 				Notes
-				<textarea className={field} name="notes" rows={3} maxLength={3000} />
+				<textarea
+					className={field}
+					name="notes"
+					defaultValue={now?.notes ?? ""}
+					rows={3}
+					maxLength={3000}
+				/>
 			</label>
-			{data.matters.length > 0 && (
+			{(matters.length > 0 || now?.otherMatter) && (
 				<label className="col-span-full">
 					Matter
-					<select className={field} name="matter" defaultValue="">
-						<option value="">None</option>
-						{data.matters.map((row) => (
+					<select
+						className={field}
+						name="matter"
+						defaultValue={now?.matter?.id ?? ""}
+					>
+						<option value="">
+							{now?.otherMatter ? "One that you cannot open" : "None"}
+						</option>
+						{matters.map((row) => (
 							<option key={row.id} value={row.id}>
 								{row.label}
 							</option>
@@ -238,8 +320,25 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 					</select>
 				</label>
 			)}
-			{data.links && (
+			{choices.links && (
 				<>
+					{!!now?.threads.length && (
+						<fieldset className="col-span-full grid gap-1">
+							<legend>Linked conversations</legend>
+							{now.threads.map((row) => (
+								<label key={row.link}>
+									<input
+										type="checkbox"
+										name="keep"
+										value={row.link}
+										defaultChecked
+										disabled={!row.editable}
+									/>{" "}
+									{row.subject || "No subject"}
+								</label>
+							))}
+						</fieldset>
+					)}
 					<label>
 						Find a mail conversation
 						<input
@@ -247,7 +346,7 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 							className={field}
 							placeholder="Subject or reference"
 							value={search}
-							onChange={(event) => setSearch(event.target.value)}
+							onChange={(event) => find(event.target.value)}
 							// It would send the form.
 							onKeyDown={(event) => {
 								if (event.key === "Enter") event.preventDefault();
@@ -258,7 +357,7 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 						Conversation to link
 						<select className={field} name="thread" defaultValue="">
 							<option value="">None</option>
-							{data.threads.map((row) => (
+							{threads.map((row) => (
 								<option key={row.id} value={row.id}>
 									{row.label || "No subject"}
 								</option>
@@ -267,6 +366,63 @@ function RecordForm({ home }: { home?: { id: string; name: string } }) {
 					</label>
 				</>
 			)}
+		</>
+	);
+}
+/** What both windows send of it. */
+const detailsOf = (form: FormData) => {
+	const v = (name: string) => String(form.get(name) ?? "");
+	return {
+		reporter: v("reporter"),
+		contact: v("contact"),
+		email: v("email").trim(),
+		phone: v("phone"),
+		buyers: v("buyers"),
+		notes: v("notes"),
+		threadId: v("thread") || null,
+		matterId: v("matter") || null,
+	};
+};
+const useChoices = (search: string) =>
+	useQuery({
+		queryKey: ["closings", "choices", search],
+		queryFn: () => loadClosingChoices({ data: search }),
+		placeholderData: (previous) => previous,
+		retry: false,
+		gcTime: 0,
+	});
+function EditForm({
+	details,
+	change,
+}: {
+	details: NonNullable<Closing["details"]>;
+	change: ReturnType<typeof useChange>["change"];
+}) {
+	const [search, setSearch] = useState("");
+	const { data, isError } = useChoices(search);
+	if (isError) return <p role="alert">Closings unavailable.</p>;
+	if (!data) return <p role="status">Loading…</p>;
+	return (
+		<DialogForm
+			label="Save the details"
+			className={grid}
+			save={(form) =>
+				change(
+					{
+						action: "details",
+						...detailsOf(form),
+						unlink: details.threads
+							.filter(
+								({ link, editable }) =>
+									data.links && editable && !form.getAll("keep").includes(link),
+							)
+							.map(({ link }) => link),
+					},
+					"Details saved. Nobody was sent anything.",
+				)
+			}
+		>
+			<Details choices={data} search={search} find={setSearch} now={details} />
 		</DialogForm>
 	);
 }
@@ -280,7 +436,7 @@ function useChange(closing: Closing) {
 	const reread = useReread();
 	const [busy, setBusy] = useState(false);
 	async function change(
-		input: { action: ClosingChange["action"] } & Record<string, string>,
+		input: { action: ClosingChange["action"] } & Record<string, unknown>,
 		said: string,
 	) {
 		const data = closingChange.safeParse({
@@ -412,6 +568,19 @@ export function ClosingFacts({
 				</RecordLink>
 			),
 		],
+		[
+			"Conversation",
+			!!d?.threads.length &&
+				d.threads.map((thread) => (
+					<RecordLink
+						key={thread.id}
+						id={thread.id}
+						className="block underline"
+					>
+						{thread.subject || "No subject"}
+					</RecordLink>
+				)),
+		],
 		["Origin", originText(row)],
 	];
 	const act =
@@ -504,6 +673,11 @@ export function ClosingFacts({
 							</DialogForm>
 						</DialogButton>
 					</>
+				)}
+				{row.handles && row.recorded && d && !row.denied && (
+					<DialogButton label="Edit the details" className={button} wide>
+						<EditForm details={d} change={change} />
+					</DialogButton>
 				)}
 				{row.handles && row.outcome && !row.denied && (
 					<DialogButton label="Reopen the closing" className={button}>

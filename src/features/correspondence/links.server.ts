@@ -1,4 +1,12 @@
-import { and, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	inArray,
+	isNull,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import {
 	documentVersions as files,
 	invoices,
@@ -186,6 +194,61 @@ export async function linkThread(
 		metadata: { officeId: a.officeId ?? null },
 	});
 }
+/** Ends such a link again. */
+export async function unlinkThread(
+	tx: Pick<Database, "insert" | "update">,
+	a: Actor,
+	id: string,
+	submission: string,
+	reason: string,
+) {
+	a = under(a, "correspondence.manage");
+	const [ended] = await tx
+		.update(c)
+		.set({ withdrawnBy: a.userId, withdrawnAt: new Date(), reason })
+		.where(
+			and(
+				manage(a),
+				editThread(a, c.thread),
+				eq(c.id, id),
+				eq(c.submission, submission),
+				isNull(c.withdrawnAt),
+			),
+		)
+		.returning({ id: c.id });
+	if (!ended) throw new PublicError("That conversation is unavailable.");
+	await appendAuditEvent(tx, {
+		actor: createAuditActor("user", a.userId),
+		subject: createAuditSubject("correspondence", id),
+		action: "correspondence.withdraw",
+		metadata: { officeId: a.officeId ?? null },
+	});
+}
+/** The conversations linked to these submissions that this person may open. */
+export const linkedThreads = (
+	db: Pick<Database, "select">,
+	a: Actor,
+	ids: string[],
+) =>
+	db
+		.select({
+			submission: c.submission,
+			link: c.id,
+			id: threads.id,
+			subject: threads.subject,
+			editable: sql<boolean>`(${manage(a)} and ${editThread(a, c.thread)})`,
+		})
+		.from(c)
+		.innerJoin(threads, eq(threads.id, c.thread))
+		.where(
+			and(
+				inArray(c.submission, ids),
+				isNull(c.withdrawnAt),
+				can(a, "correspondence.view"),
+				right(a, "view", threads.mailboxId),
+			),
+		)
+		.orderBy(c.createdAt);
 const actor = sql`coalesce(${offices.title}||' · ','')||${user.name}`;
 type Row = {
 	id: string;

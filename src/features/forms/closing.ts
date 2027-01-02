@@ -17,7 +17,15 @@ export const closingSteps = [
 	"closed",
 	"called off",
 	"reopened",
+	"details changed",
+	// Its message is the address before and after, `addressChange`.
+	"contact changed",
 ] as const;
+export const addressChange = {
+	write: (before: string | null, after: string | null) =>
+		`${before ?? "none"} → ${after ?? "none"}`,
+	before: (message: string) => message.split(" → ")[0],
+};
 // Two closings of one home within this many days may be the same one.
 export const nearDays = 42;
 
@@ -30,9 +38,8 @@ const text = (max: number) =>
 		.max(max)
 		.refine((value) => !value.includes("\0"));
 const reason = text(1000).refine(Boolean, "Say why.");
-export const closingInput = z.strictObject({
-	propertyId: id,
-	expectedOn: day,
+// What somebody told the board. It can be corrected later.
+const told = {
 	reporter: z.enum(Object.keys(reporters) as [Reporter, ...Reporter[]]),
 	contact: text(200),
 	email: z.union([z.literal(""), z.email().max(254)]),
@@ -41,6 +48,11 @@ export const closingInput = z.strictObject({
 	notes: text(3000),
 	threadId: id.nullable(),
 	matterId: id.nullable(),
+};
+export const closingInput = z.strictObject({
+	propertyId: id,
+	expectedOn: day,
+	...told,
 	// How many of what the fee of the closing request counts.
 	units: text(7),
 	// The board knows of the other one and records this one too.
@@ -61,6 +73,13 @@ export const closingChange = z.discriminatedUnion("action", [
 	z.strictObject({ ...base, action: z.literal("wait") }),
 	z.strictObject({ ...base, action: z.literal("off"), reason }),
 	z.strictObject({ ...base, action: z.literal("reopen"), reason }),
+	z.strictObject({
+		...base,
+		action: z.literal("details"),
+		...told,
+		// Links to conversations that end.
+		unlink: z.array(id).max(60),
+	}),
 ]);
 export type ClosingChange = z.infer<typeof closingChange>;
 export const nearInput = z.strictObject({ propertyId: id, expectedOn: day });

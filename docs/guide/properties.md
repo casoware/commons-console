@@ -129,9 +129,10 @@ If you do not find **Approvals** in the menu, your office lacks the right. See [
 
 When a title company, a seller or a buyer tells you about a sale, press **Record a closing** on **Properties**, on the page of the home or on the calendar. Enter the home, the expected date and who told you. Nobody gets a message.
 
-![The page of a home with an expected closing: the date, who reported it, the buyers, a note and who entered it, with buttons to open the request, change the date, record that it closed or call it off](../images/home-closing.png)
+![The page of a home with an expected closing: the date, who reported it, the buyers, a note, the linked matter and conversation and who entered it, with buttons to open the request, change the date, record that it closed, call it off or edit the details](../images/home-closing.png)
 
 - The closing shows on the page of the home, on the calendar and among the submissions under **Forms**, where you [verify it, bill the fee and release the statement](../CLOSINGS.md).
+- When the buyers are known or the contact changes, press **Edit the details**. Nobody gets a message.
 - If the date moves or the sale falls through, use **Change the date** or **Call it off** and give the reason.
 - After the date, your overview asks **Did it close?** Answer **Closed on**, **Not yet** or **Fell through**.
 - A recorded closing leaves the owners as they are. When the deed is in, record the sale.

@@ -15,6 +15,7 @@ import {
 	closingsOfHome,
 	recordClosing,
 } from "./closings.server";
+import { digest } from "./notice.server";
 import { desk, downloadStatement, processRequest } from "./processing.server";
 import { createReview } from "./review.server";
 
@@ -227,6 +228,74 @@ it("lets only those who handle closings record one, and shows it to those who ma
 		await change({ action: "off", revision: 3, reason: "It fell through" });
 		expect((await waiting(db, board)).forms).toBe(2);
 		expect(await closingsOfHome(db, board, home.id)).toHaveLength(1);
+	}));
+
+it("corrects what was reported without ending the private link or sending anything", () =>
+	association(async (kit) => {
+		const { db, operator } = kit;
+		const { home, other, send } = await neighborhood(kit);
+		const board = await operator(handler);
+		const closing = {
+			...told(home.id, inDays(5)),
+			email: "closer@example.test",
+		};
+		const id = await recordClosing(db, board, closing);
+		const token = uid().replaceAll("-", "").repeat(2);
+		await db.insert(s.formNotices).values({
+			submissionId: id,
+			version: 1,
+			state: "accepted",
+			attemptedAt: new Date(),
+			followupDigest: digest(token),
+			expiresAt: new Date(Date.now() + 60000),
+		});
+		const {
+			propertyId: _home,
+			expectedOn: _day,
+			units: _units,
+			another: _another,
+			...reported
+		} = closing;
+		const edit = (input: object, as = board) =>
+			changeClosing(db, as, {
+				...reported,
+				action: "details",
+				id,
+				revision: 1,
+				unlink: [],
+				...input,
+			});
+		const now = { email: "new@example.test", buyers: "Omar and Ines Sample" };
+		for (const right of ["forms.assign", "closings.verify", "properties.view"])
+			await expect(
+				edit(now, await operator(handler.filter((one) => one !== right))),
+			).rejects.toThrow("unavailable");
+		await expect(
+			edit({ id: (await send("20 Oak Drive", inDays(9))).id, revision: 0 }),
+		).rejects.toThrow("came with the form");
+		await edit(now);
+		await expect(edit(now)).rejects.toThrow("Somebody else");
+
+		expect(await closingsFor(db, board, id)).toMatchObject([
+			{
+				day: closing.expectedOn,
+				details: {
+					...now,
+					contact: closing.contact,
+					mailed: [{ address: closing.email, count: 1 }],
+				},
+			},
+		]);
+		expect(await closingsOfHome(db, board, other.id)).toHaveLength(1);
+		// The contact still gets in, and sees nothing of the correction.
+		const seen = await createReview(db).external({ token });
+		expect(JSON.stringify(seen)).not.toContain("Omar");
+		expect(await db.select().from(s.formNotices)).toHaveLength(1);
+		expect(
+			(await db.select().from(s.auditEvents)).filter(
+				(row) => row.action === "closing.details",
+			),
+		).toHaveLength(1);
 	}));
 
 it.each(["recorded", "sent"] as const)(

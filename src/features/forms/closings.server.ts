@@ -2,7 +2,16 @@
 // closing request, and what the board recorded itself. Both are submissions, so
 // verifying, the fee, the statement and its release are the same for both.
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	inArray,
+	isNotNull,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import {
 	matters,
 	offices,
@@ -18,7 +27,13 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
 import { type Actor, can, under } from "../access/access-sql.server";
-import { choices, linkThread, mayLink } from "../correspondence/links.server";
+import {
+	choices,
+	linkedThreads,
+	linkThread,
+	mayLink,
+	unlinkThread,
+} from "../correspondence/links.server";
 import { readable as matterReadable } from "../matters/access.server";
 import { type Database, today } from "../properties/access.server";
 import {
@@ -30,11 +45,13 @@ import {
 import type { Field } from "../site/input";
 import { live } from "../site/site.server";
 import {
+	addressChange,
 	type ClosingChange,
 	type ClosingInput,
 	closingChange,
 	closingInput,
 	nearDays,
+	reporters,
 } from "./closing";
 import { type Fee, quote } from "./fee";
 import {
@@ -42,6 +59,7 @@ import {
 	homeClosings as c,
 	closingChecks as checks,
 	formEvents,
+	formNotices as notices,
 	submissions as s,
 } from "./schema";
 import { visible } from "./visibility.server";
@@ -83,11 +101,91 @@ function answered(fields: Field[], answers: Answer[]) {
 	};
 }
 
+/**
+ * What belongs to the closings that the board recorded: the conversations linked
+ * to them, and which address got how many messages and until when a link works.
+ */
+async function around(
+	db: Reader,
+	a: Actor,
+	rows: { id: string; email: string | null; version: number }[],
+) {
+	const ids = rows.map((row) => row.id);
+	if (!ids.length) return () => ({ threads: [], mailed: [] });
+	const threads = await linkedThreads(db, a, ids);
+	const sent = await db
+		.select({
+			submission: notices.submissionId,
+			version: notices.version,
+			at: notices.attemptedAt,
+			until: sql<
+				string | null
+			>`case when ${notices.followupDigest} is not null and ${notices.expiresAt}>statement_timestamp() then ${notices.expiresAt} end`,
+		})
+		.from(notices)
+		.where(
+			and(
+				inArray(notices.submissionId, ids),
+				inArray(notices.state, ["accepted", "uncertain"]),
+				isNotNull(notices.attemptedAt),
+			),
+		)
+		.orderBy(notices.attemptedAt);
+	const moves = await db
+		.select({
+			submission: formEvents.submissionId,
+			at: formEvents.createdAt,
+			message: formEvents.message,
+		})
+		.from(formEvents)
+		.where(
+			and(
+				inArray(formEvents.submissionId, ids),
+				eq(formEvents.kind, "contact changed"),
+			),
+		)
+		.orderBy(formEvents.createdAt);
+	return (id: string) => {
+		const row = rows.find((one) => one.id === id);
+		const mailed = new Map<
+			string,
+			{ address: string; count: number; last: Date; until: string | null }
+		>();
+		for (const { submission, version, at, until } of sent) {
+			if (!row || submission !== id || !at) continue;
+			const next = moves.find((one) => one.submission === id && one.at > at);
+			const address = next
+				? addressChange.before(next.message ?? "")
+				: row.email;
+			if (!address) continue;
+			mailed.set(address, {
+				address,
+				count: (mailed.get(address)?.count ?? 0) + 1,
+				last: at,
+				// Only the link of the present version opens the submission.
+				until: version === row.version ? until : null,
+			});
+		}
+		return {
+			threads: threads
+				.filter((one) => one.submission === id)
+				.map(({ link, id, subject, editable }) => ({
+					link,
+					id,
+					subject,
+					editable,
+				})),
+			mailed: [...mailed.values()],
+		};
+	};
+}
+
 async function read(db: Reader, a: Actor, rule: SQL, id?: string) {
 	const rows = await db
 		.select({
 			id: s.id,
 			status: s.status,
+			version: s.version,
 			createdAt: s.createdAt,
 			answers: s.answers,
 			fields: p.fields,
@@ -137,6 +235,11 @@ async function read(db: Reader, a: Actor, rule: SQL, id?: string) {
 				.from(owners)
 				.where(and(can(a, "properties.view"), eq(owners.role, "owner")))
 		: [];
+	const more = await around(
+		db,
+		a,
+		rows.filter((row) => row.closing?.recordedBy && (row.reads || row.handles)),
+	);
 	return rows.map((row) => {
 		const { closing } = row;
 		const form = answered(row.fields ?? [], row.answers);
@@ -193,6 +296,9 @@ async function read(db: Reader, a: Actor, rule: SQL, id?: string) {
 						buyers: closing?.buyers ?? null,
 						notes: closing?.notes ?? null,
 						matter: row.matter,
+						// There is one, and this person may not open it.
+						otherMatter: !!closing?.matterId && !row.matter,
+						...more(row.id),
 					}
 				: null,
 		};
@@ -310,16 +416,20 @@ const write = async (
 	a: Actor,
 	id: string,
 	action: "record" | ClosingChange["action"],
-	kind: NonNullable<(typeof formEvents.$inferInsert)["kind"]>,
-	message: string,
+	...events: [
+		kind: NonNullable<(typeof formEvents.$inferInsert)["kind"]>,
+		message: string,
+	][]
 ) => {
-	await tx.insert(formEvents).values({
-		submissionId: id,
-		userId: a.userId,
-		officeId: a.officeId,
-		kind,
-		message,
-	});
+	await tx.insert(formEvents).values(
+		events.map(([kind, message]) => ({
+			submissionId: id,
+			userId: a.userId,
+			officeId: a.officeId,
+			kind,
+			message,
+		})),
+	);
 	await appendAuditEvent(tx, {
 		actor: createAuditActor("user", a.userId),
 		subject: createAuditSubject("submission", id),
@@ -327,6 +437,14 @@ const write = async (
 		metadata: { officeId: a.officeId ?? null },
 	});
 };
+
+async function openMatter(tx: Tx, a: Actor, id: string) {
+	const [matter] = await tx
+		.select({ id: matters.id })
+		.from(matters)
+		.where(and(eq(matters.id, id), matterReadable(a, id)));
+	refuseUnless(matter, "That matter is unavailable.");
+}
 
 /**
  * Records a closing that somebody told the board about. It is a submission like
@@ -354,18 +472,7 @@ export async function recordClosing(db: Database, actor: Actor, raw: unknown) {
 			input.another || !(await closingsNear(tx, a, input)).length,
 			"This home has a closing around that day already. Open it, or say that this is another one.",
 		);
-		if (input.matterId) {
-			const [matter] = await tx
-				.select({ id: matters.id })
-				.from(matters)
-				.where(
-					and(
-						eq(matters.id, input.matterId),
-						matterReadable(a, input.matterId),
-					),
-				);
-			refuseUnless(matter, "That matter is unavailable.");
-		}
+		if (input.matterId) await openMatter(tx, a, input.matterId);
 		const form = await currentRequest(tx, a);
 		const unit = unitOf(form);
 		const answers = unit ? [{ field: unit.id, value: input.units }] : [];
@@ -404,7 +511,7 @@ export async function recordClosing(db: Database, actor: Actor, raw: unknown) {
 			officeId: a.officeId,
 		});
 		if (input.threadId) await linkThread(tx, actor, input.threadId, id);
-		await write(tx, a, id, "record", "recorded", "");
+		await write(tx, a, id, "record", ["recorded", ""]);
 		return id;
 	});
 }
@@ -420,7 +527,7 @@ async function save(
 	tx: Tx,
 	a: Actor,
 	row: Closing,
-	action: ClosingChange["action"],
+	action: keyof typeof steps,
 	set: Partial<typeof c.$inferInsert>,
 	message: string,
 ) {
@@ -431,7 +538,92 @@ async function save(
 			target: c.submissionId,
 			set: { ...set, revision: sql`${c.revision}+1` },
 		});
-	await write(tx, a, row.id, action, steps[action], message);
+	await write(tx, a, row.id, action, [steps[action], message]);
+}
+/**
+ * Corrects what was reported. The version of the submission stays, so a private
+ * link that the contact has still works, and nobody is sent anything.
+ */
+async function correct(
+	tx: Tx,
+	a: Actor,
+	row: Closing,
+	input: Extract<ClosingChange, { action: "details" }>,
+) {
+	const { details: old } = row;
+	refuseUnless(
+		row.recorded && old,
+		"These details came with the form that somebody sent.",
+	);
+	for (const link of input.unlink)
+		await unlinkThread(tx, a, link, row.id, "Closing corrected");
+	if (
+		input.threadId &&
+		!old.threads.some(
+			({ id, link }) => id === input.threadId && !input.unlink.includes(link),
+		)
+	)
+		await linkThread(tx, a, input.threadId, row.id);
+	// A matter that this person may not open stays, unless another takes its place.
+	const matterMoved = input.matterId !== (old.matter?.id ?? null);
+	if (matterMoved && input.matterId) await openMatter(tx, a, input.matterId);
+	const now = {
+		contact: input.contact || null,
+		phone: input.phone || null,
+		buyers: input.buyers || null,
+		notes: input.notes || null,
+	};
+	const changed = (
+		[
+			[
+				"Reported by",
+				old.reporter && reporters[old.reporter],
+				reporters[input.reporter],
+			],
+			["Contact", old.contact, now.contact],
+			["Phone", old.phone, now.phone],
+			["Buyers", old.buyers, now.buyers],
+			["Notes", old.notes, now.notes],
+		] as const
+	)
+		.filter(([, before, after]) => (before || null) !== (after || null))
+		.map(
+			([label, before, after]) =>
+				`${label}: ${before || "none"} → ${after || "none"}`,
+		);
+	// Without its title: not everybody who reads this may open it.
+	if (matterMoved) changed.push("Matter changed");
+	const email = input.email || null;
+	const moved = email !== old.email;
+	if (!changed.length && !moved) return;
+	if (moved)
+		await tx.update(s).set({ receiptEmail: email }).where(eq(s.id, row.id));
+	await tx
+		.update(c)
+		.set({
+			...now,
+			reporter: input.reporter,
+			...(matterMoved ? { matterId: input.matterId } : {}),
+			revision: sql`${c.revision}+1`,
+		})
+		.where(eq(c.submissionId, row.id));
+	await write(
+		tx,
+		a,
+		row.id,
+		"details",
+		...(changed.length
+			? [["details changed", changed.join("\n")] as ["details changed", string]]
+			: []),
+		...(moved
+			? [
+					["contact changed", addressChange.write(old.email, email)] as [
+						"contact changed",
+						string,
+					],
+				]
+			: []),
+	);
 }
 /** Another day, or how it ended. A form that somebody sent changes the same way. */
 export async function changeClosing(db: Database, a: Actor, raw: unknown) {
@@ -448,10 +640,13 @@ export async function changeClosing(db: Database, a: Actor, raw: unknown) {
 		refuseUnless(row && !row.denied);
 		refuseUnless(
 			row.revision === change.revision &&
-				row.open === (change.action !== "reopen"),
+				(change.action === "details" ||
+					row.open === (change.action !== "reopen")),
 			"Somebody else changed this closing first. Look at it again.",
 		);
 		switch (change.action) {
+			case "details":
+				return correct(tx, a, row, change);
 			case "reschedule":
 				return save(
 					tx,
