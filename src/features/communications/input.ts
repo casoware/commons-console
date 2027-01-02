@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { channels } from "./channels";
 
 const kind = z.enum(["official", "news"]),
 	id = z.uuid(),
@@ -6,15 +7,19 @@ const kind = z.enum(["official", "news"]),
 const at = z.iso.datetime().transform((s) => new Date(s));
 export const edit = z.discriminatedUnion("action", [
 	z.strictObject({
-		action: z.literal("rule"),
-		kind,
-		description: z.string().trim().min(1).max(2000),
-		email: z.boolean(),
-		postal: z.boolean(),
-	}),
-	z.strictObject({
-		action: z.enum(["approve", "withdraw", "mailed", "retry", "retire"]),
+		action: z.literal("approve"),
 		id,
+		channels: z
+			.array(z.enum(channels))
+			.min(1)
+			.transform((picked) => channels.filter((one) => picked.includes(one))),
+		// Empty sends from the address of the association.
+		mailboxId: ref,
+	}),
+	z.strictObject({ action: z.enum(["withdraw", "retry"]), id }),
+	z.strictObject({
+		action: z.literal("mailed"),
+		ids: z.array(id).min(1).max(2000),
 	}),
 	z.strictObject({
 		action: z.literal("draft"),
@@ -32,7 +37,6 @@ export const edit = z.discriminatedUnion("action", [
 		urgent: z.boolean(),
 		startsAt: at,
 		expiresAt: at,
-		mailboxId: ref,
 		meetingId: ref,
 	}),
 ]);

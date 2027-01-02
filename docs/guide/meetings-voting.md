@@ -9,7 +9,7 @@ The calendar, agendas, minutes, annual tasks, notices and votes.
 | Schedule and record meetings | `meetings · manage` |
 | Approve the calendar entry and minutes | `meetings · approve` |
 | Annual checklist | `checklists · manage`, `checklists · work` |
-| Write and release notices | `announcements · manage`, `publish`, `send`, `policy` |
+| Write and release notices | `announcements · manage`, `publish`, `send` |
 | Run a vote | `voting · manage`, `register`, `approve`, `count`, `certify` |
 | Vote online | `voting · cast` for a specific home |
 
@@ -24,14 +24,15 @@ The calendar lists the next meeting first. Past ones are under **Earlier**. Read
 
 ## Send a notice
 
-1. For official notices and for anything sent directly, an authorized person first records the adopted rule under **Announcements → Delivery rules**. Allow post there if official notices should reach people who chose no email.
-2. Under **Drafts**, draft the announcement with its audience and time window.
-3. Somebody with `announcements · publish` approves the release. It appears on the site or in the portal. Email from a [shared mailbox](mail.md) also needs `announcements · send`. Before the release, the draft says how many people get it by email and how many by post.
-4. Under **Sent**, open the announcement and its **Delivery log**. Everybody who gets it by post is listed with the address. Press **Record mailed** after you posted the letter.
+1. Under **Drafts**, draft the announcement with its audience and time window.
+2. Open the draft and pick how it goes out: **Portal**, or **Public site** for a public one, **Email** and **Post**. An official notice starts with all three, news without **Post**. The line below says how many people get it by email and how many by post.
+3. For email, choose under **From** the [shared mailbox](mail.md) that gets the answers, or the association address.
+4. Press **Approve release**. This needs `announcements · publish`, and email and post also need `announcements · send`.
+5. Under **Sent**, open the announcement. **Print letters** opens one PDF with a letter for everybody who gets it by post. After you posted them, press **Record as mailed**. The **Delivery log** lists each person with the result.
 
 **Sent** holds everything that was released. Its **Status** column says whether an announcement expired or was withdrawn, and the filter above lists only those.
 
-Who gets email is [one choice of each person](properties.md#email-or-post). News goes only to people who chose email. Former owners and occupants get neither.
+Who gets email is [one choice of each person](properties.md#email-or-post). Former owners and occupants get nothing.
 
 ## Run a vote
 

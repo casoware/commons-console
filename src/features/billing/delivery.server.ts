@@ -8,8 +8,7 @@ import { formatAmount } from "#/features/accounting/journal";
 import { today } from "#/features/properties/access.server";
 import { referenceFor } from "#/features/references/references.server";
 import type { EmailMessage } from "#/integrations/email/email.server";
-import { EmailError } from "#/integrations/email/errors.server";
-import { getApplicationEmail } from "#/lib/email.server";
+import { getApplicationEmail, neverTaken } from "#/lib/email.server";
 import type { Poster as Actor } from "../accounting/poster.server";
 import { type Item, withheld } from "../outbound/gate.server";
 import { willHold } from "../outbound/model";
@@ -266,22 +265,6 @@ type Send = (message: EmailMessage, item: Item) => Promise<{ outcome: string }>;
 const smtp: Send = (message, item) =>
 	getApplicationEmail().sendEmail(message, item);
 
-// The mail server never took the message. Anything less clear stays uncertain.
-function refused(error: unknown) {
-	return (
-		error instanceof EmailError &&
-		([
-			"configuration",
-			"tls",
-			"authentication",
-			"message",
-			"temporary-rejection",
-			"permanent-rejection",
-		].includes(error.code) ||
-			(error.code === "connection" && error.retryable))
-	);
-}
-
 // The attempt is durable before SMTP. No network retry follows a timeout or a
 // process exit after acceptance. A human must review an uncertain attempt.
 export async function deliver(
@@ -318,7 +301,7 @@ export async function deliver(
 		if (result.outcome === "accepted" || result.outcome === "rejected")
 			status = result.outcome;
 	} catch (error) {
-		if (!refused(error)) return status;
+		if (!neverTaken(error)) return status;
 		status = "rejected";
 	}
 	const [completed] = await database

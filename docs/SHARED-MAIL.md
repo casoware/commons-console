@@ -43,7 +43,7 @@ For a source checkout, use `bun scripts/configure-mailbox.ts` with the same inpu
 
 The app reads Inbox and Sent every five minutes, oldest messages first. A pass alternates between the folders and continues until it has caught up or has used two and a half minutes. Turn the schedule off and on in the mailbox settings. Sync belongs to the association. It continues when the person who set it up leaves office. Reading, assigning, replying and sending still depend on each person's current access.
 
-Inbox shows the last successful sync of each mailbox. It warns, with the cause, when sync is failing, when no pass has succeeded for 15 minutes and when automatic sync is off. **Operations** shows the same state. Announcements wait in the queue while their mailbox is not syncing and continue by themselves afterwards.
+Inbox shows the last successful sync of each mailbox. It warns, with the cause, when sync is failing, when no pass has succeeded for 15 minutes and when automatic sync is off. **Operations** shows the same state.
 
 A connection, sign-in or provider failure stops the pass at the current message. The next pass starts there again. A fault of one message does not stop the mailbox.
 

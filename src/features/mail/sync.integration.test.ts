@@ -847,7 +847,7 @@ describe("bounces", () => {
 		expect(await problems(resident.id)).toEqual([]);
 	});
 
-	it("holds announcements while the mailbox is stopped and records their bounces", async () => {
+	it("records the bounces of an announcement", async () => {
 		const resident = await contact(`${randomUUID()}@example.test`);
 		if (!resident.email) throw new Error();
 		for (const action of ["announcements.publish", "announcements.send"])
@@ -884,24 +884,6 @@ describe("bounces", () => {
 			shareAddress: false,
 			createdBy,
 		});
-		const channels = ["Email"];
-		await db
-			.insert(schema.association)
-			.values({ administratorId: createdBy, noticeChannels: channels })
-			.onConflictDoUpdate({
-				target: schema.association.singleton,
-				set: { noticeChannels: channels },
-			});
-		const [rule] = await db
-			.insert(schema.noticeRules)
-			.values({
-				kind: "official",
-				description: "Notices",
-				email: true,
-				postal: false,
-				createdBy,
-			})
-			.returning();
 		await db.insert(schema.notices).values({
 			kind: "official",
 			title: "Water shutoff",
@@ -912,7 +894,7 @@ describe("bounces", () => {
 			startsAt: new Date(Date.now() - 60000),
 			expiresAt: new Date(Date.now() + 3600000),
 			mailboxId: box,
-			ruleId: rule.id,
+			channels: ["email"],
 			createdBy,
 			approvedBy: createdBy,
 			approvedAt: new Date(),
@@ -930,15 +912,8 @@ describe("bounces", () => {
 				sent.push(message.headerId);
 				return { outcome: "sent", accepted: 1 };
 			});
-		// The mailbox has not synced. Nobody would see the answers.
+		// A mailbox that has not synced sends all the same.
 		await plan(db);
-		expect(await run()).toBeUndefined();
-		await plan(db);
-		expect(await delivery()).toMatchObject({
-			status: "queued",
-			reason: "Waiting for the mailbox to sync",
-		});
-		await pass();
 		expect(await run()).toBe("sent");
 		const row = await delivery();
 		expect(sent).toEqual([noticeMessageId(row.id, 1, address)]);

@@ -46,7 +46,6 @@ describe("single exercise across recorded channels", () => {
 		}
 		await db.insert(s.association).values({
 			administratorId: createdBy,
-			noticeChannels: ["Portal", "Email", "Postal mail"],
 		});
 		await db
 			.insert(s.accessGrants)
@@ -65,7 +64,6 @@ describe("single exercise across recorded channels", () => {
 					"checklists.manage",
 					"properties.view",
 					"announcements.manage",
-					"announcements.policy",
 					"announcements.publish",
 					"announcements.send",
 				].map((action) => ({ userId: createdBy, role: "board", action })),
@@ -192,7 +190,6 @@ describe("single exercise across recorded channels", () => {
 			kind: "news",
 			startsAt: future(-5),
 			expiresAt: future(55),
-			mailboxId: "",
 			section: "",
 			urgent: false,
 			pinned: false,
@@ -203,7 +200,12 @@ describe("single exercise across recorded channels", () => {
 		).rejects.toThrow();
 		await send(db, board, notice);
 		const [row] = await db.select().from(s.notices);
-		await send(db, board, { action: "approve", id: row.id });
+		await send(db, board, {
+			action: "approve",
+			id: row.id,
+			channels: ["portal"],
+			mailboxId: "",
+		});
 		expect(await feed(db, board)).toHaveLength(1);
 		expect(await feed(db, first)).toEqual([]);
 		expect(await feed(db, null)).toEqual([]);

@@ -13,30 +13,12 @@ import {
 import { mailboxes, offices, user } from "#/db/schema";
 import { meetings } from "../meetings/schema";
 import { people } from "../properties/schema";
+import { channels } from "./channels";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const instant = (key: string) => timestamp(key, { withTimezone: true });
 const who = (key: string) => text(key).references(() => user.id);
 const kind = () => text("kind", { enum: ["official", "news"] }).notNull();
-export const noticeRules = pgTable(
-	"notice_rule",
-	{
-		id: id(),
-		kind: kind(),
-		description: text("description").notNull(),
-		email: boolean("email").notNull(),
-		postal: boolean("postal").notNull(),
-		createdAt: instant("created_at").notNull().defaultNow(),
-		createdBy: who("created_by").notNull(),
-		retiredAt: instant("retired_at"),
-		retiredBy: who("retired_by"),
-	},
-	(t) => [
-		uniqueIndex("current_notice_rule")
-			.on(t.kind)
-			.where(sql`${t.retiredAt} is null`),
-	],
-);
 export const notices = pgTable(
 	"announcement",
 	{
@@ -53,7 +35,11 @@ export const notices = pgTable(
 		startsAt: instant("starts_at").notNull(),
 		expiresAt: instant("expires_at").notNull(),
 		mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
-		ruleId: uuid("rule_id").references(() => noticeRules.id),
+		// The ways the sender picked at the release. A draft has none yet.
+		channels: text("channels", { enum: channels })
+			.array()
+			.notNull()
+			.default([]),
 		meetingId: uuid("meeting_id").references(() => meetings.id),
 		meetingRevision: integer("meeting_revision"),
 		createdAt: instant("created_at").notNull().defaultNow(),

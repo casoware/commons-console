@@ -68,9 +68,9 @@ it("gives each record one reference, and the same one in every upgrade", async (
 	for (let i = 0; i < 2; i++)
 		await earlier(async (kit) => {
 			await records(kit);
-			const before = await kit.census();
+			// Delivery rules were removed. A later migration may add tables.
+			const { notice_rule: _, ...before } = await kit.census();
 			await kit.upgrade();
-			// A later migration may add tables.
 			expect(await kit.census()).toMatchObject(before);
 			const all = await given(kit);
 			// Accounts and mailboxes differ from copy to copy, or have none.

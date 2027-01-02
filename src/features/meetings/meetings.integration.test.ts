@@ -48,10 +48,7 @@ describe("private audiences and delivery authority", () => {
 				factorVerified: true,
 			});
 		}
-		await db.insert(s.association).values({
-			administratorId: createdBy,
-			noticeChannels: ["Portal", "Email", "Postal mail"],
-		});
+		await db.insert(s.association).values({ administratorId: createdBy });
 		await db
 			.insert(s.accessGrants)
 			.values(
@@ -62,7 +59,6 @@ describe("private audiences and delivery authority", () => {
 					"checklists.manage",
 					"properties.view",
 					"announcements.manage",
-					"announcements.policy",
 					"announcements.publish",
 					"announcements.send",
 				].map((action) => ({ userId: createdBy, role: "board", action })),
@@ -260,7 +256,7 @@ describe("private audiences and delivery authority", () => {
 			update(db, former, { ...progress, revision: 3 }),
 		).rejects.toThrow();
 	});
-	it("holds missing policy, handles bounce and opt-out, and never repeats a claimed handoff", async () => {
+	it("handles bounce and opt-out, and never repeats a claimed handoff", async () => {
 		const mailboxId = randomUUID();
 		await db.insert(s.mailboxes).values({
 			id: mailboxId,
@@ -290,7 +286,6 @@ describe("private audiences and delivery authority", () => {
 			smtp: login,
 			sentFolder: "Sent",
 		});
-		await db.update(s.mailboxes).set({ autoSync: true, lastSync: new Date() });
 		const propertyId = randomUUID();
 		await db.insert(s.properties).values({
 			id: propertyId,
@@ -349,7 +344,6 @@ describe("private audiences and delivery authority", () => {
 				kind,
 				startsAt: future(-5),
 				expiresAt: future(60),
-				mailboxId,
 				section: "",
 				urgent: true,
 				pinned: true,
@@ -357,19 +351,13 @@ describe("private audiences and delivery authority", () => {
 			});
 			return (await desk(db, board)).drafts.find((d) => d.title === title)?.id;
 		}
+		const release = (id: string | undefined, channels: string[]) =>
+			publish(db, board, { action: "approve", id, channels, mailboxId });
+		const everyWay = ["portal", "email", "post"],
+			online = ["portal", "email"];
 		const id = await draft("official", "First");
-		await expect(
-			publish(db, board, { action: "approve", id }),
-		).rejects.toThrow();
-		for (const kind of ["official", "news"])
-			await publish(db, board, {
-				action: "rule",
-				kind,
-				description: "Confirmed",
-				email: true,
-				postal: kind === "official",
-			});
-		await publish(db, board, { action: "approve", id });
+		await expect(release(id, [])).rejects.toThrow();
+		await release(id, everyWay);
 		expect(await feed(db, null)).toEqual([]);
 		await Promise.all([plan(db), plan(db)]);
 		for (let i = 0; i < 3; i++)
@@ -406,7 +394,6 @@ describe("private audiences and delivery authority", () => {
 			kind: "news",
 			startsAt: future(-5),
 			expiresAt: future(5),
-			mailboxId: "",
 			section: "",
 			urgent: true,
 			pinned: true,
@@ -415,7 +402,7 @@ describe("private audiences and delivery authority", () => {
 		const bulletin = (await desk(db, board)).drafts.find(
 			(d) => d.title === "Bulletin",
 		);
-		await publish(db, board, { action: "approve", id: bulletin?.id });
+		await release(bulletin?.id, ["portal"]);
 		expect((await feed(db, null)).map((n) => n.title)).toEqual(["Bulletin"]);
 		await db
 			.update(s.notices)
@@ -423,25 +410,16 @@ describe("private audiences and delivery authority", () => {
 			.where(eq(s.notices.title, "Bulletin"));
 		expect(await feed(db, null)).toEqual([]);
 
-		await publish(db, board, {
-			action: "approve",
-			id: await draft("news", "Second"),
-		});
+		await release(await draft("news", "Second"), online);
 		await plan(db);
 		await Promise.all([drain(), drain()]);
 		expect(sent).toBe(2);
 		expect(await unsubscribe(db, token)).toBe(true);
-		await publish(db, board, {
-			action: "approve",
-			id: await draft("news", "Third"),
-		});
+		await release(await draft("news", "Third"), online);
 		await plan(db);
 		await drain();
 		expect(sent).toBe(2);
-		await publish(db, board, {
-			action: "approve",
-			id: await draft("official", "Fourth"),
-		});
+		await release(await draft("official", "Fourth"), everyWay);
 		await plan(db);
 		await db
 			.update(s.accessGrants)
@@ -449,8 +427,8 @@ describe("private audiences and delivery authority", () => {
 			.where(eq(s.accessGrants.action, "mailbox.send"));
 		await drain();
 		expect(sent).toBe(2);
-		expect(
-			(await desk(db, board)).deliveries.filter((d) => d.status === "held"),
-		).toHaveLength(3);
+		// Everybody gets a letter now, which needs no mailbox.
+		const { deliveries: last } = await desk(db, board);
+		expect(last.filter((d) => d.status === "postal")).toHaveLength(5);
 	});
 });

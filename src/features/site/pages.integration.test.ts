@@ -130,7 +130,6 @@ describe("public pages", () => {
 				"meetings.approve",
 				"announcements.manage",
 				"announcements.publish",
-				"announcements.policy",
 			].map((action) => ({
 				userId: editor.userId,
 				role: "board",
@@ -145,7 +144,6 @@ describe("public pages", () => {
 			contactAddress: "PO Box 214",
 			contactEmail: "private-until-chosen@example.test",
 			timezone: "America/Los_Angeles",
-			noticeChannels: ["Portal"],
 		});
 	});
 	afterAll(async () => {
@@ -251,14 +249,18 @@ describe("public pages", () => {
 				urgent: false,
 				startsAt: hour(-1).toISOString(),
 				expiresAt: hour(100).toISOString(),
-				mailboxId: "",
 				meetingId: "",
 			});
 			const [row] = await db
 				.select()
 				.from(s.notices)
 				.where(eq(s.notices.title, title));
-			await notices.update(db, editor, { action: "approve", id: row.id });
+			await notices.update(db, editor, {
+				action: "approve",
+				id: row.id,
+				channels: ["portal"],
+				mailboxId: "",
+			});
 		}
 		for (const [title, audience, released] of [
 			["Public budget.pdf", "public", true],

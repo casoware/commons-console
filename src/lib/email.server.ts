@@ -86,6 +86,18 @@ async function sendEmail(message: EmailMessage, item: Item): Promise<Sent> {
 	email ??= createEmail(undefined, observeEmail);
 	return email.sendEmail(message);
 }
+/** The mail server never took the message. Anything less clear stays open. */
+export const neverTaken = (error: unknown) =>
+	error instanceof EmailError &&
+	([
+		"configuration",
+		"tls",
+		"authentication",
+		"message",
+		"temporary-rejection",
+		"permanent-rejection",
+	].includes(error.code) ||
+		(error.code === "connection" && error.retryable));
 const application = { sendEmail };
 export type ApplicationEmail = typeof application;
 export const getApplicationEmail = () => application;

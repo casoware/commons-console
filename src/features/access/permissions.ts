@@ -62,7 +62,6 @@ export const actions = [
 	"announcements.manage",
 	"announcements.publish",
 	"announcements.send",
-	"announcements.policy",
 	"voting.manage",
 	"voting.approve",
 	"voting.register",

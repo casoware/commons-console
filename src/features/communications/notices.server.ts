@@ -3,13 +3,13 @@ import {
 	and,
 	desc,
 	eq,
-	isNotNull,
+	inArray,
 	isNull,
 	or,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
-import { association, mailboxes as boxes, mailTransports } from "#/db/schema";
+import { mailboxes as boxes, mailTransports } from "#/db/schema";
 import {
 	type Actor,
 	can,
@@ -42,20 +42,16 @@ import {
 } from "#/features/properties/schema";
 import { withheld } from "../outbound/gate.server";
 import { referenceOf } from "../references/references.server";
+import type { Channel } from "./channels";
 import { edit } from "./input";
-import {
-	noticeDeliveries as d,
-	notices as n,
-	newsOptOuts,
-	noticeRules as rules,
-} from "./schema";
+import { noticeDeliveries as d, notices as n, newsOptOuts } from "./schema";
 export const currentMeeting = sql<boolean>`(${n.meetingId} is null or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null and (${meetings.audience}='public' or ${n.audience}='meeting')))`;
-export const live = sql<boolean>`(${n.approvedAt} is not null and ${n.withdrawnAt} is null and ${n.startsAt}<=now() and ${n.expiresAt}>now() and ${currentMeeting} and
- (${n.ruleId} is null or exists(select 1 from ${rules} where ${rules.id}=${n.ruleId} and ${rules.retiredAt} is null)))`;
+export const live = sql<boolean>`(${n.approvedAt} is not null and ${n.withdrawnAt} is null and ${n.startsAt}<=now() and ${n.expiresAt}>now() and ${currentMeeting})`;
 export const matches = sql<boolean>`(${currentLink} and ${lots.status}='active' and (${n.section} is null or ${lots.section}=${n.section}) and
  (${n.audience} in ('homes','public') or (${n.audience}='owners' and ${links.role}='owner') or (${n.audience}='residents' and (${links.residence}='resident' or ${links.role} in ('tenant','occupant')))))`;
-export const channel = (label: string) =>
-	sql<boolean>`exists(select 1 from ${association} where ${association.singleton} and ${label}=any(${association.noticeChannels}))`;
+/** Whether whoever released the notice picked this way. */
+export const goesBy = (channel: Channel) =>
+	sql<boolean>`${channel}=any(${n.channels})`;
 const meetingReader = (a: Actor) =>
 	sql<boolean>`exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${readable(a)})`;
 const authorized = (a: Actor) =>
@@ -81,16 +77,11 @@ export async function feed(db: Database, a: Actor | null) {
 		.where(
 			and(
 				live,
+				goesBy("portal"),
 				or(
 					and(eq(n.audience, "public"), publicSiteEnabled()),
-					a
-						? and(
-								eq(n.audience, "meeting"),
-								channel("Portal"),
-								meetingReader(a),
-							)
-						: undefined,
-					scope ? and(scope, channel("Portal")) : undefined,
+					a ? and(eq(n.audience, "meeting"), meetingReader(a)) : undefined,
+					scope,
 				),
 			),
 		)
@@ -102,33 +93,32 @@ const staff = (a: Actor) =>
 	or(can(a, "announcements.manage"), publish(a), send(a));
 /** Announcements that somebody who prepares or sends them has on their desk. */
 export const onDesk = (a: Actor) => and(staff(a), authorized(a));
-// Somebody will see the answers: the mailbox syncs, whoever set that up.
-export const synced = sql<boolean>`(${boxes.autoSync} and coalesce(${boxes.lastSync}>now()-interval '15 minutes',false) and ${boxes.syncState} in ('ready','syncing') and exists(select 1 from ${mailTransports} where ${mailTransports.mailboxId}=${boxes.id}))`;
-export function monitored(a: Actor | JobActor, box: string | SQLWrapper) {
+/** A connected mailbox that this person may send from. */
+export function sendsFrom(a: Actor | JobActor, box: string | SQLWrapper) {
 	const allowed =
 		"sessionId" in a
 			? (action: string) => can(a, action, { mailboxId: box })
 			: (action: string) => canQueued(a, action, { mailboxId: box });
 	return and(
 		eq(boxes.id, sql`${box}`),
-		synced,
+		isNull(boxes.retiredAt),
+		sql`exists(select 1 from ${mailTransports} where ${mailTransports.mailboxId}=${boxes.id})`,
 		allowed("mailbox.view"),
 		allowed("mailbox.send"),
 	);
 }
 export async function desk(db: Database, a: Actor) {
-	const policies = await db
-		.select()
-		.from(rules)
-		.where(or(staff(a), can(a, "announcements.policy")))
-		.orderBy(desc(rules.createdAt));
 	const drafts = await db
 		.select()
 		.from(n)
 		.where(onDesk(a))
 		.orderBy(desc(n.createdAt));
 	const mailboxes = await db
-		.select({ id: boxes.id, title: boxes.title })
+		.select({
+			id: boxes.id,
+			title: boxes.title,
+			sends: sql<boolean>`${sendsFrom(a, boxes.id)}`,
+		})
 		.from(boxes)
 		.where(
 			and(
@@ -171,8 +161,8 @@ export async function desk(db: Database, a: Actor) {
 		.innerJoin(n, eq(n.id, d.noticeId))
 		.where(send(a))
 		.orderBy(desc(d.updatedAt));
-	// Whom a draft reaches by email, by the choice of each person, how many of
-	// them are held while mail is limited, and how many get no email.
+	// Whom a draft reaches: how many chose email, how many of them are held while
+	// mail is limited, and how many did not choose it.
 	const byEmail = sql`(coalesce(${people.email},'')<>'' and coalesce(case when ${n.kind}='news' then ${choices.optionalNews} else ${choices.emailNotice} and not ${choices.postal} end,false))`;
 	const reach = await db
 		.select({
@@ -184,61 +174,23 @@ export async function desk(db: Database, a: Actor) {
 		.from(n)
 		.innerJoin(people, target)
 		.leftJoin(choices, currentChoice)
-		.where(
-			and(
-				publish(a),
-				authorized(a),
-				isNull(n.approvedAt),
-				isNotNull(n.mailboxId),
-			),
-		)
+		.where(and(publish(a), send(a), authorized(a), isNull(n.approvedAt)))
 		.groupBy(n.id);
-	return { policies, drafts, mailboxes, events, deliveries, reach };
+	return { drafts, mailboxes, events, deliveries, reach };
 }
 export const target = sql<boolean>`exists(select 1 from ${links} join ${lots} on ${lots.id}=${links.propertyId} where ${links.personId}=${people.id} and ${matches})`;
 export async function update(db: Database, a: Actor, input: unknown) {
 	const x = edit.parse(input),
 		createdBy = a.userId;
 	return db.transaction(async (tx) => {
-		if (x.action === "rule" || x.action === "retire") {
-			const [row] = await tx
-				.select({ ok: can(a, "announcements.policy") })
-				.from(sql`(values(1)) as check_access`);
-			ensure(row.ok);
-			if (x.action === "retire") {
-				await tx
-					.update(rules)
-					.set({ retiredAt: new Date(), retiredBy: createdBy })
-					.where(and(eq(rules.id, x.id), isNull(rules.retiredAt)));
-				return;
-			}
-			ensure(x.action === "rule");
-			ensure(x.kind === "official" || !x.postal);
-			const { action, ...fields } = x;
-			await tx.insert(rules).values({ ...fields, createdBy });
-			return;
-		}
 		if (x.action === "draft") {
 			const [row] = await tx
 				.select({ ok: can(a, "announcements.manage") })
 				.from(sql`(values(1)) as check_access`);
 			ensure(row.ok && !(x.section && x.audience === "public"));
 			validateBody(x.body);
-			if (x.mailboxId) {
-				const [box] = await tx
-					.select({ id: boxes.id })
-					.from(boxes)
-					.where(
-						and(
-							eq(boxes.id, x.mailboxId),
-							can(a, "mailbox.view", { mailboxId: x.mailboxId }),
-						),
-					);
-				ensure(box);
-			}
 			let meetingRevision: number | null = null;
-			if (x.audience === "meeting")
-				ensure(x.meetingId && !x.mailboxId && !x.section);
+			if (x.audience === "meeting") ensure(x.meetingId && !x.section);
 			if (x.meetingId) {
 				const [event] = await tx
 					.select({ revision: meetings.revision })
@@ -261,7 +213,6 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				...fields,
 				section: x.section || null,
 				meetingId: x.meetingId || null,
-				mailboxId: x.mailboxId || null,
 				meetingRevision,
 				createdBy,
 			});
@@ -269,7 +220,8 @@ export async function update(db: Database, a: Actor, input: unknown) {
 		}
 		if (x.action === "mailed" || x.action === "retry") {
 			const mailed = x.action === "mailed";
-			const [saved] = await tx
+			const ids = mailed ? [...new Set(x.ids)] : [x.id];
+			const saved = await tx
 				.update(d)
 				.set({
 					status: mailed ? "mailed" : "queued",
@@ -280,7 +232,7 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				})
 				.where(
 					and(
-						eq(d.id, x.id),
+						inArray(d.id, ids),
 						mailed
 							? eq(d.status, "postal")
 							: sql`${d.status} in ('failed','held')`,
@@ -289,8 +241,8 @@ export async function update(db: Database, a: Actor, input: unknown) {
 						sql`exists(select 1 from ${n} join ${people} on ${people.id}=${d.personId} where ${n.id}=${d.noticeId} and ${live} and ${target} and ${people.revision}=${d.revision})`,
 					),
 				)
-				.returning();
-			ensure(saved);
+				.returning({ id: d.id });
+			ensure(saved.length === ids.length);
 			return;
 		}
 		const [notice] = await tx
@@ -308,19 +260,22 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				.where(eq(n.id, x.id));
 			return;
 		}
-		ensure(!notice.approvedAt);
-		const [rule] = await tx
-			.select()
-			.from(rules)
-			.where(and(eq(rules.kind, notice.kind), isNull(rules.retiredAt)));
-		const direct = !!notice.mailboxId;
-		ensure(rule || (!direct && notice.kind === "news"));
-		if (direct && notice.mailboxId) {
+		ensure(x.action === "approve" && !notice.approvedAt);
+		const direct = x.channels.some((channel) => channel !== "portal");
+		const mailboxId = (x.channels.includes("email") && x.mailboxId) || null;
+		if (direct) {
+			ensure(notice.audience !== "meeting");
+			const [row] = await tx
+				.select({ ok: send(a) })
+				.from(sql`(values(1)) as check_access`);
+			ensure(row.ok);
+		}
+		if (mailboxId) {
 			const [sender] = await tx
 				.select({ id: boxes.id })
 				.from(boxes)
-				.where(and(send(a), monitored(a, notice.mailboxId)));
-			ensure(sender && rule && (rule.email || rule.postal));
+				.where(sendsFrom(a, mailboxId));
+			ensure(sender);
 		}
 		const [saved] = await tx
 			.update(n)
@@ -328,7 +283,8 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				approvedAt: new Date(),
 				approvedBy: createdBy,
 				officeId: under(a, "announcements.publish").officeId ?? null,
-				ruleId: direct || notice.kind === "official" ? rule.id : null,
+				channels: x.channels,
+				mailboxId,
 			})
 			.where(and(eq(n.id, x.id), currentMeeting, sql`${n.expiresAt}>now()`))
 			.returning();
