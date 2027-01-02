@@ -60,7 +60,7 @@ Opening a line shows every choice in place:
 
 An entry that only moves money between the association’s own bank accounts or funds is a transfer, whoever entered it and whatever its type says. It can hold both sides, or be one of two entries through an account between them: one takes the money out of a bank account, and another puts the same amount into a second one at most 10 days apart. An entry with income, an expense, an owner or a vendor is none, and neither is an opening balance.
 
-A transfer is neither received nor paid. **Cash receipts and payments** and the changes of each fund show it on a line of its own, **Transfers between funds**. For all funds together it is zero, unless one side falls outside the period.
+A transfer is neither received nor paid. **Cash receipts and payments** and the changes of each fund show it on a line of its own, **Transfers between funds**. For all funds together it is zero, unless one side falls outside the period. The line stays with its zero when transfers cancel out, and its tooltip says why. Other lines without an amount are left out.
 
 Two lines of different bank accounts look like a transfer when their amounts are opposite and they are at most 3 days apart, or 10 days if the bank’s wording says transfer, and no other line is as near. If an entry of that amount is in the books already, the line says so, and nothing is recorded with one click.
 

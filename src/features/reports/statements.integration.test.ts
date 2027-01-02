@@ -8,7 +8,12 @@ import { postEntry, reverseEntry } from "../accounting/journal.server";
 import type { Tx } from "../billing/context.server";
 import { associations } from "../migration/testing";
 import { buildReport } from "./reports.server";
-import { type Cell, type StatementRequest, sheetOf } from "./statement";
+import {
+	type Cell,
+	cellText,
+	type StatementRequest,
+	sheetOf,
+} from "./statement";
 import { statementPdf } from "./statement-pdf.server";
 import { buildStatement, packetOf } from "./statements.server";
 
@@ -372,9 +377,32 @@ it("counts money between our own accounts as neither received nor paid", () =>
 		const april = { from: "2026-04-01", to: "2026-04-30" };
 		const month = await read({ report: "cash", ...april });
 		expect(amountOf(month, "Total received")).toBe(1);
-		expect(month.lines.map((line) => line.label)).not.toContain(
-			"Transfers between funds",
+		// What cancels out is there with its zero, and says why.
+		const moved = month.lines.find(
+			(line) => line.label === "Transfers between funds",
 		);
+		expect(moved).toMatchObject({
+			cells: [0],
+			hint: expect.stringMatching(/cancel out/),
+		});
+		expect(cellText(moved?.cells?.[0], month.columns[0], moved)).toBe("0.00");
+		// A month without transfers has no such line, and neither do other zeros.
+		const quiet = await read({
+			report: "cash",
+			from: "2026-08-01",
+			to: "2026-08-31",
+		});
+		expect(quiet.lines.map((line) => line.label)).toEqual([
+			"Cash at the start",
+			"Received",
+			"Total received",
+			"Paid",
+			"Total paid",
+			"Cash at the end",
+			"Held in",
+			"1000 · Checking",
+			"1010 · Savings",
+		]);
 		const income = await read({ report: "income", ...year, split: "funds" });
 		const labels = income.lines.map((line) => line.label);
 		expect(labels).toContain("Transfers between funds");

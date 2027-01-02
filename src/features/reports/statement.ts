@@ -81,6 +81,8 @@ export type Line = {
 	label: string;
 	level?: number;
 	cells?: Cell[];
+	// Why it is here although it can be zero. Then the zero is written out.
+	hint?: string;
 	// What stands behind it.
 	account?: string;
 	entry?: string;
@@ -118,10 +120,15 @@ export function amountText(cents: number) {
 	return cents < 0 ? `(${text})` : text;
 }
 export const shareText = (share: number) => `${Math.round(share)}%`;
-export function cellText(cell: Cell | undefined, column: Column) {
+export function cellText(
+	cell: Cell | undefined,
+	column: Column,
+	line?: Pick<Line, "hint">,
+) {
 	if (cell === null || cell === undefined) return "";
 	if (typeof cell === "string") return cell;
-	return column.kind === "share" ? shareText(cell) : amountText(cell);
+	if (column.kind === "share") return shareText(cell);
+	return !cell && line?.hint ? "0.00" : amountText(cell);
 }
 
 /** The figures as a sheet: amounts as plain numbers in dollars. */

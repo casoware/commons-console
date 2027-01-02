@@ -321,10 +321,16 @@ function writer({ slices, finish }: Columns) {
 			value: (slice: Slice) => number,
 			more: Partial<Line> & { always?: boolean } = {},
 		) {
-			const { always, ...rest } = more;
+			const { always, hint, ...rest } = more;
 			const found = cells(value);
 			if (kind === "line" && !always && found.every((cents) => !cents)) return;
-			lines.push({ kind, label, cells: finish(found), ...rest });
+			lines.push({
+				kind,
+				label,
+				cells: finish(found),
+				...(hint && !found.every(Boolean) ? { hint } : {}),
+				...rest,
+			});
 		},
 		accounts(
 			list: Account[],
@@ -376,6 +382,23 @@ function head(
 		...more,
 	};
 }
+
+/**
+ * The line of the transfers stays when they cancel out, which they do for all
+ * funds together. Without it a statement reads as if it had missed them.
+ */
+const movedOnly = ({ slices }: Columns, which: (row: Activity) => boolean) =>
+	slices.some((slice) =>
+		slice.rows.some(
+			(row) =>
+				row.type === "transfer" && (row.debit || row.credit) && which(row),
+		),
+	)
+		? {
+				always: true,
+				hint: "Moves between the association’s own funds and accounts cancel out in the combined view.",
+			}
+		: {};
 
 async function balanceSheet(books: Books) {
 	const set = await slices(books);
@@ -565,7 +588,7 @@ async function incomeStatement(books: Books) {
 			"line",
 			label,
 			(slice) => -add(slice, change, (row) => equity(row) && row.type === type),
-			{ level: 1 },
+			{ level: 1, ...(type === "transfer" ? movedOnly(set, equity) : {}) },
 		);
 	out.row("line", "Net result", (slice) => -add(slice, change, results), {
 		level: 1,
@@ -674,6 +697,7 @@ async function cashReport(books: Books) {
 		"Transfers between funds",
 		(slice) => sum(slice, (row) => row.type === "transfer"),
 		{
+			...movedOnly(set, held),
 			account:
 				between.size === 1
 					? books.accounts.find((row) => between.has(row.id))?.code

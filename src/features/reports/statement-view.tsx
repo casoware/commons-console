@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { RecordLink } from "#/features/references/reference";
+import { Hint } from "../accounting/parts";
 import type { PageProps } from "../accounting/workspace";
 import { cellText, type Line, type Statement } from "./statement";
 
@@ -38,7 +39,7 @@ export function StatementView({
 	const figure = (line: Line, index: number): ReactNode => {
 		const column = columns[index];
 		const cell = line.cells?.[index];
-		const text = cellText(cell, column);
+		const text = cellText(cell, column, line);
 		if (!open || !cell || !line.account || !column.to || column.kind === "text")
 			return text;
 		return (
@@ -85,6 +86,7 @@ export function StatementView({
 							<tr key={index} data-kind={line.kind}>
 								<td style={{ paddingLeft: `${(line.level ?? 0) * 1.25}rem` }}>
 									{label(line)}
+									{line.hint && <Hint>{line.hint}</Hint>}
 								</td>
 								{columns.map((column, at) => {
 									const cell = line.cells?.[at];

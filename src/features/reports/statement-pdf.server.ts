@@ -49,7 +49,7 @@ export async function statementPdf(
 			columns.map((column, index) => {
 				const cells = lines.map((line) =>
 					width(
-						cellText(line.cells?.[index], column),
+						cellText(line.cells?.[index], column, line),
 						line.kind !== "line",
 						size,
 					),
@@ -175,7 +175,7 @@ export async function statementPdf(
 				}),
 				...columns.map((one, index) =>
 					one.kind === "text" && line.cells?.[index]
-						? doc.heightOfString(cellText(line.cells[index], one), {
+						? doc.heightOfString(cellText(line.cells[index], one, line), {
 								width: column[index] + 1,
 							})
 						: 0,
@@ -211,7 +211,7 @@ export async function statementPdf(
 					width: label - (line.level ?? 0) * 12,
 				});
 			for (const [at, one] of columns.entries()) {
-				const text = cellText(line.cells?.[at], one);
+				const text = cellText(line.cells?.[at], one, line);
 				if (!text) continue;
 				const hang =
 					one.kind === "text" || text.endsWith(")")
