@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { z } from "zod";
-import { DialogButton, DialogForm } from "#/components/dialog";
+import { DialogButton, DialogForm, refuse } from "#/components/dialog";
 import { PageHeader, Section, useWaiting } from "#/components/section";
 import { feedStates } from "#/features/accounting/simplefin";
 import { problemText } from "#/features/mail/health";
@@ -115,14 +115,14 @@ function Health({ view }: { view: View }) {
 						},
 			});
 			if (!ok) {
-				toast.error("Check authorization, dates and manifest digest.");
+				refuse("Check authorization, dates and manifest digest.");
 				return false;
 			}
 			await query.refetch();
 			toast("Recorded");
 			return true;
 		} catch {
-			toast.error("Refresh to check the latest record.");
+			refuse("Refresh to check the latest record.");
 			return false;
 		}
 	}

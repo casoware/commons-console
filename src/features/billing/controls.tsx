@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButton, DialogForm } from "#/components/dialog";
+import { DialogButton, DialogForm, refuse } from "#/components/dialog";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { input } from "#/features/accounting/style";
 import { fileOf } from "#/features/references/names";
@@ -52,7 +52,7 @@ export function useToastSave() {
 		const parsed = issueAction.safeParse(input);
 		if (!parsed.success) return false;
 		const { result, error } = await saveBilling({ data: parsed.data });
-		if (error) toast.error(error);
+		if (error) refuse(error);
 		else toast.success(result);
 		await reread();
 		return !error;

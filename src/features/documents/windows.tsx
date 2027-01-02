@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Dialog } from "#/components/dialog";
+import { Dialog, refuse } from "#/components/dialog";
 import { at } from "./address";
 import { type Audience, audienceWords } from "./audience";
 import { AudienceMark } from "./audience-mark";
@@ -244,7 +244,7 @@ function ChangeAudience({
 				data: { ...input, digest: data.digest },
 			});
 			if (!result.ok) {
-				toast.error(result.message);
+				refuse(result.message);
 				await refetch();
 				return;
 			}
@@ -256,7 +256,7 @@ function ChangeAudience({
 			);
 			close();
 		} catch {
-			toast.error("The change was not saved. Refresh and try again.");
+			refuse("The change was not saved. Refresh and try again.");
 		} finally {
 			setBusy(false);
 		}

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { DialogButton, DialogForm } from "#/components/dialog";
+import { DialogButton, DialogForm, refuse } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { shortAddress } from "#/features/properties/address";
@@ -85,7 +85,7 @@ export function Requests({
 			toast.success("Submission updated");
 			return true;
 		} catch (error) {
-			toast.error(
+			refuse(
 				(error instanceof Error && error.message) ||
 					"Could not update. Check the status and access.",
 			);

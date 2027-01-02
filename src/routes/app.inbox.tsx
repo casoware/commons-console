@@ -5,6 +5,7 @@ import {
 	useLocation,
 	useNavigate,
 } from "@tanstack/react-router";
+import { SaidContext } from "#/components/dialog";
 import { Section } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { secondary } from "#/features/account/security";
@@ -59,7 +60,7 @@ function InboxPage() {
 		threadId: thread,
 	};
 	const desk = useInbox(`${user.id} ${access.officeId}`, filter);
-	const { query, data, detail, refetch, update } = desk;
+	const { query, data, detail, refetch, update, notice } = desk;
 	if (query.isError)
 		return (
 			<Section>
@@ -257,13 +258,15 @@ function InboxPage() {
 		return (
 			<Section nav={nav} here={here}>
 				<Notice desk={desk} />
-				<Manage
-					key={settings.id}
-					box={settings}
-					data={data}
-					update={update}
-					refresh={refetch}
-				/>
+				<SaidContext value={(notice?.failed && notice.text) || ""}>
+					<Manage
+						key={settings.id}
+						box={settings}
+						data={data}
+						update={update}
+						refresh={refetch}
+					/>
+				</SaidContext>
 			</Section>
 		);
 	return (

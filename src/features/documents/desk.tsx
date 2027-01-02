@@ -15,6 +15,7 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { refuse } from "#/components/dialog";
 import { at, browseOf, type LibrarySearch } from "./address";
 import { type Audience, audienceWords } from "./audience";
 import type { LibraryItem, LibraryPage } from "./browse.server";
@@ -94,14 +95,14 @@ export function useLibrary(
 		try {
 			const result = await change;
 			if (!result.ok) {
-				toast.error(result.message);
+				refuse(result.message);
 				return false;
 			}
 			await refresh();
 			if (done) toast.success(done);
 			return true;
 		} catch {
-			toast.error("The change was not saved. Refresh and try again.");
+			refuse("The change was not saved. Refresh and try again.");
 			return false;
 		}
 	}

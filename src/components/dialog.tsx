@@ -3,11 +3,13 @@ import {
 	createContext,
 	type ReactNode,
 	use,
+	useEffect,
 	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
+import { toast } from "sonner";
 
 const plain =
 	"rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50";
@@ -16,6 +18,13 @@ const plain =
  * it repeats what was said since it opened.
  */
 export const SaidContext = createContext("");
+let windows: ((text: string) => void)[] = [];
+/** Why something was not saved: in the window in front, or else over the page. */
+export function refuse(text: string) {
+	const front = windows.at(-1);
+	if (front) front(text);
+	else toast.error(text);
+}
 const CloseContext = createContext<(() => void) | undefined>(undefined);
 const none = () => {};
 /** Closes the window that a form is in, for when it is saved. */
@@ -61,6 +70,7 @@ export function DialogForm({
 }) {
 	const close = useClose();
 	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState(false);
 	return (
 		<form
 			onSubmit={async (event) => {
@@ -68,8 +78,12 @@ export function DialogForm({
 				if (busy) return;
 				const form = new FormData(event.currentTarget);
 				setBusy(true);
+				setFailed(false);
 				try {
 					if (await save(form)) close();
+				} catch {
+					// What was entered could not even be read.
+					setFailed(true);
 				} finally {
 					setBusy(false);
 				}
@@ -77,6 +91,14 @@ export function DialogForm({
 		>
 			<fieldset disabled={busy} className={className}>
 				{children}
+				{failed && (
+					<p
+						role="alert"
+						className="col-span-full border-l-4 border-primary px-3 py-1"
+					>
+						Could not save. Check the fields and try again.
+					</p>
+				)}
 				<Actions>
 					<button type="submit" className={button} disabled={disabled}>
 						{label}
@@ -117,6 +139,13 @@ export function Dialog({
 	const [before, setBefore] = useState(said);
 	// Every change clears it first.
 	if (before && !said) setBefore("");
+	const [refused, setRefused] = useState("");
+	useEffect(() => {
+		windows = [...windows, setRefused];
+		return () => {
+			windows = windows.filter((one) => one !== setRefused);
+		};
+	}, []);
 	// Before the browser paints and before React takes the element away: only then
 	// does closing give the focus back to what opened it.
 	useLayoutEffect(() => {
@@ -172,6 +201,7 @@ export function Dialog({
 			onInput={(event) => {
 				if ((event.target as Element).closest("form")) entered.current = true;
 			}}
+			onSubmitCapture={() => setRefused("")}
 		>
 			<header className="mb-3 flex items-start justify-between gap-2">
 				<h2 id={id} className="pt-1.5 text-base font-semibold break-words">
@@ -188,9 +218,9 @@ export function Dialog({
 				</button>
 			</header>
 			<CloseContext value={close}>{children}</CloseContext>
-			{said && said !== before && (
+			{(refused || (said && said !== before)) && (
 				<p role="alert" className="mt-3 border-l-4 border-primary px-3 py-1">
-					{said}
+					{refused || said}
 				</p>
 			)}
 		</dialog>

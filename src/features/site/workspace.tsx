@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { Actions, Dialog } from "#/components/dialog";
+import { Actions, Dialog, refuse } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import { PageHeader } from "#/components/section";
 import { useOpenRecord } from "#/features/references/record";
@@ -86,7 +86,7 @@ export function Workspace({
 			await client.invalidateQueries({ queryKey: ["workspace"] });
 			await client.invalidateQueries({ queryKey: ["available-forms"] });
 		} catch {
-			toast.error(
+			refuse(
 				"Revision unavailable. Check your rights and reload the latest version.",
 			);
 		} finally {

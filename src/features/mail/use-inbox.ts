@@ -71,7 +71,11 @@ export function useInbox(scope: string, filter: Lookup) {
 			if (done) setNotice({ text: done });
 			return true;
 		} catch (error) {
-			const reason = error instanceof Error ? error.message : "";
+			// What a check of the fields says is no sentence.
+			const reason =
+				error instanceof Error && !error.message.startsWith("[")
+					? error.message
+					: "";
 			setNotice({
 				failed: true,
 				text:
