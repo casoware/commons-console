@@ -11,7 +11,7 @@ export function StatRow({ className, ...props }: ComponentProps<"ul">) {
 	return (
 		<ul
 			className={cn(
-				"grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-px overflow-hidden border-y bg-border [&>li]:bg-background",
+				"flex flex-wrap gap-px overflow-hidden border-y bg-border [&>li]:min-w-38 [&>li]:flex-1 [&>li]:bg-background",
 				className,
 			)}
 			{...props}

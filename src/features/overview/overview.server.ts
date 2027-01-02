@@ -1,15 +1,4 @@
-import {
-	and,
-	asc,
-	count,
-	eq,
-	gt,
-	inArray,
-	isNull,
-	ne,
-	or,
-	sql,
-} from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
 	bankTransactions,
 	heldMail,
@@ -34,8 +23,8 @@ import { reviewBankLine } from "../accounting/statement-book.server";
 import { reviewer } from "../forms/visibility.server";
 import { glance } from "../mail/inbox.server";
 import { right } from "../mail/rights.server";
-import { readable, staff, works } from "../meetings/meetings.server";
-import { type Database, today, zone } from "../properties/access.server";
+import { works } from "../meetings/meetings.server";
+import { type Database, today } from "../properties/access.server";
 import { requestCounts } from "../properties/requests.server";
 import { approvalProblem } from "../vendors/approval";
 import { standing } from "../vendors/approval.server";
@@ -103,23 +92,6 @@ export async function waiting(db: Database, a: Actor) {
 			.from(workItems)
 			.where(mine(a));
 		const mail = await glance(tx, a, 0);
-		const [meeting] = await tx
-			.select({
-				title: meetings.title,
-				startsAt: meetings.startsAt,
-				approved: sql<boolean>`${meetings.approvedAt} is not null`,
-				zone: sql<string>`${zone}`,
-			})
-			.from(meetings)
-			.where(
-				and(
-					or(readable(a), staff(a)),
-					isNull(meetings.cancelledAt),
-					gt(meetings.startsAt, sql`statement_timestamp()`),
-				),
-			)
-			.orderBy(asc(meetings.startsAt))
-			.limit(1);
 		// An administrator holds this right as a person. The screen opens in the
 		// personal account.
 		const [held] = await tx
@@ -147,7 +119,6 @@ export async function waiting(db: Database, a: Actor) {
 			tasks: tasks.n,
 			unassigned: mail.unassigned.count,
 			mine: mail.mine.count,
-			meeting: meeting ?? null,
 			held: held.n,
 			aside: aside.n,
 		};

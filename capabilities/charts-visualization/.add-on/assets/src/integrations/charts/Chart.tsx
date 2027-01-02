@@ -114,6 +114,9 @@ function Bubble({
 	);
 }
 
+// Recharts writes a grey of its own otherwise, too dark for a dark page.
+const axisText = { fill: "var(--muted-foreground)", fontSize: 12 };
+
 /**
  * One or several series as bars, lines or areas. The server and people who do
  * not see the drawing get the same values as a table.
@@ -162,12 +165,14 @@ export function Chart({
 		<>
 			<CartesianGrid vertical={false} stroke="var(--border, #8884)" />
 			<XAxis
+				tick={axisText}
 				dataKey="label"
 				tickLine={false}
 				axisLine={{ stroke: "var(--border, #8884)" }}
 				minTickGap={12}
 			/>
 			<YAxis
+				tick={axisText}
 				tickLine={false}
 				axisLine={false}
 				tickFormatter={tick}
@@ -311,30 +316,33 @@ function Figure({
 					/>
 				)}
 			</div>
-			<table className="sr-only">
-				<caption>{title}</caption>
-				<thead>
-					<tr>
-						<th scope="col">Label</th>
-						{columns.map((column) => (
-							<th key={column} scope="col">
-								{column}
-							</th>
-						))}
-					</tr>
-				</thead>
-				<tbody>
-					{rows.map((row, index) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: labels may repeat and rows never move
-						<tr key={index}>
-							<th scope="row">{row.label}</th>
-							{columns.map((column, at) => (
-								<td key={column}>{row.values[at]}</td>
+			{/* A table grows past a width of its own, so the box around it hides it. */}
+			<div className="sr-only">
+				<table>
+					<caption>{title}</caption>
+					<thead>
+						<tr>
+							<th scope="col">Label</th>
+							{columns.map((column) => (
+								<th key={column} scope="col">
+									{column}
+								</th>
 							))}
 						</tr>
-					))}
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						{rows.map((row, index) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: labels may repeat and rows never move
+							<tr key={index}>
+								<th scope="row">{row.label}</th>
+								{columns.map((column, at) => (
+									<td key={column}>{row.values[at]}</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
 		</div>
 	);
 }
@@ -398,8 +406,14 @@ export function BridgeChart({
 						margin={{ top: 8, right: 12, bottom: 8, left: 0 }}
 					>
 						<CartesianGrid vertical={false} stroke="var(--border, #8884)" />
-						<XAxis dataKey="label" tickLine={false} axisLine={false} />
+						<XAxis
+							tick={axisText}
+							dataKey="label"
+							tickLine={false}
+							axisLine={false}
+						/>
 						<YAxis
+							tick={axisText}
 							tickLine={false}
 							axisLine={false}
 							tickFormatter={tick}

@@ -2,6 +2,7 @@ import {
 	getRequestHeaders,
 	setResponseHeader,
 } from "@tanstack/react-start/server";
+import { sql } from "drizzle-orm";
 import { db } from "#/db";
 import { queryNotifications } from "#/integrations/notifications/notifications.server";
 import { refused } from "#/lib/public-error";
@@ -11,8 +12,14 @@ import { dueDecisions } from "../access/review.server";
 import { residentBilling } from "../billing/read.server";
 import { fileLinks } from "../documents/browse.server";
 import { listLibrary } from "../documents/publications.server";
+import { unreadMail } from "../mail/inbox.server";
+import { datesBetween } from "../meetings/dates.server";
 import { calendar } from "../meetings/meetings.server";
+import { today } from "../properties/access.server";
 import { resident } from "../properties/households.server";
+import type { Range } from "../reports/periods";
+import { recentActivity } from "./activity.server";
+import { cashByFund, money } from "./money.server";
 import { assignedWork, unread, waiting } from "./overview.server";
 
 // A homeowner sees their homes, what the association released to them and the
@@ -74,6 +81,20 @@ async function home(actor: Actor) {
 	};
 }
 
+// What the calendar has for the next weeks.
+async function comingUp(actor: Actor) {
+	const {
+		rows: [{ from, to }],
+	} = await db.execute<{ from: string; to: string }>(
+		sql`select ${today}::text as from,(${today}+60)::text as to`,
+	);
+	return { today: from, rows: await datesBetween(db, actor, { from, to }) };
+}
+export async function cashFor(range: Range) {
+	setResponseHeader("Cache-Control", "private, no-store");
+	return cashByFund(db, await requireActor(getRequestHeaders()), range);
+}
+
 export async function read() {
 	setResponseHeader("Cache-Control", "private, no-store");
 	try {
@@ -85,12 +106,27 @@ export async function read() {
 		const notices = news.notifications;
 		if ((await currentContext(db, actor)) === "homeowner")
 			return { kind: "home" as const, notices, home: await home(actor) };
-		const [due, work, mine] = await Promise.all([
-			dueDecisions(db, actor),
-			waiting(db, actor),
-			assignedWork(db, actor),
-		]);
-		return { kind: "work" as const, notices, due, work, mine };
+		const [due, work, mine, books, unreadMails, dates, activity] =
+			await Promise.all([
+				dueDecisions(db, actor),
+				waiting(db, actor),
+				assignedWork(db, actor),
+				money(db, actor),
+				unreadMail(db, actor),
+				comingUp(actor),
+				recentActivity(db, actor),
+			]);
+		return {
+			kind: "work" as const,
+			notices,
+			due,
+			work,
+			mine,
+			books,
+			unreadMails,
+			dates,
+			activity,
+		};
 	} catch (error) {
 		throw refused(error, "The overview did not load. Refresh the page.");
 	}

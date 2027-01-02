@@ -3,26 +3,22 @@ import { type ReactNode, useState } from "react";
 import { actAs } from "../access/selector";
 import { zonedFormat } from "../access/time";
 import type { Waiting } from "./overview.server";
-import { line, none, Part } from "./parts";
+import { line, Part } from "./parts";
 
 const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 /** One count each, linked to the screen where somebody works through it. */
 export function WaitingWork({
 	work: w,
 	own,
-	treasurer,
 }: {
 	work: Waiting;
 	// The name of their own context, if they work as board member now.
 	own?: string;
-	treasurer: boolean;
 }) {
 	const [failed, setFailed] = useState(false);
-	const inside = (count: number | null, label: string, note?: string) => (
+	const inside = (count: number, label: string, note?: string) => (
 		<>
-			{count !== null && (
-				<strong className="min-w-5 text-right tabular-nums">{count}</strong>
-			)}
+			<strong className="min-w-5 text-right tabular-nums">{count}</strong>
 			<span className="min-w-0 flex-1 break-words">
 				{label}
 				{note && (
@@ -143,29 +139,14 @@ export function WaitingWork({
 				</Link>
 			),
 		]);
-	if (treasurer)
-		rows.push([
-			"review",
-			<Link
-				to="/app/accounting"
-				search={{ section: "summary" }}
-				className={line}
-				key="review"
-			>
-				{inside(null, "Accounting", "Balances and what needs attention")}
-			</Link>,
-		]);
+	if (!rows.length) return null;
 	return (
 		<Part title="Also waiting">
-			{rows.length ? (
-				<ul className="divide-y">
-					{rows.map(([key, row]) => (
-						<li key={key}>{row}</li>
-					))}
-				</ul>
-			) : (
-				<p className={none}>Nothing waits.</p>
-			)}
+			<ul className="divide-y">
+				{rows.map(([key, row]) => (
+					<li key={key}>{row}</li>
+				))}
+			</ul>
 			{failed && (
 				<p role="alert" className="mt-2 text-sm">
 					Could not switch. Refresh to check your access.

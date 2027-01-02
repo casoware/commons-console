@@ -100,7 +100,10 @@ export function MailWork({
 	);
 }
 
-/** Everything else with this person's name on it, by the day it is due. */
+/**
+ * What this person decides, and the tasks with their name on them, each by the
+ * day it is due.
+ */
 export function Tasks({
 	work,
 	requests,
@@ -116,6 +119,7 @@ export function Tasks({
 	const rows: {
 		key: string;
 		what: string;
+		decide?: boolean;
 		title: string;
 		note?: string | null;
 		due: string | null;
@@ -148,6 +152,7 @@ export function Tasks({
 		...work.forms.map((form) => ({
 			key: form.id,
 			what: "Form",
+			decide: form.status !== "requested",
 			title: form.title,
 			note: form.status === "requested" ? "Waits for an answer" : null,
 			due: form.dueOn,
@@ -161,6 +166,7 @@ export function Tasks({
 		...work.bills.map((bill) => ({
 			key: bill.id,
 			what: "Bill to approve",
+			decide: true,
 			title: bill.payee,
 			note: formatAmount(bill.cents),
 			due: bill.dueOn,
@@ -171,54 +177,68 @@ export function Tasks({
 			),
 		})),
 	].sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
-	return (
-		<Part title="Your tasks" count={rows.length + requests}>
-			{rows.length || requests ? (
-				<ul className="divide-y">
-					{requests > 0 && (
-						<li>
-							<button
-								type="button"
-								className={line}
-								onClick={() => setDeciding(true)}
-							>
-								<span className="min-w-0 flex-1">
-									<span className="block break-words font-semibold">
-										{requests === 1
-											? "1 request to approve"
-											: `${requests} requests to approve`}
-									</span>
-									<span className={`${minor} block break-words`}>
-										Access to homes and contact details
-									</span>
-								</span>
-							</button>
-						</li>
+	const entry = (row: (typeof rows)[number]) => (
+		<li key={row.key}>
+			{row.link(
+				<>
+					<span className="min-w-0 flex-1">
+						<span className="block break-words">{row.title}</span>
+						<span className={`${minor} block break-words`}>
+							{[row.what, row.note].filter(Boolean).join(" · ")}
+						</span>
+					</span>
+					{row.due && (
+						<span
+							className={`shrink-0 text-xs ${row.late ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+						>
+							{row.late ? "Late, due" : "Due"} {displayDay(row.due)}
+						</span>
 					)}
-					{rows.map((row) => (
-						<li key={row.key}>
-							{row.link(
-								<>
+				</>,
+			)}
+		</li>
+	);
+	const decisions = rows.filter((row) => row.decide);
+	const tasks = rows.filter((row) => !row.decide);
+	return (
+		<>
+			<Part
+				id="decisions"
+				title="Needs your decision"
+				count={decisions.length + requests}
+			>
+				{decisions.length || requests ? (
+					<ul className="divide-y">
+						{requests > 0 && (
+							<li>
+								<button
+									type="button"
+									className={line}
+									onClick={() => setDeciding(true)}
+								>
 									<span className="min-w-0 flex-1">
-										<span className="block break-words">{row.title}</span>
+										<span className="block break-words font-semibold">
+											{requests === 1
+												? "1 request to approve"
+												: `${requests} requests to approve`}
+										</span>
 										<span className={`${minor} block break-words`}>
-											{[row.what, row.note].filter(Boolean).join(" · ")}
+											Access to homes and contact details
 										</span>
 									</span>
-									{row.due && (
-										<span
-											className={`shrink-0 text-xs ${row.late ? "font-semibold text-destructive" : "text-muted-foreground"}`}
-										>
-											{row.late ? "Late, due" : "Due"} {displayDay(row.due)}
-										</span>
-									)}
-								</>,
-							)}
-						</li>
-					))}
-				</ul>
-			) : (
-				<p className={none}>No task, request, form or bill waits for you.</p>
+								</button>
+							</li>
+						)}
+						{decisions.map(entry)}
+					</ul>
+				) : (
+					<p className={none}>Nothing waits for your decision.</p>
+				)}
+			</Part>
+			{tasks.length > 0 && (
+				<Part id="tasks" title="Assigned to you" count={tasks.length}>
+					<ul className="divide-y">{tasks.map(entry)}</ul>
+				</Part>
 			)}
 			{deciding && (
 				<ApprovalsSheet
@@ -229,6 +249,6 @@ export function Tasks({
 					}}
 				/>
 			)}
-		</Part>
+		</>
 	);
 }

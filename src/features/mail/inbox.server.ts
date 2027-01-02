@@ -390,6 +390,21 @@ export async function glance(database: Reader, a: Actor, limit = 6) {
 	return { unassigned: await list("unassigned"), mine: await list("mine") };
 }
 
+/** Conversations this person has not read, as the folder for them counts. */
+export async function unreadMail(database: Reader, a: Actor) {
+	const [all] = await database
+		.select({ n: sql<number>`count(*)::int` })
+		.from(threads)
+		.where(
+			and(
+				right(a, "view", threads.mailboxId),
+				sql`exists(select 1 from mail_message m where m.thread_id=${threads.id} and ${seen(a)})`,
+				unread(a),
+			),
+		);
+	return all.n;
+}
+
 async function conversation(database: Database, a: Actor, id: string) {
 	const view = and(
 		right(a, "view", threads.mailboxId),
