@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { card, dollars, grid, small, text } from "./fields";
@@ -92,15 +93,16 @@ export function Undo({
 	done?: () => void;
 }) {
 	return (
-		<details>
-			<summary className="cursor-pointer">Undo this batch</summary>
-			<form
-				className="mt-2 grid gap-2"
-				onSubmit={async (event) => {
-					event.preventDefault();
-					const reason = text(new FormData(event.currentTarget), "reason");
-					// Undoing answers nothing, and so does a refusal, which is shown.
-					await act({ kind: "undo", id, reason });
+		<DialogButton
+			label="Undo this batch"
+			className={`${button} justify-self-start`}
+		>
+			<DialogForm
+				label="Undo batch"
+				save={async (form) => {
+					// Undoing answers nothing, and so does a refusal, which is shown. Once
+					// it is undone, the batch no longer offers this.
+					await act({ kind: "undo", id, reason: text(form, "reason") });
 					done?.();
 				}}
 			>
@@ -118,11 +120,8 @@ export function Undo({
 					Reason
 					<input className={input} name="reason" required maxLength={200} />
 				</label>
-				<button type="submit" className={`${button} justify-self-start`}>
-					Undo batch
-				</button>
-			</form>
-		</details>
+			</DialogForm>
+		</DialogButton>
 	);
 }
 

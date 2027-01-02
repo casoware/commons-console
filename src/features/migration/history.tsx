@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { DialogButton, DialogForm } from "#/components/dialog";
+import { Hint } from "#/components/hint";
 import { type Column, Listing } from "#/components/listing";
 import { fileOf } from "#/features/references/names";
 import {
@@ -42,8 +44,6 @@ export function Unowned({ homes }: { homes: Data["unowned"] }) {
 // must equal the ledger.
 export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 	const { opening, basis, balances } = archive;
-	const [notice, setNotice] = useState("");
-	const [dates, setDates] = useState<Record<string, string>>({});
 	if (opening)
 		return (
 			<section className={card}>
@@ -64,143 +64,160 @@ export function Opening({ archive, act }: { archive: Archive; act: Act }) {
 		);
 	if (!basis) return null;
 	const asked = balances.filter((b) => stated(basis.strategy, b.kind));
+	return (
+		<section className="flex flex-wrap items-center gap-3">
+			<p className="min-w-0 flex-1 basis-64">
+				{strategies[basis.strategy]} at {basis.cutover}
+				<Hint>
+					You can import more worksheets until you declare the opening complete.
+					After that, no batch can post and posted batches can no longer be
+					undone.
+				</Hint>
+				{!archive.mayDeclare
+					? " · An officer with accounting access declares the opening."
+					: !asked.length && " · No balances are posted yet."}
+			</p>
+			{archive.mayDeclare && asked.length > 0 && (
+				<DialogButton
+					label="Declare the opening complete"
+					className={primary}
+					wide
+				>
+					<Declare archive={archive} basis={basis} asked={asked} act={act} />
+				</DialogButton>
+			)}
+		</section>
+	);
+}
+function Declare({
+	archive,
+	basis,
+	asked,
+	act,
+}: {
+	archive: Archive;
+	basis: NonNullable<Archive["basis"]>;
+	asked: Archive["balances"];
+	act: Act;
+}) {
+	const [notice, setNotice] = useState("");
+	const [dates, setDates] = useState<Record<string, string>>({});
 	const older = asked.filter((b) => {
 		const from = dates[`${b.fund} ${b.account}`];
 		return b.bank && from && from < basis.cutover;
 	});
 	return (
-		<details className={card}>
-			<summary className="cursor-pointer font-semibold">
-				Declare the opening complete
-			</summary>
-			<p className="mt-2">
-				{strategies[basis.strategy]} at {basis.cutover}. You can import more
-				worksheets until you declare the opening complete. After that, no batch
-				can post and posted batches can no longer be undone.
+		<DialogForm
+			label="Declare complete"
+			save={async (d) => {
+				const lines = asked.map((b) => ({
+					fund: b.fund,
+					account: b.account,
+					cents: dollars(text(d, `${b.fund} ${b.account}`)),
+					asOf: b.bank ? dates[`${b.fund} ${b.account}`] : undefined,
+					// Liabilities, equity and income are entered as they are stated.
+					sign: ["asset", "expense"].includes(b.kind) ? 1n : -1n,
+				}));
+				if (lines.some((l) => l.cents === null))
+					return void setNotice("Enter every balance in dollars and cents.");
+				setNotice("");
+				return act({
+					kind: "declare",
+					...basis,
+					agreement: text(d, "agreement"),
+					lines: lines.map(({ fund, account, cents, asOf, sign }) => ({
+						fund,
+						account,
+						cents: String((cents ?? 0n) * sign),
+						...(asOf ? { asOf } : {}),
+					})),
+					...(older.length ? { accepted: true as const } : {}),
+				});
+			}}
+		>
+			<p className={small}>
+				Take these from bank statements, the list of open charges and the
+				earlier system's reports. Use a minus sign for a bank account that was
+				overdrawn.
 			</p>
-			{!archive.mayDeclare ? (
-				<p>An officer with accounting access declares the opening.</p>
-			) : !asked.length ? (
-				<p>No balances are posted yet.</p>
-			) : (
-				<form
-					className="mt-3 grid gap-3"
-					onSubmit={(event) => {
-						event.preventDefault();
-						const d = new FormData(event.currentTarget);
-						const lines = asked.map((b) => ({
-							fund: b.fund,
-							account: b.account,
-							cents: dollars(text(d, `${b.fund} ${b.account}`)),
-							asOf: b.bank ? dates[`${b.fund} ${b.account}`] : undefined,
-							// Liabilities, equity and income are entered as they are stated.
-							sign: ["asset", "expense"].includes(b.kind) ? 1n : -1n,
-						}));
-						if (lines.some((l) => l.cents === null))
-							return setNotice("Enter every balance in dollars and cents.");
-						setNotice("");
-						void act({
-							kind: "declare",
-							...basis,
-							agreement: text(d, "agreement"),
-							lines: lines.map(({ fund, account, cents, asOf, sign }) => ({
-								fund,
-								account,
-								cents: String((cents ?? 0n) * sign),
-								...(asOf ? { asOf } : {}),
-							})),
-							...(older.length ? { accepted: true as const } : {}),
-						});
-					}}
-				>
-					<p className={small}>
-						Take these from bank statements, the list of open charges and the
-						earlier system's reports. Use a minus sign for a bank account that
-						was overdrawn.
-					</p>
-					{archive.years.length > 0 && (
-						<div className="overflow-x-auto">
-							<table className="w-full max-w-xl tabular-nums">
-								<caption className="text-left">
-									Income and expense follow from the history. Compare them with
-									the yearly reports of the earlier system.
-								</caption>
-								<thead>
-									<tr className="border-b text-left">
-										<th className="py-1 pr-3">Fiscal year ending</th>
-										<th className="py-1 pr-3 text-right">Income</th>
-										<th className="py-1 text-right">Expense</th>
-									</tr>
-								</thead>
-								<tbody>
-									{archive.years.map((year) => (
-										<tr key={year.yearEnd} className="border-b">
-											<td className="py-1 pr-3">{year.yearEnd}</td>
-											<td className="py-1 pr-3 text-right">
-												{formatAmount(BigInt(year.income))}
-											</td>
-											<td className="py-1 text-right">
-												{formatAmount(BigInt(year.expense))}
-											</td>
-										</tr>
-									))}
-								</tbody>
-							</table>
-						</div>
-					)}
-					<div className={`${grid} lg:grid-cols-3`}>
-						{asked.map((b) => {
-							const id = `${b.fund} ${b.account}`;
-							return (
-								<div key={id} className="grid content-start gap-2">
-									<label>
-										{b.account} {b.name} · {b.fund}
-										<input
-											className={input}
-											name={id}
-											inputMode="decimal"
-											required
-										/>
-									</label>
-									{b.bank && (
-										<label>
-											Date of that bank statement
-											<input
-												className={input}
-												type="date"
-												required
-												max={basis.cutover}
-												value={dates[id] ?? ""}
-												onChange={(e) =>
-													setDates({ ...dates, [id]: e.target.value })
-												}
-											/>
-										</label>
-									)}
-								</div>
-							);
-						})}
-					</div>
-					{older.length > 0 && (
-						<div className="border-l-4 border-l-warning pl-3">
-							<p>
-								Older than the cutover of {basis.cutover}:{" "}
-								{older.map((b) => `${b.account} ${b.name}`).join(", ")}. Money
-								that moved after that statement is not confirmed by the bank.
-							</p>
-							<label>
-								<input type="checkbox" required /> I accept the older balance
-							</label>
-						</div>
-					)}
-					<Agreement />
-					{notice && <p role="alert">{notice}</p>}
-					<button type="submit" className={`${primary} justify-self-start`}>
-						Declare complete
-					</button>
-				</form>
+			{archive.years.length > 0 && (
+				<div className="overflow-x-auto">
+					<table className="w-full max-w-xl tabular-nums">
+						<caption className="text-left">
+							Income and expense follow from the history. Compare them with the
+							yearly reports of the earlier system.
+						</caption>
+						<thead>
+							<tr className="border-b text-left">
+								<th className="py-1 pr-3">Fiscal year ending</th>
+								<th className="py-1 pr-3 text-right">Income</th>
+								<th className="py-1 text-right">Expense</th>
+							</tr>
+						</thead>
+						<tbody>
+							{archive.years.map((year) => (
+								<tr key={year.yearEnd} className="border-b">
+									<td className="py-1 pr-3">{year.yearEnd}</td>
+									<td className="py-1 pr-3 text-right">
+										{formatAmount(BigInt(year.income))}
+									</td>
+									<td className="py-1 text-right">
+										{formatAmount(BigInt(year.expense))}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
 			)}
-		</details>
+			<div className={`${grid} lg:grid-cols-3`}>
+				{asked.map((b) => {
+					const id = `${b.fund} ${b.account}`;
+					return (
+						<div key={id} className="grid content-start gap-2">
+							<label>
+								{b.account} {b.name} · {b.fund}
+								<input
+									className={input}
+									name={id}
+									inputMode="decimal"
+									required
+								/>
+							</label>
+							{b.bank && (
+								<label>
+									Date of that bank statement
+									<input
+										className={input}
+										type="date"
+										required
+										max={basis.cutover}
+										value={dates[id] ?? ""}
+										onChange={(e) =>
+											setDates({ ...dates, [id]: e.target.value })
+										}
+									/>
+								</label>
+							)}
+						</div>
+					);
+				})}
+			</div>
+			{older.length > 0 && (
+				<div className="border-l-4 border-l-warning pl-3">
+					<p>
+						Older than the cutover of {basis.cutover}:{" "}
+						{older.map((b) => `${b.account} ${b.name}`).join(", ")}. Money that
+						moved after that statement is not confirmed by the bank.
+					</p>
+					<label>
+						<input type="checkbox" required /> I accept the older balance
+					</label>
+				</div>
+			)}
+			<Agreement />
+			{notice && <p role="alert">{notice}</p>}
+		</DialogForm>
 	);
 }
 
@@ -363,33 +380,31 @@ export function ArchiveSearch({
 							(r.resolution ? (
 								<p>{r.resolution}</p>
 							) : (
-								<form
-									className="grid gap-2"
-									onSubmit={(e) => {
-										e.preventDefault();
-										void act({
-											kind: "resolve",
-											id: r.id,
-											reason: text(new FormData(e.currentTarget), "reason"),
-										});
-									}}
+								<DialogButton
+									label="Resolve request"
+									className={`${button} justify-self-start`}
 								>
-									<label>
-										Resolution
-										<input
-											name="reason"
-											maxLength={200}
-											required
-											className={input}
-										/>
-									</label>
-									<button
-										className={`${button} justify-self-start`}
-										type="submit"
+									<DialogForm
+										label="Resolve request"
+										save={(form) =>
+											act({
+												kind: "resolve",
+												id: r.id,
+												reason: text(form, "reason"),
+											})
+										}
 									>
-										Resolve request
-									</button>
-								</form>
+										<label>
+											Resolution
+											<input
+												name="reason"
+												maxLength={200}
+												required
+												className={input}
+											/>
+										</label>
+									</DialogForm>
+								</DialogButton>
 							))}
 					</div>
 				)}
