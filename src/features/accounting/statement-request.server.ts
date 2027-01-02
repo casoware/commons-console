@@ -9,7 +9,7 @@ import {
 } from "#/features/references/references.server";
 import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
-import { createPrivateFiles } from "#/lib/private-files.server";
+import { statementFiles as files, readStored } from "./file-balance.server";
 import { modify } from "./finance.server";
 import { bankAccounts, statementImports } from "./finance-schema";
 import { parseStatement, readColumns } from "./parse-statement.server";
@@ -21,7 +21,6 @@ import {
 } from "./statement-store.server";
 import { maxBytes, statementRequest } from "./statements";
 
-const files = createPrivateFiles(["statements"]);
 const headers = {
 	"Cache-Control": "private, no-store",
 	"X-Content-Type-Options": "nosniff",
@@ -86,31 +85,22 @@ export async function handleStatement({ request }: { request: Request }) {
 			const [record] = await lookup();
 			if (!record?.storageKey)
 				return new Response(null, { status: 404, headers });
-			const { body, contentLength } = await files.getObject(record.storageKey, {
+			const bytes = await readStored(
+				{ ...record, storageKey: record.storageKey },
+				files,
 				signal,
+			);
+			if (!(await lookup()).length) throw new Error();
+			return new Response(bytes, {
+				headers: {
+					...headers,
+					...fileDelivery({
+						contentType: "application/octet-stream",
+						filename: `${await referenceFor(db, id)}.${record.format}`,
+						download: true,
+					}).headers,
+				},
 			});
-			try {
-				if (contentLength !== record.byteCount || contentLength > maxBytes)
-					throw new Error();
-				const chunks: Buffer[] = [];
-				for await (const chunk of body) chunks.push(chunk);
-				signal.throwIfAborted();
-				const bytes = Buffer.concat(chunks);
-				if (hash(bytes) !== record.digest || !(await lookup()).length)
-					throw new Error();
-				return new Response(bytes, {
-					headers: {
-						...headers,
-						...fileDelivery({
-							contentType: "application/octet-stream",
-							filename: `${await referenceFor(db, id)}.${record.format}`,
-							download: true,
-						}).headers,
-					},
-				});
-			} finally {
-				body.destroy();
-			}
 		}
 		if (!fromOwnPage(request))
 			return new Response(null, { status: 403, headers });

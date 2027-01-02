@@ -30,6 +30,7 @@ import { findTransfers } from "./transfers.server";
 export async function readFigures(
 	actor: Actor,
 	database: Pick<typeof db, "transaction"> = db,
+	files?: Parameters<typeof compareBalances>[4],
 ) {
 	const view = can(actor, "accounting.view");
 	return database.transaction(
@@ -70,11 +71,12 @@ export async function readFigures(
 			const book: Record<string, Awaited<ReturnType<typeof openBook>>> = {};
 			for (const { bank } of banks)
 				book[bank.id] = await openBook(tx, view, bank.accountId);
-			const compared = await compareBalances(
+			const { compared, unread: unstated } = await compareBalances(
 				tx,
 				view,
 				banks.map((row) => row.bank),
 				book,
+				files,
 			);
 			const lines = await tx
 				.select({
@@ -147,6 +149,8 @@ export async function readFigures(
 							.filter((row) => row.account === bank.accountId)
 							.reduce((n, row) => n + Number(row.cents), 0),
 						compared: compared[bank.id] ?? null,
+						// A file has to be added again to show the bank's balance.
+						unstated: unstated.includes(bank.id),
 						review: counts?.review ?? 0,
 						pending: counts?.pending ?? 0,
 						lastLine: counts?.last ?? null,

@@ -126,7 +126,7 @@ export async function readFinance(
 			return {
 				access,
 				book,
-				balances: await compareBalances(tx, view, banks, book),
+				balances: (await compareBalances(tx, view, banks, book)).compared,
 				// What explains each line, with the other side of its entry.
 				matches: await tx
 					.select({

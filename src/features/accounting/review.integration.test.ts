@@ -1,7 +1,10 @@
-import { randomUUID as uid } from "node:crypto";
+import { createHash, randomUUID as uid } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
+import { createPrivateFiles } from "#/lib/private-files.server";
 import type { Tx } from "../billing/context.server";
 import { authorize, lockBilling } from "../billing/context.server";
 import { associations } from "../migration/testing";
@@ -13,10 +16,12 @@ import {
 	startOf,
 } from "../reports/reconciliation.server";
 import { readFigures } from "./figures.server";
+import type { statementFiles } from "./file-balance.server";
 import type { AccountingChange } from "./finance";
 import { changeFinance, readFinance } from "./finance.server";
 import { currentYears, ensureYears } from "./fiscal.server";
 import { postEntry } from "./journal.server";
+import { parseStatement } from "./parse-statement.server";
 import { readPosting } from "./posting.server";
 import { reviewOf, unnumbered } from "./review";
 import { changeSetup } from "./setup.server";
@@ -846,4 +851,78 @@ it("matches a deposit to all entries of a set at once, and only when somebody ac
 			subjectId: deposit,
 			metadata: { lines: 3 },
 		});
+	}));
+
+it("reads the bank's balance from a file that was added before balances were kept", () =>
+	books(async (f, kit) => {
+		const files: typeof statementFiles = createPrivateFiles(
+			["statements"],
+			kit.root,
+		);
+		const mapping = {
+			date: "Date",
+			description: "Details",
+			amount: "Amount",
+			order: "iso" as const,
+		};
+		const add = async (
+			rows: string[],
+			head = "Date,Details,Amount,Balance",
+		) => {
+			const bytes = new TextEncoder().encode([head, ...rows, ""].join("\n"));
+			const storageKey = files.createKey("statements");
+			await files.putObject(storageKey, bytes);
+			const { lines } = parseStatement(bytes, "checking", mapping);
+			await f.db.transaction((tx) =>
+				importStatement(tx as Tx, f.a, authorize(f.a, "correct"), {
+					bankId: f.checking,
+					format: "csv",
+					mapping,
+					digest: createHash("sha256").update(bytes).digest("hex"),
+					storageKey,
+					byteCount: bytes.length,
+					lines,
+				}),
+			);
+			return storageKey;
+		};
+		const read = async () => {
+			const { banks } = await readFigures(f.a, f.db, files);
+			const bank = banks.find((row) => row.id === f.checking);
+			return { compared: bank?.compared, ask: bank?.unstated };
+		};
+		expect(await read()).toEqual({ compared: null, ask: false });
+		// A file that is gone breaks nothing, and somebody is asked for it.
+		const gone = await add(["2025-01-01,Deposit,100.00,100.00"]);
+		await unlink(join(kit.root, gone));
+		expect(await read()).toEqual({ compared: null, ask: true });
+		// Nothing in this file is a balance, and its other amounts do not add up.
+		await add(["2025-01-02,Deposit,300.00,1.50"], "Date,Details,Amount,Charge");
+		expect(await read()).toEqual({ compared: null, ask: true });
+		await add([
+			"2025-01-20,Postage,-9.00,491.00",
+			"2025-01-10,Deposit,200.00,500.00",
+		]);
+		expect(await read()).toMatchObject({
+			compared: { day: "2025-01-20", source: "file", bank: 49100 },
+			ask: false,
+		});
+		// A column whose amounts disagree with it is no balance.
+		await add([
+			"2025-01-28,Postage,-9.00,482.00",
+			"2025-01-25,Deposit,200.00,500.00",
+		]);
+		expect((await read()).compared).toMatchObject({ bank: 49100 });
+		await f.db.insert(s.bankBalances).values({
+			bankId: f.checking,
+			cents: 77,
+			reportedAt: new Date("2025-01-20T17:00:00Z"),
+		});
+		expect((await read()).compared).toMatchObject({ source: "feed", bank: 77 });
+		// Reading wrote nothing.
+		expect(
+			(await f.db.select().from(s.statementImports)).map(
+				(row) => row.lastBalance,
+			),
+		).toEqual([null, null, null, null]);
 	}));

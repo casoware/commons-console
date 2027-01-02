@@ -3,6 +3,7 @@ import { reconciliations, stripePayouts } from "#/db/schema";
 import { dayOf } from "#/features/properties/access.server";
 import type { BookLine } from "#/features/reports/model";
 import type { Comparison } from "./bank-balance";
+import { laterBalance, statementFiles } from "./file-balance.server";
 import {
 	bankAccounts,
 	bankBalances,
@@ -28,20 +29,19 @@ export async function compareBalances(
 	view: SQL<boolean>,
 	banks: (typeof bankAccounts.$inferSelect)[],
 	book: Record<string, BookLine[]>,
+	files: typeof statementFiles = statementFiles,
 ) {
-	if (!banks.length) return {};
+	const result: Record<string, Comparison> = {};
+	// Accounts for which only the file itself can still say what the bank held.
+	const unread: string[] = [];
+	if (!banks.length) return { compared: result, unread };
 	const { rows: reported } = await tx.execute<{
 		bank_id: string;
 		cents: string;
 		source: Comparison["source"];
 		day: string;
-		first: string | null;
-		settled: boolean;
 	}>(sql`
- select b.bank_id,b.cents,b.source,b.day,
- (select min(t.occurred_on)::text from ${bankTransactions} t where t.bank_id=b.bank_id) as first,
- exists(select 1 from ${reconciliations} r where r.bank_id=b.bank_id and r.reopened_at is null) as settled
- from ${bankAccounts} cross join lateral (
+ select b.bank_id,b.cents,b.source,b.day from ${bankAccounts} cross join lateral (
  (select one.bank_id,one.cents,'feed' as source,${dayOf(sql`one.reported_at`)} as day from ${bankBalances} one
   where one.bank_id=${bankAccounts.id} order by one.reported_at desc limit 1)
  union all (select file.bank_id,(file.last_balance->>'cents')::bigint,'file',file.last_balance->>'day' from ${statementImports} file
@@ -51,11 +51,30 @@ export async function compareBalances(
 		bankAccounts.id,
 		banks.map((bank) => bank.id),
  )}`);
-	const result: Record<string, Comparison> = {};
-	for (const bank of banks) {
-		const latest = reported.find((row) => row.bank_id === bank.id);
-		if (!latest) continue;
-		const { day, settled } = latest;
+	const { rows: known } = await tx.execute<{
+		bank_id: string;
+		first: string | null;
+		settled: boolean;
+	}>(sql`
+ select ${bankAccounts.id} as bank_id,(select min(t.occurred_on)::text from ${bankTransactions} t where t.bank_id=${bankAccounts.id}) as first,
+ exists(select 1 from ${reconciliations} r where r.bank_id=${bankAccounts.id} and r.reopened_at is null) as settled
+ from ${bankAccounts} where ${view} and ${inArray(
+		bankAccounts.id,
+		banks.map((bank) => bank.id),
+ )}`);
+	for (const { bank_id: bankId, first, settled } of known) {
+		const bank = banks.find((row) => row.id === bankId);
+		if (!bank) continue;
+		const stated = reported.find((row) => row.bank_id === bank.id);
+		const file = await laterBalance(tx, view, bank.id, stated?.day, files);
+		const latest = file.last
+			? { ...file.last, source: "file" as const }
+			: stated;
+		if (!latest) {
+			if (file.ask) unread.push(bank.id);
+			continue;
+		}
+		const { day } = latest;
 		// An opening balance that was undone is none, and neither is its reversal.
 		const {
 			rows: [register],
@@ -91,7 +110,7 @@ export async function compareBalances(
 		const early = straddling.filter((row) => row.early);
 		const late = straddling.filter((row) => !row.early);
 		// Before the first bank line nobody can say what the bank had shown.
-		const since = settled ? null : latest.first;
+		const since = settled ? null : first;
 		const unseen = (book[bank.id] ?? []).filter(
 			(row) => row.day <= day && (settled || (!!since && row.day >= since)),
 		);
@@ -118,5 +137,5 @@ export async function compareBalances(
 			undecided: Number(lines.undecided),
 		};
 	}
-	return result;
+	return { compared: result, unread };
 }

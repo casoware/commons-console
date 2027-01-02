@@ -15,6 +15,7 @@ import {
 	books,
 	dollars,
 	Failed,
+	type Figure,
 	Figures,
 	FormDialog,
 	Hint,
@@ -112,7 +113,11 @@ export function BankPicker({
 	);
 }
 /** The bank's balance, the books, and what explains a difference. */
-export function bankFigures(bank: Bank) {
+export function bankFigures(
+	bank: Bank,
+	// For somebody who may add a file.
+	open?: PageProps["open"],
+): (Figure | undefined)[] {
 	const compared = bank.compared;
 	const result = compared && explain(compared);
 	const why =
@@ -128,20 +133,40 @@ export function bankFigures(bank: Bank) {
 					.join("; ")
 			: undefined;
 	return [
-		compared && {
-			label: bankLabel(compared),
-			value: dollars(compared.bank),
-			hint: bankSource(compared),
-		},
+		compared
+			? {
+					label: bankLabel(compared),
+					value: dollars(compared.bank),
+					hint: bankSource(compared),
+				}
+			: bank.unstated && open
+				? {
+						label: "At the bank",
+						value: (
+							<button
+								type="button"
+								className="text-left font-normal underline"
+								title="The lines of the file are here, but not its running balance. Choose the column of the running balance when you add it. No line is added twice."
+								onClick={() =>
+									open("banks", { bank: bank.code, show: "import" })
+								}
+							>
+								Add the bank file again to show the bank’s balance
+							</button>
+						),
+					}
+				: undefined,
 		compared && compared.register !== null
 			? { label: "In the books then", value: dollars(compared.register) }
 			: { label: "In the books", value: dollars(bank.balance) },
-		!!result?.difference && {
-			label: "Difference",
-			value: dollars(result.difference),
-			hint: why,
-			alert: !!result.rest,
-		},
+		result?.difference
+			? {
+					label: "Difference",
+					value: dollars(result.difference),
+					hint: why,
+					alert: !!result.rest,
+				}
+			: undefined,
 		{
 			label: "Reconciled through",
 			value: bank.reconciled
@@ -711,7 +736,7 @@ export function BankReview(props: PageProps) {
 					counts
 					pick={(code) => go(tab, code)}
 				/>
-				<Figures items={bankFigures(bank).map((one) => one || undefined)} />
+				<Figures items={bankFigures(bank, may ? open : undefined)} />
 			</div>
 			<div className="flex flex-wrap items-center gap-x-5 border-b text-sm">
 				{(Object.keys(states) as (keyof States)[]).map((key) => (

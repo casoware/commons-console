@@ -130,7 +130,7 @@ export function Reconcile(props: PageProps) {
 				{!draft && (
 					<Figures
 						items={[
-							...bankFigures(bank).map((one) => one || undefined),
+							...bankFigures(bank, may ? open : undefined),
 							bank.review > 0 && {
 								label: "To review",
 								value: (

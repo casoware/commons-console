@@ -32,14 +32,19 @@ const sources = { csv: "CSV file", ofx: "OFX file", feed: "Bank feed" };
 
 /** The bank accounts, where their lines come from, and what came when. */
 export function Banks(props: PageProps) {
-	const { setup, figures, scope, open } = props;
+	const { setup, figures, scope, at, open } = props;
 	const query = useQuery({
 		queryKey: [books, "finance", scope],
 		queryFn: () => getFinance(),
 		retry: false,
 	});
 	const [editing, setEditing] = useState<Bank | "new">();
-	const [importing, setImporting] = useState<Bank>();
+	// The bank pages link to the import of an account.
+	const [importing, setImporting] = useState(() =>
+		at.show === "import" && figures.access.correct
+			? figures.banks.find((bank) => bank.code === at.bank)
+			: undefined,
+	);
 	const save = useDialogSave();
 	const may = figures.access.correct;
 	const free = setup.accounts.filter(
