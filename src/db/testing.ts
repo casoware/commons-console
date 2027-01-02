@@ -1,8 +1,5 @@
 // A disposable database for a test file or for one test.
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -53,43 +50,26 @@ export function scratchDatabase(prefix: string, options?: pg.PoolConfig) {
 	};
 }
 
-// The schema of today, or as it was before the migration with this ending.
-async function build(pool: pg.Pool, before?: string) {
-	if (!before) return migrate(drizzle(pool), { migrationsFolder: "drizzle" });
-	const folder = await mkdtemp(join(tmpdir(), "migrations-"));
-	try {
-		await cp("drizzle", folder, { recursive: true });
-		const path = join(folder, "meta/_journal.json");
-		const journal = JSON.parse(await readFile(path, "utf8"));
-		const target = journal.entries.findIndex((entry: { tag: string }) =>
-			entry.tag.endsWith(before),
-		);
-		if (target < 1) throw new Error(`No migration ${before}`);
-		journal.entries = journal.entries.slice(0, target);
-		await writeFile(path, JSON.stringify(journal));
-		await migrate(drizzle(pool), { migrationsFolder: folder });
-	} finally {
-		await rm(folder, { recursive: true, force: true });
-	}
-}
-// Running every migration takes longer than most tests, and on a busy host
-// longer than the five seconds that a test or a hook has. These two do it in a
-// hook of their own, which has the time. Call them at the top of a file: the
-// hooks belong to the file that calls.
+const build = (pool: pg.Pool) =>
+	migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+// Creating the schema takes longer than most tests, and on a busy host longer
+// than the five seconds that a test or a hook has. These two do it in a hook of
+// their own, which has the time. Call them at the top of a file: the hooks
+// belong to the file that calls.
 
 /** For tests that each need a database: pass the name to `create` of theirs. */
-export function schemaTemplate(before?: string) {
+export function schemaTemplate() {
 	const template = scratchDatabase("template");
 	beforeAll(async () => {
 		await template.create();
 		try {
-			await build(template.pool, before);
+			await build(template.pool);
 		} finally {
 			await template.close();
 		}
 		// Dropping a database waits until the server has written everything to disk,
-		// here the tables of all migrations. Without this the first test of the file
-		// would wait for it when it drops its copy.
+		// here all tables. Without this the first test of the file would wait for
+		// it when it drops its copy.
 		const spare = scratchDatabase("template_spare");
 		await spare.create();
 		await spare.drop();

@@ -19,7 +19,7 @@ import { readDecisions, type SheetRow } from "./earlier";
 import { convertEarlier, exportEarlier, operatorFor } from "./earlier.server";
 import type { Rule } from "./model";
 
-const association = associations(undefined, ["accounting.approve"]);
+const association = associations(["accounting.approve"]);
 const street = (home: number) => `${home} Maple Hollow Lane`;
 const roster = [
 	"Address,Name,Since",

@@ -11,7 +11,6 @@ import { administratorRights } from "./levels";
 import { createRegister } from "./register.server";
 
 const associated = associations();
-const earlier = associations("_contexts_and_mail_searches");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 
 // Somebody with a home, a right of their own and two offices.
@@ -259,47 +258,6 @@ it("starts a session as the person chose, or as what they are", () =>
 		expect(await signIn(await person({ ...all, office: true, ...home_ }))).toBe(
 			"Superuser",
 		);
-	}));
-
-it("moves a session that acted for one office to all of them", () =>
-	earlier(async ({ db, operator, upgrade }) => {
-		const one = await operator([]),
-			all = await operator([]),
-			personal = await operator([]);
-		const [office] = await db
-			.insert(s.offices)
-			.values({ title: "Secretary", kind: "officer" })
-			.returning();
-		await db.insert(s.sessionOffice).values([
-			{ sessionId: one.sessionId, officeId: office.id },
-			{ sessionId: all.sessionId, officeId: null },
-		]);
-		await db.insert(s.personalSettings).values([
-			{ userId: one.userId, actingAs: "office", officeId: office.id },
-			{ userId: personal.userId, actingAs: "personal" },
-		]);
-		await upgrade();
-		const starts = await db.select().from(s.personalSettings);
-		expect(starts.find((row) => row.userId === one.userId)).toMatchObject({
-			actingAs: "every",
-			officeId: null,
-		});
-		expect(starts.find((row) => row.userId === personal.userId)).toMatchObject({
-			actingAs: "personal",
-		});
-		const rows = await db.select().from(s.sessionOffice);
-		expect(rows.map((row) => [row.sessionId, row.officeId]).sort()).toEqual(
-			[
-				[one.sessionId, null],
-				[all.sessionId, null],
-			].sort(),
-		);
-		expect(
-			await db
-				.select({ home: s.session.asHomeowner })
-				.from(s.session)
-				.where(eq(s.session.id, personal.sessionId)),
-		).toEqual([{ home: false }]);
 	}));
 
 it("keeps a search for the person who saved it", () =>

@@ -3,10 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, getTableColumns, getTableName } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import type { PgTable } from "drizzle-orm/pg-core";
 import type pg from "pg";
 import * as schema from "#/db/schema";
 import { schemaTemplate, scratchDatabase } from "#/db/testing";
@@ -18,51 +16,22 @@ import { historyAction, type Options } from "./history-model";
 import { type Edit, edit, type Layout } from "./input";
 import { loadMigration, updateMigration } from "./preview.server";
 
-// An upgrade test writes its earlier records with the code of today, which
-// reads and writes every column of a table. Adds those that a later migration
-// brings, here to an account, and returns what removes them before it runs.
-export const borrowAccountColumns = (pool: pg.Pool) =>
-	borrowColumns(pool, schema.user);
-export async function borrowColumns(pool: pg.Pool, table: PgTable) {
-	const name = getTableName(table);
-	const { rows } = await pool.query<{ name: string }>(
-		"select column_name as name from information_schema.columns where table_schema='public' and table_name=$1",
-		[name],
-	);
-	const missing = Object.values(getTableColumns(table)).filter(
-		(column) => !rows.some((row) => row.name === column.name),
-	);
-	for (const column of missing)
-		await pool.query(
-			`alter table "${name}" add column "${column.name}" ${column.getSQLType()}`,
-		);
-	return async () => {
-		for (const column of missing)
-			await pool.query(`alter table "${name}" drop column "${column.name}"`);
-	};
-}
 // Each test gets a copy of a database that the file makes once. Call this at the
-// top of the file: the hooks belong to the file that calls it. An upgrade test
-// names the ending of a migration, and its copies stand before that one. The
-// operator of the kit is not the superuser. A file whose tests add homes asks for
-// that with `more`.
-export function associations(before?: string, more: string[] = []) {
-	const template = schemaTemplate(before);
-	return (work: Work) => association(work, template, before, more);
+// top of the file: the hooks belong to the file that calls it. The operator of
+// the kit is not the superuser. A file whose tests add homes asks for that with
+// `more`.
+export function associations(more: string[] = []) {
+	const template = schemaTemplate();
+	return (work: Work) => association(work, template, more);
 }
 
 type Work = (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>;
-async function association(
-	work: Work,
-	template: string,
-	before: string | undefined,
-	more: string[],
-) {
+async function association(work: Work, template: string, more: string[]) {
 	const scratch = scratchDatabase("sources");
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
 		await scratch.create(template);
-		await work(await prepare(scratch.pool, root, before, more));
+		await work(await prepare(scratch.pool, root, more));
 	} finally {
 		try {
 			await scratch.drop();
@@ -72,32 +41,8 @@ async function association(
 	}
 }
 
-async function prepare(
-	pool: pg.Pool,
-	root: string,
-	before: string | undefined,
-	more: string[],
-) {
+async function prepare(pool: pg.Pool, root: string, more: string[]) {
 	const db = drizzle(pool, { schema });
-	let giveBack = async () => {};
-	const upgrade = async () => {
-		await giveBack();
-		await migrate(db, { migrationsFolder: "drizzle" });
-	};
-	if (before) {
-		const borrowed = [
-			await borrowAccountColumns(pool),
-			await borrowColumns(pool, schema.session),
-			await borrowColumns(pool, schema.accessGrants),
-			await borrowColumns(pool, schema.officeTerms),
-			await borrowColumns(pool, schema.propertyRelationships),
-			await borrowColumns(pool, schema.association),
-			await borrowColumns(pool, schema.contactChoices),
-		];
-		giveBack = async () => {
-			for (const back of borrowed) await back();
-		};
-	}
 	const files = sourceStore(root);
 	const books = createPrivateFiles(["invoices"], root);
 	async function operator(actions: string[]) {
@@ -109,7 +54,7 @@ async function prepare(
 			emailVerified: true,
 			twoFactorEnabled: true,
 		});
-		// The flag stands for an authenticator, and an upgrade checks that.
+		// The flag stands for an authenticator.
 		await db.insert(schema.twoFactor).values({
 			id: a.userId,
 			userId: a.userId,
@@ -350,7 +295,6 @@ async function prepare(
 		db,
 		pool,
 		root,
-		upgrade,
 		a,
 		files,
 		books,

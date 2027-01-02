@@ -55,9 +55,7 @@ A new installation starts restricted. It delivers mail only to its superusers an
 
 A superuser turns the restriction off in **Settings** to go live. Held messages are not sent by this step. See [Settings](guide/settings.md#go-live).
 
-An upgrade from a version without this prompt decides from the delivery history. Mail stays unrestricted only after confirmed deliveries to at least 5 different addresses with more than a day between the first and the last. Addresses of administrators, past ones included, do not count. Neither do failed, returned or uncertain deliveries, or an account that confirmed its address. Otherwise the installation becomes restricted. An upgrade never lifts a restriction, and it leaves one alone that an administrator has saved in **Settings**.
-
-Whatever the result, every superuser then sees whether mail is limited, with a request to confirm it, until one of them does. If the restriction cannot be read, nothing is sent.
+Every superuser sees whether mail is limited, with a request to confirm it, until one of them does. If the restriction cannot be read, nothing is sent.
 
 ## Startup and updates
 
@@ -67,12 +65,11 @@ Before upgrading, take a complete backup. Stop the app, deploy the new source re
 
 All pending schema migrations run in one transaction. If one refuses, none of them is applied, the app does not start and the log says why. The earlier version still runs on the unchanged database.
 
-### What to know about single upgrades
+### The baseline
 
-| Migration | What changes |
-|---|---|
-| `0061_standing_access` | End dates still to come on office terms, grants and relationships to homes become expected ends, and nobody loses access on them. Ends that have passed, revocations and delegations stay. Rights that had an end date are listed in **Offices and access** for [review](guide/offices.md#after-an-upgrade-from-an-earlier-version). |
-| `0062_drop_template_tables` | Drops 17 tables of integrations that were removed earlier and that nothing used: `apikey`, `organization`, `member`, `invitation`, `organization_note`, `feature_flag`, `feature_flag_override`, `file_ui_files`, five `invoice_ninja_*` and four `medusa_*` tables, and the column `session.active_organization_id`. If one of the tables holds rows, the upgrade stops, names it and changes nothing. |
+`drizzle/0000_baseline.sql` makes the whole schema, with its triggers, functions and the rows that a new installation starts with. It replaced 85 earlier migrations before the first release. A database that has all of them records the baseline at its next start instead of running it. No table and no row of it changes, and the log says `Recorded the baseline`.
+
+A database with any other history is refused, and the log names how many migrations it has and the last one. Start the last version before the baseline on it once, then this one. The same applies to a backup from before that version.
 
 ## Back up
 

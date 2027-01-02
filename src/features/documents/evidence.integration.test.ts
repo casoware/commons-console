@@ -12,7 +12,11 @@ import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { attach } from "./evidence.fixture";
 import type { EvidenceKind } from "./input";
-import { attachable, visibleVersion } from "./publications.server";
+import {
+	attachable,
+	openEvidence,
+	visibleVersion,
+} from "./publications.server";
 
 const scratch = migratedDatabase("document_evidence");
 const { pool } = scratch;
@@ -245,6 +249,31 @@ describe("evidence for a record", () => {
 			.set({ revokedAt: new Date() })
 			.where(eq(s.accessGrants.id, grantId));
 		expect(await open(custodian, file.versionId)).toBe(404);
+	});
+
+	it("keeps held evidence with its author until a superuser lets it follow its records", async () => {
+		const author = await account(),
+			viewer = await account(),
+			administrator = await account();
+		await allow(author, "board", "accounting.post");
+		await allow(viewer, "board", "accounting.view");
+		await allow(administrator, "administrator", "access.manage");
+		const file = await save(author, "receipt.txt", evidence("journal"));
+		await attach(pool, "journal", file.versionId, author.userId);
+		await db
+			.update(s.documents)
+			.set({ held: true })
+			.where(eq(s.documents.id, file.documentId));
+		expect(await open(viewer, file.versionId)).toBe(404);
+		await expect(openEvidence(db, viewer, { kind: "journal" })).rejects.toThrow(
+			"Only a superuser",
+		);
+		// One kind at a time, and the superuser gains nothing by it.
+		expect(await openEvidence(db, administrator, { kind: "recovery" })).toBe(0);
+		expect(await open(viewer, file.versionId)).toBe(404);
+		expect(await openEvidence(db, administrator, { kind: "journal" })).toBe(1);
+		expect(await open(viewer, file.versionId)).toBe(200);
+		expect(await open(administrator, file.versionId)).toBe(404);
 	});
 
 	const home = randomUUID() as string;

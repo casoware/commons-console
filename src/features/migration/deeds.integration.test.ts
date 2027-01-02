@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { history } from "../ownership/bulk";
@@ -15,7 +15,6 @@ import type { PublicPlan, RowChoice } from "./public-model";
 import { associations } from "./testing";
 
 const association = associations();
-const earlier = associations("_ownership_gaps");
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
 
 // Each home reproduces one way in which real files once led to a wrong or
@@ -567,55 +566,3 @@ it("reads wide files and says why it refuses one", async () => {
 		"more than 5,000 rows",
 	);
 });
-
-it(
-	"carries stated kinds and references over from the version before",
-	() =>
-		earlier(async ({ db, a, upgrade }) => {
-			const ids = Array.from({ length: 6 }, () => crypto.randomUUID());
-			const [source, run, home, transfer, declaration, amendment] = ids;
-			const sql = (text: string, values: unknown[] = []) =>
-				db.$client.query(text, values);
-			await sql(
-				"insert into migration_source(id,actor_id,storage_key,name,label,kind,digest,bytes) values ($1,$2,'migration/x','a.csv','Index','csv','x',1)",
-				[source, a.userId],
-			);
-			await sql(
-				`insert into migration_run(id,actor_id,options,source_id,segment,financial,snapshot,totals) values ($1,$2,'{"plan":{"type":"transfers","mapping":{"grantee":1,"transferKind":2}}}',$3,'transfers-0',false,'x','{}')`,
-				[run, a.userId, source],
-			);
-			await sql(
-				"insert into property(id,lot_id,street_address,status,created_by) values ($1,'1','1 Cedar Way','active',$2)",
-				[home, a.userId],
-			);
-			await sql(
-				"insert into title_transfer(id,actor_id,run_id,property_id) values ($1,$2,$3,$4)",
-				[transfer, a.userId, run, home],
-			);
-			await sql(
-				"insert into title_transfer_source(actor_id,run_id,source_id,row_number,transfer_id,basis,recorded_on,grantors,grantees,kind) values ($1,$2,$3,2,$4,'index','2020-01-01','{}','{Ana}','trust')",
-				[a.userId, run, source, transfer],
-			);
-			for (const [id, title, related] of [
-				[declaration, "Declaration", null],
-				[amendment, "Amendment", declaration],
-			])
-				await sql(
-					"insert into recorded_instrument(id,actor_id,kind,title,recorded_on,grantors,grantees,related_id) values ($1,$2,'other',$3,'2020-01-01','{}','{}',$4)",
-					[id, a.userId, title, related],
-				);
-			await upgrade();
-			expect(await db.select().from(schema.titleSources)).toMatchObject([
-				{ stated: true },
-			]);
-			expect(await db.select().from(schema.instrumentLinks)).toEqual([
-				{ instrumentId: amendment, refersTo: declaration, runId: null },
-			]);
-			const kept = await db
-				.select({ related: schema.instruments.relatedId })
-				.from(schema.instruments)
-				.orderBy(asc(schema.instruments.title));
-			expect(kept).toEqual([{ related: null }, { related: null }]);
-		}),
-	30000,
-);

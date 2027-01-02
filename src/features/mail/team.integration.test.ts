@@ -26,7 +26,6 @@ import { composeMail } from "./outgoing.server";
 import { forgetAfter, visit } from "./presence.server";
 
 const associated = associations();
-const earlier = associations("_team_inbox");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const signal = new AbortController().signal;
 const outside = "sam.visitor@example.test";
@@ -762,45 +761,4 @@ it("does not lose a message when a notice cannot be made", () =>
 		);
 		error.mockRestore();
 		expect(await o.list(ann)).toEqual(["Kept"]);
-	}));
-
-it("brings drafts and held replies through the upgrade", () =>
-	earlier(async ({ db, pool, upgrade }) => {
-		const box = randomUUID();
-		await pool.query(
-			"insert into mailbox(id,title,kind,address,signature) values ($1,'Board','Board','board@example.test',E'Maple Hollow\\nBoard')",
-			[box],
-		);
-		const thread = async (version: number, status: string, at: number) => {
-			const id = randomUUID();
-			await pool.query(
-				"insert into mail_thread(id,mailbox_id,subject,version) values ($1,$2,'Subject',$3)",
-				[id, box, version],
-			);
-			await pool.query(
-				`insert into mail_message(thread_id,mailbox_id,status,sender,recipients,subject,body,header_id,thread_version,received_at)
- values ($1,$2,$3,'board@example.test','{a@example.test}','Subject',E'Text\\n\\nMaple Hollow\\nBoard',$4,$5,'2026-05-01')`,
-				[id, box, status, `<${id}@example.test>`, at],
-			);
-			return id;
-		};
-		const fresh = await thread(4, "draft", 4);
-		const held = await thread(6, "restricted", 5);
-		const sent = await thread(3, "sent", 2);
-		await upgrade();
-		const rows = await db
-			.select()
-			.from(s.mailMessages)
-			.innerJoin(s.mailThreads, eq(s.mailThreads.id, s.mailMessages.threadId));
-		const of = (id: string) => {
-			const row = rows.find((r) => r.mail_thread.id === id);
-			if (!row) throw new Error();
-			return { ...row.mail_message, thread: row.mail_thread };
-		};
-		expect(of(fresh).body).toBe("Text");
-		expect(of(sent).body).toContain("Maple Hollow");
-		for (const id of [fresh, held])
-			expect(of(id).threadVersion).toBe(of(id).thread.messageVersion);
-		expect(of(sent).thread.lastMessageAt.toISOString()).toContain("2026-05-01");
-		expect(of(sent)).toMatchObject({ signature: null, formatted: false });
 	}));

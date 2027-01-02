@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { postEntry } from "../accounting/journal.server";
@@ -10,7 +10,6 @@ import { createRegister } from "./register.server";
 import { actForOffice } from "./testing";
 
 const association = associations();
-const earlier = associations("0063_small_board");
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
 type Person = { userId: string; sessionId: string };
 const ago = sql`now()-interval '1 day'`;
@@ -252,68 +251,4 @@ it("names one office for every action, and always the same one", () =>
 			actorId: actor.userId,
 			metadata: { officeId: Treasurer },
 		});
-	}));
-
-it("keeps the routes, the open sessions and an edited example through the upgrade", () =>
-	earlier(async ({ db, pool, a, operator, upgrade }) => {
-		const officer = await operator([]);
-		const [office] = await db
-			.insert(s.offices)
-			.values({ title: "Treasurer", kind: "officer" })
-			.returning();
-		const box = randomUUID();
-		await pool.query(
-			`insert into mailbox(id,title,address,kind) values ($1,'Board','board@example.test','Board')`,
-			[box],
-		);
-		await pool.query(
-			"insert into session_office(session_id,office_id) values ($1,$2)",
-			[officer.sessionId, office.id],
-		);
-		const form = async (reviewer: string | null, mailbox: string | null) => {
-			const id = randomUUID();
-			await pool.query(
-				`insert into publication(id,family_id,revision,section,title,body,email,audience,reviewer_id,mailbox_id,notify,fields,created_by)
- values ($1,$1,1,'form','Ask','','','public',$2,$3,$4,'[]',$5)`,
-				[id, reviewer, mailbox, reviewer ? [reviewer] : [], a.userId],
-			);
-			return id;
-		};
-		const forms = [await form(officer.userId, null), await form(null, box)];
-		await pool.query(
-			"update office_preset set actions='{forms.review}', revision=2 where name='Secretary'",
-		);
-		await pool.query(
-			`insert into office_preset(name,kind,actions) values ('board member','officer','{forms.review}')`,
-		);
-		await upgrade();
-		const rows = await db
-			.select()
-			.from(s.publications)
-			.where(inArray(s.publications.id, forms));
-		expect(rows.find((row) => row.id === forms[0])).toMatchObject({
-			reviewerId: officer.userId,
-			mailboxId: null,
-			routeOfficeId: null,
-			routeEveryone: false,
-			notify: [officer.userId],
-		});
-		expect(rows.find((row) => row.id === forms[1])).toMatchObject({
-			reviewerId: null,
-			mailboxId: box,
-			routeOfficeId: null,
-			routeEveryone: false,
-		});
-		expect(await db.select().from(s.sessionOffice)).toMatchObject([
-			{ sessionId: officer.sessionId, officeId: null },
-		]);
-		// What the association made its own stays as it is.
-		const presets = await db.select().from(s.officePresets);
-		for (const title of ["Secretary", "board member"])
-			expect(presets.find((row) => row.name === title)?.actions).toEqual([
-				"forms.review",
-			]);
-		expect(
-			presets.filter((row) => /board member/i.test(row.name)),
-		).toHaveLength(1);
 	}));

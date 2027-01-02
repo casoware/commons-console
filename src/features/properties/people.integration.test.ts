@@ -25,7 +25,7 @@ import { shows, standing } from "./people";
 import { createRegister } from "./register.server";
 import { sendInvitation, updateHousehold } from "./residents.server";
 
-const association = associations(undefined, ["access.manage"]);
+const association = associations(["access.manage"]);
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
 
 // Two homes in use and one that is not, with the people a roster has.

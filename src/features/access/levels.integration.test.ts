@@ -30,7 +30,6 @@ import { applyPreset, changePreset } from "./presets.server";
 import { createRegister } from "./register.server";
 
 const associated = associations();
-const earlier = associations("_administrator_level");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const quiet = async () => {};
 
@@ -604,66 +603,22 @@ it("closes and reopens, signs out and records each as the help of an Administrat
 		).rejects.toThrow("End or reassign");
 	}));
 
-it(
-	"leaves everybody with exactly the rights they had when it upgrades",
-	() =>
-		earlier(async (kit) => {
-			const { db, operator } = kit;
-			await operator(["access.manage"]);
-			await operator(["access.manage", "documents.publish"]);
-			await operator(["account.recover"]);
-			const rows = () =>
-				db.select().from(s.accessGrants).orderBy(s.accessGrants.id);
-			const before = await rows();
-			// Who starts their sessions for themselves on purpose, and who never
-			// chose, which the history of the account tells apart.
-			const [chose, never, manages] = [
-				await operator([]),
-				await operator([]),
-				await operator(["access.manage"]),
-			];
-			await db
-				.insert(s.personalSettings)
-				.values([chose, never, manages].map(({ userId }) => ({ userId })));
-			await db.insert(s.auditEvents).values(
-				[chose, manages].map(({ userId }) => ({
-					id: randomUUID(),
-					actorType: "user",
-					actorId: userId,
-					action: "account.settings",
-					subjectType: "user",
-					subjectId: userId,
-					metadata: { as: "self", changes: [{ setting: "actingAs" }] },
-				})),
-			);
-			expect(before.length).toBeGreaterThan(4);
-			await kit.upgrade();
-			expect(
-				(await rows()).filter(({ userId }) => userId !== manages.userId),
-			).toEqual(before);
-			const starts = await db.select().from(s.personalSettings);
-			expect(
-				[chose, never, manages].map(
-					({ userId }) => starts.find((row) => row.userId === userId)?.actingAs,
-				),
-			).toEqual(["homeowner", "personal", "administrator"]);
-			// The database itself keeps the level to a person and to the association.
-			const person = await operator([]);
-			const [office] = await db
-				.insert(s.offices)
-				.values({ title: "President", kind: "officer" })
-				.returning();
-			for (const values of [
-				{ officeId: office.id, role: "officer" },
-				{ userId: person.userId, role: "board" },
-				{ userId: person.userId, role: "administrator", mailboxId: "x" },
-			])
-				await expect(
-					db
-						.insert(s.accessGrants)
-						.values({ ...values, action: "accounts.reset" })
-						.execute(),
-				).rejects.toThrow();
-		}),
-	30000,
-);
+it("keeps the level to a person and to the whole association in the database itself", () =>
+	associated(async ({ db, operator }) => {
+		const person = await operator([]);
+		const [office] = await db
+			.insert(s.offices)
+			.values({ title: "President", kind: "officer" })
+			.returning();
+		for (const values of [
+			{ officeId: office.id, role: "officer" },
+			{ userId: person.userId, role: "board" },
+			{ userId: person.userId, role: "administrator", mailboxId: "x" },
+		])
+			await expect(
+				db
+					.insert(s.accessGrants)
+					.values({ ...values, action: "accounts.reset" })
+					.execute(),
+			).rejects.toThrow();
+	}));

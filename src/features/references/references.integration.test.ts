@@ -7,7 +7,6 @@ import { openRecord, referenceForMail } from "./open.server";
 import { recordOf, referencesIn } from "./references.server";
 
 const association = associations();
-const earlier = associations("_record_references");
 type Kit = Parameters<Parameters<typeof association>[0]>[0];
 
 // One record of several kinds, with IDs that are the same in every copy.
@@ -63,22 +62,19 @@ const given = async ({ pool }: Kit) =>
 		).rows.map((row) => [row.record_id, row.reference]),
 	);
 
-it("gives each record one reference, and the same one in every upgrade", async () => {
+it("gives each record one reference, and the same one wherever it is added", async () => {
 	const results: Record<string, string>[] = [];
 	for (let i = 0; i < 2; i++)
-		await earlier(async (kit) => {
+		await association(async (kit) => {
 			await records(kit);
-			// Delivery rules were removed. A later migration may add tables.
-			const { notice_rule: _, ...before } = await kit.census();
-			await kit.upgrade();
-			expect(await kit.census()).toMatchObject(before);
 			const all = await given(kit);
-			// Accounts and mailboxes differ from copy to copy, or have none.
+			// Accounts differ from copy to copy.
 			delete all[kit.a.userId];
 			results.push(all);
 		});
 	expect(results[1]).toEqual(results[0]);
 	const [all] = results;
+	// Both versions of the form share one. A mailbox has none.
 	expect(Object.keys(all).sort()).toEqual([1, 2, 3, 11, 20, 31].map(at).sort());
 	expect(Object.values(all).map((one) => one.split("-")[0])).toEqual(
 		expect.arrayContaining(["HOME", "PER", "FORM", "MAIL"]),
@@ -86,11 +82,6 @@ it("gives each record one reference, and the same one in every upgrade", async (
 	expect(new Set(Object.values(all)).size).toBe(6);
 	for (const reference of Object.values(all))
 		expect(readReference(reference)?.reference).toBe(reference);
-	// A record that is added after the upgrade gets what the upgrade would give.
-	await association(async (kit) => {
-		await records(kit);
-		expect(await given(kit)).toMatchObject(all);
-	});
 });
 
 it("never gives a reference twice, not even one of a record that is gone", () =>

@@ -84,7 +84,7 @@ Put nothing in a menu or sidebar that changes data. The folders of the library a
 
 Every record that somebody can open has a reference, such as `MAT-K7Q42`, and an address made from it: `/app/matters/MAT-K7Q42`. The address opens the record in any browser, after a reload and for everybody who may see it. Some say more for the reader, such as `/app/properties/HOME-T4XRB/12-maple-way`. Only the reference counts, so a new name or street leaves the address working. The words are a street, a date or a code. They are never the name, the email address or the phone number of a person.
 
-`record_reference` holds one line for each record, and the database makes it: a trigger calls `give_reference` with every insert. The code comes from the ID of the record, so a restored or repeated upgrade gives the same one. It says nothing of how many records there are or which came first. The line stays when the record is deleted, so no reference is used twice. Only an invoice goes by its number, which the payer has on paper.
+`record_reference` holds one line for each record, and the database makes it: a trigger calls `give_reference` with every insert. The code comes from the ID of the record, so a restored database gives the same one. It says nothing of how many records there are or which came first. The line stays when the record is deleted, so no reference is used twice. Only an invoice goes by its number, which the payer has on paper.
 
 | Part | Where |
 | --- | --- |
@@ -96,7 +96,7 @@ Every record that somebody can open has a reference, such as `MAT-K7Q42`, and an
 To give a new kind of record an address:
 
 1. Add its prefix and screen to `places`, and its access rule to `rule`.
-2. Write a migration with a trigger on its table and a call of `give_reference` for the records that exist.
+2. Write a migration with a trigger on its table, like those at the end of `drizzle/0000_baseline.sql`, and a call of `give_reference` for the records that exist.
 3. Add one to `fixtures/browser/e2e/references.e2e.ts`.
 
 A download takes `?ref=`. On the server, `askedFor(db, request, "FILE")` turns it into the ID for the query, which then checks access as always. Mail, notices, file names and printed pages use `referenceFor`. A superuser can copy the internal identifier beside the reference, and it is shown to nobody.
@@ -121,7 +121,7 @@ Each record still names one office. Call `under(actor, action, scope, named)` be
 | `property_relationship.ends_on` | **End relationship** with today or an earlier day, or a transfer | It has come. The rights for that home end in the same transaction. |
 | `access_grant.ends_at` | **Stops by itself** on a grant, a preset or an invitation | The right stops. The form says so with the date. |
 | `delegation.ends_at` | The person who delegates. Required. | The delegation stops. |
-| `expected_end` on any other grant | Only the upgrade that introduced the column | Nothing. The grant is listed for review until somebody keeps or ends it. |
+| `expected_end` on any other grant | Only the earlier upgrade that introduced the column | Nothing. The grant is listed for review until somebody keeps or ends it. |
 
 `src/features/access/review.server.ts` finds what is due. The hourly job `access.review` sends one notification with email when something falls due and again every 30 days while it waits, without names. Compare terms and grants through `active()`, or `inForce()` in raw SQL. Both treat an empty end as in force. A question about a past day, such as who held an office when a document was released, uses the same intervals, so a term past its expected end was in force on that day.
 
@@ -303,14 +303,9 @@ A file added as evidence belongs to one kind of record, not to the library. `doc
 
 Until a record refers to the file, only its author can open it, while they can still add such evidence. Recovery evidence is open to every current custodian from the start. Records other than a recovery can also refer to a library document that is already released to the person. That document stays under library rules. A meeting always refers to a library document.
 
-### Documents from before the tree
+### Starting folders and earlier evidence
 
-Migration `0070` gives each library document a folder from its category and its old folder text. It changes no version, no release and no file.
-
-- The place and the name come from the version that most people can open, so a draft reveals nothing.
-- A folder gets the widest audience among the documents it is made for. The migration opens nothing to members or visitors. The new rule opens one thing: public releases reach members while the visitor site is closed.
-- Documents that one office or one uploader kept are open to the whole board.
-- Without documents, the migration adds six folders for the board.
+A new installation starts with six folders for the board.
 
 Evidence from before it followed its record opens only for its uploader, who also needs the right to see the record. An account with `access.manage` can let it follow its records under **Earlier evidence**, one kind at a time, which writes a `document.open-evidence` audit event for each file.
 
@@ -360,7 +355,7 @@ Requests from strangers pass these places:
 | `src/lib` | Auth clients and small cross-cutting utilities |
 | `src/db` | Schema and connection |
 | `src/integrations/<name>` | Code of one capability, such as jobs, email, webhooks, audit log and observability |
-| `drizzle` | Reviewed, generated migration history |
+| `drizzle` | The baseline, which makes the whole schema, and the reviewed migrations after it |
 | `appearance` | Theme source for generated `src/theme.css` |
 | `capabilities` | Catalog, contracts and installable source of the capabilities |
 | `scripts` | Operational tools, fixtures and smoke tests |

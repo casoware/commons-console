@@ -156,9 +156,9 @@ The reusable Realtime consumer includes reviewed provider-neutral Nitro Vite con
 
 Notifications owns durable records/read state and uses caller DB/transaction executors. Its independent adapter registry starts empty. Creating a sample Project couples domain write, Audit and notification row in one transaction, then emits only `{notificationId}` after commit; Realtime failure cannot undo persistence. The `/app/notifications` view refetches on connection/reconnection and uses recipient-authorized server functions; rendering escapes plain text. Optional Email delegates to existing Email; optional ntfy is resolved at execution. Jobs stores only notification ID/channel. Delivery completion includes a business outcome and is not an external-delivery guarantee.
 
-`0004_tough_mindworm.sql` is the new additive reviewed root migration; previously applied files remain unchanged. Notifications removal retains schema/validation types, table/data, migrations and Jobs; Realtime removal has no database/external-data effect. See the two contracts for exact limits and removal edits. Generic completed-add-on discovery covers both clean fixtures; root verification additionally tests real cookie auth and Node-worker SMTP/ntfy delivery.
+Notifications removal retains schema/validation types, table/data, migrations and Jobs; Realtime removal has no database/external-data effect. See the two contracts for exact limits and removal edits. Generic completed-add-on discovery covers both clean fixtures; root verification additionally tests real cookie auth and Node-worker SMTP/ntfy delivery.
 
-The integrated migration journal retains both original additive SQL files and timestamps: Search is entry 4 (`0004_search`) and Notifications entry 5 (`0004_tough_mindworm`). Snapshot 0004 remains Search; snapshot 0005 combines both schemas and links to snapshot 0004. Applied baseline migrations are unchanged. Branch-specific deployed databases must be reviewed against their recorded migration history before upgrade.
+The application's baseline migration, `drizzle/0000_baseline.sql`, contains the tables of every enabled capability. An add-on brings its own migrations for a clean consumer, and the application does not use those files.
 
 Import / Export is completed: [contract](https://github.com/casoware/commons-console/blob/main/capabilities/import-export/CAPABILITY.md). It requires Jobs and a writable private directory. Notifications and Audit remain optional. Clean consumers remain opt-in.
 
@@ -166,15 +166,7 @@ Import / Export is completed: [contract](https://github.com/casoware/commons-con
 
 Stripe is an optional authored/compiled add-on (`stripe`, default installed: No), requiring Jobs and Webhooks. It is completed and reference-enabled after full combined lifecycle, browser, canonical container and worker verification. Local SDK/protocol/persistence fixtures establish the supported contract; no sandbox/live payment or financial certification is implied. Use `bun run add-ons:test stripe` for independent install/runtime/remove/rebuild and see the [Stripe contract](https://github.com/casoware/commons-console/blob/main/capabilities/stripe/CAPABILITY.md) for authorization, immutable write replay, callback durability and retained-data removal.
 
-## Integrated provider migration history
-
-The combined root journal preserves entries 0–7 and their SQL/timestamps. Provider SQL is additive, with contiguous journal indices and cumulative snapshots:
-
-- Index 8: `0009_invoice_ninja_v1.sql`, snapshot `0008_snapshot.json`.
-- Indices 9–11: `0011_stripe_v1.sql`, `0012_stripe_recovery.sql`, `0015_stripe_receipt_conflicts.sql`, snapshots `0009_snapshot.json`–`0011_snapshot.json`.
-- Indices 12–13: `0013_medusa_v1.sql`, `0014_medusa_receipt_conflicts.sql`, snapshots `0012_snapshot.json`–`0013_snapshot.json`.
-
-Snapshot links continue from `0007_snapshot.json`, retaining every preceding schema at each step. SQL filename prefixes deliberately differ from journal indices; `0008` and `0010` are unused SQL prefixes. Do not reorder by filename, rewrite applied SQL or substitute branch-local metadata. Existing branch-specific deployments require an operator review of recorded migration history before upgrading. Clean add-on consumers retain their own provider-local migration journals. The production application coordinates both migrations at startup. Removal preserves the combined history and data.
+## Further interface capabilities
 
 - Data Table (`data-table`, done, reference-enabled, optional) has no hard dependencies and uses native v9 controlled or internal state. The reference verification imports the authored component and runs the shared SSR/interactive fixture; clean consumers install the same component through the add-on. Hosted real-browser and full lifecycle verification passed. See the [contract](https://github.com/casoware/commons-console/blob/main/capabilities/data-table/CAPABILITY.md).
 
@@ -186,6 +178,6 @@ Rich Text (`rich-text`): completed, reference-enabled, `defaultInstalled: false`
 
 ## Tables of removed integrations
 
-The application started from a template with more integrations. Their code is gone, and `0062_drop_template_tables` drops their tables. The migration refuses to run while one of them holds rows. The files that created them stay in the migration history.
+The application started from a template with more integrations. Their code and their tables are gone, and the baseline does not create them.
 
-Until the first production release, a feature that is removed here takes its tables along in the same way. After that release, migrations only add.
+Until the first production release, a feature that is removed here takes its tables along, with a migration that refuses to run while one of them holds rows. After that release, migrations only add.

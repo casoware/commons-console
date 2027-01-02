@@ -1,1 +1,0 @@
-ALTER TABLE "vendor_contract" ALTER COLUMN "resolution_id" DROP NOT NULL;

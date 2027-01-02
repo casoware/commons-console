@@ -12,7 +12,6 @@ import { createRegister } from "../access/register.server";
 import { remindReviews } from "../access/review.server";
 import { signatureOf } from "../mail/team.server";
 import {
-	builtIn,
 	type Channel,
 	type NoticeKey,
 	noticeKeys,
@@ -39,7 +38,6 @@ import {
 } from "./personal.server";
 
 const associated = associations();
-const earlier = associations("_managed_settings");
 type Kit = Parameters<Parameters<typeof associated>[0]>[0];
 const off = { app: false, email: false };
 
@@ -852,37 +850,3 @@ it("asks the choice of each person before it reminds of a decision", () =>
 		await o.save(quiet, {}, { notices: [{ notice: "access.review", ...off }] });
 		expect(await o.hears(quiet, "access.review", "app")).toBe(false);
 	}));
-
-it(
-	"keeps what people had turned off when it upgrades",
-	() =>
-		earlier(async (kit) => {
-			const { db, operator } = kit;
-			const [muted, loud] = [await operator([]), await operator([])];
-			await db
-				.insert(s.mailPeople)
-				.values([
-					{ userId: muted.userId, notifyNew: false, notifyFollowed: false },
-					{ userId: loud.userId },
-				]);
-			await kit.upgrade();
-			const rows = await db.select().from(s.noticeChoices);
-			expect(
-				rows.map(({ userId, notice, mailboxId, app, email }) => [
-					userId,
-					notice,
-					mailboxId,
-					app,
-					email,
-				]),
-			).toEqual(
-				expect.arrayContaining([
-					[muted.userId, "mail.new", null, false, false],
-					[muted.userId, "mail.followed", null, false, false],
-				]),
-			);
-			expect(rows).toHaveLength(2);
-			expect(builtIn("mail.new")).toEqual({ app: true, email: true });
-		}),
-	30000,
-);

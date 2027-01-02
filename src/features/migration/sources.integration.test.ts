@@ -11,7 +11,7 @@ import type { Layout } from "./input";
 import { loadMigration, tryMapping } from "./preview.server";
 import { associations } from "./testing";
 
-const association = associations(undefined, ["access.manage"]);
+const association = associations(["access.manage"]);
 
 const fixed = (otherwise: string) => ({
 	parts: [],

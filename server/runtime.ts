@@ -3,6 +3,7 @@ import {applicationQueues,scheduleApplicationJobs} from "../src/integrations/job
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "../src/db";
+import { adoptBaseline } from "../src/db/adopt-baseline.server";
 import { currentYears } from "../src/features/accounting/fiscal.server";
 import {
 	assertTransactionalJobsDatabase,
@@ -25,6 +26,7 @@ async function migrateSchemas() {
 		await client.query(
 			"SELECT pg_advisory_lock(hashtextextended('commons-console:startup', 0))",
 		);
+		await adoptBaseline(client);
 		console.info("Applying database migrations");
 		await migrate(drizzle(client), { migrationsFolder: "drizzle" }).catch(
 			(error) => {

@@ -1,1 +1,0 @@
-ALTER TABLE "import_export_transfer" ADD COLUMN "artifact_keys" jsonb DEFAULT '[]'::jsonb NOT NULL;

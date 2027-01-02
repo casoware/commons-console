@@ -382,6 +382,7 @@ it("loads full history so that cash, receivables and funds equal the earlier sys
 		const seenBy = async (name: string) => {
 			const actor = await kit.resident(person(name));
 			return {
+				actor,
 				payments: (await importedPayments(db, ownImported(actor))).map(
 					(p) => p.amount,
 				),
@@ -402,6 +403,19 @@ it("loads full history so that cash, receivables and funds equal the earlier sys
 
 		const unnamed = list.find((p) => p.date === "2024-03-04");
 		if (!unnamed) throw new Error("No payment");
+		// A name in the file that is nobody on record is somebody else too.
+		const label = (payerName: string | null) =>
+			db
+				.update(schema.archiveRecords)
+				.set({ payerName })
+				.where(eq(schema.archiveRecords.id, unnamed.id));
+		await label("Gus Hazel");
+		expect(
+			(await importedPayments(db, ownImported(dana.actor))).map(
+				(p) => p.amount,
+			),
+		).toEqual([20000]);
+		await label(null);
 		const assign = (personId?: string, actor = a) =>
 			db.transaction((tx) =>
 				assignPayments(tx, actor, {

@@ -100,7 +100,7 @@ jobs:
         run: |
           bun run import-export:unit
           bun run import-export:compat
-      - name: Verify Stripe local protocol and migration upgrades
+      - name: Verify Stripe local protocol and tables
         run: |
           bun run stripe:unit
           bun run stripe:durable

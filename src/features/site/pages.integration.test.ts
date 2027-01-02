@@ -4,17 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { schemaTemplate, scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { lockBilling } from "../billing/context.server";
 import * as notices from "../communications/notices.server";
 import { templateFields, templates } from "../forms/templates";
 import { update as meet } from "../meetings/meetings.server";
-import { borrowAccountColumns, borrowColumns } from "../migration/testing";
 import { createSiteImages, plainJpeg } from "./images.server";
 import { readName } from "./name.server";
 import { defaultLayout, defaultPages, pageList, type Section } from "./pages";
@@ -27,9 +25,7 @@ import {
 } from "./pages.server";
 import { update } from "./site.server";
 
-// Before the migration that adds the pages.
-const template = schemaTemplate("_community_site");
-const scratch = scratchDatabase("site_pages", { options: "-c jit=off" });
+const scratch = migratedDatabase("site_pages", { options: "-c jit=off" });
 const { pool } = scratch;
 const db = drizzle(pool, { schema: s });
 const editor = { userId: randomUUID(), sessionId: randomUUID() };
@@ -84,7 +80,6 @@ const publish = (id: string) =>
 	updatePages(db, editor, { action: "publish", id });
 
 describe("public pages", () => {
-	let giveBack = async () => {};
 	beforeAll(async () => {
 		folder = await mkdtemp(join(tmpdir(), "site-pages-"));
 		images = createSiteImages(
@@ -94,18 +89,6 @@ describe("public pages", () => {
 				join(folder, "files"),
 			),
 		);
-		await scratch.create(template);
-		const back = [
-			await borrowAccountColumns(pool),
-			await borrowColumns(pool, s.session),
-			await borrowColumns(pool, s.publications),
-			await borrowColumns(pool, s.accessGrants),
-			await borrowColumns(pool, s.officeTerms),
-			await borrowColumns(pool, s.association),
-		];
-		giveBack = async () => {
-			for (const give of back) await give();
-		};
 		for (const { userId, sessionId } of [editor, owner]) {
 			await pool.query(
 				`insert into "user"(id,name,email,email_verified,two_factor_enabled) values ($1,'Test',$1||'@example.test',true,true)`,
@@ -154,51 +137,28 @@ describe("public pages", () => {
 		}
 	});
 
-	it("turns the earlier single page into the home page when it upgrades", async () => {
-		await post({ section: "home", title: "Older home", body: "Replaced." });
-		await post({
-			section: "home",
-			title: "Welcome to Maple Hollow",
-			body: `It's "ours". ${"Long text. ".repeat(80)}`,
-		});
-		await post({
-			section: "home",
-			title: "Spring home",
-			body: "From April on.",
-			startsAt: "2099-04-01T00:00:00.000Z",
-		});
+	it("shows the published home page with the news, and not its next draft", async () => {
 		await post({ section: "news", title: "Kept news", body: "Still here." });
-		await giveBack();
-		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
-		const rows = await db
-			.select()
-			.from(s.siteRevisions)
-			.orderBy(s.siteRevisions.revision);
-		expect(
-			rows.map((row) => [row.page, row.content, !!row.publishedAt]),
-		).toEqual([
-			[
-				"home",
-				expect.objectContaining({ title: "Welcome to Maple Hollow" }),
-				true,
-			],
-			[
-				"home",
-				expect.objectContaining({
-					title: "Spring home",
-					intro: "From April on.",
-				}),
-				false,
-			],
-		]);
-		// What the upgrade wrote is content the editor can open and save again.
-		const copy = structuredClone(rows[1].content);
-		const id = await updatePages(db, editor, {
-			action: "save",
-			page: "home",
-			base: rows[1].id,
-			content: copy as never,
-		});
+		const text = {
+			kind: "text",
+			heading: "",
+			half: false,
+			text: `It's "ours". ${"Long text. ".repeat(80)}`,
+			picture: null,
+			buttons: [],
+		};
+		const live = await save(
+			"home",
+			{
+				title: "Welcome to Maple Hollow",
+				sections: [text, ...defaultPages.home.sections],
+			},
+			null,
+		);
+		await publish(live);
+		const id = await save("home", { title: "Spring home" }, live);
+		const title = async () => (await readPage(db, "home"))?.page?.title;
+		expect(await title()).toBe("Welcome to Maple Hollow");
 		await updatePages(db, editor, { action: "discard", id });
 		const site = await readPage(db, "home");
 		expect(site?.page?.title).toBe("Welcome to Maple Hollow");

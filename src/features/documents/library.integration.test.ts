@@ -389,6 +389,25 @@ it("opens a folder with what follows it, and closes it at once", () =>
 		expect(await get(director, "file=open-minutes/2026/may.pdf")).toBe(200);
 	}));
 
+it("shows a visitor neither an expired document nor the folder it is in", () =>
+	run(async ({ db, director, add, folder, set, get, told }) => {
+		const cover = await folder("Cover");
+		const { versionId } = await add("Policy.pdf", { "X-Folder": cover });
+		await set("public", { folderId: cover, inside: true });
+		const file = "file=cover/policy.pdf";
+		expect(await get(null, file)).toBe(200);
+		expect(await told(null)).toMatch(/policy/i);
+		await db
+			.update(s.documentVersions)
+			.set({ expiresOn: "2001-01-01" })
+			.where(eq(s.documentVersions.id, versionId));
+		expect(await get(null, file)).toBe(401);
+		expect(await told(null, ["policy"], ["cover"])).not.toMatch(
+			/policy|"Cover"/,
+		);
+		expect(await get(director, file)).toBe(200);
+	}));
+
 it("shares a letter with one home until somebody takes it back", () =>
 	run(async (kit) => {
 		const { db, library, director, owner, tenant, neighbor } = kit;

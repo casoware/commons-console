@@ -30,7 +30,9 @@ Run checks appropriate to your change. For a focused test, pass a path such as `
 - Authorize reads and writes in SQL. Check the [current session, action, scope and effective office](docs/ARCHITECTURE.md#dated-authority) and any record-specific permissions. Check both sides of a link. Recheck authority for downloads and queued actions.
 - `src/db` and `src/lib/auth` are server-only. Browser code never imports them.
 - Browser features use TanStack server functions. Use native server routes for callbacks and authenticated file delivery.
-- Export schema changes through `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it with the generated metadata. Never edit an applied migration or use schema push. Keep foreign keys, indexes and timezone-aware timestamps. Keep the production startup lock around application and queue migrations.
+- Export schema changes through `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it with the generated metadata. Never use schema push. Keep foreign keys, indexes and timezone-aware timestamps. Keep the production startup lock around application and queue migrations.
+- `drizzle/0000_baseline.sql` makes the whole schema. What Drizzle cannot generate (triggers, functions, some constraints, first rows) stands after the line `Written by hand`. Never edit a migration that a database has applied. Until the first production release the history may be made into a new baseline, on its own and not as part of a feature. The new one has to make the same schema, column order included, and keep the handwritten part, and databases that exist have to be carried over, as `src/db/adopt-baseline.server.ts` does. After that release no migration is replaced, and migrations only add.
+- A development database from before the baseline does not migrate. Make a new one.
 - Keep installation secrets in the ignored `.env.local` and use the [private installer](docs/SHARED-MAIL.md#connect-the-provider) for shared mailbox credentials. Treat `VITE_` variables as public. Keep credentials, request bodies, mail, ballots, codes and sign-in links out of logs.
 - Use the generators for `src/routeTree.gen.ts`, `src/theme.css`, `src/appearance-policy.ts` and `capabilities/*/add-on.json`.
 - Keep money in integer USD cents. Use the [journal service](docs/ACCOUNTING.md#integration) to post balanced entries in the source transaction and correct them with linked reversals.
@@ -47,7 +49,7 @@ A capability is a reusable integration with its own contract. Domain services an
 - `capabilities/<id>/.add-on/` is the installable source, and `capabilities/<id>/add-on.json` is compiled from it with `bun run add-ons:compile <id>`.
 - The same files also run in the application under `src/`, `scripts/` and elsewhere. When you change one copy, change the other, copy `CAPABILITY.md` to `.add-on/assets/capabilities/<id>/`, compile, and run `bun run capabilities:check`.
 - `bun run add-ons:test <id>` installs the add-on into a disposable application, checks it, removes it and builds again.
-- Until the first production release, removing a feature also drops its tables and code, with a migration that refuses to run while they hold rows. After that release, migrations only add. Applied migrations are never edited or deleted.
+- Until the first production release, removing a feature also drops its tables and code, with a migration that refuses to run while they hold rows. After that release, migrations only add.
 
 ## Commits and pull requests
 

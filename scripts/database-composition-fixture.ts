@@ -33,7 +33,7 @@ try {
 	const journal = JSON.parse(
 		await readFile("drizzle/meta/_journal.json", "utf8"),
 	);
-	assert.deepEqual(journal.entries.slice(0, 6).map((entry: { tag: string }) => entry.tag), ["0000_gray_the_fallen", "0001_pretty_kat_farrell", "0002_even_nighthawk", "0003_audit_log", "0004_search", "0004_tough_mindworm"]);
+	assert.equal(journal.entries[0].tag, "0000_baseline");
 	assert.equal(await readFile("src/db/schema.ts", "utf8").then(source => source.includes("integrations/import-export")), false);
 	run(["run", "db:migrate"]);
 	run(["run", "audit-log:smoke"]);
