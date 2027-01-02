@@ -2,9 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { Filter, PageHeader, Section } from "#/components/section";
+import { Filter, PageHeader, Section, segment } from "#/components/section";
 import { SplitView } from "#/components/split-view";
-import { input } from "#/features/accounting/style";
+import { button, input } from "#/features/accounting/style";
+import { Dialog } from "#/features/documents/dialog";
+import { Board } from "#/features/matters/board";
 import { type Kind, kinds } from "#/features/matters/input";
 import { loadMatter, loadMatters } from "#/features/matters/matters.functions";
 import { MatterPage, NewMatter, Rows } from "#/features/matters/view";
@@ -25,6 +27,8 @@ export const Route = createFileRoute("/app/matters")({
 			.enum(Object.keys(kinds) as [Kind, ...Kind[]])
 			.optional()
 			.catch(undefined),
+		// By status in columns, instead of the list.
+		board: z.literal(true).optional().catch(undefined),
 		// Messages that the application has sent name the matter like this.
 		matter: z.uuid().optional().catch(undefined),
 	}),
@@ -37,17 +41,21 @@ export const Route = createFileRoute("/app/matters")({
 });
 function MattersPage() {
 	const { user, access } = Route.useRouteContext();
-	const { kind, ...asked } = Route.useSearch();
+	const { kind, board: columns, ...asked } = Route.useSearch();
 	const record = useOpenRecord();
 	const matter = record?.id;
 	const view = pageIn(views, asked.view, record) ?? "active";
+	// A matter that is open has the list beside it.
+	const board = !!columns && view === "active" && !record;
 	const navigate = useNavigate();
 	const scope = user.id + access.officeId;
 	const [search, setSearch] = useState("");
+	const [newOne, setNewOne] = useState(false);
 	const list = useQuery({
 		// All kinds, so that the filter can count them.
-		queryKey: ["matters", scope, "list", view, search],
-		queryFn: () => loadMatters({ data: { status: view, search } }),
+		queryKey: ["matters", scope, "list", view, board, search],
+		queryFn: () =>
+			loadMatters({ data: { status: board ? "board" : view, search } }),
 		placeholderData: (previous) => previous,
 		retry: false,
 		gcTime: 0,
@@ -94,18 +102,43 @@ function MattersPage() {
 					onChange={(key) =>
 						void navigate({
 							...(addressOf(record?.reference ?? "") ?? { to: "/app/matters" }),
-							search: { view, kind: key || undefined },
+							search: { view, kind: key || undefined, board: columns },
 						})
 					}
 				/>
+				{view === "active" && !record && (
+					<nav aria-label="View of the matters" className="flex">
+						{[false, true].map((one) => (
+							<Link
+								key={String(one)}
+								to="/app/matters"
+								search={{ kind, board: one || undefined }}
+								activeOptions={{ exact: true }}
+								className={`${segment} ${one ? "-ml-px" : ""}`}
+							>
+								{one ? "Board" : "List"}
+							</Link>
+						))}
+					</nav>
+				)}
 			</div>
-			<Rows rows={rows} current={matter} />
+			{board && rows.length ? (
+				<Board rows={rows} />
+			) : (
+				<Rows rows={rows} current={matter} />
+			)}
 		</div>
 	);
 	return (
 		<Section
 			at={view}
-			counts={list.isPlaceholderData ? {} : { [view]: all.length }}
+			counts={
+				list.isPlaceholderData
+					? {}
+					: {
+							[view]: all.filter((m) => !board || m.status !== "closed").length,
+						}
+			}
 			countLabel="matters"
 			flush={!!record}
 		>
@@ -134,24 +167,28 @@ function MattersPage() {
 				</SplitView>
 			) : (
 				<div className="grid min-w-0 gap-4 text-sm">
-					<PageHeader
-						title={view === "closed" ? "Closed matters" : "Matters"}
-					/>
-					{list.data?.rights.manage && (
-						<details>
-							<summary className="cursor-pointer font-semibold">
+					<PageHeader title={view === "closed" ? "Closed matters" : "Matters"}>
+						{list.data?.rights.manage && (
+							<button
+								type="button"
+								className={button}
+								onClick={() => setNewOne(true)}
+							>
 								Open a matter
-							</summary>
-							<div className="mt-3">
-								<NewMatter
-									offices={list.data.offices}
-									done={(id) => {
-										const address = addressOf(nameOf(id) ?? "");
-										if (address) void navigate(address);
-									}}
-								/>
-							</div>
-						</details>
+							</button>
+						)}
+					</PageHeader>
+					{newOne && list.data && (
+						<Dialog wide title="Open a matter" close={() => setNewOne(false)}>
+							<NewMatter
+								offices={list.data.offices}
+								done={(id) => {
+									setNewOne(false);
+									const address = addressOf(nameOf(id) ?? "");
+									if (address) void navigate(address);
+								}}
+							/>
+						</Dialog>
 					)}
 					{body}
 				</div>

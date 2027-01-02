@@ -1,11 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { segment } from "#/components/section";
 import { AgendaView, MonthView } from "#/components/ui/event-calendar";
 import { dateKinds, dateLink } from "./dates";
 import { readDates } from "./events.functions";
 
-const tab =
-	"grid min-h-9 place-items-center border px-3 text-sm aria-[current]:bg-accent aria-[current]:font-semibold";
 /**
  * Meetings, deadlines, due dates and ends of terms, by month or as a list of the
  * next three months. The address keeps the month and the view.
@@ -39,7 +38,7 @@ export function CalendarView({
 					search={{ view: "calendar", list: one || undefined, month: asked }}
 					// Otherwise the month counts as current inside the agenda too.
 					activeOptions={{ exact: true }}
-					className={`${tab} ${one ? "-ml-px" : ""}`}
+					className={`${segment} ${one ? "-ml-px" : ""}`}
 				>
 					{one ? "Agenda" : "Month"}
 				</Link>

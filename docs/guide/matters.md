@@ -30,6 +30,8 @@ People added by name can open a matter in each case.
 2. Enter a title, the kind, who can open it and the responsible office.
 3. Press **Link a record** for the homes, people, vendors, association land and recorded documents it is about.
 
+**Board** shows the matters by status: open, waiting on someone, and closed in the last 30 days. Drag a card to another column, or press Space on its handle, choose a column with the arrow keys and press Space again. Dropping it under the closed ones asks for the outcome.
+
 ## Keep the log
 
 Add an entry for each call, letter, email, filing, hearing and decision, with its date. If you write down what somebody else said, enter their name under **Who it came from**. Attach the letter or photo to the entry.

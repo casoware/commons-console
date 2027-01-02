@@ -3,7 +3,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
+import {
+	PageHeader,
+	Section,
+	segment,
+	TabLink,
+	Tabs,
+} from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
 import { Dialog } from "#/features/documents/dialog";
 import { CalendarView } from "#/features/meetings/calendar-view";
@@ -43,6 +49,8 @@ export const Route = createFileRoute("/app/meetings")({
 		view: z.enum(views).optional().catch(undefined),
 		// The whole checklist, for whoever manages it.
 		all: z.literal(true).optional().catch(undefined),
+		// The checklist by status in columns, instead of the list.
+		board: z.literal(true).optional().catch(undefined),
 		// The calendar as a list, and the month it shows.
 		list: z.literal(true).optional().catch(undefined),
 		month: z
@@ -361,7 +369,11 @@ function Meetings() {
 									<TabLink
 										key={String(every)}
 										to="/app/meetings"
-										search={{ view, all: every || undefined }}
+										search={{
+											view,
+											all: every || undefined,
+											board: search.board,
+										}}
 										current={all === every}
 										count={open(every ? data.items : ownTasks(data))}
 										countLabel="open"
@@ -370,8 +382,31 @@ function Meetings() {
 									</TabLink>
 								))}
 							</Tabs>
-							{all && assign && <StartCycle />}
+							<div className="flex flex-wrap items-end gap-3">
+								{all && assign && <StartCycle />}
+								<nav
+									aria-label="View of the checklist"
+									className="ml-auto flex"
+								>
+									{[false, true].map((one) => (
+										<Link
+											key={String(one)}
+											to="/app/meetings"
+											search={{
+												view,
+												all: all || undefined,
+												board: one || undefined,
+											}}
+											activeOptions={{ exact: true }}
+											className={`${segment} ${one ? "-ml-px" : ""}`}
+										>
+											{one ? "Board" : "List"}
+										</Link>
+									))}
+								</nav>
+							</div>
 							<Checklist
+								board={!!search.board && !record}
 								key={String(all)}
 								data={data}
 								manage={assign}

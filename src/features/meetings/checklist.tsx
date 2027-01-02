@@ -6,6 +6,7 @@ import { field } from "../site/published";
 import { Save } from "./controls";
 import type { readEvents } from "./events.functions";
 import { states } from "./input";
+import { TaskBoard } from "./task-board";
 export type Workspace = Awaited<ReturnType<typeof readEvents>>;
 export function Files({
 	data,
@@ -66,7 +67,7 @@ export function Assignment({
 	);
 }
 type Item = Workspace["items"][number];
-type Line = Item & { about: string; office: string };
+export type Line = Item & { about: string; office: string };
 const lineId = (row: Line) => row.id;
 const columns: Column<Line>[] = [
 	{ title: "Task", value: (r) => r.title, opens: true },
@@ -88,10 +89,13 @@ export function Checklist({
 	data,
 	manage,
 	items,
+	board,
 }: {
 	data: Workspace;
 	manage: boolean;
 	items: Item[];
+	// By status in columns, instead of the list.
+	board?: boolean;
 }) {
 	const office = (id: string | null) => {
 		const row = data.offices.find((o) => o.id === id);
@@ -109,6 +113,7 @@ export function Checklist({
 	}));
 	const shown = new Set(items.map((row) => row.id));
 	const rows = all.filter((row) => shown.has(row.id));
+	if (board) return <TaskBoard rows={rows} />;
 	return (
 		<Listing
 			label="Annual checklist and follow-ups"

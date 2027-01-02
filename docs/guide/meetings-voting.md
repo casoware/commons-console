@@ -20,7 +20,7 @@ The calendar, agendas, minutes, annual tasks, notices and votes.
 3. Check people in, record disclosures, recusals and resolutions.
 4. Approve the minutes to release them with the resolutions.
 
-The calendar lists the next meeting first. Past ones are under **Earlier**. Readers can add the meeting to their calendar or print a packet. **Meetings → Checklist** assigns recurring work to offices: **Tasks of my offices** has what waits for you, **All tasks** the whole list.
+The calendar lists the next meeting first. Past ones are under **Earlier**. Readers can add the meeting to their calendar or print a packet. **Meetings → Checklist** assigns recurring work to offices: **Tasks of my offices** has what waits for you, **All tasks** the whole list. **Board** shows them by status, and moving a card asks what happened. **Meetings → Calendar** has the month with meetings, deadlines and due dates, and **Agenda** the next three months as a list.
 
 ## Send a notice
 

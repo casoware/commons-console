@@ -359,6 +359,9 @@ export function Filter<T extends string>({
 		</label>
 	);
 }
+/** One of a few ways to look at the same records, joined to the next. */
+export const segment =
+	"grid min-h-9 place-items-center border px-3 text-sm aria-[current]:bg-accent aria-[current]:font-semibold";
 /** A few views of one record or list, side by side. Takes `TabLink`s. */
 export function Tabs({
 	label,
