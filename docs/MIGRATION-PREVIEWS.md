@@ -180,7 +180,7 @@ Posted history names its homes and people. After a batch with charges, the homes
 
 ## Declare the opening complete
 
-Enter the balance of each account in each fund at the cutover, from bank statements and the reports of the earlier system. Under opening balances, equity is the offset and is not asked for. Under full history only assets and liabilities are asked for. Income and expense are shown by fiscal year to compare with the earlier reports. Every balance must equal the ledger.
+Press **Declare the opening complete** under **Import history** and enter the balance of each account in each fund at the cutover, from bank statements and the reports of the earlier system. Under opening balances, equity is the offset and is not asked for. Under full history only assets and liabilities are asked for. Income and expense are shown by fiscal year to compare with the earlier reports. Every balance must equal the ledger.
 
 Each bank account also needs the date of its statement. If that is before the cutover, you must accept the older balance. The declaration keeps the date.
 
@@ -227,7 +227,7 @@ It prints for each home what is owed before and after, what moves, what is added
 
 ## Export
 
-Grant `custody.export` and the applicable source actions in the same context. Choose an inclusive range under **Administration → Export → Prepare a package**. Each ZIP contains JSON tables, a manifest with row counts and SHA-256 digests, and attachments by record ID. Match each attachment to its name through the manifest. A day runs from midnight to midnight in the time zone of the association, so something recorded on the evening of December 31 is in that year's package. Times inside the files are in UTC. The scope for votes needs `voting.certify` and [leaves every choice out](VOTING.md#what-goes-into-a-records-package). Split ranges exceeding 20,000 rows, 1,000 messages, 1,000 attachments or 64 MiB.
+Grant `custody.export` and the applicable source actions in the same context. Press **Prepare a package** under **Administration → Export** and choose an inclusive range. Each ZIP contains JSON tables, a manifest with row counts and SHA-256 digests, and attachments by record ID. Match each attachment to its name through the manifest. A day runs from midnight to midnight in the time zone of the association, so something recorded on the evening of December 31 is in that year's package. Times inside the files are in UTC. The scope for votes needs `voting.certify` and [leaves every choice out](VOTING.md#what-goes-into-a-records-package). Split ranges exceeding 20,000 rows, 1,000 messages, 1,000 attachments or 64 MiB.
 
 | Scope | Additional authority and content |
 | --- | --- |

@@ -15,7 +15,7 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 ![Receivables of a sample association: what is owed, past due and collected, charts by month, what needs attention, the ages and a list of homes](../images/receivables.png)
 
-**Billing** opens on **Receivables**. Press a figure or an age to see its homes. Open a home in the list for its invoices, late charges and payments, and record a payment right there. Choose several homes to send a reminder or print what they owe.
+**Billing** opens on **Receivables**. Press a figure or an age to see its homes. Open a home in the list for its invoices, late charges and payments, and record a payment right there. Choose several homes to send a reminder or print what they owe. If somebody was reminded less than a day ago, you are asked before they get another one.
 
 To look up one invoice by its number, press **All invoices**. [What the figures count](../BILLING.md#receivables).
 
@@ -23,7 +23,7 @@ To look up one invoice by its number, press **All invoices**. [What the figures 
 
 ![A saved assessment preview: 23 homes included, 1 skipped or unresolved, the total, and each recipient with delivery method or reason for exclusion](../images/assessment-preview.png)
 
-1. Open **Assessments**. Choose annual or special, the amount per property, the delivery method and the reminder policy.
+1. Open **Assessments** and press **New assessment**. Choose annual or special, the amount per property, the delivery method and the reminder policy.
 2. Enter how many active properties you expect.
 3. Press **Save and preview**. Nothing is sent yet.
 4. Review the exceptions, give a reason for each skipped home and check the total.
@@ -32,7 +32,7 @@ To look up one invoice by its number, press **All invoices**. [What the figures 
 
 Missed a home? Press **Bill missed properties** on the issued run. Homes already billed for that year are left out.
 
-For one invoice, use **Drafts**, save it, review the PDF and issue it. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. Under **All invoices**, **Show voided and removed invoices** brings them back into the list.
+For one invoice, press **New draft** under **Drafts**, save it, review the PDF and issue it. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. Under **All invoices**, **Show voided** brings them back into the list.
 
 ## Take money
 

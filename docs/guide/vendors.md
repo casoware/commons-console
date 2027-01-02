@@ -26,7 +26,7 @@ Whoever entered a bill does not approve it. Under **Authority** a superuser can 
 2. In **Payables**, draft a bill or expense. For money owed to a person, use **Reimbursements**. Attach a file or a received email.
 3. Press **Submit for review**.
 4. The reviewer checks the evidence and duplicate warnings, then uses **Approve and post** or **Return or reject**.
-5. Pay by check or through your bank, then use **Record a completed payment**.
+5. Pay by check or through your bank, then press **Record a payment**.
 6. Match the bank line in [Accounting](accounting.md).
 
 A warning marks a likely duplicate: the same payee with the same invoice number, or with the same amount and date. Approving it needs a written reason.

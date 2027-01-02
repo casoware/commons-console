@@ -60,7 +60,7 @@ News, FAQ, board contacts, closing information and urgent alerts are posts. The 
 
 1. Under **Posts and alerts** press **New post** and choose the section.
 2. Press **Save draft**.
-3. Under **Preview and review**, press **Mark reviewed**.
+3. Look at the preview of the post and press **Mark reviewed**.
 4. Press **Publish version**.
 
 Set **Opens** and **Closes** to schedule a post. An urgent alert needs **Closes**, and shows at the top of every public page until then. To change a post, use **Edit as new draft**. Earlier versions stay in the history.
@@ -71,7 +71,7 @@ The one public page of earlier versions becomes the home page when you update. I
 
 ## Publish a form
 
-1. Open **Forms**. Under **Form editor** press **New form**, or **Start from a template**: contact the board, new owner registration, contact correction, electronic notice preference, closing information, property modification, complaint, service issue, reimbursement, board nomination, volunteer interest or advisory survey.
+1. Open **Forms**. Under **Form editor** press **New form**. **Start from** fills it with one of these: contact the board, new owner registration, contact correction, electronic notice preference, closing information, property modification, complaint, service issue, reimbursement, board nomination, volunteer interest or advisory survey.
 2. Choose the audience, the fields and an optional [fee](../CLOSINGS.md).
 3. Under **Route to**, choose who works the submissions:
 

@@ -136,7 +136,7 @@ A right has no end. Two kinds of rights can have one, because somebody chose it 
 
 A right for a board member has an expected end like a term, and is listed under **Decisions due** when that day has passed.
 
-![A Treasurer’s term with the 22 rights the office holds, grouped by area](../images/offices-and-access.png)
+![A Treasurer’s term with the 24 rights the office holds, grouped by area](../images/offices-and-access.png)
 
 Open **Holds … rights** at an office to see its rights by area and the ones that stop by themselves. **Revoke** under **All grants** ends one at once.
 

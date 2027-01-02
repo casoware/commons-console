@@ -15,7 +15,7 @@ Grant each person or office only the actions they need. Select the same mailbox 
 
 ## Connect the provider
 
-1. In **Inbox**, select the mailbox and open **Mailbox settings**. An unconnected mailbox shows **Connect this mailbox**.
+1. In **Inbox**, select the mailbox and open **Mailbox settings**. Press **Connect this mailbox**, or **Connection** to change one that is connected.
 2. Enter the IMAP and SMTP servers, the user name and the password. Leave **Sending uses the same user name and password** selected unless the provider issues separate ones.
 3. Check the folder names. **Sent folder** is the exact IMAP path of the provider's Sent folder, such as `Sent` or `Sent Items`.
 4. Press **Test connection**. It signs in to both servers and looks for both folders. It sends no message and changes nothing at the provider.

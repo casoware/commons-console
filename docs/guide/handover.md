@@ -4,7 +4,7 @@ Volunteers change. This is how the next one gets the work and the records.
 
 ## Change officers
 
-![Offices and access: the Treasurer’s term with the 22 rights the office holds, grouped by area](../images/offices-and-access.png)
+![Offices and access: the Treasurer’s term with the 24 rights the office holds, grouped by area](../images/offices-and-access.png)
 
 Needs `access · manage`.
 

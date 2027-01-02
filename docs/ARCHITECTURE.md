@@ -32,10 +32,13 @@ A route builds its page from these parts:
 |---|---|
 | `Section` in `src/components/section.tsx` | The main area. It tells the menu which page is open (`at`), what waits on the pages (`counts`) and which pages this person does not have (`without`). `nav` draws a sidebar of its own, for the two screens above. `flush` lets the page run to the edges. `wide` gives names in that sidebar more room. |
 | `SectionGroup`, `SectionLink`, `SectionButton` | Entries of such a sidebar, with an icon and a count |
-| `PageHeader`, `Toolbar` | The heading with the actions for the whole page, and a compact row of controls. Without a title the heading names the open page. |
-| `Filter` | Narrows what the page lists, with the number of each choice. The choice is in the address. |
+| `PageHeader`, `Toolbar` | The heading with the actions for the whole page, and one compact row of controls above a list. Without a title the heading names the open page. `hint` holds an explanation that somebody can ask for. |
+| `Search`, `Filter` | Find words, and narrow what the page lists, with the number of each choice. The choice is in the address. |
 | `Tabs`, `TabLink` | A few views of one record or list, each with an address |
-| `Listing` in `src/components/listing.tsx` | Records as a sorted table. The chosen one opens above it. `pick` adds boxes to choose several, also a range with Shift. |
+| `Listing` in `src/components/listing.tsx` | Records as a sorted table. The chosen one opens under its row. `pick` adds boxes to choose several, also a range with Shift. |
+| `DialogButton`, `DialogForm`, `Actions`, `Dialog` in `src/components/dialog.tsx` | A button that opens its form in a window, the form, and its buttons. See [Adding and changing](#adding-and-changing). |
+| `Setting`, `SaveBar` in `src/components/settings.tsx` | One line of a settings page with its control at the right, and the button that saves the group |
+| `Hint` in `src/components/hint.tsx` | A question mark with an explanation, in place of a paragraph on the page |
 | `SplitView`, `Pane`, `useKeys` in `src/components/split-view.tsx` | A list beside the open record, and keys for next and previous. On a narrow screen the record replaces the list. |
 | `Frame` in `src/components/frame.tsx` | The decorated frame, for one thing on a screen that must not be missed |
 | `RecordLink`, `RowLink`, `Reference` in `src/features/references/reference.tsx` | A link that opens one record on its screen, the same as a whole row, and the reference with its copy buttons |
@@ -62,6 +65,18 @@ A chart needs a question it answers and stands beside the number it explains. Se
 A route that uses `Section` itself sets `staticData: { section: true }`. The shell puts every other page into one. `app.inbox.tsx` and `src/features/mail` are the example for a list with records, `app.vendors.tsx` for a screen with pages and tables, `app.index.tsx` for a page of short lists.
 
 A page is an address: `validateSearch` reads it from `view`. Put no internal identifier in an address or on the screen. A record has an address of its own, see [Addresses and references](#addresses-and-references).
+
+### Adding and changing
+
+The top of a page belongs to what the page lists. No form stands open there, and none is folded up there either.
+
+- **A new record** has a button in the `PageHeader`. Its form opens in a window.
+- **An open record** shows its facts under its row, then one row of buttons. What fits in the row changes there. A longer form opens in a window.
+- **A settings page** is a list of `Setting` lines. Each group saves by itself.
+- **Filters** stand in one `Toolbar` directly above the list.
+- **A change to several records** appears in a bar over the list once some are chosen.
+
+A `DialogForm` closes once its `save` answers that it went through, and cannot be sent twice meanwhile. A refusal stays in the window: put the notice of the page in `SaidContext`. Escape and **Cancel** leave without saving, and a wide window asks first when something was entered. The first field has the focus, which goes back to the button afterwards. `DialogButton` keeps the record as it was when the window opened, so the server refuses a change to a record that somebody else changed meanwhile. A form with steps uses `Dialog` with its own state.
 
 Put nothing in a menu or sidebar that changes data. The folders of the library are the exception, because they take what is dropped on them. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
 
