@@ -2,7 +2,9 @@ import { useState } from "react";
 import { confirmed } from "../account/confirm";
 import { formatAmount, parseAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
-import { grid, localMoney, value } from "../billing/controls";
+import type { getHomeBilling } from "../billing/billing.functions";
+import { card, grid, localMoney, value } from "../billing/controls";
+import { allocate, besides, owedNow, total } from "../billing/model";
 import { checkoutSchema, type Method, methodLabel, quote } from "./model";
 import {
 	type getMethods,
@@ -11,164 +13,279 @@ import {
 } from "./payments.functions";
 
 type Offers = NonNullable<Awaited<ReturnType<typeof getMethods>>["result"]>;
-export function OnlinePayment({
-	id,
+export type HomeBill = NonNullable<
+	Awaited<ReturnType<typeof getHomeBilling>>["result"]
+>["rows"][number];
+type Part = {
+	key: string;
+	bill: HomeBill;
+	invoiceId: string;
+	position: number;
+	dueOn: string;
+	remaining: number;
+};
+
+/** What can still be paid: each open installment beside a payment under way. */
+const payable = (bills: HomeBill[]): Part[] =>
+	bills
+		.flatMap((bill) =>
+			besides(bill.installments, bill.processing)
+				.filter((part) => part.remaining > 0)
+				.map((part) => ({
+					key: `${bill.id}/${part.position}`,
+					bill,
+					invoiceId: bill.id,
+					position: part.position,
+					dueOn: part.dueOn,
+					remaining: part.remaining,
+				})),
+		)
+		.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+/** One payment for everything a home owes, one fund at a time. */
+export function PayHome({
 	property,
-	remaining,
-	parts,
+	bills,
+	today,
 	offers,
 	reload,
 }: {
-	id: string;
 	property: string;
-	remaining: number;
-	parts: { dueOn: string; remaining: number }[];
-	offers: Offers;
+	bills: HomeBill[];
+	today: string;
+	offers?: Offers | null;
+	reload: () => Promise<unknown>;
+}) {
+	const funds = [...new Set(bills.map((bill) => bill.fund.id))];
+	return funds.map((fundId) => {
+		const own = bills.filter((bill) => bill.fund.id === fundId);
+		const parts = payable(own);
+		if (!parts.length) return null;
+		return (
+			<PayFund
+				key={fundId}
+				title={funds.length > 1 ? `Pay · ${own[0].fund.name}` : "Pay"}
+				property={property}
+				parts={parts}
+				today={today}
+				offers={offers}
+				reload={reload}
+			/>
+		);
+	});
+}
+
+function PayFund({
+	title,
+	property,
+	parts,
+	today,
+	offers,
+	reload,
+}: {
+	title: string;
+	property: string;
+	parts: Part[];
+	today: string;
+	offers?: Offers | null;
 	reload: () => Promise<unknown>;
 }) {
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
-	const [amount, setAmount] = useState("");
+	const [changed, setChanged] = useState<Record<string, boolean>>({});
+	const [amount, setAmount] = useState<string>();
 	const [automatic, setAutomatic] = useState(false);
-	const pending = offers.rows.find((r) => r.id === id);
-	const settings = offers.methods;
-	const mandate = offers.existing.find((m) => m.invoiceId === id);
-	if (!pending) return null;
-	const payable = Math.max(0, remaining - pending.pending);
+	const usual = owedNow(parts, today);
+	const settings = offers?.methods;
+	const policy = offers?.policy;
+	const chosen = parts.filter(
+		(part) => changed[part.key] ?? usual.includes(part),
+	);
+	const full = total(chosen.map((part) => part.remaining));
+	const cents = amount === undefined ? full : (parseAmount(amount) ?? 0);
+	const spread = () => {
+		if (!policy || cents <= 0 || cents > full) return null;
+		try {
+			return allocate(cents, chosen, policy).applied;
+		} catch {
+			return null;
+		}
+	};
+	const applied = cents === full ? null : spread();
+	const pays = (part: Part) =>
+		applied
+			? (applied.find(
+					(one) =>
+						one.invoiceId === part.invoiceId && one.position === part.position,
+				)?.cents ?? 0)
+			: part.remaining;
+	const ready = cents > 0 && cents <= full && (cents === full || !!applied);
 	const methods = (["us_bank_account", "card"] as Method[]).filter(
-		(m) => settings?.[m],
+		(method) => settings?.[method],
 	);
-	const cents = parseAmount(amount || localMoney(payable)) ?? 0;
-	const first = parts.find((p) => p.remaining);
-	const future = parts.filter(
-		(p) => p.remaining && p.dueOn > pending.today && p !== first,
-	);
-	const canEnroll = !!(
-		future.length &&
-		settings?.autopay &&
-		!mandate &&
-		!pending.pending &&
-		first
-	);
+	// An invoice whose next installment is in this payment and has later ones.
+	const later = (part: Part) =>
+		parts.filter(
+			(one) =>
+				one.invoiceId === part.invoiceId &&
+				one.position > part.position &&
+				one.dueOn > today,
+		);
+	const enrol =
+		settings?.autopay && amount === undefined
+			? chosen.find(
+					(part) =>
+						later(part).length &&
+						!part.bill.processing &&
+						chosen.filter((one) => one.invoiceId === part.invoiceId).length ===
+							1 &&
+						part === parts.find((one) => one.invoiceId === part.invoiceId) &&
+						!offers?.existing.some((row) => row.invoiceId === part.invoiceId),
+				)
+			: undefined;
+	// Installments of one invoice are paid in order.
+	const tick = (part: Part, on: boolean) => {
+		setAmount(undefined);
+		setAutomatic(false);
+		setChanged({
+			...changed,
+			...Object.fromEntries(
+				parts
+					.filter(
+						(one) =>
+							one.invoiceId === part.invoiceId &&
+							(on
+								? one.position <= part.position
+								: one.position >= part.position),
+					)
+					.map((one) => [one.key, on]),
+			),
+		});
+	};
+	async function pay(method: Method, fields: FormData) {
+		if (!settings) return;
+		const price = quote(settings, method, cents, today);
+		const shares = new Map<string, number>();
+		for (const part of chosen)
+			shares.set(
+				part.invoiceId,
+				(shares.get(part.invoiceId) ?? 0) + pays(part),
+			);
+		const parsed = checkoutSchema.safeParse({
+			method,
+			parts: [...shares].flatMap(([invoiceId, cents]) =>
+				cents ? [{ invoiceId, cents }] : [],
+			),
+			gross: price.gross,
+			revision: settings.revision,
+			automatic:
+				automatic && enrol
+					? {
+							invoiceId: enrol.invoiceId,
+							terms: {
+								limit: parseAmount(value(fields, "limit")),
+								noticeDays: Number(value(fields, "days")),
+								until: value(fields, "through"),
+								confirmed: fields.has("consent"),
+							},
+						}
+					: undefined,
+		});
+		if (!parsed.success) {
+			setMessage("Check the amount and payment terms.");
+			return;
+		}
+		setBusy(true);
+		try {
+			const response = await confirmed(() =>
+				startCheckout({ data: parsed.data }),
+			);
+			if (response.result) {
+				window.location.assign(response.result);
+				return;
+			}
+			setMessage(response.error ?? "Check the balance before continuing.");
+		} catch {
+			setMessage("Check your balance and payment status before trying again.");
+		} finally {
+			setBusy(false);
+			await reload();
+		}
+	}
 	return (
-		<div className="space-y-2">
-			{!!pending.pending && (
-				<p>
-					Processing {formatAmount(pending.pending)} · {formatAmount(payable)}{" "}
-					available to pay
-				</p>
-			)}
-			{mandate && (
-				<div>
-					<p>
-						{mandate.active ? "Autopay authorized" : "Authorization pending"} ·
-						up to {formatAmount(mandate.terms.limit)} per installment through{" "}
-						{mandate.terms.until}
-					</p>
-					<button
-						className={button}
-						disabled={busy}
-						type="button"
-						onClick={async () => {
-							setBusy(true);
-							try {
-								const response = await stopAutomatic({ data: mandate.id });
-								setMessage(response.error ?? "Cancelled.");
-								await reload();
-							} catch {
-								setMessage("Check the authorization before trying again.");
-							} finally {
-								setBusy(false);
-							}
-						}}
-					>
-						Cancel autopay
-					</button>
-				</div>
-			)}
-			{settings && !!methods.length && payable > 0 && (
-				<details>
-					<summary className="cursor-pointer font-medium">
-						Pay online · {formatAmount(payable)}
-					</summary>
-					<form
-						className="space-y-3 py-2"
-						onSubmit={async (event) => {
-							event.preventDefault();
-							const data = new FormData(event.currentTarget);
-							const method = (
-								event.nativeEvent as SubmitEvent
-							).submitter?.getAttribute("value") as Method;
-							if (!methods.includes(method)) return;
-							const price = quote(settings, method, cents, pending.today);
-							const parsed = checkoutSchema.safeParse({
-								method,
-								amount: cents,
-								gross: price.gross,
-								revision: settings.revision,
-								invoiceId: id,
-								terms: automatic
-									? {
-											limit: parseAmount(value(data, "limit")),
-											noticeDays: Number(value(data, "days")),
-											until: value(data, "through"),
-											confirmed: data.has("consent"),
-										}
-									: undefined,
-							});
-							if (!parsed.success) {
-								setMessage("Check the amount and payment terms.");
-								return;
-							}
-							setBusy(true);
-							try {
-								const response = await confirmed(() =>
-									startCheckout({ data: parsed.data }),
-								);
-								if (response.result) {
-									window.location.assign(response.result);
-									return;
-								}
-								setMessage(
-									response.error ?? "Check the balance before continuing.",
-								);
-							} catch {
-								setMessage(
-									"Check your balance and payment status before trying again.",
-								);
-							} finally {
-								setBusy(false);
-								await reload();
-							}
-						}}
-					>
-						<label>
-							Invoice payment (USD)
+		<form
+			className={card}
+			onSubmit={(event) => {
+				event.preventDefault();
+				const method = (
+					event.nativeEvent as SubmitEvent
+				).submitter?.getAttribute("value") as Method;
+				if (methods.includes(method))
+					void pay(method, new FormData(event.currentTarget));
+			}}
+		>
+			<h3 className="text-base font-semibold">{title}</h3>
+			<fieldset disabled={busy} className="min-w-0 space-y-3">
+				<div className="divide-y border-y">
+					{parts.map((part) => (
+						<label
+							key={part.key}
+							className="flex items-baseline gap-2 py-1.5 tabular-nums"
+						>
 							<input
-								className={input}
-								inputMode="decimal"
-								value={amount}
-								disabled={automatic}
-								placeholder={localMoney(payable)}
-								onChange={(e) => setAmount(e.target.value)}
+								type="checkbox"
+								checked={chosen.includes(part)}
+								onChange={(event) => tick(part, event.target.checked)}
 							/>
+							<span className="min-w-0 flex-1">
+								{part.bill.what}{" "}
+								<span className="text-muted-foreground">
+									{part.bill.number} · {part.dueOn < today ? "past due" : "due"}{" "}
+									{part.dueOn}
+								</span>
+							</span>
+							<span className="text-right">
+								{formatAmount(part.remaining)}
+								{applied && chosen.includes(part) && (
+									<span className="block text-muted-foreground">
+										pays {formatAmount(pays(part))}
+									</span>
+								)}
+							</span>
 						</label>
-						{canEnroll && first && (
+					))}
+					<p className="flex justify-between py-1.5 font-semibold tabular-nums">
+						<span>Total</span>
+						<span>{formatAmount(ready ? cents : full)}</span>
+					</p>
+				</div>
+				{!!methods.length && settings && (
+					<>
+						{policy?.partial && !automatic && (
+							<label className="block">
+								Pay a different amount (USD)
+								<input
+									className={input}
+									inputMode="decimal"
+									value={amount ?? ""}
+									placeholder={localMoney(full)}
+									onChange={(event) =>
+										setAmount(event.target.value || undefined)
+									}
+								/>
+							</label>
+						)}
+						{enrol && (
 							<label className="block">
 								<input
 									type="checkbox"
 									checked={automatic}
-									onChange={(event) => {
-										setAutomatic(event.target.checked);
-										setAmount(
-											event.target.checked ? localMoney(first.remaining) : "",
-										);
-									}}
+									onChange={(event) => setAutomatic(event.target.checked)}
 								/>{" "}
-								Pay the first installment now and authorize future installments
+								Also pay the later installments of {enrol.bill.number}{" "}
+								automatically
 							</label>
 						)}
-						{automatic && (
+						{automatic && enrol && (
 							<div className={grid}>
 								<label>
 									Maximum per debit (USD)
@@ -186,8 +303,8 @@ export function OnlinePayment({
 										name="through"
 										required
 										className={input}
-										min={future[0]?.dueOn}
-										max={future.at(-1)?.dueOn}
+										min={later(enrol)[0]?.dueOn}
+										max={later(enrol).at(-1)?.dueOn}
 									/>
 								</label>
 								<label>
@@ -209,40 +326,84 @@ export function OnlinePayment({
 								</label>
 							</div>
 						)}
-						<p>
-							Stripe confirms method and wallet availability. Bank debits can
-							take several business days to clear.
-						</p>
 						<label className="block font-medium">
 							<input type="checkbox" required /> Confirm payment for {property}
 						</label>
-						{methods.map((method) => {
-							const price = quote(settings, method, cents, pending.today);
-							return (
-								<div key={method} className="space-y-1">
-									<p>
-										{methodLabel[method]} · {formatAmount(cents)} +{" "}
-										{formatAmount(price.fee)} fee
-									</p>
-									<button
-										type="submit"
-										value={method}
-										className={primary}
-										disabled={
-											busy ||
-											!cents ||
-											cents > payable ||
-											(automatic && !!price.fee)
-										}
-									>
-										Continue to Stripe · {formatAmount(price.gross)}
-									</button>
-								</div>
-							);
-						})}
-					</form>
-				</details>
-			)}
+						<div className="flex flex-wrap gap-3">
+							{methods.map((method) => {
+								const price = quote(settings, method, cents, today);
+								return (
+									<div key={method} className="space-y-1">
+										<button
+											type="submit"
+											value={method}
+											className={primary}
+											disabled={busy || !ready || (automatic && !!price.fee)}
+										>
+											Pay {formatAmount(price.gross)}
+										</button>
+										<p className="text-muted-foreground">
+											{methodLabel[method]}
+											{price.fee
+												? ` · includes ${formatAmount(price.fee)} fee`
+												: ""}
+										</p>
+									</div>
+								);
+							})}
+						</div>
+						<p className="text-muted-foreground">
+							You continue at Stripe. A bank debit can take several business
+							days to clear.
+						</p>
+					</>
+				)}
+			</fieldset>
+			{message && <p role="status">{message}</p>}
+		</form>
+	);
+}
+
+/** An authorization for later installments, which its owner can end. */
+export function Autopay({
+	offers,
+	invoiceId,
+	reload,
+}: {
+	offers: Offers;
+	invoiceId: string;
+	reload: () => Promise<unknown>;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [message, setMessage] = useState("");
+	const mandate = offers.existing.find((row) => row.invoiceId === invoiceId);
+	if (!mandate) return null;
+	return (
+		<div>
+			<p>
+				{mandate.active ? "Autopay authorized" : "Authorization pending"} · up
+				to {formatAmount(mandate.terms.limit)} per installment through{" "}
+				{mandate.terms.until}
+			</p>
+			<button
+				className={button}
+				disabled={busy}
+				type="button"
+				onClick={async () => {
+					setBusy(true);
+					try {
+						const response = await stopAutomatic({ data: mandate.id });
+						setMessage(response.error ?? "Cancelled.");
+						await reload();
+					} catch {
+						setMessage("Check the authorization before trying again.");
+					} finally {
+						setBusy(false);
+					}
+				}}
+			>
+				Cancel autopay
+			</button>
 			{message && <p role="status">{message}</p>}
 		</div>
 	);

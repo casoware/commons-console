@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { propertyRelationships as holders, invoices } from "#/db/schema";
 import { env } from "#/env";
@@ -14,9 +14,8 @@ import {
 	policy,
 	type Tx,
 } from "../billing/context.server";
-import { allocate, requireBilling } from "../billing/model";
+import { allocate, besides, requireBilling, total } from "../billing/model";
 import { homeInvoice } from "../billing/read.server";
-import { dayOf } from "../properties/access.server";
 import {
 	merchantConfig,
 	payerAccess,
@@ -25,53 +24,64 @@ import {
 } from "./authorization.server";
 import { checkoutDispatch, merchantId } from "./direct.server";
 import { type Checkout, quote } from "./model";
-import { attempts, mandates } from "./schema";
+import { attemptParts, attempts, mandates } from "./schema";
 
 const visible = (actor: Actor) =>
 	sql<boolean>`${homeInvoice(actor)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
-async function quoteInvoice(tx: Tx, actor: Actor, invoiceId: string) {
+/** The invoices of one home and fund that a payment is for, open as of now. */
+async function quoteInvoices(tx: Tx, actor: Actor, ids: string[]) {
 	const grant = visible(actor);
-	const [bill] = await balances(tx, grant, [invoiceId]);
-	requireBilling(bill?.remaining && bill.propertyId);
-	const remaining = bill.remaining;
-	const [row] = await tx
-		.select({ pending: pending() })
-		.from(invoices)
-		.where(and(grant, eq(invoices.id, invoiceId)));
-	const [holder] = await tx
+	const bills = await balances(tx, grant, ids);
+	const [first] = bills;
+	requireBilling(
+		first?.propertyId &&
+			bills.length === ids.length &&
+			bills.every(
+				(bill) =>
+					bill.propertyId === first.propertyId && bill.fundId === first.fundId,
+			),
+		"Pay for one home and fund at a time.",
+	);
+	const held = new Map(
+		(
+			await tx
+				.select({ id: invoices.id, cents: pending() })
+				.from(invoices)
+				.where(and(grant, inArray(invoices.id, ids)))
+		).map((row) => [row.id, row.cents]),
+	);
+	const relationships = await tx
 		.select()
 		.from(holders)
 		.where(
 			and(
-				eq(holders.propertyId, bill.propertyId),
-				sql`${holders.startsOn}<=${bill.issueDate}`,
+				eq(holders.propertyId, first.propertyId),
 				payerAccess(actor, holders.id),
 			),
 		)
-		.orderBy(holders.id)
-		.limit(1);
+		.orderBy(holders.id);
+	// An owner pays what is from their time, or names them.
+	const holder = relationships.find((link) =>
+		bills.every(
+			(bill) =>
+				link.personId === bill.payerId ||
+				(link.startsOn && link.startsOn <= bill.issueDate),
+		),
+	);
 	const settings = await merchantConfig(tx, verified(actor));
 	requireBilling(
-		row &&
-			holder &&
-			settings &&
-			settings.merchant === merchantId() &&
-			!actor.officeId,
+		holder && settings && settings.merchant === merchantId() && !actor.officeId,
 		"Online payments are unavailable.",
 	);
-	return { bill, remaining, holder, settings, pending: row.pending };
+	return {
+		bills: bills.map((bill) => ({ ...bill, pending: held.get(bill.id) ?? 0 })),
+		holder,
+		settings,
+	};
 }
 export async function homeMethods(actor: Actor) {
 	return db.transaction(async (tx) => {
 		const settings = await merchantConfig(tx, verified(actor));
-		const rows = await tx
-			.select({
-				id: invoices.id,
-				pending: pending(),
-				today: dayOf(sql`statement_timestamp()`),
-			})
-			.from(invoices)
-			.where(visible(actor));
 		const existing = await tx
 			.select({
 				id: mandates.id,
@@ -89,6 +99,7 @@ export async function homeMethods(actor: Actor) {
 			);
 		const methods =
 			settings && settings.merchant === merchantId() ? settings.settings : null;
+		const rules = await policy(tx, verified(actor));
 		const safe = (fee: NonNullable<typeof methods>["cardRecovery"]) =>
 			fee && {
 				flat: fee.flat,
@@ -97,8 +108,11 @@ export async function homeMethods(actor: Actor) {
 				through: fee.through,
 			};
 		return {
-			rows,
 			existing,
+			// How a smaller amount spreads over what is open.
+			policy: rules
+				? { partial: rules.settings.partial, order: rules.settings.order }
+				: null,
 			methods: methods && {
 				card: methods.card,
 				us_bank_account: methods.us_bank_account,
@@ -114,28 +128,40 @@ export async function checkout(
 	actor: Actor,
 	input: Checkout,
 	dispatch = checkoutDispatch,
+	database = db,
 ) {
-	const attempt = await db.transaction(async (tx) => {
+	const attempt = await database.transaction(async (tx) => {
 		// Automatic payments keep a payment method for later.
-		if (input.terms)
+		if (input.automatic)
 			requireBilling(await hasConfirmed(tx, actor), confirmFirst);
 		const { today } = await lockBilling(tx, verified(actor));
-		const { bill, remaining, pending, holder, settings } = await quoteInvoice(
+		const { bills, holder, settings } = await quoteInvoices(
 			tx,
 			actor,
-			input.invoiceId,
+			input.parts.map((part) => part.invoiceId),
 		);
 		const current = await policy(tx, verified(actor));
+		const changed =
+			"The available amount or terms changed. Refresh before paying.";
 		requireBilling(
 			settings.revision === input.revision &&
 				settings.settings[input.method] &&
-				input.amount <= remaining - pending &&
-				current &&
-				bill.installments,
-			"The available amount or terms changed. Refresh before paying.",
+				current,
+			changed,
 		);
-		allocate(input.amount, bill.installments, current.settings);
-		const price = quote(settings.settings, input.method, input.amount, today);
+		// In the order of the invoice numbers, as the payment settles later.
+		const parts = bills
+			.map((bill) => {
+				const cents =
+					input.parts.find((part) => part.invoiceId === bill.id)?.cents ?? 0;
+				const open = besides(bill.installments, bill.pending);
+				requireBilling(cents <= bill.remaining - bill.pending, changed);
+				allocate(cents, open, current.settings);
+				return { bill, cents, open };
+			})
+			.reverse();
+		const amount = total(parts.map((part) => part.cents));
+		const price = quote(settings.settings, input.method, amount, today);
 		requireBilling(
 			price.gross === input.gross,
 			"Review the total before continuing.",
@@ -143,7 +169,7 @@ export async function checkout(
 		requireBilling(holder.personId);
 		const common = {
 			merchant: settings.merchant,
-			invoiceId: input.invoiceId,
+			invoiceId: parts[0].bill.id,
 			userId: actor.userId,
 			propertyId: holder.propertyId,
 			relationshipId: holder.id,
@@ -153,25 +179,26 @@ export async function checkout(
 		};
 		const allowed = payerAccess(actor, sql`${holder.id}::uuid`);
 		let mandateId: string | undefined;
-		if (input.terms) {
-			const terms = input.terms;
+		if (input.automatic) {
+			const { invoiceId, terms } = input.automatic;
+			const part = parts.find(({ bill }) => bill.id === invoiceId);
 			requireBilling(
-				!bill.imported &&
+				part &&
+					!part.bill.imported &&
 					settings.settings.autopay &&
 					!price.fee &&
-					input.amount ===
-						bill.installments.find((i) => i.remaining)?.remaining &&
-					bill.installments.some(
+					part.cents === part.open.find((i) => i.remaining)?.remaining &&
+					part.open.some(
 						(i) => i.remaining && i.dueOn > today && i.dueOn <= terms.until,
 					) &&
-					input.amount < remaining &&
-					!pending,
+					part.cents < part.bill.remaining &&
+					!part.bill.pending,
 				"Choose the first unpaid installment and review future dates and limits.",
 			);
 			mandateId = randomUUID();
 			const [created] = await tx
 				.insert(mandates)
-				.values({ ...common, id: mandateId, terms })
+				.values({ ...common, invoiceId, id: mandateId, terms })
 				.onConflictDoNothing()
 				.returning();
 			requireBilling(
@@ -185,12 +212,19 @@ export async function checkout(
 			.values({
 				...common,
 				mandateId,
-				amount: input.amount,
+				amount,
 				recovery: price.fee,
 				state: "reserved",
 				returnUrl: new URL("/app/resident#billing", env.APP_BASE_URL).href,
 			})
 			.returning();
+		await tx.insert(attemptParts).values(
+			parts.map(({ bill, cents }) => ({
+				attemptId: row.id,
+				invoiceId: bill.id,
+				cents,
+			})),
+		);
 		await lockBilling(tx, allowed);
 		await logChange(tx, actor, "payment", row.id, "reserve");
 		return row;
@@ -200,7 +234,7 @@ export async function checkout(
 		session = await dispatch(attempt);
 	} catch (error) {
 		if (error instanceof StripeProviderRejection)
-			await db.transaction(async (tx) => {
+			await database.transaction(async (tx) => {
 				await updateAttempt(tx, verified(actor), attempt, { state: "failed" });
 				if (attempt.mandateId)
 					await tx
@@ -210,7 +244,7 @@ export async function checkout(
 			});
 		throw error;
 	}
-	await db.transaction((tx) =>
+	await database.transaction((tx) =>
 		updateAttempt(
 			tx,
 			payerAccess(actor, sql`${attempt.relationshipId}::uuid`),

@@ -42,7 +42,7 @@ import { lateCharges } from "../payments/late.server";
 import { collectionEvents } from "../payments/schema";
 import { balances, policy, roster, type Tx } from "./context.server";
 import { undelivered } from "./delivery.server";
-import { requireBilling } from "./model";
+import { isPayment, requireBilling, total } from "./model";
 import {
 	allocations,
 	assessmentRuns,
@@ -166,9 +166,9 @@ export const ownImported = (actor: Actor) =>
 // An imported payment that settled charges shows once, as the payment.
 export const ownReceipt = sql<boolean>`not exists(select 1 from archive_record source where source.receipt_id=${receipts.id} and source.category='payment')`;
 
-export async function residentBilling(actor: Actor) {
+export async function residentBilling(actor: Actor, database = db) {
 	const visible = sql<boolean>`${homeInvoice(actor)} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
-	return db.transaction(
+	return database.transaction(
 		async (tx) => {
 			const rows = await balances(tx, visible);
 			const snapshots = await tx
@@ -176,8 +176,10 @@ export async function residentBilling(actor: Actor) {
 					id: invoices.id,
 					original: ownsProfile(actor, invoices.payerId),
 					processing: pending(),
+					fund: funds.name,
 				})
 				.from(invoices)
+				.innerJoin(funds, eq(funds.id, invoices.fundId))
 				.where(visible);
 			const metadata = new Map(snapshots.map((row) => [row.id, row]));
 			const late = new Map(
@@ -192,9 +194,10 @@ export async function residentBilling(actor: Actor) {
 						.where(and(visible, eq(collectionEvents.kind, "penalty")))
 				).map((row) => [row.id, row.source]),
 			);
-			const payments = await tx
+			const entries = await tx
 				.select({
 					id: receipts.id,
+					kind: receipts.kind,
 					propertyId: receipts.propertyId,
 					amount: receipts.amount,
 					date: receipts.receivedOn,
@@ -212,12 +215,13 @@ export async function residentBilling(actor: Actor) {
 						),
 						ownsProfile(actor, receipts.payerId),
 						isNull(receipts.reversalId),
-						isNull(receipts.freedFrom),
 						ownReceipt,
 					),
 				);
 			return {
-				payments,
+				payments: entries.filter((row) => isPayment(row.kind)),
+				// Write-offs, credits and what became of them. No money came in.
+				credits: entries.filter((row) => !isPayment(row.kind)),
 				imported: (await importedPayments(tx, ownImported(actor))).map(
 					({ id, propertyId, date, amount, label, personId }) => ({
 						id,
@@ -236,6 +240,11 @@ export async function residentBilling(actor: Actor) {
 					issueDate: row.issueDate,
 					// The invoice that a late charge is for.
 					lateFor: late.get(row.id) ?? null,
+					what: row.items.map((item) => item.description).join(", "),
+					fund: {
+						id: row.fundId,
+						name: metadata.get(row.id)?.fund ?? "",
+					},
 					remaining: row.remaining,
 					installments: row.installments,
 					remittance: row.snapshot.remittance,
@@ -406,28 +415,30 @@ export async function readBilling(actor: Actor) {
 	);
 }
 
-export async function paymentInstructions(actor: Actor, id: string) {
+/** Where to send a check for these invoices of one home, and how much. */
+export async function paymentInstructions(actor: Actor, ids: string[]) {
 	return db.transaction(async (tx) => {
-		const [bill] = await balances(
-			tx,
-			sql<boolean>`${homeInvoice(actor)} and ${isNotNull(invoices.entryId)} and ${isNull(invoices.voidEntryId)}`,
-			[id],
-		);
+		const visible = sql<boolean>`${homeInvoice(actor)} and ${isNotNull(invoices.entryId)} and ${isNull(invoices.voidEntryId)}`;
+		const bills = await balances(tx, visible, ids);
+		const held = await tx
+			.select({ cents: pending() })
+			.from(invoices)
+			.where(and(visible, inArray(invoices.id, ids)));
+		const [latest] = bills;
 		requireBilling(
-			bill && bill.remaining > 0,
+			latest &&
+				bills.length === ids.length &&
+				bills.every(
+					(bill) => bill.remaining > 0 && bill.propertyId === latest.propertyId,
+				),
 			"Refresh your balance before paying.",
 		);
-		const [reservation] = await tx
-			.select({ held: pending() })
-			.from(invoices)
-			.where(and(homeInvoice(actor), eq(invoices.id, id)));
-		requireBilling(reservation);
 		return {
-			pending: reservation.held,
-			remaining: bill.remaining,
-			reference: bill.displayNumber,
-			remittance: bill.snapshot.remittance,
-			instructions: bill.snapshot.policy.instructions,
+			pending: total(held.map((row) => row.cents)),
+			remaining: total(bills.map((bill) => bill.remaining)),
+			references: bills.map((bill) => bill.displayNumber).reverse(),
+			remittance: latest.snapshot.remittance,
+			instructions: latest.snapshot.policy.instructions,
 		};
 	});
 }

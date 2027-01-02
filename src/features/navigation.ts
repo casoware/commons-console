@@ -127,6 +127,7 @@ const inside: Record<string, ScreenPart[]> = {
 		...parts({
 			payments: "Payments",
 			deposits: "Deposits",
+			cycles: "Cycles",
 			processor: "Processor",
 			collections: "Collections",
 		}),

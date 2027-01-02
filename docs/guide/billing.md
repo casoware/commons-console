@@ -32,6 +32,21 @@ For one invoice, use **New draft**, save it, review the PDF and issue it from **
 - **Deposits**: see which checks still wait for the bank and for how long, and group checks and cash into the deposit you take to the bank. If a card or ACH service paid out less than the payments, enter what it kept as the processing fee. The payments stay whole and the register gets what reached the bank.
 - **Processor**: set up and monitor online payments through Stripe, if you use them.
 
+## Let it run by itself
+
+![The Cycles page: the next reminders and statements with the number of homes, amounts and how each goes out, and the list of what went out](../images/billing-cycles.png)
+
+1. In **Billing → Settings**, under **Statements and due date reminders**, choose the day for statements and how many days before a due date to remind.
+2. Look at **Cycles**. It shows who will get what, before anything goes out.
+3. On each day, emails go out and late charges are added without you. If some homes get paper, you are told when the print pack is ready.
+4. Print the pack, mail it, and press **Record as mailed**.
+
+Leave a setting empty and that part does not happen. **Run now** and **Skip** are for exceptions.
+
+Residents follow the link in the statement to **My homes** and pay everything they owe at once, late charge included. They can leave out a line.
+
+[What goes out and when](../BILLING.md#statements-and-reminders-by-themselves).
+
 ## Follow up
 
 **Collections** shows what is overdue by installment. You can set a rule for reminders and late charges, record exceptions, payment plans and disputes, and schedule recurring invoices. Once the rule is set, late charges are added by themselves, one for each late installment, or one each month if you choose that. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.

@@ -35,7 +35,9 @@ export async function readProcessor(actor: Actor) {
 			attempts: await tx
 				.select({
 					id: attempts.id,
-					invoiceId: attempts.invoiceId,
+					covers: sql<
+						{ invoiceId: string; cents: number }[]
+					>`(select json_agg(json_build_object('invoiceId',part.invoice_id,'cents',part.cents) order by part.invoice_id) from payment_attempt_part part where part.attempt_id=payment_attempt.id)`,
 					state: attempts.state,
 					amount: attempts.amount,
 					recovery: attempts.recovery,

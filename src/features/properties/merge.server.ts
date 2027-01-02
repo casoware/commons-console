@@ -91,6 +91,11 @@ const columns: Column[] = [
 		later: true,
 	},
 	{
+		table: "billing_cycle_item",
+		label: "Statements and reminders",
+		right: money,
+	},
+	{
 		table: "journal_line",
 		column: "payer_id",
 		label: "Ledger lines",

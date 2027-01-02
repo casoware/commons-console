@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "#/db";
 import { bankAccounts, bankTransactions, invoices } from "#/db/schema";
 import { type Actor, under } from "../access/access-sql.server";
@@ -25,6 +25,7 @@ import {
 } from "./direct.server";
 import { type Split, summarize } from "./model";
 import {
+	attemptParts,
 	attempts,
 	mandates,
 	merchantSettings,
@@ -123,21 +124,36 @@ export async function reconcilePayment(
 		),
 		"Processor movement changed. Review the original transaction.",
 	);
-	const [invoice] = await tx
-		.select()
-		.from(invoices)
+	const covers = await tx
+		.select({
+			id: invoices.id,
+			fundId: invoices.fundId,
+			voided: isNotNull(invoices.voidEntryId),
+			cents: attemptParts.cents,
+		})
+		.from(attemptParts)
+		.innerJoin(invoices, eq(invoices.id, attemptParts.invoiceId))
 		.where(
 			and(
 				allowed,
-				eq(invoices.id, row.invoiceId),
+				eq(attemptParts.attemptId, row.id),
 				eq(invoices.propertyId, row.propertyId),
 			),
-		);
+		)
+		.orderBy(invoices.number);
 	const [policy] = await tx
 		.select()
 		.from(merchantSettings)
 		.where(and(allowed, eq(merchantSettings.revision, row.revision)));
-	requireBilling(invoice && policy && policy.merchant === row.merchant);
+	requireBilling(
+		policy &&
+			policy.merchant === row.merchant &&
+			total(covers.map((part) => part.cents)) === row.amount &&
+			new Set(covers.map((part) => part.fundId)).size === 1,
+	);
+	const [{ fundId }] = covers;
+	// A late charge it paid may have been taken back since. That part is credit.
+	const standing = covers.filter((part) => !part.voided);
 	const { gross } = summarize(parts);
 	const original = row.amount + row.recovery;
 	requireBilling(
@@ -148,7 +164,6 @@ export async function reconcilePayment(
 			? policy.settings.cardRecovery
 			: policy.settings.bankRecovery
 	)?.accountId;
-	const fundId = invoice.fundId;
 	let settled = summarize([...known.values()]).gross;
 	let receiptId = row.receiptId;
 	// Older rows only support complete reversals. Preserve their original recovery.
@@ -225,7 +240,10 @@ export async function reconcilePayment(
 			receiptId = await allocateReceipt(tx, actor, {
 				kind: "provider",
 				id: randomUUID(),
-				invoiceIds: [invoice.id],
+				invoiceIds: standing.map((part) => part.id),
+				shares: Object.fromEntries(
+					standing.map((part) => [part.id, part.cents]),
+				),
 				amount: principal,
 				fundId,
 				payerId: row.payerId,

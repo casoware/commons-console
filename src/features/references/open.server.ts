@@ -11,6 +11,7 @@ import {
 	bankTransactions,
 	closings,
 	custodyPackages,
+	cycles,
 	deposits,
 	funds,
 	invoices,
@@ -149,6 +150,8 @@ function rule(a: Actor, kind: Kind): Rule {
 				id: assessmentRuns.id,
 				may: and(books, can(a, "accounting.post")),
 			};
+		case "CYC":
+			return { table: cycles, id: cycles.id, may: books };
 		case "VEN":
 			return { table: vendors, id: vendors.id, may: rights(a).view };
 		case "BILL":

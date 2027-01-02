@@ -221,6 +221,7 @@ const concerns: Record<NoticeKey, SQL> = {
 	"homes.request": sql`(${holdsAny("properties.approve")} or ${holdsAny("properties.correct")})`,
 	"homes.decision": sql`exists(select 1 from home_invitation i where i.user_id=${person})`,
 	"accounting.bank-feed": holdsAny("accounting.correct"),
+	"billing.print": holdsAny("accounting.send"),
 	"meeting.reminder": holdsAny("meetings.view"),
 	"vendor.reminder": holdsAny("vendors.view"),
 	"account.managed": sql`true`,

@@ -52,6 +52,7 @@ const catalog = {
 		title: "Bank feed needs attention or a new connection",
 		...both,
 	},
+	"billing.print": { title: "Statements to print and mail", ...both },
 	"meeting.reminder": { title: "Upcoming meeting", app: true },
 	"vendor.reminder": { title: "Vendor deadline", app: true },
 	// The notice in the application cannot be turned off, so nobody can hide

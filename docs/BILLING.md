@@ -40,7 +40,7 @@ Configure the merchant secret, account ID, webhook signing secret and mode in th
 Map receivables, unapplied payments, processor clearing and processor fees. An officer with accounting view, posting, correction and approval permissions enables methods in **Billing → Processor**. Keep the send grant current for email. The processor rechecks the configuring officer’s authority. After turnover, review the settings and save them under the incoming officer. Confirm merchant mode before enabling methods. A new settings revision pauses prior automatic debits.
 
 - Leave fee recovery off without authority and current verified pricing for every instrument in the selected method, including debit and eligible wallets for cards. Recovery is a fixed amount plus basis points on the invoice payment, rounded to cents and capped. Expired verification disables recovery. The actual processor fee comes from balance transactions.
-- Owners pay in **My homes**. Checkout reserves the invoice amount across co-owners. Stripe determines wallet availability. A return to the application cannot settle an invoice. Check pending amounts before accepting paper payments. Confirmed excess stays unapplied.
+- Owners pay in **My homes**, one payment for everything their home owes in a fund. What is late, late charges and the next installment of each other invoice are ticked, and each can be left out. Checkout reserves the amount of each invoice across co-owners. When the payment clears, each invoice gets the amount it was reserved for, under one receipt. A refund or a return gives it back by the allocation order. If an invoice was voided in between, its part becomes credit. Stripe determines wallet availability. A return to the application cannot settle an invoice. Check pending amounts before accepting paper payments. Confirmed excess stays unapplied.
 - Review attempts and verified events in **Processor**. Refresh status after resolving a missing grant, mapping or closed period. Never repeat an uncertain payment. A checkout dispatch can reuse its exact provider key for 23 hours. Investigate an ambiguous automatic debit or older dispatch directly with the merchant. Do not create a replacement charge.
 - Provider returns and disputes use linked corrections. For a partial refund or reinstatement combining an assessment and a recovered payer fee, open **Processor**. Review the pending movement against the merchant record and enter both portions in whole cents, including any zero. Their sum must equal the adjustment. Give the evidence reference and confirm the split. This records an existing adjustment and never requests a new refund. Posting, correction and approval grants are required. Unallocated adjustments block collection reminders, penalties and matching of that movement. After posting, check the linked receipt and clearing balance. A credit already applied elsewhere requires review. Automatic payouts must reconcile to every linked balance transaction and one exact bank deposit. Unknown adjustments and mismatches stay unmatched. Investigate failed payouts after a bank match separately.
 
@@ -49,6 +49,37 @@ Map receivables, unapplied payments, processor clearing and processor fees. An o
 Choose **My homes**. If you hold an office, choose **Homeowner** at the top of the screen first. Select a property by street address to see its balance, earliest unpaid installment, check instructions and statement. The outstanding total includes payments still processing. Wait for those payments to clear before paying that portion again. Confirm the property before continuing to online checkout.
 
 Approved co-owners see the same household obligation. Each person sees only their own receipts and the original invoices addressed to them. Switching properties clears any payment form in progress. Use **Forms → Submissions** to follow requests and **Profile and notification settings** to review delivery preferences.
+
+## Statements and reminders by themselves
+
+Under **Billing → Settings → Statements and due date reminders**, set what goes out and when. Each setting starts empty, and nothing is sent until you fill it in.
+
+| Setting | Empty |
+| --- | --- |
+| Statements on a day of the month, or on the days installments are due | No statements |
+| Statements to homes that owe something, or to every home | Asked for with the day |
+| Reminder this many days before a due date | No reminders |
+| Remind by post too | People who chose no email get no reminder |
+| Ask again to print after this many days | Asked once |
+| Text of the statement and of the reminder | One neutral sentence |
+| Who is told to print and mail | Everybody with the grant to send bills |
+
+The background worker looks every hour, and days are those of the association's time zone.
+
+1. Before a due date, each home with that installment open gets one reminder. It is checked again right before it leaves, and not sent if the home paid meanwhile. Invoices with a payment plan, a dispute or another exception are left out.
+2. On the day of the statements, late charges that are due by your rule are added first. Then each home gets one statement: the balance of the last one, what was billed and paid since, late charges, the balance now, and how to pay all of it at once.
+3. People who chose email get it by email. For everybody else there is one print pack, in the order of the homes. Each address fits the window of a No. 10 envelope when the letter is folded in thirds.
+4. The people who print are told, each by their own notification settings. They print, mail, and press **Record as mailed**. Nothing else waits for anybody.
+
+**Billing → Cycles** shows what goes out next and to whom, worked out from the accounts as they are now, and everything that went out. Each home's copy is kept as it was sent. For an exception, press **Run now** or **Skip** and give a reason. What goes out early does not go out again on its day. Days from before you saved the settings are never made up for. If the worker was down, the latest day it missed is made once it runs again.
+
+- A statement covers all funds, and its balance is what the ledger says the home owes, less unapplied credit. Payments appear on the day they were received.
+- A statement counts as the last one only if it was emailed or recorded as mailed. Otherwise the next one tells its lines again.
+- A statement still waiting when the next is made is replaced and never sent. That includes one that the mail limit holds and a print pack nobody recorded.
+- What a former owner owes is not on the new owner's statement. **Cycles** names the amount.
+- An email the server refused shows under **Not delivered**, with **Send again**. One with an uncertain outcome is never repeated by itself.
+- The settings stay in force after the person who saved them leaves office. The audit log names the system and the revision of the settings.
+- Reminders after the due date come from the rule under [Schedules and collections](#schedules-and-collections), if it has an interval. A statement does not stop them.
 
 ## Schedules and collections
 

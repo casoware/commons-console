@@ -17,13 +17,15 @@ import { formatAmount } from "#/features/accounting/journal";
 import { ownsProfile, zoneOf } from "#/features/properties/access.server";
 import {
 	askedFor,
+	recordOf,
 	referenceFor,
 } from "#/features/references/references.server";
 import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
 import { savedLogo } from "./branding.server";
 import { authorize, balances, hash, paymentTotal } from "./context.server";
+import { cyclePdf } from "./cycle.server";
 import { undelivered } from "./delivery.server";
-import { kindLabel, requireBilling, total } from "./model";
+import { isPayment, kindLabel, requireBilling, total } from "./model";
 import { invoicePaper, invoicePdf, originals } from "./paper.server";
 import { homeBilling, homeInvoice } from "./read.server";
 import { allocations, deposits, invoices, receipts } from "./schema";
@@ -36,14 +38,16 @@ const about = {
 	statement: "HOME",
 	pack: "RUN",
 	paper: "RUN",
+	cycle: "CYC",
 } as const;
 type Type = keyof typeof about;
 const access = (actor: Actor) => authorize(actor, "export");
 
 export async function billingPdf(
 	actor: Actor,
-	{ type, id }: { type: Type; id: string },
+	{ type, id, home }: { type: Type; id: string; home?: string },
 ) {
+	if (type === "cycle") return cyclePdf(actor, id, home);
 	const staff = access(actor);
 	if (type === "invoice") {
 		const select = () =>
@@ -131,7 +135,11 @@ export async function billingPdf(
 					.where(and(permitted, eq(receipts.id, id)));
 				return renderPdf(
 					{
-						title: row.reversalId ? "Reversed receipt" : "Receipt",
+						title: !isPayment(row.kind)
+							? "Credit"
+							: row.reversalId
+								? "Reversed receipt"
+								: "Receipt",
 						reference: await referenceFor(tx, id),
 						issuedAt: row.createdAt,
 						sections: [
@@ -259,7 +267,12 @@ export async function downloadBilling({ request }: { request: Request }) {
 			.enum(Object.keys(about) as [Type, ...Type[]])
 			.parse(new URL(request.url).searchParams.get("type"));
 		const id = await askedFor(db, request, about[type]);
-		const bytes = await billingPdf(actor, { type, id });
+		const home = new URL(request.url).searchParams.get("home");
+		const bytes = await billingPdf(actor, {
+			type,
+			id,
+			home: home ? await recordOf(db, home, "HOME") : undefined,
+		});
 		return new Response(Buffer.from(bytes), {
 			headers: {
 				...headers,

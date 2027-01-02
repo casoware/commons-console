@@ -23,7 +23,7 @@ import {
 } from "./authorization.server";
 import { debitDispatch, merchantId } from "./direct.server";
 import { dayDistance } from "./model";
-import { attempts, mandateNotices, mandates } from "./schema";
+import { attemptParts, attempts, mandateNotices, mandates } from "./schema";
 import { refreshPayment } from "./settle.server";
 
 export const sendReminder = async (
@@ -166,6 +166,11 @@ export async function runMandate(
 			.onConflictDoNothing()
 			.returning();
 		if (attempt) {
+			await tx.insert(attemptParts).values({
+				attemptId: attempt.id,
+				invoiceId: attempt.invoiceId,
+				cents: attempt.amount,
+			});
 			await logChange(tx, actor, "payment", attempt.id, "automatic", {
 				mandateId: id,
 			});

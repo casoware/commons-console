@@ -8,7 +8,7 @@ import { attempts, merchantSettings } from "./schema";
 
 // Qualify the outer invoice. In a nested SELECT an unqualified id would refer to the attempt.
 export const pending = () =>
-	sql<number>`coalesce((select sum(p.amount) from payment_attempt p where p.invoice_id=invoice.id and p.state in ('reserved','open','processing')),0)`.mapWith(
+	sql<number>`coalesce((select sum(part.cents) from payment_attempt_part part join payment_attempt p on p.id=part.attempt_id where part.invoice_id=invoice.id and p.state in ('reserved','open','processing')),0)`.mapWith(
 		Number,
 	);
 export async function merchantConfig(tx: Tx, allowed: SQL<boolean>) {

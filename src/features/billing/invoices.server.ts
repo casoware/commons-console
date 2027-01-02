@@ -14,6 +14,7 @@ import {
 	permittedFor as can,
 } from "../accounting/poster.server";
 import { attachable } from "../documents/publications.server";
+import { pending } from "../payments/authorization.server";
 import { shortAddress } from "../properties/address";
 import { captureLogo, savedLogo } from "./branding.server";
 import {
@@ -405,7 +406,7 @@ export async function voidInvoice(
 	if (invoice.voidEntryId) return;
 	const [held] = await tx
 		.select({
-			held: sql<boolean>`exists(select 1 from payment_attempt where invoice_id=${input.id} and state in ('reserved','open','processing'))`,
+			held: sql<boolean>`${pending()}>0`,
 		})
 		.from(invoices)
 		.where(and(allowed, eq(invoices.id, input.id)));

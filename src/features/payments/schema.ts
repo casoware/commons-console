@@ -8,6 +8,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	serial,
 	text,
 	timestamp,
@@ -72,7 +73,9 @@ export const mandates = pgTable(
 			.notNull()
 			.references(() => merchantSettings.revision),
 		method: text("method").$type<Method>().notNull(),
-		terms: jsonb("terms").$type<NonNullable<Checkout["terms"]>>().notNull(),
+		terms: jsonb("terms")
+			.$type<NonNullable<Checkout["automatic"]>["terms"]>()
+			.notNull(),
 		acceptedAt: created(),
 		cancelledAt: time("cancelled_at"),
 		customer: text("customer"),
@@ -92,6 +95,8 @@ export const attempts = pgTable(
 	{
 		id: id(),
 		...home(),
+		// The first invoice it pays, which names the fund. An automatic debit pays
+		// this one only. What it pays on each is in its parts.
 		invoiceId: bill(),
 		merchant: text("merchant").notNull(),
 		revision: integer("revision")
@@ -136,6 +141,22 @@ export const attempts = pgTable(
 			"attempt_money",
 			sql`${t.amount}>0 and ${t.recovery}>=0 and ${t.recovery}+${t.amount}<=99999999`,
 		),
+	],
+);
+// What one payment reserves on each invoice, and later settles there.
+export const attemptParts = pgTable(
+	"payment_attempt_part",
+	{
+		attemptId: uuid("attempt_id")
+			.notNull()
+			.references(() => attempts.id),
+		invoiceId: bill(),
+		cents: money("cents"),
+	},
+	(t) => [
+		primaryKey({ columns: [t.attemptId, t.invoiceId] }),
+		index("attempt_part_invoice").on(t.invoiceId),
+		check("attempt_part_amount", sql`${t.cents}>0`),
 	],
 );
 export const processorEvents = pgTable(

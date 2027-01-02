@@ -26,6 +26,7 @@ export const kinds = {
 	"billing.invoice": { label: "Invoice" },
 	"billing.receipt": { label: "Payment receipt" },
 	"billing.reminder": { label: "Payment reminder" },
+	"billing.cycle": { label: "Statement or due date reminder" },
 	"billing.payment": {
 		label: "Automatic payment notice",
 		never:

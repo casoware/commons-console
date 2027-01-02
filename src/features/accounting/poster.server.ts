@@ -12,8 +12,14 @@ import { createAuditActor } from "#/integrations/audit-log/audit.server";
  * holds these rights for as long as the rule is on record, also after the person
  * who set it has left. They are what charging and taking back need.
  */
-type Policy = JobActor & { via: "policy"; revision: number };
+type Policy = JobActor & {
+	via: "policy";
+	revision: number;
+	// The billing cycle, which reads the books and sends. Without it, late charges.
+	rule?: "cycle";
+};
 const policyRights = ["view", "post", "correct", "approve"];
+const cycleRights = ["view", "send"];
 export type Poster = Actor | (JobActor & { via: "schedule" }) | Policy;
 export const byPolicy = (actor: JobActor): actor is Policy =>
 	"via" in actor && actor.via === "policy";
@@ -31,6 +37,10 @@ export function permittedFor(
 	if ("system" in actor) return matchingOn;
 	if ("sessionId" in actor) return can(actor, action);
 	if (!byPolicy(actor)) return canQueued(actor, action);
+	if (actor.rule === "cycle")
+		return cycleRights.some((right) => action === `accounting.${right}`)
+			? sql<boolean>`exists(select 1 from billing_cycle_policy held where held.revision=${actor.revision} and held.actor_id=${actor.userId})`
+			: sql<boolean>`false`;
 	return policyRights.some((right) => action === `accounting.${right}`)
 		? sql<boolean>`exists(select 1 from collection_rule held where held.revision=${actor.revision} and held.actor_id=${actor.userId})`
 		: sql<boolean>`false`;
@@ -44,7 +54,10 @@ export function auditedBy(
 		return { actor: createAuditActor("system", "bank-matching"), metadata };
 	return byPolicy(actor)
 		? {
-				actor: createAuditActor("system", "late-charge-policy"),
+				actor: createAuditActor(
+					"system",
+					actor.rule === "cycle" ? "billing-cycle" : "late-charge-policy",
+				),
 				metadata: { revision: actor.revision, ...metadata },
 			}
 		: {

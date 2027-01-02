@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { cycleAction } from "./cycle";
 import { deliverySchema, issueAction } from "./model";
 
 export const getBilling = createServerFn({ method: "POST" }).handler(
@@ -17,7 +18,7 @@ export const getHomeBilling = createServerFn({ method: "POST" }).handler(
 	},
 );
 export const getInstructions = createServerFn({ method: "POST" })
-	.validator(z.uuid())
+	.validator(z.array(z.uuid()).min(1).max(100))
 	.handler(async ({ data }) => {
 		const { action } = await import("./actions.server");
 		const { paymentInstructions } = await import("./read.server");
@@ -42,4 +43,25 @@ export const getPropertyMoney = createServerFn({ method: "POST" })
 		const { action } = await import("./actions.server");
 		const { propertyMoney } = await import("./imported.server");
 		return action((actor) => propertyMoney(actor, data));
+	});
+export const getCycles = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { action } = await import("./actions.server");
+		const { readCycles } = await import("./cycle.server");
+		return action((actor) => readCycles(actor));
+	},
+);
+export const getCycle = createServerFn({ method: "POST" })
+	.validator(z.uuid())
+	.handler(async ({ data }) => {
+		const { action } = await import("./actions.server");
+		const { readCycle } = await import("./cycle.server");
+		return action((actor) => readCycle(actor, data));
+	});
+export const saveCycle = createServerFn({ method: "POST" })
+	.validator(cycleAction)
+	.handler(async ({ data }) => {
+		const { action } = await import("./actions.server");
+		const { changeCycle } = await import("./cycle.server");
+		return action((actor) => changeCycle(actor, data));
 	});

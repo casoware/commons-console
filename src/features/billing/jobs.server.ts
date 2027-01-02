@@ -16,6 +16,8 @@ export const billingSend = defineJob({
 		try {
 			const { sendQueued } = await import("./delivery.server");
 			await sendQueued(id);
+			const { sendItem } = await import("./cycle.server");
+			await sendItem(id);
 			return {};
 		} catch {
 			throw new Error("Invoice delivery unavailable");

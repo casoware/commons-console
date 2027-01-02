@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
 	billingDeliveries,
+	cycleItems,
 	formAlerts,
 	formNotices,
 	mailAttempts,
@@ -114,6 +115,15 @@ async function resume(tx: Tx, { kind, ref, sealed }: Row, queue: Queue) {
 			if (rows.length) await queue(tx, "billing.send", { id: ref });
 			return !!rows.length;
 		}
+		case "billing.cycle": {
+			const rows = await tx
+				.update(cycleItems)
+				.set({ state: "queued" })
+				.where(and(eq(cycleItems.id, ref), eq(cycleItems.state, "restricted")))
+				.returning({ id: cycleItems.id });
+			if (rows.length) await queue(tx, "billing.send", { id: ref });
+			return !!rows.length;
+		}
 		case "announcement": {
 			// The announcement queue is read every minute.
 			const rows = await tx
@@ -210,6 +220,12 @@ async function drop(tx: Tx, { kind, ref }: Row) {
 						eq(billingDeliveries.state, "restricted"),
 					),
 				);
+			return;
+		case "billing.cycle":
+			await tx
+				.update(cycleItems)
+				.set({ state: "rejected" })
+				.where(and(eq(cycleItems.id, ref), eq(cycleItems.state, "restricted")));
 			return;
 		case "billing.payment":
 			await tx

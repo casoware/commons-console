@@ -23,6 +23,7 @@ import {
 	type Screen,
 	value,
 } from "./controls";
+import { CycleRules } from "./cycles-view";
 import { chargeKinds, itemCents, reminderChoices, total } from "./model";
 import { DeliveryProgress, SendInvoices } from "./send-view";
 
@@ -610,99 +611,102 @@ function DraftForm({
 export function Policies({ books, save }: Screen) {
 	const settings = books.settings?.settings;
 	return (
-		<form
-			className={card}
-			key={books.settings?.revision}
-			onSubmit={(event) => {
-				event.preventDefault();
-				const fields = new FormData(event.currentTarget);
-				void save({
-					action: "policy",
-					revision: books.settings?.revision ?? 0,
-					policy: {
-						title: value(fields, "title"),
-						prefix: value(fields, "prefix"),
-						terms: value(fields, "terms"),
-						instructions: value(fields, "instructions"),
-						partial: value(fields, "partial") === "yes",
-						order: value(fields, "order"),
-					},
-				});
-			}}
-		>
-			<h2 className="font-semibold">Billing settings</h2>
-			<div className={grid}>
-				<label>
-					Invoice title
-					<input
-						className={input}
-						name="title"
-						required
-						maxLength={160}
-						defaultValue={settings?.title}
-					/>
-				</label>
-				<label>
-					Number prefix
-					<input
-						name="prefix"
-						className={input}
-						required
-						maxLength={16}
-						defaultValue={settings?.prefix}
-					/>
-				</label>
-				<label>
-					Payment terms
-					<textarea
-						className={input}
-						name="terms"
-						maxLength={1500}
-						required
-						defaultValue={settings?.terms}
-					/>
-				</label>
-				<label>
-					Payment instructions
-					<textarea
-						className={input}
-						name="instructions"
-						maxLength={1500}
-						required
-						defaultValue={settings?.instructions}
-					/>
-				</label>
-				<label>
-					Partial installments
-					<select
-						required
-						className={input}
-						name="partial"
-						defaultValue={settings ? (settings.partial ? "yes" : "no") : ""}
-					>
-						<option value="">Choose policy</option>
-						<option value="yes">Allow</option>
-						<option value="no">Require full installments</option>
-					</select>
-				</label>
-				<label>
-					Allocation priority
-					<select
-						required
-						className={input}
-						name="order"
-						defaultValue={settings?.order ?? ""}
-					>
-						<option value="">Choose order</option>
-						<option value="oldest">Earliest due first</option>
-						<option value="listed">Selected invoice order</option>
-					</select>
-				</label>
-			</div>
-			<button type="submit" className={primary}>
-				Save billing settings
-			</button>
-		</form>
+		<>
+			<form
+				className={card}
+				key={books.settings?.revision}
+				onSubmit={(event) => {
+					event.preventDefault();
+					const fields = new FormData(event.currentTarget);
+					void save({
+						action: "policy",
+						revision: books.settings?.revision ?? 0,
+						policy: {
+							title: value(fields, "title"),
+							prefix: value(fields, "prefix"),
+							terms: value(fields, "terms"),
+							instructions: value(fields, "instructions"),
+							partial: value(fields, "partial") === "yes",
+							order: value(fields, "order"),
+						},
+					});
+				}}
+			>
+				<h2 className="font-semibold">Billing settings</h2>
+				<div className={grid}>
+					<label>
+						Invoice title
+						<input
+							className={input}
+							name="title"
+							required
+							maxLength={160}
+							defaultValue={settings?.title}
+						/>
+					</label>
+					<label>
+						Number prefix
+						<input
+							name="prefix"
+							className={input}
+							required
+							maxLength={16}
+							defaultValue={settings?.prefix}
+						/>
+					</label>
+					<label>
+						Payment terms
+						<textarea
+							className={input}
+							name="terms"
+							maxLength={1500}
+							required
+							defaultValue={settings?.terms}
+						/>
+					</label>
+					<label>
+						Payment instructions
+						<textarea
+							className={input}
+							name="instructions"
+							maxLength={1500}
+							required
+							defaultValue={settings?.instructions}
+						/>
+					</label>
+					<label>
+						Partial installments
+						<select
+							required
+							className={input}
+							name="partial"
+							defaultValue={settings ? (settings.partial ? "yes" : "no") : ""}
+						>
+							<option value="">Choose policy</option>
+							<option value="yes">Allow</option>
+							<option value="no">Require full installments</option>
+						</select>
+					</label>
+					<label>
+						Allocation priority
+						<select
+							required
+							className={input}
+							name="order"
+							defaultValue={settings?.order ?? ""}
+						>
+							<option value="">Choose order</option>
+							<option value="oldest">Earliest due first</option>
+							<option value="listed">Selected invoice order</option>
+						</select>
+					</label>
+				</div>
+				<button type="submit" className={primary}>
+					Save billing settings
+				</button>
+			</form>
+			<CycleRules allowed={books.access.correct} />
+		</>
 	);
 }
 

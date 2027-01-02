@@ -28,13 +28,20 @@ const mandateTerms = z.strictObject({
 	noticeDays: days.min(1),
 	confirmed: z.literal(true),
 });
+// One payment for what a home owes in a fund: this much on each invoice.
 export const checkoutSchema = z.strictObject({
-	invoiceId: id,
+	parts: z
+		.array(z.strictObject({ invoiceId: id, cents }))
+		.min(1)
+		.max(100)
+		.refine(
+			(parts) => new Set(parts.map((p) => p.invoiceId)).size === parts.length,
+		),
 	method,
-	amount: cents,
 	gross: cents,
 	revision: z.int().positive(),
-	terms: mandateTerms.optional(),
+	// Permission to debit the installments of one of them that come later.
+	automatic: z.strictObject({ invoiceId: id, terms: mandateTerms }).optional(),
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
 export const configSchema = z.strictObject({

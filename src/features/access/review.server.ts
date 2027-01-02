@@ -100,7 +100,7 @@ export const notify: Notify = async (tx, input, channels) => {
 };
 
 // Everyone who can act on it, by a right of their own or of an office they hold.
-const holders = (action: string) => sql`(
+export const holders = (action: string) => sql`(
  select g.user_id as id from access_grant g where g.action=${action} and g.user_id is not null
  and g.property_id is null and g.mailbox_id is null and ${inForce("g")}
  union select t.user_id from access_grant g join office o on o.id=g.office_id and o.kind=g.role

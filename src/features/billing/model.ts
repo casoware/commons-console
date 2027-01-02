@@ -156,6 +156,18 @@ export const kindLabel = (kind: PaymentInput["kind"] | "freed") =>
 		: kind === "freed"
 			? "Credit from a removed late charge"
 			: receiptKinds[kind];
+/** The ones that stand for money the association got. */
+export const isPayment = (kind: PaymentInput["kind"] | "freed") =>
+	["check", "cash", "external", "provider"].includes(kind);
+/** The same for the people who pay. */
+export const ownLabel = (kind: PaymentInput["kind"] | "freed") =>
+	kind === "apply"
+		? "Credit used for an invoice"
+		: kind === "refund"
+			? "Credit paid back"
+			: kind === "credit"
+				? "Credit"
+				: kindLabel(kind);
 const payment = {
 	id,
 	invoiceIds: z
@@ -180,6 +192,9 @@ const receiptSchema = z.strictObject({
 export type Receipt = z.infer<typeof receiptSchema>;
 export type PaymentInput = Omit<Receipt, "kind"> & {
 	kind: Receipt["kind"] | "provider";
+	// The most that an online payment puts on each invoice: what it reserved
+	// there. The rest becomes credit.
+	shares?: Record<string, number>;
 };
 // The reason becomes the reference of the reversal, which holds 120 characters.
 const correction = { id, accountingDate: date, reason: short.max(120) };
@@ -326,23 +341,54 @@ export function allocate(
 		dueOn: string;
 		remaining: number;
 	}[],
-	policy: Policy,
+	policy: Pick<Policy, "order" | "partial">,
+	shares?: Record<string, number>,
 ) {
 	const rows = targets.slice();
+	const left = new Map(Object.entries(shares ?? {}));
 	if (policy.order === "oldest")
 		rows.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
 	let excess = amount;
 	const applied: { invoiceId: string; position: number; cents: number }[] = [];
 	for (const row of rows) {
 		requireBilling(row.remaining >= 0, "An installment is overallocated.");
-		const cents = Math.min(row.remaining, excess);
+		const most = shares ? (left.get(row.invoiceId) ?? 0) : row.remaining;
+		const cents = Math.min(row.remaining, excess, most);
 		if (!cents) continue;
 		requireBilling(
 			policy.partial || cents === row.remaining,
 			"Partial installment payments are not enabled.",
 		);
 		applied.push({ invoiceId: row.invoiceId, position: row.position, cents });
+		left.set(row.invoiceId, most - cents);
 		excess -= cents;
 	}
 	return { applied, excess };
+}
+/** Of each invoice what is late and what comes next. Later installments wait. */
+export const owedNow = <
+	T extends { invoiceId: string; dueOn: string; position: number },
+>(
+	parts: T[],
+	today: string,
+) =>
+	parts.filter(
+		(part) =>
+			part.dueOn <= today ||
+			!parts.some(
+				(one) =>
+					one.invoiceId === part.invoiceId && one.position < part.position,
+			),
+	);
+/** What is open of each installment beside a payment that is under way. */
+export function besides<T extends { remaining: number }>(
+	installments: T[],
+	pending: number,
+): T[] {
+	let held = pending;
+	return installments.map((part) => {
+		const covered = Math.min(held, Math.max(0, part.remaining));
+		held -= covered;
+		return { ...part, remaining: part.remaining - covered };
+	});
 }

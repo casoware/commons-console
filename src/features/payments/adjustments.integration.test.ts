@@ -381,6 +381,9 @@ it("requires reviewed partial fee splits, preserves old receipt totals and retai
 				returnUrl: "/",
 			})
 			.returning();
+		await db
+			.insert(s.attemptParts)
+			.values({ attemptId: attempt.id, invoiceId, cents: 500 });
 		const charge = {
 			id: uid(),
 			source: uid(),

@@ -8,6 +8,7 @@ import {
 	sendBilling,
 } from "#/features/billing/billing.functions";
 import type { Screen } from "#/features/billing/controls";
+import { Cycles } from "#/features/billing/cycles-view";
 import {
 	Invoices,
 	NewDraft,
@@ -34,6 +35,7 @@ const views = {
 	assessments: Runs,
 	payments: Payments,
 	deposits: Deposits,
+	cycles: Cycles,
 	processor: Processor,
 	collections: Collections,
 	settings: Policies,

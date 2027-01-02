@@ -255,17 +255,17 @@ export function Processor({ books }: Screen) {
 				return (
 					<article className={card} key={row.id}>
 						<h3 className="font-semibold">
-							{
-								books.invoices.find((i) => i.id === row.invoiceId)
-									?.displayNumber
-							}{" "}
+							{books.invoices
+								.filter((i) => row.covers.some((p) => p.invoiceId === i.id))
+								.map((i) => i.displayNumber)
+								.join(", ")}{" "}
 							· {row.state} · {row.automatic ? "Automatic · " : ""}
 							{methodLabel[row.method]}
 						</h3>
 						<p>
-							Invoice {formatAmount(row.amount)} · recovery{" "}
-							{formatAmount(row.recovery)} · total{" "}
-							{formatAmount(row.recovery + row.amount)}
+							{row.covers.length > 1 ? "Invoices" : "Invoice"}{" "}
+							{formatAmount(row.amount)} · recovery {formatAmount(row.recovery)}{" "}
+							· total {formatAmount(row.recovery + row.amount)}
 						</p>
 						<p>
 							Confirmed gross {formatAmount(totals.gross)} · actual fees{" "}

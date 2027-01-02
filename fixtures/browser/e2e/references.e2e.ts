@@ -323,6 +323,27 @@ async function records(actor: string, source: string) {
 				installments,
 			},
 		});
+		await put(client, "billing_cycle_policy", {
+			revision: 1,
+			settings: {
+				on: null,
+				homes: null,
+				lead: null,
+				post: false,
+				again: null,
+				people: [],
+				statement: "",
+				reminder: "",
+			},
+			since: date(-60),
+			actor_id: actor,
+		});
+		await add("CYC", "billing_cycle", {
+			kind: "statement",
+			day: date(-5),
+			made_on: date(-5),
+			revision: 1,
+		});
 		const deposit = await add("DEP", "deposit_batch", {
 			id: randomUUID(),
 			bank_id: bank,

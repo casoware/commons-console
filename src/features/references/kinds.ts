@@ -54,6 +54,7 @@ export const places = {
 		page: { view: "assessments" },
 		label: "Assessment run",
 	},
+	CYC: { to: "/app/billing", page: { view: "cycles" }, label: "Cycle" },
 	VEN: { to: "/app/vendors", page: { view: "directory" }, label: "Vendor" },
 	BILL: { to: "/app/vendors", label: "Bill" },
 	BID: { to: "/app/vendors", page: { view: "contracts" }, label: "Proposal" },

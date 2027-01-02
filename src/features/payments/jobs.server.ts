@@ -28,9 +28,11 @@ export const billingSchedule = defineJob({
 		const { retryEvents } = await import("./webhook.server");
 		const { runMandates } = await import("./mandate.server");
 		const { runCollections } = await import("./collections.server");
+		const { runCycle } = await import("../billing/cycle.server");
 		// A payment provider that does not answer holds up no late charge.
 		let failed = false;
-		for (const step of [retryEvents, runMandates, runCollections])
+		const cycle = () => runCycle();
+		for (const step of [retryEvents, runMandates, runCollections, cycle])
 			await step().catch(() => {
 				failed = true;
 			});

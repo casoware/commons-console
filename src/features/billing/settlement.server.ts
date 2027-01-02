@@ -175,6 +175,7 @@ export async function allocateReceipt(
 		kind === "provider"
 			? { ...current.settings, partial: true }
 			: current.settings,
+		input.shares,
 	);
 	if (kind === "apply" || (correction(kind) && kind !== "refund"))
 		requireBilling(!excess, "Choose invoices with enough open balance.");

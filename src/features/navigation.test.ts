@@ -53,6 +53,7 @@ it("gives each kind of person the screens that they can open", () => {
 		"Invoices",
 		"Payments",
 		"Deposits",
+		"Cycles",
 		"Processor",
 		"Collections",
 	]);

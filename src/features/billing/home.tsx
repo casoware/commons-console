@@ -4,10 +4,10 @@ import { nameOf } from "#/features/references/names";
 import { formatAmount } from "../accounting/journal";
 import { button } from "../accounting/style";
 import { getMethods } from "../payments/payments.functions";
-import { OnlinePayment } from "../payments/resident";
+import { Autopay, PayHome } from "../payments/resident";
 import { getHomeBilling, getInstructions } from "./billing.functions";
 import { card, daysOf, link, Pdf } from "./controls";
-import { total } from "./model";
+import { ownLabel, total } from "./model";
 export function HomeBilling({
 	userId,
 	home,
@@ -53,11 +53,23 @@ export function HomeBilling({
 	const bills = data.rows
 		.filter((row) => row.propertyId === home.id)
 		.sort((a, b) => b.issueDate.localeCompare(a.issueDate));
-	const history = data.payments
-		.filter((payment) => payment.propertyId === home.id)
-		.sort((a, b) => b.date.localeCompare(a.date));
+	const mine = (rows: typeof data.payments) =>
+		rows
+			.filter((row) => row.propertyId === home.id)
+			.sort((a, b) => b.date.localeCompare(a.date));
+	const paid = mine(data.payments);
+	const credits = mine(data.credits);
 	const imported = data.imported.filter(
 		(payment) => payment.propertyId === home.id,
+	);
+	const entry = (row: (typeof paid)[number]) => (
+		<p key={row.id}>
+			<Pdf
+				type="receipt"
+				id={row.id}
+				title={`${ownLabel(row.kind)} · ${daysOf(row.date, row.postedOn)} · ${formatAmount(row.amount)}`}
+			/>
+		</p>
 	);
 	const open = bills.filter((row) => row.remaining > 0);
 	const outstanding = total(open.map((row) => row.remaining));
@@ -66,7 +78,8 @@ export function HomeBilling({
 		row.installments.find((item) => item.remaining)?.dueOn ?? "";
 	open.sort((a, b) => dueOn(a).localeCompare(dueOn(b)));
 	const due = open[0] && dueOn(open[0]);
-	const next = open.find((row) => row.remaining > row.processing);
+	const payable = open.filter((row) => row.remaining > row.processing);
+	const reload = () => Promise.all([query.refetch(), methods.refetch()]);
 	return (
 		<section className="space-y-3 text-sm">
 			<div aria-live="polite" className="brand-panel space-y-3 rounded-xl p-4">
@@ -95,12 +108,12 @@ export function HomeBilling({
 								clear.
 							</p>
 						)}
-						{next ? (
+						{payable.length ? (
 							<a
 								className="inline-block rounded-lg bg-(--on-panel) px-3 py-2 font-medium text-(--panel) hover:underline"
-								href={`#${nameOf(next.id)}`}
+								href="#pay"
 							>
-								Review and pay {next.number}
+								Review and pay
 							</a>
 						) : processing ? (
 							<p>Wait for your payment to clear.</p>
@@ -112,6 +125,63 @@ export function HomeBilling({
 					<p>Nothing due.</p>
 				)}
 			</div>
+			{!!payable.length && (
+				<section id="pay" className="space-y-3">
+					<PayHome
+						property={property}
+						bills={payable}
+						today={today}
+						offers={methods.data?.result}
+						reload={reload}
+					/>
+					{methods.isError && (
+						<p role="alert">Refresh to check online payment options.</p>
+					)}
+					<div className={card}>
+						<button
+							type="button"
+							className={button}
+							onClick={async () => {
+								try {
+									setDetails(
+										await getInstructions({
+											data: payable.map((row) => row.id),
+										}),
+									);
+								} catch {
+									setDetails({
+										error: "Refresh to check the current balance.",
+										result: null,
+									});
+								}
+								await query.refetch();
+							}}
+						>
+							Pay by check
+						</button>
+						{details?.result &&
+							details.result.remaining ===
+								total(payable.map((row) => row.remaining)) &&
+							details.result.pending ===
+								total(payable.map((row) => row.processing)) && (
+								<div className="whitespace-pre-line rounded-lg bg-muted p-3">
+									<p>
+										{formatAmount(
+											details.result.remaining - details.result.pending,
+										)}{" "}
+										· include{" "}
+										<strong>{details.result.references.join(", ")}</strong>
+										{details.result.pending > 0 &&
+											` · ${formatAmount(details.result.pending)} processing`}
+									</p>
+									<p>{details.result.remittance}</p>
+									<p>{details.result.instructions}</p>
+								</div>
+							)}
+						{details?.error && <p role="alert">{details.error}</p>}
+					</div>
+				</section>
+			)}
 			{children}
 			{!!bills.length && (
 				<article className={card}>
@@ -156,81 +226,25 @@ export function HomeBilling({
 									</p>
 								))}
 							{methods.data?.result && (
-								<OnlinePayment
-									id={row.id}
-									property={property}
-									remaining={row.remaining}
-									parts={row.installments}
+								<Autopay
 									offers={methods.data.result}
-									reload={() =>
-										Promise.all([query.refetch(), methods.refetch()])
-									}
+									invoiceId={row.id}
+									reload={reload}
 								/>
 							)}
 							{row.original && (
 								<Pdf type="invoice" id={row.id} title="Original invoice" />
 							)}
-							{row.remaining > row.processing && (
-								<button
-									type="button"
-									className={button}
-									onClick={async () => {
-										try {
-											setDetails(await getInstructions({ data: row.id }));
-										} catch {
-											setDetails({
-												error: "Refresh to check the current balance.",
-												result: null,
-											});
-										}
-										await query.refetch();
-									}}
-								>
-									Check instructions · {row.number}
-								</button>
-							)}
-							{details?.result?.reference === row.number &&
-								details.result.pending === row.processing &&
-								details.result.remaining === row.remaining && (
-									<div className="whitespace-pre-line rounded-lg bg-muted p-3">
-										<p>
-											Include <strong>{row.number}</strong> · {row.issueDate} ·{" "}
-											{formatAmount(
-												Math.max(0, row.remaining - details.result.pending),
-											)}
-											{details.result.pending > 0 && (
-												<>
-													{" "}
-													· {formatAmount(details.result.pending)} processing
-												</>
-											)}
-										</p>
-										<p>{details.result.remittance}</p>
-										<p>{details.result.instructions}</p>
-									</div>
-								)}
 						</div>
 					))}
-					{details?.error && <p role="alert">{details.error}</p>}
-					{methods.isError && (
-						<p role="alert">Refresh to check online payment options.</p>
-					)}
 				</article>
 			)}
 			<section className={card}>
 				<h3 className="text-base font-semibold">My payment history</h3>
-				{history.length || imported.length ? (
-					history.map((row) => (
-						<p key={row.id}>
-							<Pdf
-								type="receipt"
-								id={row.id}
-								title={`Receipt · ${daysOf(row.date, row.postedOn)} · ${formatAmount(row.amount)}`}
-							/>
-						</p>
-					))
+				{paid.length || imported.length ? (
+					paid.map(entry)
 				) : (
-					<p>No receipts for this property.</p>
+					<p>No payments for this property.</p>
 				)}
 				{imported.map((row) => (
 					<p key={row.id} className="tabular-nums">
@@ -239,6 +253,12 @@ export function HomeBilling({
 					</p>
 				))}
 			</section>
+			{credits.length > 0 && (
+				<section className={card}>
+					<h3 className="text-base font-semibold">Credits and corrections</h3>
+					{credits.map(entry)}
+				</section>
+			)}
 		</section>
 	);
 }

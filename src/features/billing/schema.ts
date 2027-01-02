@@ -24,6 +24,7 @@ import {
 } from "../../db/schema";
 import { bankAccounts } from "../accounting/finance-schema";
 import { funds, journalEntries } from "../accounting/schema";
+import type { CycleData, CycleKind, CycleSettings, ItemState } from "./cycle";
 import type {
 	Delivery,
 	DeliveryState,
@@ -224,5 +225,82 @@ export const billingDeliveries = pgTable(
 			"delivery_target",
 			sql`num_nonnulls(${t.invoiceId},${t.receiptId})=1`,
 		),
+	],
+);
+
+// Each change is a new revision, and what went out names its own.
+export const cyclePolicies = pgTable("billing_cycle_policy", {
+	revision: serial("revision").primaryKey(),
+	settings: jsonb("settings").$type<CycleSettings>().notNull(),
+	// Only days after this one count, so a new schedule sends nothing for the past.
+	since: date("since").notNull(),
+	...actor(),
+});
+/** The statements of one cycle day, or the reminders of one due date. */
+export const cycles = pgTable(
+	"billing_cycle",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		kind: text("kind").$type<CycleKind>().notNull(),
+		day: date("day").notNull(),
+		// Empty if somebody skipped it.
+		madeOn: date("made_on"),
+		revision: integer("revision")
+			.notNull()
+			.references(() => cyclePolicies.revision),
+		// Who ran or skipped it, and why. Empty if it ran by itself.
+		actorId: text("actor_id").references(() => user.id),
+		officeId: uuid("office_id").references(() => offices.id),
+		reason: text("reason"),
+		lateCount: integer("late_count").notNull().default(0),
+		lateCents: money("late_cents").default(0),
+		packKey: text("pack_key").unique(),
+		packHash: text("pack_hash"),
+		askedOn: date("asked_on"),
+		mailedOn: date("mailed_on"),
+		mailedBy: text("mailed_by").references(() => user.id),
+		createdAt: time("created_at").defaultNow().notNull(),
+	},
+	(t) => [
+		uniqueIndex("billing_cycle_day").on(t.kind, t.day),
+		check(
+			"billing_cycle_skipped",
+			sql`${t.madeOn} is not null or (${t.actorId} is not null and ${t.reason} is not null)`,
+		),
+		check(
+			"billing_cycle_pack",
+			sql`num_nonnulls(${t.packKey},${t.packHash}) in (0,2)`,
+		),
+		check(
+			"billing_cycle_mailed",
+			sql`num_nonnulls(${t.mailedOn},${t.mailedBy}) in (0,2) and (${t.mailedOn} is null or ${t.packKey} is not null)`,
+		),
+	],
+);
+/** What one home gets in a cycle. Never two for the same home. */
+export const cycleItems = pgTable(
+	"billing_cycle_item",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		cycleId: uuid("cycle_id")
+			.notNull()
+			.references(() => cycles.id),
+		propertyId: uuid("property_id")
+			.notNull()
+			.references(() => properties.id),
+		personId: uuid("person_id").references(() => people.id),
+		// The mailing order.
+		position: integer("position").notNull(),
+		email: text("email"),
+		state: text("state").$type<ItemState>().notNull(),
+		data: jsonb("data").$type<CycleData>().notNull(),
+		sentOn: date("sent_on"),
+		createdAt: time("created_at").defaultNow().notNull(),
+	},
+	(t) => [
+		uniqueIndex("billing_cycle_home").on(t.cycleId, t.propertyId),
+		index("cycle_item_property").on(t.propertyId, t.createdAt),
+		index("cycle_item_person").on(t.personId),
+		index("cycle_item_queued").on(t.createdAt).where(sql`${t.state}='queued'`),
 	],
 );

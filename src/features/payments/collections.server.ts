@@ -55,7 +55,6 @@ import {
 	removalCauses,
 } from "./model";
 import {
-	attempts,
 	collectionEvents as events,
 	invoiceRecurrences as repeats,
 	collectionRules as rules,
@@ -65,7 +64,7 @@ import {
  * What is owed at the end of a day, and what to do about it. Payments count
  * from the day they were received. A day that is over only shows its aging.
  */
-async function roll(
+export async function roll(
 	tx: Tx,
 	allowed: SQL<boolean>,
 	day: string,
@@ -96,7 +95,7 @@ async function roll(
 		.select({
 			id: invoices.id,
 			pending: pending(),
-			disputed: sql<boolean>`exists(select 1 from ${attempts} where ${attempts.invoiceId}=invoice.id and (${attempts.disputed} or ${attempts.adjustment} is not null))`,
+			disputed: sql<boolean>`exists(select 1 from payment_attempt_part part join payment_attempt p on p.id=part.attempt_id where part.invoice_id=invoice.id and (p.disputed or p.adjustment is not null))`,
 		})
 		.from(invoices)
 		.where(allowed);
