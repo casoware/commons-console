@@ -335,6 +335,8 @@ function StartDialog({
 	const save = useDialogSave();
 	const balance = useRef<HTMLInputElement>(null);
 	const [read, setRead] = useState("");
+	// The file that was just added, shown while its figures are typed.
+	const [shown, setShown] = useState<Blob>();
 	const startsOn = draft?.startsOn ?? from.startsOn ?? "";
 	const suggested = startsOn ? monthEnd(startsOn) : "";
 	const [day, setDay] = useState(
@@ -342,9 +344,15 @@ function StartDialog({
 	);
 	// The newest file that knows the balance of that day.
 	const known = from.monthEnds.filter((row) => row.day === day).at(-1);
-	async function prefill(file: File) {
+	async function show(file: File) {
 		setRead("");
-		if (!/\.pdf$/i.test(file.name)) return;
+		setShown(
+			(await file.slice(0, 5).text()) === "%PDF-"
+				? new Blob([file], { type: "application/pdf" })
+				: undefined,
+		);
+	}
+	async function prefill(file: Blob) {
 		try {
 			const [{ pdfText }, { readClosing }] = await Promise.all([
 				import("./pdf-text"),
@@ -413,8 +421,18 @@ function StartDialog({
 				options={from.evidence}
 				value={draft?.evidenceId}
 				className={input}
-				onFile={prefill}
+				onFile={show}
 			/>
+			{shown && (
+				<Suspense fallback={loading}>
+					<Pdf
+						source={shown}
+						name="Statement of the bank"
+						height="18rem"
+						onReady={() => prefill(shown)}
+					/>
+				</Suspense>
+			)}
 			<p role="status" className="empty:hidden">
 				{read}
 			</p>
