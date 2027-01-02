@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
+import { Hint } from "#/components/hint";
 import { RecordLink } from "#/features/references/reference";
-import { Hint } from "../accounting/parts";
 import type { PageProps } from "../accounting/workspace";
 import {
 	cellText,

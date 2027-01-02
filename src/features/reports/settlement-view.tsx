@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Hint } from "#/components/hint";
 import {
 	dollars,
 	Figures,
 	FormDialog,
-	Hint,
 	text,
 	useDialogSave,
 } from "../accounting/parts";

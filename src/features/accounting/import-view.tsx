@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
+import { Hint } from "#/components/hint";
 import type { Finance } from "./finance";
 import { formatAmount } from "./journal";
-import { Figures, Hint, useReread } from "./parts";
+import { Figures, useReread } from "./parts";
 import { sendStatement } from "./statement-file";
 import {
 	type Fillable,

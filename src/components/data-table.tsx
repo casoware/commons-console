@@ -22,7 +22,7 @@ import {
 	tableFeatures,
 	useTable,
 } from "@tanstack/react-table";
-import { type ReactNode, useMemo, useRef } from "react";
+import { Fragment, type ReactNode, useMemo, useRef } from "react";
 
 export const dataTableFeatures = tableFeatures({
 	columnFilteringFeature,
@@ -62,6 +62,8 @@ export type DataTableProps<T extends RowData> = {
 	manualPagination?: boolean;
 	pageCount?: number;
 	rowCount?: number;
+	/** What opens under a row. Nothing for a row that is closed. */
+	detail?: (row: T) => ReactNode;
 	/** Render application-owned filters, selection and pagination controls. */
 	children?: (table: DataTableInstance<T>) => ReactNode;
 } & Slice<"sorting", "onSortingChange", SortingState> &
@@ -188,15 +190,35 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 							</td>
 						</tr>
 					) : (
-						rows.map((row) => (
-							<tr key={row.id} data-selected={row.getIsSelected() || undefined}>
-								{row.getVisibleCells().map((cell) => (
-									<td key={cell.id}>
-										<table.FlexRender cell={cell} />
-									</td>
-								))}
-							</tr>
-						))
+						rows.map((row) => {
+							const detail = props.detail?.(row.original);
+							return (
+								<Fragment key={row.id}>
+									<tr
+										data-selected={row.getIsSelected() || undefined}
+										data-open={detail ? true : undefined}
+									>
+										{row.getVisibleCells().map((cell) => (
+											<td key={cell.id}>
+												<table.FlexRender cell={cell} />
+											</td>
+										))}
+									</tr>
+									{detail && (
+										<tr data-detail>
+											<td
+												colSpan={Math.max(
+													table.getVisibleLeafColumns().length,
+													1,
+												)}
+											>
+												{detail}
+											</td>
+										</tr>
+									)}
+								</Fragment>
+							);
+						})
 					)}
 				</tbody>
 			</table>

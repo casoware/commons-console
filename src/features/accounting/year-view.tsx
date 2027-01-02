@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { Hint } from "#/components/hint";
 import { PageHeader } from "#/components/section";
 import { useSetupSave } from "./chart-view";
 import { startMonth } from "./fiscal";
-import { Figures, FormDialog, Hint, text } from "./parts";
+import { Figures, FormDialog, text } from "./parts";
 import { Rows } from "./rows";
 import { button, input } from "./style";
 import type { PageProps } from "./workspace";

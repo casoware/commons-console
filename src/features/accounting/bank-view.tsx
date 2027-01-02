@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
+import { Hint } from "#/components/hint";
 import { PageHeader, Toolbar } from "#/components/section";
 import { plusDays } from "#/features/payments/model";
 import { nameOf } from "#/features/references/names";
@@ -19,7 +20,6 @@ import {
 	type Figure,
 	Figures,
 	FormDialog,
-	Hint,
 	loading,
 	Said,
 	text,

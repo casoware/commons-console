@@ -4,6 +4,7 @@ import {
 	type ReactNode,
 	useState,
 } from "react";
+import { Hint } from "#/components/hint";
 import { total } from "#/features/billing/model";
 import { dayDistance } from "#/features/payments/model";
 import { RecordLink, Reference } from "#/features/references/reference";
@@ -11,7 +12,7 @@ import type { BookLine } from "#/features/reports/model";
 import { type EntrySet, feeEntry, opposite, unitsOf } from "./entry-sets";
 import type { AccountingChange, Finance } from "./finance";
 import { parseAmount } from "./journal";
-import { dollars, Hint, text } from "./parts";
+import { dollars, text } from "./parts";
 import {
 	apart,
 	candidates,

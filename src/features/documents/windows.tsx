@@ -3,11 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Dialog } from "#/components/dialog";
 import { at } from "./address";
 import { type Audience, audienceWords } from "./audience";
 import { AudienceMark } from "./audience-mark";
 import { fits, type Load, useDesk, type Window } from "./desk";
-import { Dialog } from "./dialog";
 import {
 	changeDocumentAudience,
 	reviewDocumentAudience,

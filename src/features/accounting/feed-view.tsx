@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Hint } from "#/components/hint";
 import type { Finance } from "./finance";
 import {
 	books,
@@ -7,7 +8,6 @@ import {
 	Failed,
 	Figures,
 	FormDialog,
-	Hint,
 	loading,
 	Said,
 	text,

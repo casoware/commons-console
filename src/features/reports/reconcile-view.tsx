@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
+import { Hint } from "#/components/hint";
 import { PageHeader } from "#/components/section";
 import { fileOf } from "#/features/references/names";
 import { idIf, useOpenRecord } from "#/features/references/record";
@@ -12,7 +13,6 @@ import {
 	Failed,
 	Figures,
 	FormDialog,
-	Hint,
 	loading,
 	Said,
 	text,

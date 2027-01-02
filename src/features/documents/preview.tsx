@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Dialog } from "./dialog";
+import { Dialog } from "#/components/dialog";
 
 const Pdf = lazy(() => import("./pdf"));
 const limit = 128 * 1024;

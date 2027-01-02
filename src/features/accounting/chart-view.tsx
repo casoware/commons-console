@@ -1,15 +1,9 @@
 import { useState } from "react";
+import { Hint } from "#/components/hint";
 import { PageHeader, Toolbar } from "#/components/section";
 import { idIf, useOpenRecord } from "#/features/references/record";
 import { Reference } from "#/features/references/reference";
-import {
-	dollars,
-	Figures,
-	FormDialog,
-	Hint,
-	text,
-	useDialogSave,
-} from "./parts";
+import { dollars, Figures, FormDialog, text, useDialogSave } from "./parts";
 import { type Col, Opener, Rows } from "./rows";
 import {
 	accountKinds,

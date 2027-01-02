@@ -1,7 +1,7 @@
 // What the accounting pages are built from.
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { Dialog } from "#/features/documents/dialog";
+import { Dialog } from "#/components/dialog";
 import { formatAmount } from "./journal";
 import { button, primary } from "./style";
 
@@ -184,20 +184,6 @@ export function useDialogSave() {
 		if (!error) await reread();
 		return error;
 	};
-}
-/** A few lines of plain text that somebody can ask for. */
-export function Hint({ children }: { children: string }) {
-	return (
-		<span
-			role="note"
-			tabIndex={-1}
-			title={children}
-			aria-label={children}
-			className="ml-1 cursor-help rounded-full border px-1.5 text-xs text-muted-foreground"
-		>
-			?
-		</span>
-	);
 }
 export const loading = <p role="status">Loading…</p>;
 export const Failed = ({ error }: { error: Error | null }) => (

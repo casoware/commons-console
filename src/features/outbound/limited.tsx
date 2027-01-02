@@ -2,7 +2,7 @@ import { IconMailPause } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
-import { button } from "#/features/account/security";
+import { button as plain } from "#/features/accounting/style";
 import { willHold } from "./model";
 import { confirmLimits, heldAmong, limitStatus } from "./outbound.functions";
 
@@ -85,9 +85,9 @@ export function LimitQuestion({ account }: { account: string }) {
 	return (
 		<section
 			aria-label="Confirm who receives mail"
-			className="mb-4 space-y-3 rounded-lg border border-l-4 border-l-primary bg-card p-3 text-sm"
+			className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 border-primary pl-3 text-sm"
 		>
-			<p>
+			<p className="min-w-0 flex-1 basis-80">
 				<strong>
 					{data.limited
 						? "Mail goes only to allowed addresses."
@@ -97,20 +97,13 @@ export function LimitQuestion({ account }: { account: string }) {
 					? "Other messages are held under Operations. Is that right for now?"
 					: "Owners and residents receive what this installation sends. Is that right?"}
 			</p>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-				<button
-					type="button"
-					className={button}
-					disabled={busy}
-					onClick={confirm}
-				>
-					{data.limited ? "Yes, keep mail limited" : "Yes, send to everyone"}
-				</button>
-				{settings("Change in Settings")}
-				<span role="status" className="empty:hidden">
-					{failed && "Could not save. Try again."}
-				</span>
-			</div>
+			<button type="button" className={plain} disabled={busy} onClick={confirm}>
+				{data.limited ? "Yes, keep mail limited" : "Yes, send to everyone"}
+			</button>
+			{settings("Change in Settings")}
+			<span role="status" className="empty:hidden">
+				{failed && "Could not save. Try again."}
+			</span>
 		</section>
 	);
 }

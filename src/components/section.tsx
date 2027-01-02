@@ -12,6 +12,7 @@ import {
 	useState,
 } from "react";
 import { useRecordProblem } from "#/features/references/record";
+import { Hint } from "./hint";
 
 /** A page of a screen, with an address of its own. */
 export type Part = {
@@ -286,17 +287,23 @@ export function Section({
 export function PageHeader({
 	title,
 	detail,
+	hint,
 	children,
 }: {
 	title?: string;
 	detail?: ReactNode;
+	// What somebody can ask for about the page.
+	hint?: string;
 	children?: ReactNode;
 }) {
 	const here = use(HereContext);
 	return (
 		<header className="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<div className="mr-auto min-w-0">
-				<h1 className="text-2xl font-semibold">{title ?? here}</h1>
+				<div className="flex items-center">
+					<h1 className="text-2xl font-semibold">{title ?? here}</h1>
+					{hint && <Hint>{hint}</Hint>}
+				</div>
 				{detail && (
 					<div className="text-sm text-muted-foreground">{detail}</div>
 				)}
@@ -327,6 +334,30 @@ export function Toolbar({
 	);
 }
 
+/** Finds something in what a page lists. */
+export function Search({
+	label,
+	value,
+	onChange,
+	className = "flex-1 basis-48 sm:max-w-72",
+}: {
+	label: string;
+	value: string;
+	onChange: (words: string) => void;
+	className?: string;
+}) {
+	return (
+		<input
+			type="search"
+			aria-label={label}
+			placeholder={label}
+			title={label}
+			className={`field min-h-9 min-w-0 ${className}`}
+			value={value}
+			onChange={(event) => onChange(event.target.value)}
+		/>
+	);
+}
 /** Narrows what a page lists, with how many there are of each. */
 export function Filter<T extends string>({
 	label,

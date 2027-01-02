@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Hint } from "#/components/hint";
 import { total } from "#/features/billing/model";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
@@ -15,14 +16,7 @@ import {
 } from "./journal";
 import { submitJournal } from "./journal.functions";
 import { AccountOptions } from "./line-view";
-import {
-	type Change,
-	dollars,
-	FormDialog,
-	Hint,
-	text,
-	useDialogSave,
-} from "./parts";
+import { type Change, dollars, FormDialog, text, useDialogSave } from "./parts";
 import { button, input } from "./style";
 import type { Entry, Journal } from "./transactions-view";
 import type { Setup } from "./workspace";

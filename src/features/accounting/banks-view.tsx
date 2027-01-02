@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Dialog } from "#/components/dialog";
+import { Hint } from "#/components/hint";
 import { PageHeader } from "#/components/section";
-import { Dialog } from "#/features/documents/dialog";
 import { fileOf } from "#/features/references/names";
 import { FeedSetup, moment } from "./feed-view";
 import type { Finance } from "./finance";
@@ -12,7 +13,6 @@ import {
 	dollars,
 	Failed,
 	FormDialog,
-	Hint,
 	loading,
 	Said,
 	text,

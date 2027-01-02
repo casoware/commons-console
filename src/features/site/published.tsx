@@ -11,6 +11,9 @@ import type { availableForms } from "./site.functions";
 type Site = Awaited<ReturnType<typeof availableForms>>;
 type Entry = Site["entries"][number];
 export const panel = "surface min-w-0 space-y-3 text-sm";
+/** Text in full width and, where buttons follow each other, a row of them. */
+export const flow =
+	"flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3 [&>:not(button,a)]:basis-full";
 export const heading = "text-xl font-semibold tracking-tight";
 export const field =
 	"mt-1 block w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm text-foreground";
