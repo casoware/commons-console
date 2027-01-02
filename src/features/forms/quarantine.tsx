@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Reference } from "#/features/references/reference";
-import { button, panel } from "../site/published";
+import { button } from "../site/published";
 import { doubts, keepDays } from "./abuse";
 import { decideQuarantine, listQuarantine } from "./forms.functions";
 export const useQuarantine = (scope: string, enabled: boolean) =>
@@ -44,12 +44,12 @@ export function Quarantine({ scope }: { scope: string }) {
 	if (query.isPending) return <p role="status">Loading…</p>;
 	if (!query.data.length) return <p>Nothing is set aside.</p>;
 	return (
-		<section className={panel}>
-			<p className="text-sm text-muted-foreground">
+		<section className="min-w-0 space-y-2 text-sm">
+			<p className="text-muted-foreground">
 				These may come from a robot. Nobody was told about them, and the sender
 				got no receipt. They are removed after {keepDays} days.
 			</p>
-			<ul className="divide-y">
+			<ul className="divide-y border-t">
 				{query.data.map((row) => (
 					<li
 						key={row.id}

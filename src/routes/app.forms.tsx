@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Filter, PageHeader, Section } from "#/components/section";
+import { Filter, PageHeader, Section, Toolbar } from "#/components/section";
 import { Quarantine, useQuarantine } from "#/features/forms/quarantine";
 import {
 	Requests,
@@ -52,26 +52,28 @@ function Forms() {
 			countLabel="submissions"
 		>
 			<div className="min-w-0 space-y-4 text-sm">
-				<PageHeader />
+				{view !== "editor" && <PageHeader />}
 				{view === "submissions" && requests.length > 0 && (
-					<Filter
-						label="State"
-						value={state ?? ""}
-						choices={[
-							{ id: "" as const, label: "All", count: requests.length },
-							...states.map((key) => ({
-								id: key,
-								label: submissionStates[key],
-								count: requests.filter((row) => row.status === key).length,
-							})),
-						]}
-						onChange={(key) =>
-							void navigate({
-								to: "/app/forms",
-								search: { view, state: key || undefined },
-							})
-						}
-					/>
+					<Toolbar label="Submissions" className="pb-2">
+						<Filter
+							label="State"
+							value={state ?? ""}
+							choices={[
+								{ id: "" as const, label: "All", count: requests.length },
+								...states.map((key) => ({
+									id: key,
+									label: submissionStates[key],
+									count: requests.filter((row) => row.status === key).length,
+								})),
+							]}
+							onChange={(key) =>
+								void navigate({
+									to: "/app/forms",
+									search: { view, state: key || undefined },
+								})
+							}
+						/>
+					</Toolbar>
 				)}
 				{view === "open" && <OpenForms scope={scope} />}
 				{view === "aside" && reviews && (

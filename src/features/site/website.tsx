@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Hint } from "#/components/hint";
 import { Filter, PageHeader, Section } from "#/components/section";
 import { PageView } from "./page-view";
 import {
@@ -83,32 +84,39 @@ export function Website({
 	});
 	const navigate = useNavigate();
 	const state = query.data;
+	const site = (
+		<a className={button} href="/">
+			Open the website
+		</a>
+	);
 	return (
 		<Section at={view}>
 			<section className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
-				<PageHeader>
-					{view === "pages" && state && (
-						<Filter
-							label="Page"
-							value={page}
-							choices={pageList.map((key) => ({
-								id: key,
-								label: `${names[key]}${versions(state, key).draft ? " · draft" : ""}`,
-							}))}
-							onChange={(key) =>
-								void navigate({
-									to: "/app/website",
-									search: { view: "pages", page: key },
-								})
-							}
-						/>
-					)}
-					<a className={button} href="/">
-						Open the website
-					</a>
-				</PageHeader>
+				{view !== "posts" && (
+					<PageHeader>
+						{view === "pages" && state && (
+							<Filter
+								label="Page"
+								value={page}
+								choices={pageList.map((key) => ({
+									id: key,
+									label: `${names[key]}${versions(state, key).draft ? " · draft" : ""}`,
+								}))}
+								onChange={(key) =>
+									void navigate({
+										to: "/app/website",
+										search: { view: "pages", page: key },
+									})
+								}
+							/>
+						)}
+						{site}
+					</PageHeader>
+				)}
 				{view === "posts" ? (
-					<Workspace forms={false} scope={scope} version={version} />
+					<Workspace forms={false} scope={scope} version={version}>
+						{site}
+					</Workspace>
 				) : query.isError ? (
 					<p role="alert">Editor unavailable.</p>
 				) : !state ? (
@@ -116,7 +124,7 @@ export function Website({
 				) : (
 					<>
 						{!state.open && (
-							<p className={`${panel} border-l-4 border-l-warning`}>
+							<p className={"border-l-4 border-warning pl-3 text-sm"}>
 								The public website is closed now. Visitors see only the sign-in
 								screen. You can still prepare pages.
 							</p>
@@ -203,9 +211,7 @@ function Versions<T extends PageContent | Layout>({
 	}
 	return (
 		<div className="space-y-4">
-			<div
-				className={`${panel} flex flex-wrap items-center justify-between gap-3 space-y-0!`}
-			>
+			<div className="sticky top-(--below-bar) z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-background py-2 text-sm">
 				<p role="status">
 					{dirty
 						? "You have changes that are not saved."
@@ -503,29 +509,36 @@ function MenuEditor({ state }: { state: EditorState }) {
 			}}
 		>
 			<section className={panel}>
-				<h2 className="text-base font-semibold">Header</h2>
+				<h2 className="text-base font-semibold">
+					Header{" "}
+					<Hint>
+						The name is shown in the header, at sign-in, in the browser tab and
+						in email from the application. Leave it empty to show the full name.
+						Invoices and the footer keep the full name.
+					</Hint>
+				</h2>
 				<TextField
 					label="Community name"
 					length={80}
 					value={value.name ?? ""}
 					set={(name) => setValue((old) => ({ ...old, name }))}
 				/>
-				<p className="text-muted-foreground">
-					Shown in the header, at sign-in, in the browser tab and in email from
-					the application. Leave it empty to show the full name. Invoices and
-					the footer keep the full name.
-				</p>
 			</section>
 			<section className={panel}>
-				<h2 className="text-base font-semibold">Menu</h2>
-				<p className="text-muted-foreground">
-					Home always comes first. A page that is turned off has no address
-					either.
-				</p>
+				<h2 className="text-base font-semibold">
+					Menu{" "}
+					<Hint>
+						Home always comes first. A page that is turned off has no address
+						either.
+					</Hint>
+				</h2>
 				<ul className="divide-y">
 					{value.pages.map((row, index) => (
-						<li key={row.page} className="flex flex-wrap items-end gap-3 py-3">
-							<label className="flex min-w-48 items-center gap-2 self-center">
+						<li
+							key={row.page}
+							className="flex flex-wrap items-center gap-3 py-1.5"
+						>
+							<label className="flex min-w-48 items-center gap-2">
 								<input
 									type="checkbox"
 									checked={row.on}
@@ -535,14 +548,15 @@ function MenuEditor({ state }: { state: EditorState }) {
 								/>
 								{names[row.page]}
 							</label>
-							<div className="min-w-40 flex-1">
-								<TextField
-									label="Name in the menu"
-									length={60}
-									value={row.label}
-									set={(label) => change(row.page, { label })}
-								/>
-							</div>
+							<input
+								className="field min-w-40 flex-1"
+								aria-label={`Name of ${names[row.page]} in the menu`}
+								maxLength={60}
+								value={row.label}
+								onChange={(event) =>
+									change(row.page, { label: event.target.value })
+								}
+							/>
 							<Arrange
 								name={row.label}
 								index={index}
@@ -581,10 +595,8 @@ function MenuEditor({ state }: { state: EditorState }) {
 							{label}
 						</label>
 					))}
+					<Hint>Both come from Association settings.</Hint>
 				</div>
-				<p className="text-muted-foreground">
-					Both come from Association settings.
-				</p>
 			</section>
 		</Versions>
 	);

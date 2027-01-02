@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Actions, Dialog } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
+import { PageHeader } from "#/components/section";
 import { useOpenRecord } from "#/features/references/record";
 import { parseAmount } from "../accounting/journal";
 import { Destination } from "../forms/destination";
@@ -17,7 +19,7 @@ import {
 	type Section,
 	sections,
 } from "./input";
-import { Body, button, field, heading, panel, primary } from "./published";
+import { Body, button, field, primary } from "./published";
 import { readWorkspace, updateWorkspace } from "./site.functions";
 
 type RecordVersion = Awaited<ReturnType<typeof readWorkspace>>[number];
@@ -53,15 +55,17 @@ export function Workspace({
 	forms,
 	scope,
 	version,
+	children,
 }: {
 	forms: boolean;
 	scope: string;
+	// Beside the button that starts a new one.
+	children?: ReactNode;
 	// The one that the address names. Otherwise the latest.
 	version?: number;
 }) {
 	const named = useOpenRecord()?.id;
 	const client = useQueryClient();
-	const [templateKey, setTemplateKey] = useState("");
 	const [editing, setEditing] = useState<RecordVersion | "new">();
 	const [busy, setBusy] = useState(false);
 	const query = useQuery({
@@ -99,52 +103,38 @@ export function Workspace({
 	const opened = version
 		? versions.find((row) => row.revision === version)
 		: versions[0];
-	if (editing)
-		return (
-			<Editor
-				forms={forms}
-				templateKey={editing === "new" ? templateKey : (editing.template ?? "")}
-				previous={editing === "new" ? undefined : editing}
-				submit={change}
-				cancel={() => setEditing(undefined)}
-				busy={busy}
-			/>
-		);
 	return (
 		<section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-			<div className="flex flex-wrap items-center gap-3">
+			<PageHeader>
+				{children}
 				<button
 					className={primary}
 					type="button"
-					onClick={() => {
-						setTemplateKey("");
-						setEditing("new");
-					}}
+					aria-haspopup="dialog"
+					onClick={() => setEditing("new")}
 				>
 					{forms ? "New form" : "New post"}
 				</button>
-			</div>
-			{forms && (
-				<details className="space-y-2 text-sm">
-					<summary className="cursor-pointer font-medium">
-						Start from a template
-					</summary>
-					<div className="grid gap-2 sm:grid-cols-2">
-						{templates.map((t) => (
-							<button
-								key={t.key}
-								className={button}
-								type="button"
-								onClick={() => {
-									setTemplateKey(t.key);
-									setEditing("new");
-								}}
-							>
-								{t.title}
-							</button>
-						))}
-					</div>
-				</details>
+			</PageHeader>
+			{editing && (
+				<Dialog
+					wide
+					title={
+						editing === "new"
+							? forms
+								? "New form"
+								: "New post"
+							: `New revision of ${editing.title}`
+					}
+					close={() => setEditing(undefined)}
+				>
+					<Drafting
+						forms={forms}
+						previous={editing === "new" ? undefined : editing}
+						submit={change}
+						busy={busy}
+					/>
+				</Dialog>
 			)}
 			<Listing
 				label={forms ? "Forms" : "Posts"}
@@ -160,16 +150,12 @@ export function Workspace({
 						(r) => r.familyId === row.familyId && r.revision > row.revision,
 					);
 					return (
-						<article key={row.id} className={panel}>
-							<div className="flex flex-wrap justify-between gap-2 font-medium">
-								<span>
-									{sections[row.section]} · {audiences[row.audience]}
-								</span>
-								<span>
-									{status(row)} · Version {row.revision}
-								</span>
-							</div>
+						<article key={row.id} className="min-w-0 space-y-3 text-sm">
 							<h4 className="text-lg font-semibold">{row.title}</h4>
+							<p>
+								{sections[row.section]} · {audiences[row.audience]} ·{" "}
+								{status(row)} · Version {row.revision}
+							</p>
 							<p>
 								Author · {row.author}
 								{row.startsAt &&
@@ -177,32 +163,26 @@ export function Workspace({
 								{row.endsAt &&
 									` · Closes ${row.endsAt.toLocaleString("en-US")}`}
 							</p>
-							<details>
-								<summary className="cursor-pointer font-medium">
-									Preview and review
-								</summary>
-								<div className="my-3 space-y-2 rounded-lg border p-3">
-									<Body text={row.body} />
-									<FeeText {...row} />
-									{row.email && <p>{row.email}</p>}
-									{row.fields.map((f) => (
-										<div key={f.id}>
-											<strong>{f.label}</strong> · {f.type}
-											{f.required && " · Required"}
-											{f.choices.length > 0 && <p>{f.choices.join(" · ")}</p>}
-											{f.when && (
-												<p>
-													When{" "}
-													{
-														row.fields.find((x) => x.id === f.when?.field)
-															?.label
-													}{" "}
-													equals {f.when.equals}
-												</p>
-											)}
-										</div>
-									))}
-								</div>
+							<div className="space-y-2">
+								<Body text={row.body} />
+								<FeeText {...row} />
+								{row.email && <p>{row.email}</p>}
+								{row.fields.map((f) => (
+									<div key={f.id}>
+										<strong>{f.label}</strong> · {f.type}
+										{f.required && " · Required"}
+										{f.choices.length > 0 && <p>{f.choices.join(" · ")}</p>}
+										{f.when && (
+											<p>
+												When{" "}
+												{row.fields.find((x) => x.id === f.when?.field)?.label}{" "}
+												equals {f.when.equals}
+											</p>
+										)}
+									</div>
+								))}
+							</div>
+							<div className="flex flex-wrap gap-2">
 								{!row.reviewedAt && !row.withdrawnAt && (
 									<button
 										type="button"
@@ -213,8 +193,6 @@ export function Workspace({
 										Mark reviewed
 									</button>
 								)}
-							</details>
-							<div className="flex flex-wrap gap-2">
 								{latest && (
 									<button
 										className={button}
@@ -253,21 +231,45 @@ export function Workspace({
 		</section>
 	);
 }
+type Draft = {
+	forms: boolean;
+	previous?: RecordVersion;
+	submit: (change: Edit) => Promise<void>;
+	busy: boolean;
+};
+/** A new form may start from a template. */
+function Drafting(props: Draft) {
+	const [template, setTemplate] = useState(props.previous?.template ?? "");
+	return (
+		<div className="grid gap-3">
+			{props.forms && !props.previous && (
+				<label>
+					Start from
+					<select
+						className={field}
+						value={template}
+						onChange={(event) => setTemplate(event.target.value)}
+					>
+						<option value="">An empty form</option>
+						{templates.map(({ key, title }) => (
+							<option key={key} value={key}>
+								{title}
+							</option>
+						))}
+					</select>
+				</label>
+			)}
+			<Editor key={template} templateKey={template} {...props} />
+		</div>
+	);
+}
 function Editor({
 	templateKey,
 	forms,
 	previous,
 	submit,
-	cancel,
 	busy,
-}: {
-	forms: boolean;
-	previous?: RecordVersion;
-	templateKey: string;
-	submit: (change: Edit) => Promise<void>;
-	cancel: () => void;
-	busy: boolean;
-}) {
+}: Draft & { templateKey: string }) {
 	const [section, setSection] = useState<Section>(
 		previous?.section ?? (forms ? "form" : "news"),
 	);
@@ -281,7 +283,7 @@ function Editor({
 	const [error, setError] = useState("");
 	return (
 		<form
-			className={panel}
+			className="grid gap-3"
 			onSubmit={(e) => {
 				e.preventDefault();
 				const form = new FormData(e.currentTarget);
@@ -328,9 +330,6 @@ function Editor({
 				});
 			}}
 		>
-			<h2 className={heading}>
-				{previous ? "New revision" : forms ? "New form" : "New post"}
-			</h2>
 			<fieldset disabled={busy} className="grid min-w-0 gap-3">
 				{forms ? (
 					<label>
@@ -445,19 +444,11 @@ function Editor({
 				{forms && <FieldEditor items={fields} set={setFields} />}
 			</fieldset>
 			{error && <p role="alert">{error}</p>}
-			<div className="flex gap-2">
+			<Actions>
 				<button className={primary} disabled={busy} type="submit">
 					Save draft
 				</button>
-				<button
-					type="button"
-					disabled={busy}
-					className={button}
-					onClick={cancel}
-				>
-					Cancel
-				</button>
-			</div>
+			</Actions>
 		</form>
 	);
 }

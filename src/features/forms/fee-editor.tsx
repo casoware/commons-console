@@ -8,7 +8,7 @@ type Form = { fee?: Fee | null; fields: Field[] };
 export function FeeText({ fee, fields }: Form) {
 	if (!fee) return null;
 	return (
-		<p className="rounded-md border p-3 text-sm">
+		<p className="text-sm">
 			{payers[fee.payer]} · {formatAmount(fee.rate)}{" "}
 			{fee.units
 				? `per unit of ${fields.find((f) => f.id === fee.units)?.label} (positive whole units)`
@@ -31,7 +31,7 @@ export function FeeEditor({
 }: Form & { closing: boolean }) {
 	const [enabled, setEnabled] = useState(!!fee);
 	return (
-		<fieldset className="grid min-w-0 gap-3 rounded-lg border p-3">
+		<fieldset className="grid min-w-0 gap-3">
 			<label>
 				<input
 					type="checkbox"

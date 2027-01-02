@@ -1,20 +1,25 @@
-import { IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { Dialog } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import { Filter, PageHeader, Section, Toolbar } from "#/components/section";
 import { type Channel, channels } from "#/features/communications/channels";
 import { Mailings } from "#/features/communications/mailings-view";
-import { Dialog } from "#/features/documents/dialog";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
 import { statusText, willHold } from "#/features/outbound/model";
 import { shortAddress } from "#/features/properties/address";
 import { fileOf } from "#/features/references/names";
 import { pageIn, useOpenRecord } from "#/features/references/record";
-import { Body, button, field, heading } from "#/features/site/published";
+import {
+	Body,
+	button,
+	field,
+	heading,
+	primary,
+} from "#/features/site/published";
 
 const views = ["drafts", "scheduled", "sent", "mailings"] as const;
 export const Route = createFileRoute("/app/announcements")({
@@ -258,11 +263,11 @@ function Announcements() {
 						{has("manage") && view !== "sent" && (
 							<button
 								type="button"
-								className={button}
+								aria-haspopup="dialog"
+								className={primary}
 								onClick={() => setAdding(true)}
 							>
-								<IconPlus size={17} className="inline" aria-hidden /> New
-								announcement
+								New announcement
 							</button>
 						)}
 					</PageHeader>

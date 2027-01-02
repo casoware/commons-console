@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { shortAddress } from "#/features/properties/address";
@@ -15,7 +16,7 @@ import { ProcessingPanel } from "./processing-panel";
 import type { ReviewChange } from "./review-input";
 
 type Row = Awaited<ReturnType<typeof listRequests>>[number];
-type Action = (data: ReviewChange) => Promise<void>;
+type Action = (data: ReviewChange) => Promise<boolean>;
 export const submissionStates = {
 	submitted: "Submitted",
 	requested: "Waiting for the sender",
@@ -82,11 +83,13 @@ export function Requests({
 		try {
 			await updateRequest({ data });
 			toast.success("Submission updated");
+			return true;
 		} catch (error) {
 			toast.error(
 				(error instanceof Error && error.message) ||
 					"Could not update. Check the status and access.",
 			);
+			return false;
 		} finally {
 			await client.invalidateQueries({ queryKey: ["requests"] });
 			setBusy(false);
@@ -131,35 +134,31 @@ export function Requests({
 						{row.canAssign &&
 							row.status !== "approved" &&
 							row.status !== "denied" && (
-								<form
-									key={row.version}
-									className="flex flex-wrap items-end gap-2"
-									onSubmit={(event) => {
-										event.preventDefault();
-										const form = new FormData(event.currentTarget);
-										apply({
-											action: "assign",
-											id: row.id,
-											version: row.version,
-											route: String(form.get("route") ?? ""),
-											dueOn: String(form.get("dueOn") ?? ""),
-										});
-									}}
-								>
-									<Destination assign selected={row.route ?? ""} />
-									<label>
-										Due date
-										<input
-											type="date"
-											name="dueOn"
-											className={field}
-											defaultValue={row.dueOn ?? ""}
-										/>
-									</label>
-									<button type="submit" className={button}>
-										Assign
-									</button>
-								</form>
+								<DialogButton label="Assign">
+									<DialogForm
+										label="Assign"
+										save={(form) =>
+											apply({
+												action: "assign",
+												id: row.id,
+												version: row.version,
+												route: String(form.get("route") ?? ""),
+												dueOn: String(form.get("dueOn") ?? ""),
+											})
+										}
+									>
+										<Destination assign selected={row.route ?? ""} />
+										<label>
+											Due date
+											<input
+												type="date"
+												name="dueOn"
+												className={field}
+												defaultValue={row.dueOn ?? ""}
+											/>
+										</label>
+									</DialogForm>
+								</DialogButton>
 							)}
 						{row.canTake && (
 							<div className="flex flex-wrap gap-2">
@@ -242,7 +241,7 @@ function Submission({
 		});
 	};
 	return (
-		<div className="surface space-y-3">
+		<div className="space-y-3">
 			<p>
 				Form version {data.revision} · {data.createdAt.toLocaleString("en-US")}
 			</p>

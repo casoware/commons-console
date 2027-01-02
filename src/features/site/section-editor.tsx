@@ -6,6 +6,7 @@ import {
 } from "@tabler/icons-react";
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense } from "react";
+import { DialogButton, useClose } from "#/components/dialog";
 import { categories } from "../documents/input";
 import { templates } from "../forms/templates";
 import {
@@ -677,31 +678,41 @@ export function PageFields({
 }) {
 	return (
 		<div className="space-y-4">
-			<section className={panel}>
-				<h3 className="text-base font-semibold">Top of the page</h3>
-				<TextField
-					label="Title"
-					length={160}
-					value={head.title}
-					set={(title) => setHead({ ...head, title })}
-				/>
-				<WordsField
-					id={id}
-					label="Introduction"
-					value={head.intro}
-					set={(intro) => setHead({ ...head, intro })}
-				/>
-				<PictureField
-					value={head.picture}
-					set={(picture) => setHead({ ...head, picture })}
-					library={choices.library}
-				/>
-				<ButtonsField
-					value={head.buttons}
-					set={(buttons) => setHead({ ...head, buttons })}
-					choices={choices}
-				/>
-			</section>
+			<details className={`${panel} space-y-0!`}>
+				<summary className="cursor-pointer text-base font-semibold">
+					Top of the page
+					{head.title && (
+						<span className="font-normal text-muted-foreground">
+							{" "}
+							· {head.title}
+						</span>
+					)}
+				</summary>
+				<div className="space-y-4 pt-3">
+					<TextField
+						label="Title"
+						length={160}
+						value={head.title}
+						set={(title) => setHead({ ...head, title })}
+					/>
+					<WordsField
+						id={id}
+						label="Introduction"
+						value={head.intro}
+						set={(intro) => setHead({ ...head, intro })}
+					/>
+					<PictureField
+						value={head.picture}
+						set={(picture) => setHead({ ...head, picture })}
+						library={choices.library}
+					/>
+					<ButtonsField
+						value={head.buttons}
+						set={(buttons) => setHead({ ...head, buttons })}
+						choices={choices}
+					/>
+				</div>
+			</details>
 			{items.map(({ key, row }, index) => {
 				const change = (next: Section) =>
 					setItems(replace(items, index, { key, row: next }));
@@ -742,30 +753,39 @@ export function PageFields({
 				);
 			})}
 			{items.length < 20 && (
-				<section className={panel}>
-					<h3 className="text-base font-semibold">Add a section</h3>
-					<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-						{(Object.keys(kinds) as Kind[]).map((kind) => (
-							<button
-								key={kind}
-								type="button"
-								className="rounded-lg border p-3 text-left hover:bg-muted"
-								onClick={() =>
-									setItems([
-										...items,
-										{ key: crypto.randomUUID(), row: blank(kind) },
-									])
-								}
-							>
-								<span className="block font-medium">{kinds[kind].name}</span>
-								<span className="text-muted-foreground">
-									{kinds[kind].hint}
-								</span>
-							</button>
-						))}
-					</div>
-				</section>
+				<DialogButton label="Add a section" wide>
+					<Kinds
+						add={(kind) =>
+							setItems([
+								...items,
+								{ key: crypto.randomUUID(), row: blank(kind) },
+							])
+						}
+					/>
+				</DialogButton>
 			)}
 		</div>
+	);
+}
+function Kinds({ add }: { add: (kind: Kind) => void }) {
+	const close = useClose();
+	return (
+		<ul className="grid gap-x-4 sm:grid-cols-2">
+			{(Object.keys(kinds) as Kind[]).map((kind) => (
+				<li key={kind} className="border-t">
+					<button
+						type="button"
+						className="w-full px-2 py-2 text-left hover:bg-muted"
+						onClick={() => {
+							add(kind);
+							close();
+						}}
+					>
+						<span className="block font-medium">{kinds[kind].name}</span>
+						<span className="text-muted-foreground">{kinds[kind].hint}</span>
+					</button>
+				</li>
+			))}
+		</ul>
 	);
 }
