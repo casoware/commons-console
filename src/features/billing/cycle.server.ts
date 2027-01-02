@@ -372,7 +372,7 @@ async function make(
 		kind === "statement"
 			? drafts
 					.flatMap((one) => one.late)
-					.filter((bill) => !last.on || bill.issueDate > last.on)
+					.filter((charge) => !last.on || charge.day > last.on)
 			: [];
 	let pack: { packKey: string; packHash: string; askedOn: string } | undefined;
 	if (print.length) {
@@ -388,7 +388,7 @@ async function make(
 		.set({
 			...pack,
 			lateCount: late.length,
-			lateCents: total(late.map((bill) => bill.totalCents)),
+			lateCents: total(late.map((charge) => charge.cents)),
 		})
 		.where(eq(cycles.id, cycle.id));
 	for (const item of saved)
@@ -569,11 +569,11 @@ export async function sendItem(
 				data.open.map((part) => part.invoiceId),
 			);
 			const open = data.open.flatMap((part) => {
-				const left = now.find((bill) => bill.id === part.invoiceId)?.voidEntryId
+				const bill = now.find((row) => row.id === part.invoiceId);
+				const left = bill?.voidEntryId
 					? 0
-					: (now.find((bill) => bill.id === part.invoiceId)?.installments[
-							part.position
-						]?.remaining ?? 0);
+					: (bill?.parts.find((one) => one.position === part.position)
+							?.remaining ?? 0);
 				return left > 0 ? [{ ...part, cents: Math.min(left, part.cents) }] : [];
 			});
 			const due = total(open.map((part) => part.cents)) - data.credit;

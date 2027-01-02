@@ -259,27 +259,61 @@ export const collectionEvents = pgTable(
 			.unique()
 			.references(() => invoices.id),
 		revision: integer("revision").references(() => collectionRules.revision),
-		// Which installment a late charge is for, and the how-many-th of it, from 0.
-		installment: integer("installment"),
-		cycle: integer("cycle"),
-		// Done by the application under the rule, not by a person.
-		automatic: boolean("automatic").default(false).notNull(),
-		// Of a late charge: when it was taken back.
-		removedAt: time("removed_at"),
 	},
 	(t) => [
 		index("collection_invoice").on(t.invoiceId, t.createdAt),
 		uniqueIndex("collection_once")
 			.on(t.invoiceId, t.day, t.kind)
-			.where(sql`${t.chargeId} is not null and ${t.kind}<>'penalty'`),
+			.where(sql`${t.chargeId} is not null`),
+	],
+);
+/**
+ * A late charge: a line that the rule adds to an invoice while an installment
+ * stays open, with an entry of its own. What was issued never changes. A line
+ * that is taken back stays, with the reason and the reversal of its entry.
+ */
+export const invoiceCharges = pgTable(
+	"invoice_charge",
+	{
+		...author(),
+		id: id(),
+		invoiceId: bill(),
+		// Payments are applied to it by this number, which goes on after those of
+		// the installments.
+		position: integer("position").notNull(),
+		// The installment it is for, and the how-many-th charge of it, from 0.
+		installment: integer("installment").notNull(),
+		cycle: integer("cycle").notNull(),
+		revision: integer("revision")
+			.notNull()
+			.references(() => collectionRules.revision),
+		day: date("day").notNull(),
+		cents: money("cents"),
+		note: text("note"),
+		entryId: uuid("entry_id")
+			.notNull()
+			.unique()
+			.references(() => journalEntries.id),
+		removedOn: date("removed_on"),
+		removedAt: time("removed_at"),
+		// Nobody, if the rule took it back.
+		removedBy: text("removed_by").references(() => user.id),
+		reason: text("reason"),
+		removalId: uuid("removal_id")
+			.unique()
+			.references(() => journalEntries.id),
+	},
+	(t) => [
+		uniqueIndex("invoice_charge_position").on(t.invoiceId, t.position),
 		// One charge stands for each cycle of an installment.
-		uniqueIndex("collection_cycle")
+		uniqueIndex("invoice_charge_cycle")
 			.on(t.invoiceId, t.installment, t.cycle)
-			.where(sql`${t.kind}='penalty' and ${t.removedAt} is null`),
-		// A late charge is removed once.
-		uniqueIndex("collection_removal")
-			.on(t.invoiceId)
-			.where(sql`${t.kind}='removal'`),
+			.where(sql`${t.removalId} is null`),
+		check("invoice_charge_cents", sql`${t.cents}>0`),
+		check(
+			"invoice_charge_removal",
+			sql`num_nonnulls(${t.removalId},${t.removedOn},${t.removedAt},${t.reason}) in (0,4)`,
+		),
 	],
 );
 export const invoiceRecurrences = pgTable(

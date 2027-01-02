@@ -23,8 +23,16 @@ export const policies = z.strictObject({
 	instructions: body,
 	partial: z.boolean(),
 	order: z.enum(["oldest", "listed"]),
+	// Where late charges come in that order. Without a choice, by their date.
+	late: z.enum(["dated", "first", "last"]).optional(),
 });
 export type Policy = z.infer<typeof policies>;
+export const lateOrders = {
+	dated: "By their date",
+	first: "Before assessments",
+	last: "After assessments that are due",
+} as const;
+export type Order = Pick<Policy, "order" | "late">;
 export const chargeKinds = {
 	annual: "Annual assessment",
 	special: "Special assessment",
@@ -47,17 +55,13 @@ export const itemSchema = z.strictObject({
 export type Item = z.infer<typeof itemSchema>;
 /** How an imported late fee is described, which has no kind of its own. */
 export const importedLate = "Late fees";
-/** An invoice for nothing but late charges. Another penalty is not one. */
-export const isLateCharge = (invoice: {
+/** Late fees from earlier records are an invoice, and bring no late charge. */
+export const isImportedLate = (invoice: {
 	imported: boolean;
-	items: Pick<Item, "kind" | "description">[];
+	items: Pick<Item, "description">[];
 }) =>
-	invoice.items.every(
-		(item) =>
-			(item.kind === "penalty" &&
-				/^late (charge|fee)/i.test(item.description)) ||
-			(invoice.imported && item.description.startsWith(importedLate)),
-	);
+	invoice.imported &&
+	invoice.items.every((item) => item.description.startsWith(importedLate));
 export type Installment = { dueOn: string; cents: number };
 export type Recipient = {
 	id: string;
@@ -333,21 +337,54 @@ export function splitInstallments(
 		cents: Number(base) + Number(index < remainder),
 	}));
 }
+/** What can be open on an invoice: an installment, or a late charge. */
+export type Part = {
+	invoiceId: string;
+	position: number;
+	// A late charge is due on the day it was added.
+	dueOn: string;
+	late: boolean;
+	remaining: number;
+};
+/** What a payment that came in on a day covers first, next and last. */
+export function inOrder<T extends Pick<Part, "invoiceId" | "dueOn" | "late">>(
+	parts: T[],
+	{ order, late }: Order,
+	day: string,
+) {
+	const listed = [...new Set(parts.map((part) => part.invoiceId))];
+	// A late charge that was added after the money came in waits for all else:
+	// the payment may show that it should not exist.
+	const rank = (part: T) =>
+		part.late && part.dueOn > day
+			? 3
+			: late === "first"
+				? Number(!part.late)
+				: late === "last"
+					? part.late
+						? 1
+						: part.dueOn <= day
+							? 0
+							: 2
+					: 0;
+	return [...parts].sort(
+		(a, b) =>
+			(order === "listed"
+				? listed.indexOf(a.invoiceId) - listed.indexOf(b.invoiceId)
+				: 0) ||
+			rank(a) - rank(b) ||
+			a.dueOn.localeCompare(b.dueOn),
+	);
+}
 export function allocate(
 	amount: number,
-	targets: {
-		invoiceId: string;
-		position: number;
-		dueOn: string;
-		remaining: number;
-	}[],
-	policy: Pick<Policy, "order" | "partial">,
+	targets: Part[],
+	policy: Order & Pick<Policy, "partial">,
+	day: string,
 	shares?: Record<string, number>,
 ) {
-	const rows = targets.slice();
+	const rows = inOrder(targets, policy, day);
 	const left = new Map(Object.entries(shares ?? {}));
-	if (policy.order === "oldest")
-		rows.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
 	let excess = amount;
 	const applied: { invoiceId: string; position: number; cents: number }[] = [];
 	for (const row of rows) {
@@ -380,15 +417,35 @@ export const owedNow = <
 					one.invoiceId === part.invoiceId && one.position < part.position,
 			),
 	);
-/** What is open of each installment beside a payment that is under way. */
-export function besides<T extends { remaining: number }>(
-	installments: T[],
+/** What is open of each part beside a payment that is under way. */
+export function besides<T extends Part>(
+	parts: T[],
 	pending: number,
+	policy: Order,
+	day: string,
 ): T[] {
 	let held = pending;
-	return installments.map((part) => {
+	const left = new Map<T, number>();
+	for (const part of inOrder(parts, policy, day)) {
 		const covered = Math.min(held, Math.max(0, part.remaining));
 		held -= covered;
-		return { ...part, remaining: part.remaining - covered };
-	});
+		left.set(part, part.remaining - covered);
+	}
+	return parts.map((part) => ({ ...part, remaining: left.get(part) ?? 0 }));
+}
+/**
+ * What an automatic payment of the first open installment takes: all that is
+ * due on the invoice by then, late charges included.
+ */
+export function nextDebit(parts: Part[], today: string) {
+	const open = parts.filter((part) => part.remaining > 0);
+	const first = open.find((part) => !part.late);
+	if (!first) return null;
+	const by = first.dueOn > today ? first.dueOn : today;
+	return {
+		...first,
+		cents: total(
+			open.filter((part) => part.dueOn <= by).map((part) => part.remaining),
+		),
+	};
 }

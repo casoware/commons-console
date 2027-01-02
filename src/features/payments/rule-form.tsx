@@ -174,7 +174,6 @@ function RuleForm({
 						: {
 								...(note ? { note } : {}),
 								from: from || (moved ? today : current?.from),
-								dueDays: number(fields, "due"),
 								grace: Number(grace || 0),
 								flat: fee === "flat" ? amount(fields, "flat") : null,
 								bps:
@@ -344,7 +343,6 @@ function RuleForm({
 									))}
 							</select>
 						</label>
-						{count("due", "Days to pay a late charge", current?.dueDays)}
 						<label>
 							Start on
 							<input

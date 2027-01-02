@@ -49,9 +49,9 @@ Residents follow the link in the statement to **My homes** and pay everything th
 
 ## Follow up
 
-**Collections** shows what is overdue by installment. You can set a rule for reminders and late charges, record exceptions, payment plans and disputes, and schedule recurring invoices. Once the rule is set, late charges are added by themselves, one for each late installment, or one each month if you choose that. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
+**Collections** shows what is overdue by installment. You can set a rule for reminders and late charges, record exceptions, payment plans and disputes, and schedule recurring invoices. Once the rule is set, late charges are added by themselves, one for each late installment, or one each month if you choose that. Each is a dated line on the late invoice, and no other invoice is made. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
 
-A payment that came in time takes its late charge away when you record it. If the board made a mistake or waives a charge, press **Remove this late charge** on it. [How late charges work](../BILLING.md#late-charges).
+A payment that came in time takes its late charge away when you record it. If the board made a mistake or waives a charge, press **Remove this late charge** on it. The line stays on the invoice, struck through, with the reason. [How late charges work](../BILLING.md#late-charges).
 
 ## Limits
 

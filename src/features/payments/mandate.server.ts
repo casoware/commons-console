@@ -11,7 +11,7 @@ import {
 	lockBilling,
 	logChange,
 } from "../billing/context.server";
-import { requireBilling } from "../billing/model";
+import { nextDebit, requireBilling } from "../billing/model";
 import { today } from "../properties/access.server";
 import { mailName, sentBy } from "../site/name.server";
 import {
@@ -96,11 +96,11 @@ export async function runMandate(
 			.select({ pending: pending() })
 			.from(invoices)
 			.where(and(allowed, eq(invoices.id, bill.id)));
-		const part = bill.installments.find((i) => i.remaining > 0);
+		const part = nextDebit(bill.parts, day);
 		if (
 			!part ||
 			status.pending ||
-			part.remaining > m.terms.limit ||
+			part.cents > m.terms.limit ||
 			part.dueOn > m.terms.until
 		)
 			return;
@@ -112,7 +112,7 @@ export async function runMandate(
 				.values({
 					mandateId: id,
 					dueOn: part.dueOn,
-					amount: part.remaining,
+					amount: part.cents,
 					state: "uncertain",
 				})
 				.onConflictDoNothing()
@@ -142,7 +142,7 @@ export async function runMandate(
 		if (
 			!notice?.sentOn ||
 			dayDistance(notice.sentOn, day) < m.terms.noticeDays ||
-			notice.amount !== part.remaining
+			notice.amount !== part.cents
 		)
 			return;
 		const [attempt] = await tx
@@ -157,7 +157,7 @@ export async function runMandate(
 				relationshipId: m.relationshipId,
 				payerId: m.payerId,
 				method: m.method,
-				amount: part.remaining,
+				amount: part.cents,
 				recovery: 0,
 				dueOn: part.dueOn,
 				returnUrl: "",

@@ -1,14 +1,18 @@
 // Payments that are entered after the day they came, and the late charges that
 // were issued in between.
 import { randomUUID as uid } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { migratedDatabase } from "#/db/testing";
 import { firstOpenDay } from "../accounting/fiscal";
 import { authorize, type Tx } from "../billing/context.server";
-import { createDraft, issueInvoice } from "../billing/invoices.server";
+import {
+	createDraft,
+	issueInvoice,
+	voidInvoice,
+} from "../billing/invoices.server";
 import type { PaymentInput } from "../billing/model";
 import { originals } from "../billing/paper.server";
 import {
@@ -17,6 +21,7 @@ import {
 	redateReceipt,
 	reverseReceipt,
 } from "../billing/settlement.server";
+import { assemble } from "../forms/statements.server";
 import type { StatementRequest } from "../reports/statement";
 import { buildStatement } from "../reports/statements.server";
 import {
@@ -192,7 +197,6 @@ async function change(input: CollectionAction, actor = manager) {
 const rule: Rule = {
 	from: "2030-01-01",
 	note: "Board resolution",
-	dueDays: 30,
 	grace: 10,
 	flat: null,
 	bps: 1000,
@@ -217,17 +221,29 @@ const apply = () => applyLateCharges(undefined, db as never);
 const charges = (id: string) =>
 	db
 		.select({
-			id: s.invoices.id,
-			cents: s.invoices.totalCents,
-			cycle: s.collectionEvents.cycle,
-			issued: s.invoices.issueDate,
+			id: s.invoiceCharges.id,
+			cents: s.invoiceCharges.cents,
+			cycle: s.invoiceCharges.cycle,
+			day: s.invoiceCharges.day,
 		})
-		.from(s.collectionEvents)
-		.innerJoin(s.invoices, eq(s.invoices.id, s.collectionEvents.chargeId))
+		.from(s.invoiceCharges)
 		.where(
-			sql`${s.collectionEvents.invoiceId}=${id} and ${s.invoices.voidEntryId} is null`,
+			sql`${s.invoiceCharges.invoiceId}=${id} and ${s.invoiceCharges.removalId} is null`,
 		)
-		.orderBy(s.collectionEvents.cycle);
+		.orderBy(s.invoiceCharges.cycle);
+/** Where payments put late charges from now on. */
+const order = async (late: "dated" | "first") => {
+	const [last] = await db
+		.select()
+		.from(s.billingPolicies)
+		.orderBy(desc(s.billingPolicies.revision))
+		.limit(1);
+	await db.insert(s.billingPolicies).values({
+		revision: last.revision + 1,
+		actorId: manager.userId,
+		settings: { ...last.settings, late },
+	});
+};
 async function invoice(issueDate: string, dueOn: string, home = 0) {
 	const id = uid();
 	await write(async (tx) => {
@@ -250,6 +266,12 @@ async function invoice(issueDate: string, dueOn: string, home = 0) {
 		await issueInvoice(tx, manager, id);
 	});
 	return id;
+}
+/** What owners owe in the report and in the control account, on a day. */
+async function ties(day: string) {
+	const owed = last(await owedByOwners(day), "Owed by owners");
+	expect([day, (await ledger(day)).receivables]).toEqual([day, owed]);
+	return owed;
 }
 /** Records a payment as Billing does, with what follows from it. */
 async function record(
@@ -370,18 +392,18 @@ it("charges nothing without a rule, and each cycle once under one", async () => 
 	await noon("2030-06-20");
 	expect(await apply()).toEqual(nothing);
 	const [first] = await charges(bill);
-	expect(first).toMatchObject({ cents: 1000, cycle: 0, issued: "2030-03-20" });
+	expect(first).toMatchObject({ cents: 1000, cycle: 0, day: "2030-03-20" });
+	// It is a line of the same invoice. No other invoice came of it.
+	expect((await open(bill)).remaining).toBe(11000);
+	expect(await db.$count(s.invoices)).toBe(1);
 	// Each step is on record as the system's, under this rule.
 	const audited = await db
 		.select()
 		.from(s.auditEvents)
 		.where(eq(s.auditEvents.subjectId, first.id));
-	expect(audited.map((event) => event.action)).toEqual(
-		expect.arrayContaining([
-			"accounting.invoice.draft",
-			"accounting.invoice.issue",
-		]),
-	);
+	expect(audited.map((event) => event.action)).toEqual([
+		"accounting.collection.charge",
+	]);
 	for (const event of audited)
 		expect(event).toMatchObject({
 			actorType: "system",
@@ -394,7 +416,24 @@ it("charges nothing without a rule, and each cycle once under one", async () => 
 	expect((await charges(bill)).map((charge) => charge.cycle)).toEqual([
 		0, 1, 2, 3,
 	]);
+	expect(await ties("2030-06-20")).toBe(14000);
+	expect(await ties("2030-04-01")).toBe(11000);
+	// A closing statement asks for the same, as of its day.
+	for (const [day, cents] of [
+		["2030-04-01", "11000"],
+		["2030-06-20", "14000"],
+	]) {
+		const closing = await write((tx) =>
+			assemble(tx, sql`true`, homes[0], day, "", []),
+		);
+		expect(closing.receivables).toBe(cents);
+		expect(closing.open.map((row) => row.remaining)).toEqual([cents]);
+	}
+	// The dues were due first, so they are paid first.
 	await pay([bill], 10000, "2030-06-20");
+	expect((await open(bill)).parts.map((part) => part.remaining)).toEqual([
+		0, 1000, 1000, 1000, 1000,
+	]);
 	await noon("2030-08-20");
 	expect(await apply()).toEqual(nothing);
 	for (const { id } of await charges(bill)) await remove(id, 0);
@@ -444,10 +483,11 @@ it("takes a charge back when a payment that came in time is entered", async () =
 	const bill = await invoice("2031-02-01", "2031-03-01");
 	const start = await ledger();
 	const held = await credit();
+	await order("first");
 	const charge = await assess(bill);
-	await pay([charge], 400, "2031-03-20");
+	await pay([bill], 400, "2031-03-20");
 	await pay(
-		[charge],
+		[bill],
 		100,
 		"2031-03-20",
 		{ kind: "writeoff", accountId: accounts.waived },
@@ -463,12 +503,16 @@ it("takes a charge back when a payment that came in time is entered", async () =
 		unapplied: -400,
 	});
 	expect((await credit()) - held).toBe(400);
+	expect(await ties("2031-03-20")).toBe(0);
 	const [history] = await db
 		.select()
-		.from(s.collectionEvents)
-		.where(eq(s.collectionEvents.invoiceId, charge));
-	expect(history).toMatchObject({ kind: "removal", automatic: true });
-	expect(history.reason).toMatch(/^Paid on time: Check .*2031-03-08$/);
+		.from(s.invoiceCharges)
+		.where(eq(s.invoiceCharges.id, charge));
+	expect(history).toMatchObject({
+		removedBy: null,
+		removedOn: "2031-03-20",
+		reason: "Paid on time: received 2031-03-08",
+	});
 	await expect(remove(charge, 0)).rejects.toThrow(/already removed/);
 	expect(await apply()).toEqual({ charged: 0, removed: 0, failed: 0 });
 	// The check bounced, so the dues were late after all.
@@ -486,8 +530,11 @@ it("takes a charge back when a payment that came in time is entered", async () =
 	expect(removed).toMatchObject([{ cents: 1000, due: 600, credit: 0 }]);
 	expect(await charges(bill)).toMatchObject([{ cents: 600, cycle: 0 }]);
 	expect(await apply()).toEqual({ charged: 0, removed: 0, failed: 0 });
+	expect(await ties("2031-03-20")).toBe(6600);
 	await pay([bill], 6000, "2031-03-08");
 	expect(await charges(bill)).toEqual([]);
+	expect(await ties("2031-03-20")).toBe(0);
+	await order("dated");
 });
 
 it("removes a late charge once, and only what it posted", async () => {
@@ -495,13 +542,18 @@ it("removes a late charge once, and only what it posted", async () => {
 	const bill = await invoice("2031-02-01", "2031-03-01");
 	const charge = await assess(bill);
 	const held = await credit();
-	const check = await pay([charge], 400, "2031-03-20");
+	await order("first");
+	const check = await pay([bill], 400, "2031-03-20");
+	await order("dated");
+	expect((await open(bill)).remaining).toBe(10600);
 	const before = await ledger();
 	await expect(remove(charge, 400, clerk)).rejects.toThrow();
 	await expect(remove(charge, 0)).rejects.toThrow(/payments on this charge/);
 	await expect(remove(bill, 0)).rejects.toThrow(/late charge/);
 	expect(await moved(before)).toEqual({});
 	await remove(charge, 400);
+	expect((await open(bill)).remaining).toBe(10000);
+	expect(await ties("2031-03-20")).toBe(10000);
 	// The fee and what was paid on it are back.
 	const back = { receivables: -600, unapplied: -400, fees: 1000 };
 	expect(await moved(before)).toEqual(back);
@@ -553,10 +605,12 @@ it("changes nothing when one payment on the charge cannot be undone", async () =
 	await noon("2031-03-20");
 	const bill = await invoice("2031-02-01", "2031-03-01");
 	const charge = await assess(bill);
-	await pay([charge], 400, "2031-03-20");
+	await order("first");
+	await pay([bill], 400, "2031-03-20");
+	await order("dated");
 	// This write-off covers part of the dues and the rest of the charge.
 	const writeoff = await pay(
-		[charge, bill],
+		[bill],
 		10600,
 		"2031-03-20",
 		{ kind: "writeoff", accountId: accounts.waived },
@@ -564,7 +618,7 @@ it("changes nothing when one payment on the charge cannot be undone", async () =
 	);
 	const before = await ledger();
 	const held = await credit();
-	await expect(remove(charge, 1000)).rejects.toThrow(/covers other invoices/);
+	await expect(remove(charge, 1000)).rejects.toThrow(/covers other amounts/);
 	expect(await moved(before)).toEqual({});
 	expect(await credit()).toBe(held);
 	await write((tx) =>
@@ -667,6 +721,40 @@ it("posts on the first open day when the received day is closed", async () => {
 	).toBe("2031-02-01");
 });
 
+it("voids an unpaid invoice with its late charges, and one that is paid not at all", async () => {
+	await noon("2031-03-20");
+	const bill = await invoice("2031-02-01", "2031-03-01");
+	const start = await ledger("2031-03-20");
+	await assess(bill);
+	const undo = () =>
+		write((tx) =>
+			voidInvoice(tx, manager, {
+				action: "void",
+				id: bill,
+				// Before the charge was added. Its own entry goes on its own day.
+				accountingDate: "2031-03-10",
+				reason: "Billed twice",
+			}),
+		);
+	const check = await pay([bill], 400, "2031-03-20");
+	await expect(undo()).rejects.toThrow(/allocations/);
+	await write((tx) =>
+		reverseReceipt(tx, manager, {
+			action: "reverse",
+			id: check,
+			accountingDate: "2031-03-20",
+			reason: "Wrong home",
+		}),
+	);
+	await undo();
+	expect(await charges(bill)).toEqual([]);
+	const after = await ledger("2031-03-20");
+	expect(after.receivables).toBe(start.receivables - 10000);
+	expect(after.fees).toBe(start.fees);
+	for (const day of ["2031-03-09", "2031-03-10", "2031-03-20"]) await ties(day);
+	expect((await apply()).charged).toBe(0);
+});
+
 it("keeps the association's day on the last evening of a year", async () => {
 	await noon("2031-12-01");
 	const bill = await invoice("2031-12-01", "2031-12-21");
@@ -686,6 +774,6 @@ it("keeps the association's day on the last evening of a year", async () => {
 	await at("2032-01-01T05:30:00Z");
 	expect((await apply()).charged).toBe(1);
 	expect(await charges(bill)).toMatchObject([
-		{ cents: 800, issued: "2032-01-01" },
+		{ cents: 800, day: "2032-01-01" },
 	]);
 });

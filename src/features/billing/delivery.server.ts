@@ -25,6 +25,7 @@ import { heldMail } from "../outbound/schema";
 import { actorOf, pending } from "../payments/authorization.server";
 import { mailName, sentBy } from "../site/name.server";
 import {
+	appliedTo,
 	authorize,
 	balances,
 	lockBilling,
@@ -69,7 +70,7 @@ async function invoiceContent(
 		.where(and(allowed, eq(invoices.id, id)));
 	requireBilling(held);
 	const { snapshot, displayNumber: number } = row;
-	const open = row.installments.filter((part) => part.remaining > 0);
+	const open = row.parts.filter((part) => part.remaining > 0);
 	const late = total(
 		open.filter((part) => part.dueOn < day).map((part) => part.remaining),
 	);
@@ -77,9 +78,16 @@ async function invoiceContent(
 		`Balance as of ${day} · ${formatAmount(row.remaining)} USD`,
 		...(late ? [`Past due · ${formatAmount(late)}`] : []),
 		...open.map(
-			(part) => `Due ${part.dueOn} · ${formatAmount(part.remaining)}`,
+			(part) =>
+				`${part.late ? "Late charge of" : "Due"} ${part.dueOn} · ${formatAmount(part.remaining)}`,
 		),
-		`Original total ${formatAmount(row.totalCents)} · payments and credits ${formatAmount(row.totalCents - row.remaining)}`,
+		[
+			`Original total ${formatAmount(row.totalCents)}`,
+			...(row.billedCents > row.totalCents
+				? [`late charges ${formatAmount(row.billedCents - row.totalCents)}`]
+				: []),
+			`payments and credits ${formatAmount(row.billedCents - row.remaining)}`,
+		].join(" · "),
 		...(held.processing
 			? [
 					`Payment processing · ${formatAmount(held.processing)}. It stays in the balance until it clears. Do not pay it again.`,
@@ -107,7 +115,9 @@ async function invoiceContent(
 		...common,
 		subject: `Invoice ${number}`,
 		body: [
-			...(row.remaining !== row.totalCents || held.processing
+			...(row.remaining !== row.totalCents ||
+			row.billedCents !== row.totalCents ||
+			held.processing
 				? [balance, "The original invoice follows."]
 				: []),
 			paper.title,
@@ -134,7 +144,13 @@ async function receiptContent(
 		person: row.payer,
 		propertyId: row.propertyId,
 		subject: "Payment receipt",
-		body: `Receipt ${await referenceFor(tx, row.id)}\nReceived ${row.receivedOn}${row.postedOn === row.receivedOn ? "" : `, posted ${row.postedOn}`} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
+		body: [
+			`Receipt ${await referenceFor(tx, row.id)}`,
+			`Received ${row.receivedOn}${row.postedOn === row.receivedOn ? "" : `, posted ${row.postedOn}`} · ${await paymentTotal(tx, row.id, allowed)}`,
+			`Reference ${row.reference}`,
+			...(await appliedTo(tx, allowed, row.id)),
+			`Unapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
+		].join("\n"),
 	};
 }
 
@@ -356,7 +372,7 @@ export function undelivered(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 				ids ? inArray(invoices.id, ids) : undefined,
 				sql`${invoices.entryId} is not null and ${invoices.voidEntryId} is null and not ${invoices.imported}`,
 				sql`not exists(select 1 from ${billingDeliveries} where ${billingDeliveries.invoiceId}=${invoices.id} and ${billingDeliveries.state}<>'rejected')`,
-				sql`${invoices.totalCents}>(select coalesce(sum(a.cents),0) from receipt_allocation a join billing_receipt r on r.id=a.receipt_id where r.reversal_id is null and a.invoice_id=${invoices.id})`,
+				sql`${invoices.totalCents}+(select coalesce(sum(c.cents),0) from invoice_charge c where c.removal_id is null and c.invoice_id=${invoices.id})>(select coalesce(sum(a.cents),0) from receipt_allocation a join billing_receipt r on r.id=a.receipt_id where r.reversal_id is null and a.invoice_id=${invoices.id})`,
 			),
 		)
 		.orderBy(invoices.number);

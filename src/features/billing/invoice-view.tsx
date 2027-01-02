@@ -4,7 +4,7 @@ import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
-import { LateCharge } from "#/features/payments/remove-charge";
+import { LateLines } from "#/features/payments/remove-charge";
 import { finder } from "#/features/properties/address";
 import { fileOf, nameOf } from "#/features/references/names";
 import { RecordLink } from "#/features/references/reference";
@@ -24,13 +24,19 @@ import {
 	value,
 } from "./controls";
 import { CycleRules } from "./cycles-view";
-import { chargeKinds, itemCents, reminderChoices, total } from "./model";
+import {
+	chargeKinds,
+	itemCents,
+	lateOrders,
+	reminderChoices,
+	total,
+} from "./model";
 import { DeliveryProgress, SendInvoices } from "./send-view";
 
 type Invoice = Screen["books"]["invoices"][number];
 const invoiceId = (row: Invoice) => row.id;
 const dueOn = (row: Invoice) =>
-	row.installments.find((item) => item.remaining)?.dueOn ??
+	row.parts.find((item) => item.remaining)?.dueOn ??
 	row.installments.at(-1)?.dueOn ??
 	"";
 
@@ -57,21 +63,16 @@ export function Invoices({ books, save, deliver }: Screen) {
 	const [editing, setEditing] = useState("");
 	const { today } = books.access;
 	const voids = new Map(books.voids.map((row) => [row.id, row]));
-	const charges = new Map(books.lateCharges.map((row) => [row.id, row]));
 	const statusOf = (row: Invoice) =>
 		row.voidEntryId
-			? voids.get(row.id)?.removed
-				? "Removed"
-				: "Void"
+			? "Void"
 			: !row.entryId
 				? "Draft"
 				: !row.remaining
 					? "Paid"
-					: row.installments.some(
-								(item) => item.remaining && item.dueOn < today,
-							)
+					: row.parts.some((item) => item.remaining && item.dueOn < today)
 						? "Overdue"
-						: row.remaining < row.totalCents
+						: row.remaining < row.billedCents
 							? "Partially paid"
 							: "Issued";
 	const state = useRef(statusOf);
@@ -115,7 +116,7 @@ export function Invoices({ books, save, deliver }: Screen) {
 						checked={voided}
 						onChange={(event) => setVoided(event.target.checked)}
 					/>{" "}
-					Show voided and removed invoices · {hidden}
+					Show voided invoices · {hidden}
 				</label>
 			)}
 			<p>
@@ -161,7 +162,6 @@ export function Invoices({ books, save, deliver }: Screen) {
 				detail={(row) => {
 					const snapshot = row.snapshot;
 					const undone = voids.get(row.id);
-					const charge = charges.get(row.id);
 					return (
 						<article key={row.id} className={card}>
 							<div className="flex flex-wrap justify-between gap-2 font-semibold">
@@ -179,11 +179,8 @@ export function Invoices({ books, save, deliver }: Screen) {
 							</p>
 							{undone && (
 								<p>
-									{undone.removed ? "Removed" : "Voided"} on {undone.day}
-									{undone.automatic
-										? " by the late charge rule"
-										: undone.by && ` by ${undone.by}`}{" "}
-									· {undone.reason}
+									Voided on {undone.day}
+									{undone.by && ` by ${undone.by}`} · {undone.reason}
 									{row.voidEntryId && (
 										<>
 											{" "}
@@ -195,11 +192,18 @@ export function Invoices({ books, save, deliver }: Screen) {
 									)}
 								</p>
 							)}
+							<LateLines
+								lines={row.charges}
+								standing={row.voidEntryId ? [] : books.lateCharges}
+								allowed={books.access.correct && books.access.approve}
+							/>
 							{unsent.some((item) => item.id === row.id) && <p>Not sent yet</p>}
 							<Correspondence kind="invoice" id={row.id} />
 							<details>
 								<summary className="cursor-pointer">
 									Items and installments · {formatAmount(row.totalCents)}
+									{row.billedCents > row.totalCents &&
+										` · with late charges ${formatAmount(row.billedCents)}`}
 								</summary>
 								{row.items
 									.map((item, position) => ({ item, position }))
@@ -225,6 +229,9 @@ export function Invoices({ books, save, deliver }: Screen) {
 										id={row.id}
 										title={row.entryId ? "Original PDF" : "Preview draft"}
 									/>
+								)}
+								{row.entryId && !row.voidEntryId && books.access.export && (
+									<Pdf type="current" id={row.id} title="Current PDF" />
 								)}
 								{row.propertyId &&
 									row.entryId &&
@@ -321,17 +328,10 @@ export function Invoices({ books, save, deliver }: Screen) {
 										address={snapshot.recipient.address}
 										atHome={snapshot.recipient.atHome}
 									/>
-									{charge ? (
-										<LateCharge
-											charge={charge}
-											allowed={books.access.correct && books.access.approve}
-										/>
-									) : (
-										books.access.correct &&
-										row.remaining === row.totalCents && (
+									{books.access.correct &&
+										row.remaining === row.billedCents && (
 											<Correction action="void" id={row.id} save={save} />
-										)
-									)}
+										)}
 								</>
 							)}
 						</article>
@@ -628,6 +628,7 @@ export function Policies({ books, save }: Screen) {
 							instructions: value(fields, "instructions"),
 							partial: value(fields, "partial") === "yes",
 							order: value(fields, "order"),
+							late: value(fields, "late"),
 						},
 					});
 				}}
@@ -698,6 +699,20 @@ export function Policies({ books, save }: Screen) {
 							<option value="">Choose order</option>
 							<option value="oldest">Earliest due first</option>
 							<option value="listed">Selected invoice order</option>
+						</select>
+					</label>
+					<label>
+						Late charges in that order
+						<select
+							className={input}
+							name="late"
+							defaultValue={settings?.late ?? "dated"}
+						>
+							{Object.entries(lateOrders).map(([id, label]) => (
+								<option key={id} value={id}>
+									{label}
+								</option>
+							))}
 						</select>
 					</label>
 				</div>

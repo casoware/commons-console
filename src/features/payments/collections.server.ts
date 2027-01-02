@@ -30,7 +30,7 @@ import {
 import { deliver, sendOverdueQueue } from "../billing/delivery.server";
 import { createDraft, issueInvoice } from "../billing/invoices.server";
 import {
-	isLateCharge,
+	isImportedLate,
 	remindersFor,
 	requireBilling,
 	total,
@@ -38,7 +38,7 @@ import {
 import { currentLink, today } from "../properties/access.server";
 import { actorOf, pending, policyActor } from "./authorization.server";
 import {
-	issueLateCharge,
+	addLateCharge,
 	paidByDay,
 	recheckLateCharges,
 	removeLateCharge,
@@ -88,9 +88,6 @@ export async function roll(
 		.orderBy(desc(events.createdAt));
 	const rows = await balances(tx, allowed);
 	const paidOn = await paidByDay(tx, allowed);
-	const removed = new Map(
-		history.flatMap((e) => (e.kind === "removal" ? [[e.invoiceId, e]] : [])),
-	);
 	const statuses = await tx
 		.select({
 			id: invoices.id,
@@ -131,19 +128,41 @@ export async function roll(
 			const hold = log.find((e) =>
 				["waiver", "plan", "dispute", "release"].includes(e.kind),
 			);
-			const parts = row.installments.map((part, position) => {
-				const age = dayDistance(part.dueOn, day);
-				const paid = paidOn(row.id, position);
-				return {
-					age,
-					position,
-					paid,
-					dueOn: part.dueOn,
-					bucket: bucket(age),
-					remaining: openOn({ ...part, paid }, day),
-					cents: part.cents,
-				};
-			});
+			const removedOn = new Map(
+				row.charges.map((charge) => [charge.position, charge.removedOn]),
+			);
+			// On an earlier day the late charges that stood then count.
+			const parts = [
+				...row.installments,
+				...row.charges.map((charge) => ({
+					...charge,
+					dueOn: charge.day,
+					late: true,
+				})),
+			]
+				.filter((part) => {
+					const removed = removedOn.get(part.position);
+					return (
+						!part.late || (part.dueOn <= day && !(removed && removed <= day))
+					);
+				})
+				.sort(
+					(a, b) => a.dueOn.localeCompare(b.dueOn) || a.position - b.position,
+				)
+				.map(({ position, dueOn, cents, late }) => {
+					const age = dayDistance(dueOn, day);
+					const paid = paidOn(row.id, position);
+					return {
+						age,
+						position,
+						paid,
+						dueOn,
+						late,
+						bucket: bucket(age),
+						remaining: openOn({ dueOn, cents, paid }, day),
+						cents,
+					};
+				});
 			const remaining = total(parts.map((part) => part.remaining));
 			const age = parts.find((p) => p.remaining)?.age ?? 0;
 			const excluded = !present
@@ -170,33 +189,26 @@ export async function roll(
 				!present ||
 				former ||
 				kinds.has("penalty") ||
-				isLateCharge(row) ||
+				isImportedLate(row) ||
 				(excluded && !(row.imported && rule?.imported));
-			const standing = log.filter((e) => e.kind === "penalty" && !e.removedAt);
+			const standing = row.charges.filter((charge) => !charge.removalId);
 			const release = log.find((e) => e.kind === "release");
 			// A person took the late charge of this installment back. It is left
 			// alone until somebody lets late fees apply again.
 			const spared = new Set(
-				log.flatMap((e) => {
-					const removal = e.chargeId && removed.get(e.chargeId);
-					return e.kind === "penalty" &&
-						removal &&
-						!removal.automatic &&
-						!(release && release.createdAt > removal.createdAt)
-						? [e.installment]
-						: [];
-				}),
-			);
-			let prior = total(
-				standing.map(
-					(e) => rows.find((r) => r.id === e.chargeId)?.totalCents ?? 0,
+				row.charges.flatMap(({ removedAt, removedBy, installment }) =>
+					removedAt && removedBy && !(release && release.createdAt > removedAt)
+						? [installment]
+						: [],
 				),
 			);
+			let prior = total(standing.map((charge) => charge.cents));
 			const late =
 				barred || !rule
 					? []
 					: parts.filter(
-							(part) => part.remaining > 0 && !spared.has(part.position),
+							(part) =>
+								!part.late && part.remaining > 0 && !spared.has(part.position),
 						);
 			const due = late.flatMap((part) => {
 				if (!rule) return [];
@@ -210,7 +222,8 @@ export async function roll(
 						at.day < rule.from ||
 						at.day < since ||
 						standing.some(
-							(e) => e.installment === part.position && e.cycle === at.cycle,
+							(one) =>
+								one.installment === part.position && one.cycle === at.cycle,
 						)
 					)
 						return [];
@@ -244,7 +257,10 @@ export async function roll(
 				number: row.displayNumber,
 				property: row.snapshot.property ?? row.snapshot.recipient.name,
 				propertyId: row.propertyId,
-				total: row.totalCents,
+				total: total([
+					row.totalCents,
+					...parts.map((part) => (part.late ? part.cents : 0)),
+				]),
 				remaining,
 				parts: parts.map(({ paid: _paid, ...part }) => part),
 				age,
@@ -268,15 +284,17 @@ export async function roll(
 					rule?.escalate != null &&
 					age >= rule.escalate
 				),
+				charges: row.charges.flatMap(
+					({ id, day: on, cents, removedOn, reason, remover }) =>
+						on <= day
+							? [{ id, day: on, cents, removedOn, reason, remover }]
+							: [],
+				),
 				log: log.map((e) => {
-					const removal = e.chargeId && removed.get(e.chargeId);
-					const charge = rows.find((r) => r.id === e.chargeId);
+					const made = rows.find((r) => r.id === e.chargeId);
 					return {
 						...e,
-						charge: charge && { id: charge.id, number: charge.displayNumber },
-						removed: removal
-							? { day: removal.day, reason: removal.reason }
-							: null,
+						invoice: made && { id: made.id, number: made.displayNumber },
 					};
 				}),
 			};
@@ -629,7 +647,7 @@ export async function applyLateCharges(
 			try {
 				await tx.transaction(async (step) => {
 					for (const one of due)
-						await issueLateCharge(step, selected, rule, bill, one, on);
+						await addLateCharge(step, selected, rule, bill, one, on);
 				});
 				done.charged += due.length;
 			} catch {

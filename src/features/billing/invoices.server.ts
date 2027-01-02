@@ -15,6 +15,7 @@ import {
 } from "../accounting/poster.server";
 import { attachable } from "../documents/publications.server";
 import { pending } from "../payments/authorization.server";
+import { dropLateCharge } from "../payments/late.server";
 import { shortAddress } from "../properties/address";
 import { captureLogo, savedLogo } from "./branding.server";
 import {
@@ -415,9 +416,20 @@ export async function voidInvoice(
 		"Resolve pending payments before voiding.",
 	);
 	requireBilling(
-		invoice.remaining === invoice.totalCents,
+		invoice.remaining === invoice.billedCents,
 		"Reverse allocations before voiding this invoice.",
 	);
+	// Its late charges go with it.
+	for (const charge of invoice.charges)
+		if (!charge.removalId)
+			await dropLateCharge(
+				tx,
+				actor,
+				charge,
+				input.accountingDate,
+				input.reason,
+				input.reason,
+			);
 	const result = await reverseEntry(
 		tx,
 		actor,

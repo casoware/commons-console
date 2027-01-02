@@ -20,8 +20,8 @@ it("shows residents as payments only the money that came in", () =>
 		await town.rule();
 		await town.at("2025-02-15");
 		await town.late();
-		const [{ chargeId: late }] = await db.select().from(s.collectionEvents);
-		if (!late) throw new Error("No charge");
+		const [late] = await db.select().from(s.invoiceCharges);
+		await town.order("first");
 		const enter = (
 			kind: PaymentInput["kind"],
 			amount: number,
@@ -42,7 +42,7 @@ it("shows residents as payments only the money that came in", () =>
 					accountId,
 				}),
 			);
-		await enter("check", 1000, [late]);
+		await enter("check", 1000, [dues]);
 		await enter("cash", 5000, [dues]);
 		await enter("external", 2000, [dues]);
 		await enter("writeoff", 3000, [dues], account("4000"));
@@ -52,7 +52,7 @@ it("shows residents as payments only the money that came in", () =>
 			removeLateCharge(
 				tx,
 				policyActor(rule),
-				late,
+				late.id,
 				"Board",
 				"2025-02-15",
 				1000,
@@ -68,6 +68,13 @@ it("shows residents as payments only the money that came in", () =>
 			"Cash 5000",
 			"Check 1000",
 			"External payment 2000",
+		]);
+		// The line stays on their invoice, with the reason.
+		expect(seen.rows).toMatchObject([
+			{
+				remaining: 8900,
+				charges: [{ cents: 1000, remaining: 0, reason: "Board" }],
+			},
 		]);
 		expect(told(seen.credits)).toEqual([
 			"Credit 700",

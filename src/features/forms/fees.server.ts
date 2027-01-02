@@ -18,8 +18,9 @@ export function check(value: unknown): asserts value {
 		);
 }
 // These expressions are always correlated to an authorized submission.
-// A reversal changes the balance without ever changing the review decision.
-const paid = sql`coalesce((select sum(a.cents) from receipt_allocation a join billing_receipt r on a.receipt_id=r.id where r.reversal_id is null and a.invoice_id=i.id),0)`;
+// A reversal changes the balance without ever changing the review decision. A
+// late charge on the invoice is no part of the fee.
+const paid = sql`coalesce((select sum(a.cents) from receipt_allocation a join billing_receipt r on a.receipt_id=r.id where r.reversal_id is null and a.invoice_id=i.id and a.position<jsonb_array_length(i.installments)),0)`;
 export const settled = sql<boolean>`exists(select 1 from submission_invoice f join invoice i on f.invoice_id=i.id where f.submission_id=${s.id} and i.entry_id is not null and i.void_entry_id is null and ${paid}=i.total_cents)`;
 export const mayApprove = sql<boolean>`(not exists(select 1 from ${p} where ${p.id}=${s.revisionId} and ${p.fee}->>'unlock' in ('approve','both')) or ${settled})`;
 export const mayRelease = sql<boolean>`(not exists(select 1 from ${p} where ${p.id}=${s.revisionId} and ${p.fee}->>'unlock' in ('delivery','both')) or ${settled})`;

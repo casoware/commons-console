@@ -129,11 +129,14 @@ async function pastDue(tx: Database, a: Actor, r: Rules) {
 		.where(
 			and(
 				registration(a),
-				sql`${invoices.entryId} is not null and ${invoices.voidEntryId} is null and exists(
+				sql`${invoices.entryId} is not null and ${invoices.voidEntryId} is null and (exists(
  select 1 from jsonb_array_elements(${invoices.installments}) with ordinality as part(item,place)
  where (part.item->>'dueOn')::date<${r.cutoff}::date and (part.item->>'cents')::bigint>coalesce((
   select sum(paid.cents) from receipt_allocation paid join billing_receipt receipt on receipt.id=paid.receipt_id
-  where paid.invoice_id=${invoices.id} and paid.position=part.place-1 and receipt.reversal_id is null),0))`,
+  where paid.invoice_id=${invoices.id} and paid.position=part.place-1 and receipt.reversal_id is null),0))
+ or exists(select 1 from invoice_charge charge where charge.invoice_id=${invoices.id} and charge.removal_id is null and charge.day<${r.cutoff}::date
+ and charge.cents>coalesce((select sum(paid.cents) from receipt_allocation paid join billing_receipt receipt on receipt.id=paid.receipt_id
+  where paid.invoice_id=${invoices.id} and paid.position=charge.position and receipt.reversal_id is null),0)))`,
 			),
 		);
 	return new Set(rows.map((row) => row.propertyId));

@@ -152,7 +152,7 @@ export async function reconcilePayment(
 			new Set(covers.map((part) => part.fundId)).size === 1,
 	);
 	const [{ fundId }] = covers;
-	// A late charge it paid may have been taken back since. That part is credit.
+	// An invoice it paid may have been voided since. That part is credit.
 	const standing = covers.filter((part) => !part.voided);
 	const { gross } = summarize(parts);
 	const original = row.amount + row.recovery;

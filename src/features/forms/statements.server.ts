@@ -60,7 +60,10 @@ export async function assemble(
 		remaining: string;
 	}>(sql`
  select e.reference as ref,i.issue_date::text as date,
- (i.total_cents-coalesce((select sum(a.cents) from receipt_allocation a
+ (i.total_cents+coalesce((select sum(c.cents) from invoice_charge c join journal_entry added on added.id=c.entry_id
+ left join journal_entry gone on gone.id=c.removal_id
+ where c.invoice_id=i.id and added.accounting_date<=${asOf} and (gone.id is null or gone.accounting_date>${asOf})),0)
+ -coalesce((select sum(a.cents) from receipt_allocation a
  join billing_receipt r on r.id=a.receipt_id join journal_entry j on j.id=r.entry_id
  left join journal_entry rev on rev.id=r.reversal_id
  where a.invoice_id=i.id and j.accounting_date<=${asOf} and (rev.id is null or rev.accounting_date>${asOf})),0))::text as remaining

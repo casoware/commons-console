@@ -5,6 +5,7 @@ import * as s from "#/db/schema";
 import { associations } from "../migration/testing";
 import { changeHeld } from "../outbound/held.server";
 import { applyLateCharges } from "../payments/collections.server";
+import { removeLateCharge } from "../payments/late.server";
 import type { CycleSettings } from "./cycle";
 import { noCycle } from "./cycle";
 import {
@@ -258,10 +259,7 @@ it("charges, states and hands over the printing by itself", () =>
 		]);
 
 		// The next month tells only what is new, and who paid gets nothing.
-		const charge = (await db.select().from(s.collectionEvents)).find(
-			(event) => event.invoiceId === dues[0],
-		)?.chargeId;
-		await pay(town, mail, [dues[0], charge ?? ""], 21000, "2025-02-20");
+		await pay(town, mail, [dues[0]], 21000, "2025-02-20");
 		await pay(town, post, [dues[1]], 5000, "2025-02-21");
 		await at("2025-03-15");
 		await cycle.run();
@@ -287,6 +285,42 @@ it("charges, states and hands over the printing by itself", () =>
 			},
 		});
 		expect(await town.ledger(post.id)).toBe(16000);
+		await clean(town);
+	}));
+
+// Money: a charge that is taken back shows as its own line, so the statement
+// still adds up to what the ledger says.
+it("states a late charge that the board took back", () =>
+	association(async (kit) => {
+		const town = await mapleHollow(kit);
+		const { db, a, at } = town;
+		const cycle = tools(town);
+		const home = await town.home();
+		await town.bill(home, 20000, "2025-01-02", ["2025-02-01"]);
+		await town.rule();
+		await save(town, cycle);
+		await at("2025-02-15");
+		await cycle.run();
+		await cycle.deliver();
+		const [charge] = await db.select().from(s.invoiceCharges);
+		await town.write((tx) =>
+			removeLateCharge(tx, a, charge.id, "Board error", "2025-02-15"),
+		);
+		await at("2025-03-15");
+		await cycle.run();
+		const last = (await db.select().from(s.cycleItems)).at(-1);
+		expect(last?.data).toMatchObject({
+			opening: 21000,
+			lines: [
+				{
+					on: "2025-02-15",
+					text: expect.stringMatching(/^Late charge · .*, removed$/),
+					cents: -1000,
+				},
+			],
+			balance: 20000,
+		});
+		expect(await town.ledger(home.id)).toBe(20000);
 		await clean(town);
 	}));
 

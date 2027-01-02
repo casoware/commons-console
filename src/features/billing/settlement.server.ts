@@ -151,7 +151,7 @@ export async function allocateReceipt(
 				invoice.propertyId === (propertyId ?? null),
 			"Select issued invoices for one property and fund.",
 		);
-		return invoice.installments;
+		return invoice.parts;
 	});
 	await checkControl(
 		tx,
@@ -175,6 +175,7 @@ export async function allocateReceipt(
 		kind === "provider"
 			? { ...current.settings, partial: true }
 			: current.settings,
+		receivedOn,
 		input.shares,
 	);
 	if (kind === "apply" || (correction(kind) && kind !== "refund"))
@@ -346,14 +347,15 @@ export async function redateReceipt(
 	});
 }
 
-// Takes off a charge what payments paid on it, before the charge is voided. The
-// money becomes credit of its payer for the same home and fund. A write-off was
-// no money, so it is reversed instead.
+// Takes off a late charge what payments paid on it, before the charge is taken
+// back. The money becomes credit of its payer for the same home and fund. A
+// write-off was no money, so it is reversed instead.
 export async function freePayments(
 	tx: Tx,
 	actor: Actor,
 	charge: {
-		id: string;
+		invoiceId: string;
+		position: number;
 		payerId: string;
 		entryId: string;
 		displayNumber: string;
@@ -366,20 +368,20 @@ export async function freePayments(
 	const paid = await tx
 		.select({
 			receipt: receipts,
-			position: allocations.position,
 			cents: allocations.cents,
-			only: sql<boolean>`not exists(select 1 from receipt_allocation o where o.receipt_id=${receipts.id} and o.invoice_id<>${charge.id})`,
+			only: sql<boolean>`not exists(select 1 from receipt_allocation o where o.receipt_id=${receipts.id} and (o.invoice_id,o.position)<>(${charge.invoiceId},${charge.position}))`,
 		})
 		.from(allocations)
 		.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
 		.where(
 			and(
 				allowed,
-				eq(allocations.invoiceId, charge.id),
+				eq(allocations.invoiceId, charge.invoiceId),
+				eq(allocations.position, charge.position),
 				isNull(receipts.reversalId),
 			),
 		)
-		.orderBy(receipts.createdAt, receipts.id, allocations.position);
+		.orderBy(receipts.createdAt, receipts.id);
 	if (!paid.length) return 0;
 	await checkControl(tx, allowed, [charge.entryId], "receivables");
 	const days = await postedDays(
@@ -392,13 +394,12 @@ export async function freePayments(
 		"A payment on this charge posts later than today.",
 	);
 	let freed = 0;
-	for (const id of new Set(paid.map((row) => row.receipt.id))) {
-		const parts = paid.filter((row) => row.receipt.id === id);
-		const [{ receipt: from, only }] = parts;
+	for (const { receipt: from, cents, only } of paid) {
+		const { id } = from;
 		if (["writeoff", "credit", "adjustment"].includes(from.kind)) {
 			requireBilling(
 				only,
-				`“${from.reference}” also covers other invoices. Reverse it in Payments first.`,
+				`“${from.reference}” also covers other amounts. Reverse it in Payments first.`,
 			);
 			await reverseReceipt(tx, actor, {
 				action: "reverse",
@@ -408,7 +409,6 @@ export async function freePayments(
 			});
 			continue;
 		}
-		const cents = total(parts.map((part) => part.cents));
 		const credit = randomUUID();
 		const dimensions = {
 			fundId: from.fundId,
@@ -439,16 +439,16 @@ export async function freePayments(
 		});
 		const saved =
 			await tx.execute(sql`insert into ${receipts} (id,fund_id,property_id,payer_id,kind,reference,received_on,amount,credit_delta,payer,fingerprint,entry_id,actor_id,office_id,freed_from)
- select ${credit},${from.fundId},${from.propertyId},${from.payerId},'freed',${`${charge.displayNumber} · ${from.reference}`.slice(0, 160)},${day},${cents},${cents},${JSON.stringify(from.payer)}::jsonb,${fingerprint({ charge: charge.id, from: id })},${entry.id},${actor.userId},${actor.officeId ?? null},${id} where ${allowed}`);
+ select ${credit},${from.fundId},${from.propertyId},${from.payerId},'freed',${`${charge.displayNumber} · ${from.reference}`.slice(0, 160)},${day},${cents},${cents},${JSON.stringify(from.payer)}::jsonb,${fingerprint({ charge: charge.entryId, from: id })},${entry.id},${actor.userId},${actor.officeId ?? null},${id} where ${allowed}`);
 		requireBilling(saved.rowCount);
 		const moved =
 			await tx.execute(sql`insert into ${allocations} (receipt_id,invoice_id,position,cents)
- select ${credit},${charge.id},r.position,-r.cents from jsonb_to_recordset(${JSON.stringify(parts.map(({ position, cents }) => ({ position, cents })))}::jsonb) as r(position integer,cents bigint) where ${allowed}`);
-		requireBilling(moved.rowCount === parts.length);
+ select ${credit},${charge.invoiceId},${charge.position},${-cents} where ${allowed}`);
+		requireBilling(moved.rowCount);
 		await logChange(tx, actor, "receipt", credit, "free", {
 			entryId: entry.id,
 			from: id,
-			invoiceId: charge.id,
+			invoiceId: charge.invoiceId,
 		});
 		freed += cents;
 	}

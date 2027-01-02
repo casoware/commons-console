@@ -4,9 +4,10 @@ import { nameOf } from "#/features/references/names";
 import { formatAmount } from "../accounting/journal";
 import { button } from "../accounting/style";
 import { getMethods } from "../payments/payments.functions";
+import { LateLines } from "../payments/remove-charge";
 import { Autopay, PayHome } from "../payments/resident";
 import { getHomeBilling, getInstructions } from "./billing.functions";
-import { card, daysOf, link, Pdf } from "./controls";
+import { card, daysOf, Pdf } from "./controls";
 import { ownLabel, total } from "./model";
 export function HomeBilling({
 	userId,
@@ -75,7 +76,7 @@ export function HomeBilling({
 	const outstanding = total(open.map((row) => row.remaining));
 	const processing = total(bills.map((row) => row.processing));
 	const dueOn = (row: (typeof bills)[number]) =>
-		row.installments.find((item) => item.remaining)?.dueOn ?? "";
+		row.parts.find((item) => item.remaining)?.dueOn ?? "";
 	open.sort((a, b) => dueOn(a).localeCompare(dueOn(b)));
 	const due = open[0] && dueOn(open[0]);
 	const payable = open.filter((row) => row.remaining > row.processing);
@@ -202,29 +203,14 @@ export function HomeBilling({
 								<strong>{row.number}</strong> · {row.issueDate} ·{" "}
 								{row.remaining ? formatAmount(row.remaining) : "Paid"}
 							</p>
-							{bills
-								.filter((bill) => bill.id === row.lateFor)
-								.map((bill) => (
-									<p key={bill.id}>Late charge on {bill.number}</p>
-								))}
-							{open
-								.filter((charge) => charge.lateFor === row.id)
-								.map((charge) => (
-									<p key={charge.id}>
-										Also due ·{" "}
-										<a className={link} href={`#${nameOf(charge.id)}`}>
-											late charge {charge.number}
-										</a>{" "}
-										· {formatAmount(charge.remaining)}
-									</p>
-								))}
-							{row.installments
-								.filter((item) => item.remaining)
+							{row.parts
+								.filter((item) => item.remaining && !item.late)
 								.map((item) => (
-									<p key={item.dueOn} className="tabular-nums">
+									<p key={item.position} className="tabular-nums">
 										Due {item.dueOn} · {formatAmount(item.remaining)}
 									</p>
 								))}
+							<LateLines lines={row.charges} />
 							{methods.data?.result && (
 								<Autopay
 									offers={methods.data.result}
@@ -232,9 +218,12 @@ export function HomeBilling({
 									reload={reload}
 								/>
 							)}
-							{row.original && (
-								<Pdf type="invoice" id={row.id} title="Original invoice" />
-							)}
+							<p className="flex flex-wrap gap-x-4">
+								<Pdf type="current" id={row.id} title="Invoice as of today" />
+								{row.original && (
+									<Pdf type="invoice" id={row.id} title="Original invoice" />
+								)}
+							</p>
 						</div>
 					))}
 				</article>

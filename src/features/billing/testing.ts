@@ -1,7 +1,7 @@
 // A small association with homes, owners and books in 2025, for the tests of
 // billing. Its clock stands still until a test moves it.
 import { randomUUID as uid } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import * as s from "#/db/schema";
 import type { associations } from "../migration/testing";
 import {
@@ -11,7 +11,7 @@ import {
 import type { Rule } from "../payments/model";
 import type { Tx } from "./context.server";
 import { createDraft, issueInvoice } from "./invoices.server";
-import type { Item } from "./model";
+import type { Item, Policy } from "./model";
 import { originals } from "./paper.server";
 
 type Kit = Parameters<Parameters<ReturnType<typeof associations>>[0]>[0];
@@ -163,7 +163,6 @@ export async function mapleHollow(kit: Kit) {
 				rule: {
 					from: "2025-01-01",
 					note: "",
-					dueDays: 0,
 					grace: 10,
 					flat: 1000,
 					bps: null,
@@ -180,6 +179,19 @@ export async function mapleHollow(kit: Kit) {
 			},
 			db,
 		);
+	/** Puts late charges elsewhere in the order of what a payment covers. */
+	const order = async (late: NonNullable<Policy["late"]>) => {
+		const [last] = await db
+			.select()
+			.from(s.billingPolicies)
+			.orderBy(desc(s.billingPolicies.revision))
+			.limit(1);
+		await db.insert(s.billingPolicies).values({
+			revision: last.revision + 1,
+			actorId: a.userId,
+			settings: { ...last.settings, late },
+		});
+	};
 	/** What the ledger says a home owes, less what it holds for its people. */
 	async function ledger(propertyId: string) {
 		const { rows } = await pool.query<{ cents: number }>(
@@ -203,6 +215,7 @@ export async function mapleHollow(kit: Kit) {
 		owner,
 		bill,
 		rule,
+		order,
 		ledger,
 		late: () => applyLateCharges(undefined, db),
 		async clean() {

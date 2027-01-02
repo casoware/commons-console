@@ -3,6 +3,7 @@ import {
 	and,
 	desc,
 	eq,
+	getTableColumns,
 	inArray,
 	isNull,
 	type SQL,
@@ -18,6 +19,7 @@ import {
 	people,
 	properties,
 	propertyRelationships,
+	user,
 } from "#/db/schema";
 import { logChange } from "#/features/accounting/finance.server";
 import type { LedgerTransaction } from "#/features/accounting/setup.server";
@@ -37,6 +39,7 @@ import {
 	type Poster as Actor,
 	permittedFor as can,
 } from "../accounting/poster.server";
+import { invoiceCharges } from "../payments/schema";
 import { type Delivery, type Recipient, requireBilling, total } from "./model";
 import { allocations, billingPolicies, invoices, receipts } from "./schema";
 
@@ -235,16 +238,52 @@ export async function balances(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 	const applied = new Map(
 		paid.map((item) => [`${item.id}/${item.position}`, Number(item.amount)]),
 	);
+	const added = await tx
+		.select({ ...getTableColumns(invoiceCharges), remover: user.name })
+		.from(invoiceCharges)
+		.innerJoin(invoices, eq(invoices.id, invoiceCharges.invoiceId))
+		.leftJoin(user, eq(user.id, invoiceCharges.removedBy))
+		.where(and(allowed, ids ? inArray(invoices.id, ids) : undefined))
+		.orderBy(invoiceCharges.position);
+	const byInvoice = new Map<string, typeof added>();
+	for (const charge of added)
+		byInvoice.set(charge.invoiceId, [
+			...(byInvoice.get(charge.invoiceId) ?? []),
+			charge,
+		]);
 	return rows.map((row) => {
+		const left = (position: number, cents: number) =>
+			cents - (applied.get(`${row.id}/${position}`) ?? 0);
 		const installments = row.installments.map((item, position) => ({
 			...item,
 			position,
 			invoiceId: row.id,
-			remaining: item.cents - (applied.get(`${row.id}/${position}`) ?? 0),
+			late: false,
+			remaining: left(position, item.cents),
 		}));
+		const charges = (byInvoice.get(row.id) ?? []).map((charge) => ({
+			...charge,
+			// The installment it is for.
+			lateSince: row.installments[charge.installment].dueOn,
+			remaining: charge.removalId ? 0 : left(charge.position, charge.cents),
+		}));
+		// What can be paid, by date: the installments and the late charges.
+		const parts = [
+			...installments,
+			...charges
+				.filter((charge) => !charge.removalId)
+				.map(({ invoiceId, position, day, cents, remaining }) => ({
+					invoiceId,
+					position,
+					dueOn: day,
+					cents,
+					late: true,
+					remaining,
+				})),
+		].sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.position - b.position);
 		const remaining = row.voidEntryId
 			? 0
-			: total(installments.map((item) => item.remaining));
+			: total(parts.map((item) => item.remaining));
 		const { property } = row.snapshot;
 		return {
 			...row,
@@ -253,6 +292,13 @@ export async function balances(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 				property: property && recordedAddress(property),
 			},
 			installments,
+			charges,
+			parts,
+			// What was issued and the late charges that stand.
+			billedCents: total([
+				row.totalCents,
+				...parts.flatMap((part) => (part.late ? [part.cents] : [])),
+			]),
 			remaining,
 			displayNumber: numberOf(row),
 		};
@@ -261,6 +307,27 @@ export async function balances(tx: Tx, allowed: SQL<boolean>, ids?: string[]) {
 
 export async function withBilling<T>(work: (tx: Tx) => Promise<T>) {
 	return db.transaction(work);
+}
+
+/** What a payment went to on each invoice, late charges by themselves. */
+export async function appliedTo(tx: Tx, allowed: SQL, receiptId: string) {
+	const late = sql<boolean>`${allocations.position}>=jsonb_array_length(${invoices.installments})`;
+	const rows = await tx
+		.select({
+			invoice: invoices,
+			late,
+			cents: sql<number>`sum(${allocations.cents})`.mapWith(Number),
+		})
+		.from(allocations)
+		.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
+		.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
+		.where(and(allowed, eq(receipts.id, receiptId)))
+		.groupBy(invoices.id, late)
+		.orderBy(invoices.number, late);
+	return rows.map(
+		(row) =>
+			`${numberOf(row.invoice)}${row.late ? " · Late charges" : ""} · ${formatAmount(row.cents)}`,
+	);
 }
 
 export async function paymentTotal(tx: Tx, id: string, allowed: SQL) {

@@ -53,7 +53,6 @@ test("recovery needs current authority and a verified price and is capped separa
 test("a late charge needs a rule, its grace to end and room under the maximum", () => {
 	const rule = {
 		from: "2026-01-01",
-		dueDays: null,
 		grace: 3,
 		monthly: false,
 		repeatDays: null,

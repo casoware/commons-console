@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
-import { LateCharge } from "../payments/remove-charge";
+import { LateLines } from "../payments/remove-charge";
 import { getPropertyMoney, saveBilling } from "./billing.functions";
 import { card, daysOf, link } from "./controls";
 import { ImportedPayment } from "./imported";
@@ -81,15 +81,15 @@ export function PropertyMoney({ id }: { id: string }) {
 										? `${formatAmount(row.remaining)} of ${formatAmount(row.total)}`
 										: `${formatAmount(row.total)} · Paid`}
 								</span>
-								{data.lateCharges
-									.filter((charge) => charge.id === row.id)
-									.map((charge) => (
-										<LateCharge
-											key={charge.id}
-											charge={charge}
+								{row.charges.length > 0 && (
+									<div className="basis-full">
+										<LateLines
+											lines={row.charges}
+											standing={data.lateCharges}
 											allowed={data.access.correct && data.access.approve}
 										/>
-									))}
+									</div>
+								)}
 							</li>
 						))}
 					</ul>

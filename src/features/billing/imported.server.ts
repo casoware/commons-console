@@ -8,7 +8,7 @@ import {
 	people,
 } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access.server";
-import { lateCharges } from "../payments/late.server";
+import { shownCharges } from "../payments/late.server";
 import {
 	authorize,
 	balances,
@@ -159,8 +159,9 @@ export async function propertyMoney(
 					number: row.displayNumber,
 					date: row.issueDate,
 					payer: row.snapshot.recipient.name,
-					total: row.totalCents,
+					total: row.billedCents,
 					remaining: row.remaining,
+					charges: row.charges,
 				}));
 			const held = await tx
 				.select({
@@ -188,7 +189,7 @@ export async function propertyMoney(
 			return {
 				access,
 				bills,
-				lateCharges: await lateCharges(tx, view, standing),
+				lateCharges: await shownCharges(tx, view, standing),
 				owed: total(bills.map((row) => row.remaining)),
 				credit: total(held.map((row) => row.credit)),
 				receipts: held.filter((row) => row.own),

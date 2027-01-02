@@ -121,8 +121,6 @@ it("pays everything a home owes at once, and takes back exactly that", () =>
 		await town.rule();
 		await town.at("2025-02-15");
 		expect(await town.late()).toMatchObject({ charged: 1, failed: 0 });
-		const [{ chargeId: late }] = await db.select().from(s.collectionEvents);
-		if (!late) throw new Error("No charge");
 		const resident = await kit.resident(home.person);
 		await town.signedIn();
 		const { pay, attempt, settle, open } = await prepared(town);
@@ -135,13 +133,13 @@ it("pays everything a home owes at once, and takes back exactly that", () =>
 			]),
 		).rejects.toThrow("one home");
 		await expect(
-			pay(resident, [{ invoiceId: late, cents: 1001 }]),
+			pay(resident, [{ invoiceId: dues, cents: 21001 }]),
 		).rejects.toThrow("changed");
 
 		// Two tabs at once: the second finds the amount reserved.
 		const all = [
-			{ invoiceId: late, cents: 1000 },
-			{ invoiceId: dues, cents: 10000 },
+			// With the late charge that is a line of it.
+			{ invoiceId: dues, cents: 11000 },
 			{ invoiceId: gate, cents: 2500 },
 		];
 		const tabs = await Promise.allSettled([
@@ -159,7 +157,7 @@ it("pays everything a home owes at once, and takes back exactly that", () =>
 		).rejects.toThrow("changed");
 
 		await settle([["charge", 13500]]);
-		expect(await open(dues, late, gate, other)).toEqual([10000, 0, 0, 7000]);
+		expect(await open(dues, gate, other)).toEqual([10000, 0, 7000]);
 		expect(await town.ledger(home.id)).toBe(10000);
 		// One payment is one receipt.
 		const receipts = await db.select().from(s.receipts);
@@ -172,9 +170,7 @@ it("pays everything a home owes at once, and takes back exactly that", () =>
 			["charge", 13500],
 			["refund", -3000],
 		]);
-		expect(await open(dues, late, gate, other)).toEqual([
-			10000, 500, 2500, 7000,
-		]);
+		expect(await open(dues, gate, other)).toEqual([10500, 2500, 7000]);
 		expect(await town.ledger(home.id)).toBe(13000);
 		// All of it: as if nobody had paid.
 		expect(
@@ -186,15 +182,13 @@ it("pays everything a home owes at once, and takes back exactly that", () =>
 				])
 			).saved.state,
 		).toBe("returned");
-		expect(await open(dues, late, gate, other)).toEqual([
-			20000, 1000, 2500, 7000,
-		]);
+		expect(await open(dues, gate, other)).toEqual([21000, 2500, 7000]);
 		expect(await town.ledger(home.id)).toBe(23500);
 		expect((await uneven(town)).rows).toEqual([]);
 		await town.clean();
 	}));
 
-// Money: the late charge is voided after it was paid, so a later refund cannot
+// Money: the late charge is removed after it was paid, so a later refund cannot
 // put that part back on it. It has to stay credit and not vanish.
 it("keeps as credit what was paid on a charge that was taken back", () =>
 	association(async (kit) => {
@@ -205,22 +199,18 @@ it("keeps as credit what was paid on a charge that was taken back", () =>
 		await town.rule();
 		await town.at("2025-02-15");
 		await town.late();
-		const [{ chargeId: late }] = await db.select().from(s.collectionEvents);
-		if (!late) throw new Error("No charge");
+		const [late] = await db.select().from(s.invoiceCharges);
 		const resident = await kit.resident(home.person);
 		await town.signedIn();
 		const { pay, settle, open } = await prepared(town);
-		await pay(resident, [
-			{ invoiceId: dues, cents: 10000 },
-			{ invoiceId: late, cents: 1000 },
-		]);
+		await pay(resident, [{ invoiceId: dues, cents: 11000 }]);
 		await settle([["charge", 11000]]);
 		const [rule] = await db.select().from(s.collectionRules);
 		await town.write((tx) =>
 			removeLateCharge(
 				tx,
 				policyActor(rule),
-				late,
+				late.id,
 				"Board",
 				"2025-02-15",
 				1000,

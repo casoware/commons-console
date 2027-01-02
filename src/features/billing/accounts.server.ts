@@ -3,18 +3,27 @@
 // it and what names somebody who lives there now. What a former owner owes
 // stays out.
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
-import { journalEntries, propertyRelationships as links } from "#/db/schema";
+import {
+	association,
+	journalEntries,
+	propertyRelationships as links,
+} from "#/db/schema";
 import { pending } from "../payments/authorization.server";
-import { currentLink } from "../properties/access.server";
-import { balances, roster, type Tx } from "./context.server";
+import { currentLink, today } from "../properties/access.server";
+import { balances, policy, roster, type Tx } from "./context.server";
 import type { Line, Open } from "./cycle";
-import { besides, isLateCharge, isPayment, ownLabel, total } from "./model";
+import { besides, isPayment, ownLabel, total } from "./model";
 import { allocations, cycleItems, cycles, invoices, receipts } from "./schema";
 
 type Move = Line & { key: string; group: string };
 
 export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 	const homes = await roster(tx, allowed);
+	const order = (await policy(tx, allowed))?.settings ?? { order: "oldest" };
+	const [now] = await tx
+		.select({ today: sql<string>`${today}::text` })
+		.from(association)
+		.where(allowed);
 	const ties = await tx
 		.select({
 			propertyId: links.propertyId,
@@ -96,7 +105,7 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 		const ids = new Map(mine.map((bill) => [bill.id, bill]));
 		const moves: Move[] = [];
 		for (const bill of mine) {
-			const text = `${isLateCharge(bill) ? "Late charge" : bill.items.map((item) => item.description).join(", ")} · ${bill.displayNumber}`;
+			const text = `${bill.items.map((item) => item.description).join(", ")} · ${bill.displayNumber}`;
 			const common = { group: bill.id, text };
 			moves.push({
 				...common,
@@ -112,6 +121,26 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 					text: `${text}, canceled`,
 					cents: -bill.totalCents,
 				});
+			for (const charge of bill.charges) {
+				const late = {
+					group: charge.id,
+					text: `Late charge · ${bill.displayNumber}`,
+				};
+				moves.push({
+					...late,
+					key: `late/${charge.id}/${bill.id}`,
+					on: charge.day,
+					cents: charge.cents,
+				});
+				if (charge.removedOn)
+					moves.push({
+						...late,
+						key: `waived/${charge.id}/${bill.id}`,
+						on: charge.removedOn,
+						text: `${late.text}, removed`,
+						cents: -charge.cents,
+					});
+			}
 		}
 		for (const receipt of paid) {
 			if (receipt.propertyId !== home.propertyId) continue;
@@ -141,13 +170,13 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 			.flatMap((bill) =>
 				bill.voidEntryId
 					? []
-					: bill.installments
+					: bill.parts
 							.filter((part) => part.remaining > 0)
 							.map((part) => ({
 								invoiceId: bill.id,
 								position: part.position,
 								number: bill.displayNumber,
-								what: isLateCharge(bill)
+								what: part.late
 									? "Late charge"
 									: bill.items.map((item) => item.description).join(", "),
 								dueOn: part.dueOn,
@@ -206,17 +235,22 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 			payable: mine.flatMap((bill) =>
 				bill.voidEntryId
 					? []
-					: besides(bill.installments, held.get(bill.id)?.processing ?? 0)
+					: besides(
+							bill.parts,
+							held.get(bill.id)?.processing ?? 0,
+							order,
+							now?.today ?? "",
+						)
 							.filter((part) => part.remaining > 0)
 							.map((part) => ({ ...part, cents: part.remaining })),
 			),
 			processing: total(mine.map((bill) => held.get(bill.id)?.processing ?? 0)),
 			seen: moves.map((move) => move.key),
-			late: mine.filter(
-				(bill) =>
-					!bill.voidEntryId &&
-					isLateCharge(bill) &&
-					news.has(`bill/${bill.id}`),
+			late: mine.flatMap((bill) =>
+				bill.charges.filter(
+					(charge) =>
+						!charge.removalId && news.has(`late/${charge.id}/${bill.id}`),
+				),
 			),
 		};
 	});

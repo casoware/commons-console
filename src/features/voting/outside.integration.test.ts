@@ -936,6 +936,7 @@ it("holds a past-due home for the registrar only if the contest asks for it", ()
 			});
 		const plain = await states();
 		const owing = plain.owners[0].propertyId;
+		const late = plain.owners[1].propertyId;
 		const client = await pool.connect();
 		try {
 			await client.query("set session_replication_role=replica");
@@ -943,6 +944,13 @@ it("holds a past-due home for the registrar only if the contest asks for it", ()
 				`insert into invoice(id,actor_id,fund_id,payer_id,property_id,issue_date,items,installments,total_cents,snapshot,fingerprint,entry_id,issued_at,pdf_key,pdf_hash)
  values (gen_random_uuid(),$1,$2,$3,$4,'2023-01-01','[]','[{"dueOn":"2023-02-01","cents":"100"}]',100,'{}',gen_random_uuid()::text,gen_random_uuid(),now(),'x','x')`,
 				[kit.a.userId, books.fund.id, plain.owners[0].personId, owing],
+			);
+			// The other home owes only a late charge. Its installment comes later.
+			await client.query(
+				`with bill as (insert into invoice(id,actor_id,fund_id,payer_id,property_id,issue_date,items,installments,total_cents,snapshot,fingerprint,entry_id,issued_at,pdf_key,pdf_hash)
+ values (gen_random_uuid(),$1,$2,$3,$4,'2023-01-01','[]','[{"dueOn":"2099-02-01","cents":"100"}]',100,'{}',gen_random_uuid()::text,gen_random_uuid(),now(),'y','y') returning id)
+ insert into invoice_charge(actor_id,invoice_id,position,installment,cycle,revision,day,cents,entry_id) select $1,id,1,0,0,1,'2023-03-01',10,gen_random_uuid() from bill`,
+				[kit.a.userId, books.fund.id, plain.owners[1].personId, late],
 			);
 		} finally {
 			await client.query("set session_replication_role=default");
@@ -954,9 +962,11 @@ it("holds a past-due home for the registrar only if the contest asks for it", ()
 				.select()
 				.from(schema.votingSeats)
 				.where(eq(schema.votingSeats.contestId, e.id));
-			return rows.find((row) => row.propertyId === owing)?.state;
+			return [owing, late].map(
+				(id) => rows.find((row) => row.propertyId === id)?.state,
+			);
 		};
-		expect(await state()).toBe("eligible");
-		expect(await state("any")).toBe("eligible");
-		expect(await state("review")).toBe("contested");
+		expect(await state()).toEqual(["eligible", "eligible"]);
+		expect(await state("any")).toEqual(["eligible", "eligible"]);
+		expect(await state("review")).toEqual(["contested", "contested"]);
 	}));

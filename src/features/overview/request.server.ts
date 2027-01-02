@@ -43,7 +43,7 @@ async function home(actor: Actor) {
 				(bill) => bill.propertyId === id && bill.remaining > 0,
 			);
 			const dates = open.flatMap((bill) =>
-				bill.installments
+				bill.parts
 					.filter((part) => part.remaining > 0)
 					.map((part) => part.dueOn),
 			);

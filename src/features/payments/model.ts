@@ -140,7 +140,6 @@ export const collectionsRule = z
 		note: z.string().trim().max(300).optional(),
 		// Nothing is charged for a day before this one.
 		from: date,
-		dueDays: days.nullable(),
 		grace: days,
 		flat: cents.nullable(),
 		bps: z.int().min(1).max(10000).nullable(),

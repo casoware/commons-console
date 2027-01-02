@@ -24,6 +24,7 @@ const origins: Record<string, string> = {
 	reversal: "Reversal",
 	"bank-line": "Bank transaction",
 	invoice: "Invoice",
+	"late-charge": "Late charge",
 	receipt: "Payment received",
 	returned: "Returned payment",
 	deposit: "Deposit",

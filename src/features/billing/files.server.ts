@@ -11,10 +11,14 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
-import { journalEntries } from "#/db/schema";
+import { association, journalEntries } from "#/db/schema";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
-import { ownsProfile, zoneOf } from "#/features/properties/access.server";
+import {
+	ownsProfile,
+	today,
+	zoneOf,
+} from "#/features/properties/access.server";
 import {
 	askedFor,
 	recordOf,
@@ -22,17 +26,29 @@ import {
 } from "#/features/references/references.server";
 import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
 import { savedLogo } from "./branding.server";
-import { authorize, balances, hash, paymentTotal } from "./context.server";
+import {
+	appliedTo,
+	authorize,
+	balances,
+	hash,
+	paymentTotal,
+} from "./context.server";
 import { cyclePdf } from "./cycle.server";
 import { undelivered } from "./delivery.server";
-import { isPayment, kindLabel, requireBilling, total } from "./model";
-import { invoicePaper, invoicePdf, originals } from "./paper.server";
+import { isPayment, kindLabel, ownLabel, requireBilling, total } from "./model";
+import {
+	currentPaper,
+	invoicePaper,
+	invoicePdf,
+	originals,
+} from "./paper.server";
 import { homeBilling, homeInvoice } from "./read.server";
 import { allocations, deposits, invoices, receipts } from "./schema";
 
 // What each paper is about: the record that its address names.
 const about = {
 	invoice: "INV",
+	current: "INV",
 	receipt: "PAY",
 	deposit: "DEP",
 	statement: "HOME",
@@ -123,16 +139,7 @@ export async function billingPdf(
 					.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 					.where(and(permitted, eq(receipts.id, id)));
 				requireBilling(row && permitted);
-				const lines = await tx
-					.select({
-						number: invoices.number,
-						details: invoices.snapshot,
-						cents: allocations.cents,
-					})
-					.from(allocations)
-					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
-					.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
-					.where(and(permitted, eq(receipts.id, id)));
+				const lines = await appliedTo(tx, permitted, id);
 				return renderPdf(
 					{
 						title: !isPayment(row.kind)
@@ -150,10 +157,7 @@ export async function billingPdf(
 							{
 								heading: "Allocations",
 								body: [
-									...lines.map(
-										(line) =>
-											`${line.details.policy.prefix}${String(line.number).padStart(5, "0")} · ${formatAmount(line.cents)}`,
-									),
+									...lines,
 									`Credit change · ${formatAmount(row.creditDelta)}`,
 								].join("\n"),
 							},
@@ -201,6 +205,42 @@ export async function billingPdf(
 					zone,
 				);
 			}
+			if (type === "current") {
+				const visible = sql<boolean>`(${staff} or ${homeInvoice(actor)}) and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
+				const [row] = await balances(tx, visible, [id]);
+				requireBilling(row);
+				const settled = await tx
+					.select({
+						on: receipts.receivedOn,
+						kind: receipts.kind,
+						cents: sql<number>`-sum(${allocations.cents})`.mapWith(Number),
+					})
+					.from(allocations)
+					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
+					.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
+					.where(and(visible, eq(invoices.id, id), isNull(receipts.reversalId)))
+					.groupBy(receipts.id)
+					.orderBy(receipts.receivedOn, receipts.createdAt);
+				const [now] = await tx
+					.select({ today: sql<string>`${today}::text` })
+					.from(association);
+				return renderPdf(
+					currentPaper(
+						row,
+						settled.map(({ kind, ...one }) => ({
+							...one,
+							label: ownLabel(kind),
+						})),
+						now.today,
+						await savedLogo(
+							tx,
+							sql<boolean>`(${staff} or exists(select 1 from ${invoices} where ${invoices.id}=${id} and ${homeInvoice(actor)}))`,
+							row.snapshot.logoDigest,
+						),
+					),
+					zone,
+				);
+			}
 			const pack = type === "pack" || type === "paper";
 			const scoped = pack
 				? sql<boolean>`${staff} and ${invoices.runId}=${id}`
@@ -242,7 +282,17 @@ export async function billingPdf(
 					sections: [
 						...rows.map((row) => ({
 							heading: `${row.displayNumber} · ${row.issueDate}`,
-							body: `Original ${formatAmount(row.totalCents)} · Applied ${formatAmount(row.totalCents - row.remaining)} · Balance ${formatAmount(row.remaining)}`,
+							body: [
+								`Original ${formatAmount(row.totalCents)}`,
+								...row.charges
+									.filter((charge) => !charge.removalId)
+									.map(
+										(charge) =>
+											`Late charge ${charge.day} ${formatAmount(charge.cents)}`,
+									),
+								`Applied ${formatAmount(row.billedCents - row.remaining)}`,
+								`Balance ${formatAmount(row.remaining)}`,
+							].join(" · "),
 						})),
 						{
 							heading: "Outstanding",

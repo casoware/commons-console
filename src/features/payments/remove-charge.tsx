@@ -9,6 +9,54 @@ import type { LateCharge as Charge } from "./late.server";
 import { collectionAction, removalCauses } from "./model";
 import { saveCollections } from "./payments.functions";
 
+type Line = {
+	id: string;
+	day: string;
+	cents: number;
+	remaining?: number;
+	removedOn: string | null;
+	reason: string | null;
+	// Who took it back. Nobody means the rule did.
+	remover?: string | null;
+};
+/** The late charges of an invoice. One that was taken back stays, struck through. */
+export function LateLines({
+	lines,
+	standing = [],
+	allowed = false,
+}: {
+	lines: Line[];
+	standing?: Charge[];
+	allowed?: boolean;
+}) {
+	return lines.map((line) => {
+		const charge = standing.find((one) => one.id === line.id);
+		const text = `Late charge ${line.day} · ${formatAmount(line.cents)}`;
+		return (
+			<div
+				key={line.id}
+				className="flex flex-wrap items-center gap-x-3 tabular-nums"
+			>
+				{line.removedOn ? (
+					<p>
+						<s>{text}</s> · Removed {line.removedOn}
+						{line.remover !== undefined &&
+							` by ${line.remover ?? "the late charge rule"}`}{" "}
+						· {line.reason}
+					</p>
+				) : (
+					<p>
+						{text}
+						{line.remaining !== undefined &&
+							` · ${line.remaining ? `${formatAmount(line.remaining)} open` : "Paid"}`}
+					</p>
+				)}
+				{charge && <LateCharge charge={charge} allowed={allowed} />}
+			</div>
+		);
+	});
+}
+
 /** A late charge that stands, and the one action that takes it back. */
 export function LateCharge({
 	charge,
@@ -41,10 +89,10 @@ export function LateCharge({
 function Removal({ charge, close }: { charge: Charge; close: () => void }) {
 	const reread = useRereadMoney();
 	const [cause, setCause] = useState(charge.due === 0 ? "ontime" : "");
-	const { paid, source } = charge;
+	const { paid } = charge;
 	return (
 		<FormDialog
-			title={`Remove late charge ${charge.number}`}
+			title={`Remove a late charge from ${charge.number}`}
 			submit="Remove late charge"
 			danger
 			close={close}
@@ -66,7 +114,7 @@ function Removal({ charge, close }: { charge: Charge; close: () => void }) {
 			}}
 		>
 			<p>
-				{charge.home} · {formatAmount(charge.cents)} · issued {charge.issuedOn}
+				{charge.home} · {formatAmount(charge.cents)} · added {charge.day}
 			</p>
 			<ul className="list-disc space-y-1 pl-5 tabular-nums">
 				<li>{formatAmount(charge.cents)} is reversed in the books today</li>
@@ -78,12 +126,13 @@ function Removal({ charge, close }: { charge: Charge; close: () => void }) {
 							: `${row.kind} of ${formatAmount(row.cents)}, ${row.reference}, is reversed`}
 					</li>
 				))}
-				{source && !source.voided && (
-					<li>
-						No other late charge is added for what was late on {source.number}
-					</li>
-				)}
-				<li>The invoice and its PDF stay, marked as removed</li>
+				<li>
+					No other late charge is added for the installment due{" "}
+					{charge.lateSince}
+				</li>
+				<li>
+					The line stays on {charge.number}, struck through, with the reason
+				</li>
 			</ul>
 			<label className="block">
 				Reason
@@ -102,7 +151,9 @@ function Removal({ charge, close }: { charge: Charge; close: () => void }) {
 				</select>
 			</label>
 			<label className="block">
-				{cause === "other" ? "Which reason" : "Note (optional)"}
+				{cause === "other"
+					? "Which reason, as the home reads it"
+					: "Note, which the home can read (optional)"}
 				<input
 					name="note"
 					className={input}

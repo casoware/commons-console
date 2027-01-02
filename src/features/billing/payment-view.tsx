@@ -23,7 +23,7 @@ import {
 	value,
 } from "./controls";
 import { ImportedPayment, nameless } from "./imported";
-import { isLateCharge, kindLabel, receiptKinds, total } from "./model";
+import { kindLabel, receiptKinds, total } from "./model";
 
 function Undo({
 	books,
@@ -190,7 +190,9 @@ function RecordPayment({
 	const first = received && firstOpenDay(received, books.closed, today);
 	const postedOn = posted || first || "";
 	const dueOn = (row: Books["invoices"][number]) =>
-		row.installments.find((part) => part.remaining)?.dueOn ?? "";
+		row.parts.find((part) => part.remaining)?.dueOn ?? "";
+	const lateOpen = (row: Books["invoices"][number]) =>
+		total(row.parts.flatMap((part) => (part.late ? [part.remaining] : [])));
 	const matching = books.invoices
 		.filter(
 			(row) =>
@@ -386,9 +388,10 @@ function RecordPayment({
 								}
 							/>
 							{order.includes(row.id) && `${order.indexOf(row.id) + 1}. `}
-							{row.displayNumber}
-							{isLateCharge(row) && " · Late charge"} · due {dueOn(row)} ·{" "}
+							{row.displayNumber}· due {dueOn(row)} ·{" "}
 							{row.snapshot.recipient.name} · {formatAmount(row.remaining)}
+							{lateOpen(row) > 0 &&
+								`, ${formatAmount(lateOpen(row))} of it late charges`}
 						</label>
 					))}
 					<p>
@@ -509,15 +512,23 @@ export function Payments({ books, save, deliver }: Screen) {
 						{row.reason && <p>{row.reason}</p>}
 						{books.allocations
 							.filter((r) => r.receiptId === row.id)
-							.map((r) => (
-								<p key={`${r.invoiceId}/${r.position}`}>
-									{
-										books.invoices.find((i) => i.id === r.invoiceId)
-											?.displayNumber
-									}{" "}
-									· Installment {r.position + 1} · {formatAmount(r.cents)}
-								</p>
-							))}
+							.map((r) => {
+								const invoice = books.invoices.find(
+									(i) => i.id === r.invoiceId,
+								);
+								const late = invoice?.charges.find(
+									(charge) => charge.position === r.position,
+								);
+								return (
+									<p key={`${r.invoiceId}/${r.position}`}>
+										{invoice?.displayNumber} ·{" "}
+										{late
+											? `Late charge ${late.day}`
+											: `Installment ${r.position + 1}`}{" "}
+										· {formatAmount(r.cents)}
+									</p>
+								);
+							})}
 						{row.creditDelta !== 0 && (
 							<p>Credit change · {formatAmount(row.creditDelta)}</p>
 						)}

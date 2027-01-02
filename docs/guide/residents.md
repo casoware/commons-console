@@ -30,7 +30,7 @@ Using one uses up the other. Both stop working after 10 minutes, and when you as
 
 1. If you have more than one home, pick it under **Selected property**.
 2. The top card shows **Outstanding**, **Processing** and the next or past due date.
-3. Under **Current and upcoming invoices**, open the original invoice, or press **Pay by check** above to see how to pay by check.
+3. Under **Current and upcoming invoices**, open the invoice as it stands today or as it was issued. Late charges are lines on it. Or press **Pay by check** above to see how to pay by check.
 4. If online payment is set up, use **Pay**. What you owe now is ticked, late charges included, and goes in one payment with one receipt. Untick a line to leave it out, or tick a later installment to pay it early.
 5. **My payment history** holds your receipts. Credits and write-offs are listed apart under **Credits and corrections**. **Property statement** gives a statement for the home.
 

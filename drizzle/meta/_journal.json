@@ -575,6 +575,13 @@
       "when": 1798869796080,
       "tag": "0081_billing_cycle",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798871067522,
+      "tag": "0082_late_charge_lines",
+      "breakpoints": true
     }
   ]
 }

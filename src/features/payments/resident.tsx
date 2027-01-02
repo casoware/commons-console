@@ -4,7 +4,16 @@ import { formatAmount, parseAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import type { getHomeBilling } from "../billing/billing.functions";
 import { card, grid, localMoney, value } from "../billing/controls";
-import { allocate, besides, owedNow, total } from "../billing/model";
+import {
+	allocate,
+	besides,
+	inOrder,
+	nextDebit,
+	type Part as Open,
+	type Order,
+	owedNow,
+	total,
+} from "../billing/model";
 import { checkoutSchema, type Method, methodLabel, quote } from "./model";
 import {
 	type getMethods,
@@ -16,28 +25,18 @@ type Offers = NonNullable<Awaited<ReturnType<typeof getMethods>>["result"]>;
 export type HomeBill = NonNullable<
 	Awaited<ReturnType<typeof getHomeBilling>>["result"]
 >["rows"][number];
-type Part = {
-	key: string;
-	bill: HomeBill;
-	invoiceId: string;
-	position: number;
-	dueOn: string;
-	remaining: number;
-};
+type Part = Open & { key: string; bill: HomeBill };
 
-/** What can still be paid: each open installment beside a payment under way. */
-const payable = (bills: HomeBill[]): Part[] =>
+/** What can still be paid beside a payment under way: installments, late charges. */
+const payable = (bills: HomeBill[], order: Order, today: string): Part[] =>
 	bills
 		.flatMap((bill) =>
-			besides(bill.installments, bill.processing)
+			besides<Open>(bill.parts, bill.processing, order, today)
 				.filter((part) => part.remaining > 0)
 				.map((part) => ({
+					...part,
 					key: `${bill.id}/${part.position}`,
 					bill,
-					invoiceId: bill.id,
-					position: part.position,
-					dueOn: part.dueOn,
-					remaining: part.remaining,
 				})),
 		)
 		.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
@@ -58,7 +57,7 @@ export function PayHome({
 	const funds = [...new Set(bills.map((bill) => bill.fund.id))];
 	return funds.map((fundId) => {
 		const own = bills.filter((bill) => bill.fund.id === fundId);
-		const parts = payable(own);
+		const parts = payable(own, offers?.policy ?? { order: "oldest" }, today);
 		if (!parts.length) return null;
 		return (
 			<PayFund
@@ -105,7 +104,7 @@ function PayFund({
 	const spread = () => {
 		if (!policy || cents <= 0 || cents > full) return null;
 		try {
-			return allocate(cents, chosen, policy).applied;
+			return allocate(cents, chosen, policy, today).applied;
 		} catch {
 			return null;
 		}
@@ -122,42 +121,36 @@ function PayFund({
 	const methods = (["us_bank_account", "card"] as Method[]).filter(
 		(method) => settings?.[method],
 	);
+	const of = (list: Part[], { invoiceId }: Part) =>
+		list.filter((one) => one.invoiceId === invoiceId);
 	// An invoice whose next installment is in this payment and has later ones.
 	const later = (part: Part) =>
-		parts.filter(
-			(one) =>
-				one.invoiceId === part.invoiceId &&
-				one.position > part.position &&
-				one.dueOn > today,
+		of(parts, part).filter(
+			(one) => !one.late && one.position > part.position && one.dueOn > today,
 		);
 	const enrol =
 		settings?.autopay && amount === undefined
 			? chosen.find(
 					(part) =>
+						!part.late &&
 						later(part).length &&
 						!part.bill.processing &&
-						chosen.filter((one) => one.invoiceId === part.invoiceId).length ===
-							1 &&
-						part === parts.find((one) => one.invoiceId === part.invoiceId) &&
+						nextDebit(of(parts, part), today)?.position === part.position &&
+						nextDebit(of(parts, part), today)?.cents ===
+							total(of(chosen, part).map((one) => one.remaining)) &&
 						!offers?.existing.some((row) => row.invoiceId === part.invoiceId),
 				)
 			: undefined;
-	// Installments of one invoice are paid in order.
+	// What is open on one invoice is paid in the order of the association.
 	const tick = (part: Part, on: boolean) => {
 		setAmount(undefined);
 		setAutomatic(false);
+		const own = inOrder(of(parts, part), policy ?? { order: "oldest" }, today);
+		const at = own.indexOf(part);
 		setChanged({
 			...changed,
 			...Object.fromEntries(
-				parts
-					.filter(
-						(one) =>
-							one.invoiceId === part.invoiceId &&
-							(on
-								? one.position <= part.position
-								: one.position >= part.position),
-					)
-					.map((one) => [one.key, on]),
+				(on ? own.slice(0, at + 1) : own.slice(at)).map((one) => [one.key, on]),
 			),
 		});
 	};
@@ -237,9 +230,10 @@ function PayFund({
 								onChange={(event) => tick(part, event.target.checked)}
 							/>
 							<span className="min-w-0 flex-1">
-								{part.bill.what}{" "}
+								{part.late ? "Late charge" : part.bill.what}{" "}
 								<span className="text-muted-foreground">
-									{part.bill.number} · {part.dueOn < today ? "past due" : "due"}{" "}
+									{part.bill.number} ·{" "}
+									{!part.late && (part.dueOn < today ? "past due " : "due ")}
 									{part.dueOn}
 								</span>
 							</span>

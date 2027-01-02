@@ -157,7 +157,6 @@ const rule = (values: Partial<Rule> = {}) =>
 				from: plusDays(day, -30),
 				monthly: false,
 				imported: false,
-				dueDays: 4,
 				grace: 0,
 				flat: 500,
 				bps: null,

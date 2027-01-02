@@ -12,6 +12,7 @@ import {
 	journalEntries as entries,
 	fiscalPeriods,
 	funds,
+	invoiceCharges,
 	invoices,
 	ledgerAccounts,
 	journalLines as lines,
@@ -237,6 +238,12 @@ export async function buildReport(
 				});
 		}
 	}
+	const late = await tx
+		.select()
+		.from(invoiceCharges)
+		.where(view)
+		.orderBy(asc(invoiceCharges.position));
+	const charged = new Map(late.map((row) => [row.id, row.invoiceId]));
 	const debit = (j: (typeof journal)[number]) =>
 		j.line.side === "debit" ? j.line.cents : -j.line.cents;
 	const billPayments = await tx
@@ -322,7 +329,8 @@ export async function buildReport(
 				date: e.accountingDate,
 				entry: e.id,
 				amount: signed,
-				invoice: e.sourceType === "invoice" ? e.sourceId : undefined,
+				invoice:
+					e.sourceType === "invoice" ? e.sourceId : charged.get(e.sourceId),
 				payable: permission.vendor
 					? e.sourceType === "payable"
 						? e.sourceId
@@ -482,7 +490,7 @@ export async function buildReport(
 		.orderBy(asc(receipts.id));
 	const valid = paid.filter((r) => known(r.entryId) && !known(r.reversalId));
 	const active = new Set(valid.map((r) => r.id));
-	const late = paid.filter(
+	const unposted = paid.filter(
 		(r) =>
 			r.receivedOn <= to &&
 			!r.reversalId &&
@@ -498,23 +506,35 @@ export async function buildReport(
 		.orderBy(asc(invoices.number));
 	for (const bill of bills) {
 		if (!bill.entryId || known(bill.voidEntryId)) continue;
-		// A payment can post before its invoice does. The ledger holds it against
-		// what owners owe from that day on.
+		// A payment can post before its invoice or a late charge does. The ledger
+		// holds it against what owners owe from that day on.
 		const ahead = !known(bill.entryId);
-		if (
-			ahead &&
-			!applied.some((a) => a.invoiceId === bill.id && active.has(a.receiptId))
-		)
-			continue;
 		const ref =
 			bill.snapshot.policy.prefix + String(bill.number).padStart(5, "0");
 		const detail = bill.snapshot.property
 			? recordedAddress(bill.snapshot.property)
 			: bill.snapshot.recipient.name;
 		const links = { invoice: bill.id, entry: bill.entryId ?? undefined };
-		const charges = bill.installments.map((part, position) => {
+		const parts = [
+			...bill.installments.map((part, position) => ({
+				...part,
+				position,
+				late: false,
+				stands: !ahead,
+			})),
+			...late
+				.filter((charge) => charge.invoiceId === bill.id)
+				.map(({ position, day, cents, entryId, removalId }) => ({
+					position,
+					dueOn: day,
+					cents,
+					late: true,
+					stands: known(entryId) && !known(removalId),
+				})),
+		];
+		const charges = parts.map(({ position, ...part }) => {
 			const amount = total([
-				ahead ? 0 : part.cents,
+				part.stands ? part.cents : 0,
 				...applied
 					.filter(
 						(a) =>
@@ -530,20 +550,20 @@ export async function buildReport(
 					...links,
 					who: detail,
 					home: bill.propertyId ?? bill.payerId,
-					number: ref,
+					number: part.late ? `${ref} late charge` : ref,
 					detail: ref + " · " + detail,
 					date: part.dueOn,
 					amount,
 				};
 				reports.receivable.push({ ...item, label: bucket(age) });
-				if (age > 0 && !ahead)
+				if (age > 0 && part.stands)
 					exception("Overdue balances", { ...item, action: "billing" });
 			}
 			return amount;
 		});
 		if (ahead) continue;
 		// The association had this money by then, and the books show it later.
-		for (const payment of late) {
+		for (const payment of unposted) {
 			const amount = total(
 				applied
 					.filter((a) => a.invoiceId === bill.id && a.receiptId === payment.id)
@@ -566,7 +586,15 @@ export async function buildReport(
 				...links,
 				date: bill.issueDate,
 				label: ref + " · " + detail,
-				detail: "Assessed " + formatAmount(bill.totalCents) + " · outstanding",
+				detail: [
+					`Assessed ${formatAmount(bill.totalCents)}`,
+					...parts.flatMap((part) =>
+						part.late && part.stands
+							? [`late charge ${formatAmount(part.cents)}`]
+							: [],
+					),
+					"outstanding",
+				].join(" · "),
 				amount: total(charges),
 			});
 	}

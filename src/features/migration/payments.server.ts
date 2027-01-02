@@ -16,6 +16,7 @@ import {
 import { shareFee } from "../accounting/fees";
 import { formatAmount } from "../accounting/journal";
 import { balances, type Tx } from "../billing/context.server";
+import { total } from "../billing/model";
 import { dayDistance } from "../payments/model";
 import { groupBy, key } from "./cells";
 import { check } from "./files.server";
@@ -376,7 +377,14 @@ export async function settlePayments(
 	const warnings = tie(book, paid, difference);
 
 	const bills = await billedCharges(tx, gate);
-	const left = new Map(bills.map((b) => [b.id, b.remaining - (b.open ?? 0)]));
+	// What the file shows as paid was paid on the installments. A late charge came
+	// with this application.
+	const left = new Map(
+		bills.map((b) => [
+			b.id,
+			total(b.installments.map((part) => part.remaining)) - (b.open ?? 0),
+		]),
+	);
 	const used = new Map<string, number>();
 	let applied = 0,
 		fees = 0;

@@ -16,17 +16,11 @@ import { RecordLink } from "../references/reference";
 import { collectionAction, type Hold, holds } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
-import { LateCharge } from "./remove-charge";
+import { LateLines } from "./remove-charge";
 import { LateRules } from "./rule-form";
 
 const eventText = (kind: string) =>
-	kind === "penalty"
-		? "Late charge"
-		: kind === "recurring"
-			? "Recurring invoice"
-			: kind === "removal"
-				? "Late charge removed"
-				: excludedText(kind);
+	kind === "recurring" ? "Recurring invoice" : excludedText(kind);
 
 type Receivable = NonNullable<
 	Awaited<ReturnType<typeof getCollections>>["result"]
@@ -91,7 +85,6 @@ export function Collections({ books }: Screen) {
 	const present = data.day === today;
 	const allowed = present && books.access.correct && books.access.approve;
 	const send = present && books.access.send;
-	const charges = new Map(books.lateCharges.map((row) => [row.id, row]));
 	const filtered = data.list.filter(
 		(r) =>
 			(!property || property === r.propertyId) &&
@@ -272,17 +265,18 @@ export function Collections({ books }: Screen) {
 						{row.parts
 							.filter((p) => p.remaining)
 							.map((p) => (
-								<p key={p.dueOn}>
+								<p key={p.position}>
+									{p.late && "Late charge "}
 									{p.dueOn} · {p.bucket} · {formatAmount(p.remaining)}
 								</p>
 							))}
 						<p>{reminderChoices[row.reminderMode]}</p>
 						{row.excluded && <p>Excluded · {excludedText(row.excluded)}</p>}
-						{books.lateCharges
-							.filter((charge) => charge.id === row.id)
-							.map((charge) => (
-								<LateCharge key={charge.id} charge={charge} allowed={allowed} />
-							))}
+						<LateLines
+							lines={row.charges}
+							standing={books.lateCharges}
+							allowed={allowed}
+						/>
 						{row.spared && (
 							<p>
 								A late charge was removed. What was late then gets no other one.
@@ -344,29 +338,17 @@ export function Collections({ books }: Screen) {
 										{e.day} ·{" "}
 										{e.kind === "reminder"
 											? `Reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
-											: `${eventText(e.kind)}${e.automatic ? " by the rule" : ""} · ${e.reason}`}
-										{e.charge && (
+											: `${eventText(e.kind)} · ${e.reason}`}
+										{e.invoice && (
 											<>
 												{" "}
 												·{" "}
-												<RecordLink className={link} id={e.charge.id}>
-													{e.charge.number}
+												<RecordLink className={link} id={e.invoice.id}>
+													{e.invoice.number}
 												</RecordLink>
 											</>
 										)}
-										{e.removed &&
-											` · removed on ${e.removed.day} · ${e.removed.reason}`}
 									</p>
-									{[charges.get(e.charge?.id ?? "")].map(
-										(charge) =>
-											charge && (
-												<LateCharge
-													key={charge.id}
-													charge={charge}
-													allowed={allowed}
-												/>
-											),
-									)}
 								</div>
 							))}
 							{books.deliveries

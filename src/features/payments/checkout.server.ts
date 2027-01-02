@@ -14,7 +14,13 @@ import {
 	policy,
 	type Tx,
 } from "../billing/context.server";
-import { allocate, besides, requireBilling, total } from "../billing/model";
+import {
+	allocate,
+	besides,
+	nextDebit,
+	requireBilling,
+	total,
+} from "../billing/model";
 import { homeInvoice } from "../billing/read.server";
 import {
 	merchantConfig,
@@ -111,7 +117,11 @@ export async function homeMethods(actor: Actor) {
 			existing,
 			// How a smaller amount spreads over what is open.
 			policy: rules
-				? { partial: rules.settings.partial, order: rules.settings.order }
+				? {
+						partial: rules.settings.partial,
+						order: rules.settings.order,
+						late: rules.settings.late,
+					}
 				: null,
 			methods: methods && {
 				card: methods.card,
@@ -154,9 +164,9 @@ export async function checkout(
 			.map((bill) => {
 				const cents =
 					input.parts.find((part) => part.invoiceId === bill.id)?.cents ?? 0;
-				const open = besides(bill.installments, bill.pending);
+				const open = besides(bill.parts, bill.pending, current.settings, today);
 				requireBilling(cents <= bill.remaining - bill.pending, changed);
-				allocate(cents, open, current.settings);
+				allocate(cents, open, current.settings, today);
 				return { bill, cents, open };
 			})
 			.reverse();
@@ -187,7 +197,7 @@ export async function checkout(
 					!part.bill.imported &&
 					settings.settings.autopay &&
 					!price.fee &&
-					part.cents === part.open.find((i) => i.remaining)?.remaining &&
+					part.cents === nextDebit(part.open, today)?.cents &&
 					part.open.some(
 						(i) => i.remaining && i.dueOn > today && i.dueOn <= terms.until,
 					) &&
