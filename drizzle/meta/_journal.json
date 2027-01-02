@@ -505,6 +505,13 @@
       "when": 1798837887022,
       "tag": "0071_drop_document_alias",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798842933303,
+      "tag": "0072_record_references",
+      "breakpoints": true
     }
   ]
 }
