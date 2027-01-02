@@ -323,6 +323,46 @@ it("compares years, shows each fund, and follows the reserve", () =>
 		).rejects.toThrow(/no fund/);
 	}));
 
+it("says what is left of a budget during the year, and how it went at its end", () =>
+	file(async (kit) => {
+		const { accounts, read } = await books(kit);
+		const [fund] = await kit.db.select().from(s.funds);
+		await kit.db.insert(s.budgetRevisions).values(
+			[
+				{ code: "4000", cents: 300000 },
+				{ code: "5100", cents: 90000 },
+			].map(({ code, cents }) => ({
+				actorId: kit.a.userId,
+				yearEnd: "2026-12-31",
+				fundId: fund.id,
+				accountId: accounts.find((row) => row.code === code)?.id ?? "",
+				revision: 1,
+				cents,
+				reason: "Adopted",
+			})),
+		);
+		const column = async (to: string) => {
+			const statement = await read({
+				report: "income",
+				from: "2026-01-01",
+				to,
+				compare: "budget",
+			});
+			return [
+				statement.columns[2].title,
+				amountOf(statement, "4000 · Assessments", 2),
+				amountOf(statement, "5100 · Insurance", 2),
+			];
+		};
+		// 2,600 of 3,000 came in, and 800 of 900 was spent.
+		expect(await column("2026-03-31")).toEqual(["Left", 40000, 10000]);
+		expect(await column("2026-12-31")).toEqual([
+			"Better or (worse)",
+			-40000,
+			10000,
+		]);
+	}));
+
 it("keeps the statements of a period, and prints and exports the same figures", () =>
 	file(async (kit) => {
 		const { db, a } = kit;

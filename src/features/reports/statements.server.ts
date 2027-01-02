@@ -460,6 +460,7 @@ async function incomeStatement(books: Books) {
 			total(
 				rows.filter((row) => ids.has(row.accountId)).map((row) => row.cents),
 			);
+		const whole = books.request.to === year.endsOn;
 		const lines: Line[] = [];
 		const line = (
 			kind: Line["kind"],
@@ -477,8 +478,9 @@ async function incomeStatement(books: Books) {
 				cells: [
 					actual,
 					budget,
-					// Income over the budget is good, and so are expenses under it.
-					side === 1 ? budget - actual : actual - budget,
+					// In the middle of a year, what is still to come. At its end, income
+					// over the budget is good, and so are expenses under it.
+					side === 1 || !whole ? budget - actual : actual - budget,
 					budget ? (actual / budget) * 100 : null,
 				],
 				...more,
@@ -506,9 +508,8 @@ async function incomeStatement(books: Books) {
 		lines.push({
 			kind: "total",
 			label: "Net result",
-			cells: [net, plan, net - plan, null],
+			cells: [net, plan, whole ? net - plan : plan - net, null],
 		});
-		const whole = books.request.to === year.endsOn;
 		return head(
 			books,
 			[
@@ -996,13 +997,21 @@ const lists = {
 	vendors: "vendors",
 } as const;
 function listReport(books: Books, report: Report, id: keyof typeof lists) {
-	const rows = report.reports[lists[id]];
+	const rows = [...report.reports[lists[id]]].sort((a, b) =>
+		(a.date ?? "").localeCompare(b.date ?? ""),
+	);
+	// One sum for each vendor. The days are in the bills behind it.
+	const sums = id === "vendors";
 	const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 	return head(
 		books,
 		[
-			{ title: "Date", kind: "text" },
-			{ title: "Details", kind: "text" },
+			...(sums
+				? []
+				: [
+						{ title: "Date", kind: "text" as const },
+						{ title: "Details", kind: "text" as const },
+					]),
 			{ title: id === "roll" ? "Outstanding" : "Amount", kind: "amount" },
 		],
 		{
@@ -1016,7 +1025,7 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 						entry: row.entry,
 						invoice: row.invoice,
 						payable: row.payable,
-						cells: [row.date ?? "", row.detail, row.amount],
+						cells: [...(sums ? [] : [row.date ?? "", row.detail]), row.amount],
 					}),
 				),
 				...(rows.length
@@ -1024,7 +1033,10 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 							{
 								kind: "total" as const,
 								label: "Total",
-								cells: ["", "", total(rows.map((row) => row.amount))],
+								cells: [
+									...(sums ? [] : ["", ""]),
+									total(rows.map((row) => row.amount)),
+								],
 							},
 						]
 					: []),
