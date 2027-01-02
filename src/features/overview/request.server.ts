@@ -20,7 +20,7 @@ import { today } from "../properties/access.server";
 import { resident } from "../properties/households.server";
 import type { Range } from "../reports/periods";
 import { recentActivity } from "./activity.server";
-import { cashByFund, money } from "./money.server";
+import { cashByFund, money, onlyMoney } from "./money.server";
 import { assignedWork, unread, waiting } from "./overview.server";
 
 // A homeowner sees their homes, what the association released to them and the
@@ -46,8 +46,14 @@ async function home(actor: Actor) {
 		...files.filter((row) => !row.shared).slice(0, 4),
 	];
 	const names = new Map(people.homes.map(({ id, name }) => [id, name]));
+	const received = await onlyMoney(
+		db,
+		billing.payments.map((row) => row.id),
+	);
 	const payments = [
-		...billing.payments.map((row) => ({ ...row, label: null })),
+		...billing.payments
+			.filter((row) => received.has(row.id))
+			.map((row) => ({ ...row, label: null })),
 		...billing.imported,
 	]
 		.map(({ id, date, amount, label, propertyId }) => ({

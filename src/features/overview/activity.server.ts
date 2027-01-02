@@ -17,6 +17,7 @@ import { entryKinds } from "../matters/input";
 import { readable, staff } from "../meetings/meetings.server";
 import { type Database, dayOf } from "../properties/access.server";
 import { rights } from "../vendors/rights.server";
+import { cameIn } from "./money.server";
 
 export type ActivityKind =
 	"payment" | "bill" | "document" | "matter" | "meeting";
@@ -55,6 +56,7 @@ export async function recentActivity(
 					and(
 						can(a, "accounting.view"),
 						isNull(receipts.reversalId),
+						cameIn,
 						ownReceipt,
 						gt(receipts.createdAt, since),
 					),

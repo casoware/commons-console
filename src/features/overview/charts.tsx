@@ -127,6 +127,15 @@ export function Collected({ books: { year } }: { books: Money }) {
 					format={(cents) => formatAmount(cents)}
 					segments={[
 						{ label: "Collected", value: year.collected, fill: "bg-chart-2" },
+						...(year.waived
+							? [
+									{
+										label: "Written off or credited",
+										value: year.waived,
+										fill: "bg-chart-3",
+									},
+								]
+							: []),
 						{ label: "Not due yet", value: year.notDue, fill: "bg-input" },
 						{ label: "Past due", value: year.pastDue, fill: "bg-chart-1" },
 					]}

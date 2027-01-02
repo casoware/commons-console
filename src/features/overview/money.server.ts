@@ -1,8 +1,8 @@
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type Actor, can } from "../access/access-sql.server";
 import { fiscalYear } from "../accounting/fiscal";
 import { balances } from "../billing/context.server";
-import { invoices } from "../billing/schema";
+import { allocations, invoices, receipts } from "../billing/schema";
 import { type Database, today } from "../properties/access.server";
 import { monthEnd, type Range } from "../reports/periods";
 
@@ -11,6 +11,23 @@ const snapshot = {
 	accessMode: "read only",
 	isolationLevel: "repeatable read",
 } as const;
+
+/** Money that came in, not credit that moved and not what was given up. */
+export const cameIn = inArray(receipts.kind, [
+	"check",
+	"cash",
+	"external",
+	"provider",
+]);
+/** Which of these payments are money. The caller may see all of them. */
+export async function onlyMoney(db: Database, ids: string[]) {
+	if (!ids.length) return new Set<string>();
+	const rows = await db
+		.select({ id: receipts.id })
+		.from(receipts)
+		.where(and(inArray(receipts.id, ids), cameIn));
+	return new Set(rows.map((row) => row.id));
+}
 
 async function facts(tx: Tx, a: Actor) {
 	const { rows } = await tx.execute<{
@@ -112,6 +129,27 @@ export async function money(db: Database, a: Actor) {
 		const billed = open.reduce((n, part) => n + part.cents, 0);
 		const pastDue = sum(open.filter(late));
 		const notDue = sum(open.filter((part) => !late(part)));
+		// What was given up is not owed any more, and nobody paid it.
+		const [given] = bills.length
+			? await tx
+					.select({
+						cents: sql<string>`coalesce(sum(${allocations.cents}),0)::text`,
+					})
+					.from(allocations)
+					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
+					.where(
+						and(
+							can(a, "accounting.view"),
+							isNull(receipts.reversalId),
+							inArray(receipts.kind, ["writeoff", "credit", "adjustment"]),
+							inArray(
+								allocations.invoiceId,
+								bills.map((bill) => bill.id),
+							),
+						),
+					)
+			: [];
+		const waived = Number(given?.cents ?? 0);
 		return {
 			today: now.day,
 			fiscal,
@@ -127,7 +165,8 @@ export async function money(db: Database, a: Actor) {
 				...shown,
 				bills: bills.length,
 				billed,
-				collected: billed - pastDue - notDue,
+				collected: billed - pastDue - notDue - waived,
+				waived,
 				pastDue,
 				notDue,
 			},

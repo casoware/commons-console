@@ -117,6 +117,22 @@ it("ties cash by fund to the ledger and what is owed to the receivable account, 
 			}),
 		);
 
+		// What is given up lowers what is owed, and nobody paid it.
+		await db.transaction((tx) =>
+			allocateReceipt(tx, a, {
+				kind: "writeoff",
+				id: uid(),
+				payerId: person,
+				propertyId: home,
+				invoiceIds: [first],
+				fundId: books.fund.id,
+				amount: 1000,
+				receivedOn: day,
+				reference: "Agreed",
+				accountId: books.id("4000"),
+			}),
+		);
+
 		const reader = await operator(["accounting.view"]);
 		const found = await money(db, reader);
 		const ledger = async (where: ReturnType<typeof sql>) =>
@@ -144,14 +160,15 @@ it("ties cash by fund to the ledger and what is owed to the receivable account, 
 			{ at: "2025-03-31", funds: { OP: 50000, RE: 20000 } },
 			{ at: "2025-04-15", funds: { OP: 50000, RE: 15000 } },
 		]);
-		expect(found?.owed).toEqual({ cents: 19000, pastDue: 0, invoices: 2 });
+		expect(found?.owed).toEqual({ cents: 18000, pastDue: 0, invoices: 2 });
 		expect(found?.owed.cents).toBe(
 			await ledger(sql`l.account_id=${books.id("1100")}`),
 		);
 		expect(found?.year).toMatchObject({
 			billed: 25000,
 			collected: 6000,
-			notDue: 19000,
+			waived: 1000,
+			notDue: 18000,
 			pastDue: 0,
 		});
 		const month = { from: day, to: plusDays(day, 30) };
@@ -161,7 +178,7 @@ it("ties cash by fund to the ledger and what is owed to the receivable account, 
 				note,
 			]),
 		).toEqual([
-			["1 invoice due", "$100.00 open"],
+			["1 invoice due", "$90.00 open"],
 			["1 invoice due", "$90.00 open"],
 		]);
 		expect(
