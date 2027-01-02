@@ -31,6 +31,7 @@ import { type Actor, can } from "#/features/access/access.server";
 import { needsRight } from "#/features/access/rights";
 import {
 	canViewHome,
+	dayOf,
 	ownsProfile,
 	today,
 } from "#/features/properties/access.server";
@@ -326,7 +327,10 @@ export async function readBilling(actor: Actor) {
 				),
 				allocations: await tx.select().from(allocations).where(view),
 				deliveries: await tx
-					.select()
+					.select({
+						...getTableColumns(billingDeliveries),
+						recordedOn: dayOf(billingDeliveries.createdAt),
+					})
 					.from(billingDeliveries)
 					.where(view)
 					.orderBy(desc(billingDeliveries.createdAt)),
