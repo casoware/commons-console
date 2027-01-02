@@ -42,7 +42,7 @@ The counts are in the database, so a restart does not clear them. The first time
 | Public documents, meeting files, pictures | Download them | Files per network |
 | Public forms | Send answers and files to the reviewer | Forms per network, submissions per form and day, messages per email address |
 | Links from a form receipt | See the status of that one submission and answer a question | Searches per network, 24 hours |
-| Sign-in, links, codes, password reset | Cause a message to an account that exists | Steps and messages per network, attempts per account, messages per email address |
+| Sign-in, sign-in messages, password reset | Cause a message to an account that exists | Steps and messages per network, attempts per account, messages per email address |
 | Recovery and address confirmation links | Finish what an administrator started | Steps per network |
 | Payment provider notices | Nothing without the signature of the provider | Size |
 | `/api/health` | Learn whether the application and its database work. Through a trusted proxy it names no versions | |

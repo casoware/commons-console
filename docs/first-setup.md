@@ -29,7 +29,7 @@ Only one person can ever be nominated, even if the mail fails. To send the setup
 4. Save the recovery codes somewhere else. Each works once.
 5. Enter the six-digit code.
 
-Everybody with an office or a right beyond their own home needs the authenticator. Residents sign in with a link or a code sent by email and need neither a password nor an authenticator. See [sign-in and account recovery](ACCOUNT-RECOVERY.md) for lost passwords and phones. One kind of recovery needs a named custodian, so appoint one early.
+Everybody with an office or a right beyond their own home needs the authenticator. Keep the recovery codes: they are the only way in that you have yourself when the phone is lost. Residents sign in with a message sent by email and need neither a password nor an authenticator. See [sign-in and account recovery](ACCOUNT-RECOVERY.md) for lost passwords and phones. One kind of recovery needs a named custodian, so appoint one early.
 
 ## 3. Accept administration
 
@@ -80,13 +80,13 @@ Use **Invite a person without a home** for an accountant, a manager or an attorn
 1. Enter the name and email address.
 2. Choose **Accountant** and what the person may see, or a position. Create the position and grant it actions first, for example *Manager*.
 3. For a position, set the expected end, which is a reminder. For an accountant, leave **Stops by itself** empty, or enter the day the access should stop without anybody being asked.
-4. Press **Send invitation**. The person signs in with a link or code sent to that address and sets up an authenticator before anything opens.
+4. Press **Send invitation**. The person signs in with a message sent to that address and sets up an authenticator before anything opens.
 
 Until the first sign-in, the person is listed under **Not signed in yet**, where you can send the invitation again.
 
 ### Let somebody else help with accounts
 
-People will ask for a new sign-in link, a changed address or fewer emails. Somebody on the board can do this without being superuser. Once the person has an account, open it under **Accounts** and press **Make Administrator**. [Superuser and Administrator](guide/offices.md#superuser-and-administrator) lists what each can do and what neither can.
+People will ask for a new sign-in message, a changed address or fewer emails. Somebody on the board can do this without being superuser. Once the person has an account, open it under **Accounts** and press **Make Administrator**. [Superuser and Administrator](guide/offices.md#superuser-and-administrator) lists what each can do and what neither can.
 
 ### Set people up
 
@@ -111,7 +111,7 @@ Before you publish the address, go through [Before you open it to the internet](
 1. [Add properties and people](guide/properties.md), or [bring them in from old records](guide/handover.md#bring-in-old-records).
 2. Record who owns and who lives in each home.
 3. On a property, press **Invite resident** for a person with an email address, and set when the invitation expires. While [mail is limited](guide/settings.md#mail-while-you-prepare), the invitation waits in **Operations** unless the address is allowed.
-4. The resident opens the email, signs in with a link or code sent to the same address and presses **Claim invitation** in **My homes**.
+4. The resident opens the email, signs in with a message sent to the same address and presses **Claim invitation** in **My homes**.
 5. Somebody with approval rights, other than the claimant, opens **Approvals** and presses [**Approve**](guide/properties.md#approve-requests).
 
 Approval gives the person the standard rights for that home:

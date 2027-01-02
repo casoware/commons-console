@@ -4,7 +4,7 @@
 
 The application separates its always-present baseline from optional reusable capabilities.
 
-- **Baseline:** framework, TypeScript/Bun/Node tooling, PostgreSQL/Drizzle, Better Auth with emailed links and codes, passwords and a second factor for officers, styling/components, containers, and testing.
+- **Baseline:** framework, TypeScript/Bun/Node tooling, PostgreSQL/Drizzle, Better Auth with emailed sign-in messages, passwords and a second factor for officers, styling/components, containers, and testing.
 - **Capability:** an independently installable feature contract with implementation assets, dependencies, operational impact, verification, and removal guidance.
 - **Reference application:** the root application in this repository. It enables every capability in the catalog, as listed in `referenceApplication.enabledCapabilities`.
 - **Generated consumer:** a clean application scaffold. It receives a capability only when the capability is explicitly selected or installed.

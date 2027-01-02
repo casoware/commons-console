@@ -8,7 +8,7 @@ The header, the sign-in screen, the browser tab and email from the application c
 
 A new installation is a preview: it sends mail only to addresses you allow. You can load the real roster, try billing and announcements and let the board look around, and no owner hears about it.
 
-Everything the app sends is covered: invitations, sign-in links and codes, invoices, receipts, reminders, announcements, form receipts, notices to form reviewers and messages from the shared mailboxes. Scheduled mail keeps running too, so you can see what it would send.
+Everything the app sends is covered: invitations, sign-in messages, invoices, receipts, reminders, announcements, form receipts, notices to form reviewers and messages from the shared mailboxes. Scheduled mail keeps running too, so you can see what it would send.
 
 Under **Preview: mail is limited**:
 
@@ -46,7 +46,7 @@ A superuser finds these messages in **Operations**, under **Held mail**. Filter 
 - **Release** sends the message, also to an address that is not allowed. The app checks first that the sender may still send it and that the record has not changed. Each release covers one message.
 - **Discard** closes the message. An invoice then counts as not sent, and a message from a shared mailbox as cancelled.
 
-Some messages can only be discarded. Sign-in links, codes and recovery links are never kept, so the person has to ask for a new one. A held notice of an automatic payment means that the payment is not taken. The invoice stays open.
+Some messages can only be discarded. Sign-in messages, codes and recovery links are never kept, so the person has to ask for a new one. A held notice of an automatic payment means that the payment is not taken. The invoice stays open.
 
 Released and discarded messages and every change of these settings are in the audit record.
 
@@ -65,7 +65,7 @@ These slow down robots and password guessing. Each one counts for 15 minutes, ex
 | Limit | Counts | At first |
 |---|---|---|
 | Sign-in steps from one network | Passwords, codes, opened links, recovery and address confirmation | 300 |
-| Sign-in messages asked for from one network | Links, codes and password resets, to any address | 60 |
+| Sign-in messages asked for from one network | Messages to sign in with or to choose a password, to any address | 60 |
 | Wrong passwords or codes for one account | The same for an address without an account | 10 |
 | Messages to one email address | Sign-in messages, and receipts for forms sent without signing in | 6 |
 | Forms sent from one network, or by one account | | 20 |
@@ -86,7 +86,7 @@ Under **Show**, choose **Address to check** to find accounts whose address sever
 
 | To | Press |
 |---|---|
-| Send a sign-in link, a message to choose a password, or the invitation again | **Help to sign in** |
+| Send a sign-in message, a message to choose a password, or the invitation again | **Help to sign in** |
 | Move an account to a person's own address | **Change address** |
 | End every session of an account | **Sign out everywhere** |
 | Stop an account from signing in | **Close account** |
@@ -105,13 +105,13 @@ An Administrator has none of these for a superuser, and only **Settings** for an
 
 | Button | The person gets |
 |---|---|
-| **Send a sign-in link** | A link that signs in with one press. It works once, for 15 minutes |
+| **Send a sign-in message** | The same message as from the sign-in page: a code and a link that sign in once, for 10 minutes. The person opens the link, or enters their address and the code under **I have a code** |
 | **Send a message to choose a password** | A link to choose a new password. It works once, for 30 minutes |
 | **Send the invitation again** | For somebody who never signed in, instead of the other two: how to sign in the first time |
 
 - While [mail is limited](#mail-while-you-prepare) and the address is not allowed, the screen says so before you press. A message to sign in with is not kept for later, so a superuser has to allow the address first.
 - The person can ask for as many messages as before. Yours count toward the same limit for their address.
-- Somebody with an office still needs the authenticator app or a recovery code after the link. If both are lost, ask the superuser. An Administrator cannot reset them.
+- Somebody with an office still needs the authenticator app or a recovery code after it. If both are lost, ask the superuser. An Administrator cannot reset them.
 - If the address is a shared mailbox of the association, only a superuser can send the message, because everybody who reads the mailbox could sign in with it.
 - The **Account history** of the person says who asked for which message and when.
 

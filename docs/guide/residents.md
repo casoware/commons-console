@@ -6,9 +6,20 @@
 
 Anybody with an account. Balances and invoices appear after your invitation to a home has been claimed and approved. If you also hold an office, choose **Homeowner** at the top of the screen.
 
+## Sign in
+
+1. Enter your email address and press **Email me a sign-in message**. If you set a password, **Use my password** works too.
+2. Open the message. It holds a six-digit code and a link, and you need only one of them:
+   - type the code on the page that is waiting, or
+   - open the link, on this or any other device, and press **Sign in** there.
+
+![The sign-in page after the message was sent: a field for the six-digit code, a Sign in button and a button to send a new message](../images/sign-in-message.png)
+
+Using one uses up the other. Both stop working after 10 minutes, and when you ask for a new message. If you closed the page, enter your address again and press **I have a code**.
+
 ## Claim your home
 
-1. Open the link in the invitation. Your email address is filled in. Press **Continue**, then **Email me a sign-in link** or **Email me a 6-digit code**. You need no password.
+1. Open the link in the invitation. Your email address is filled in. Press **Continue**, then **Email me a sign-in message**, and [use the code or the link](#sign-in) in it. You need no password.
 2. In **My homes**, press **Claim invitation** beside the address of your home. The invitation names the address too. With several homes, claim each of them.
 3. Wait for a board member to approve it. Until then your **Overview** says **Waiting for approval** with the address. You get a notice when it is decided, with the reason if it was refused.
 
@@ -34,9 +45,9 @@ Open **Forms** in the menu to send a request. **Submissions** shows what became 
 
 ## Your account
 
-Sign in any time with your email address and a new link or code. Under **Account security** you can add a password or an authenticator app, link Google or Facebook if the association offers them, change your email address and sign out other devices.
+Sign in any time with your email address and a new message. Under **Account security** you can add a password or an authenticator app, link Google or Facebook if the association offers them, change your email address and sign out other devices.
 
-Before you vote online, set up automatic payments or change how you sign in, you may be asked for a code sent to your email. If you take on an office, the next page asks you to set up an authenticator app. [More about sign-in and lost phones](../ACCOUNT-RECOVERY.md).
+Before you vote online, set up automatic payments or change how you sign in, you may be asked for a code sent to your email. If you take on an office, the next page asks you to set up an authenticator app, and from then on that app or a recovery code confirms it is you. An emailed code no longer does. [More about sign-in and lost phones](../ACCOUNT-RECOVERY.md).
 
 ## Limits
 

@@ -20,7 +20,7 @@ To make somebody an Administrator, open the person under **Accounts** and press 
 | For another person | Administrator | Superuser |
 |---|---|---|
 | See accounts, what they hold and when they signed in | Yes | Yes |
-| Send the invitation again, a sign-in link or a message to choose a password | Yes | Yes |
+| Send the invitation again, a sign-in message or a message to choose a password | Yes | Yes |
 | Start a change of address, which the new address confirms | Yes | Yes |
 | Sign somebody out everywhere, close or reopen an account | Yes | Yes |
 | Set name, notices, signature and the rest under **Settings** of the person | Yes | Yes |

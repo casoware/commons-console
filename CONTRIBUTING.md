@@ -4,7 +4,7 @@ Bug reports and pull requests are welcome. Open an issue before a larger change 
 
 ## Stack
 
-TanStack Start and React, strict TypeScript, Bun for tooling, Node for the production server, PostgreSQL with Drizzle, Better Auth with emailed links and codes, passwords and second-factor verification, Tailwind CSS 4, shadcn-style components on Base UI, Tabler Icons, Docker Compose. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the parts fit together.
+TanStack Start and React, strict TypeScript, Bun for tooling, Node for the production server, PostgreSQL with Drizzle, Better Auth with emailed sign-in messages, passwords and second-factor verification, Tailwind CSS 4, shadcn-style components on Base UI, Tabler Icons, Docker Compose. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the parts fit together.
 
 ## Setup
 
@@ -31,7 +31,7 @@ Run checks appropriate to your change. For a focused test, pass a path such as `
 - `src/db` and `src/lib/auth` are server-only. Browser code never imports them.
 - Browser features use TanStack server functions. Use native server routes for callbacks and authenticated file delivery.
 - Export schema changes through `src/db/schema.ts`, run `bun run db:generate`, review the SQL and commit it with the generated metadata. Never edit an applied migration or use schema push. Keep foreign keys, indexes and timezone-aware timestamps. Keep the production startup lock around application and queue migrations.
-- Keep installation secrets in the ignored `.env.local` and use the [private installer](docs/SHARED-MAIL.md#connect-the-provider) for shared mailbox credentials. Treat `VITE_` variables as public. Keep credentials, request bodies, mail, ballots and sign-in links out of logs.
+- Keep installation secrets in the ignored `.env.local` and use the [private installer](docs/SHARED-MAIL.md#connect-the-provider) for shared mailbox credentials. Treat `VITE_` variables as public. Keep credentials, request bodies, mail, ballots, codes and sign-in links out of logs.
 - Use the generators for `src/routeTree.gen.ts`, `src/theme.css`, `src/appearance-policy.ts` and `capabilities/*/add-on.json`.
 - Keep money in integer USD cents. Use the [journal service](docs/ACCOUNTING.md#integration) to post balanced entries in the source transaction and correct them with linked reversals.
 - Store restricted files outside the web root. Preserve record history and audit the acting person and office separately.

@@ -6,13 +6,15 @@ What an account needs depends on what it can do at that moment. The server check
 
 | Account | Signs in with | Second factor |
 |---|---|---|
-| Resident, no office | An emailed link or 6-digit code, a password, or linked Google or Facebook | None. A resident who sets up an authenticator is asked for it after a password. |
-| Anybody with an office or a right beyond their own home, superusers and Administrators included | The same | Always: the authenticator, a recovery code, or an emailed code |
+| Resident, no office | A message sent by email, a password, or linked Google or Facebook | None. A resident who sets up an authenticator is asked for it after a password. |
+| Anybody with an office or a right beyond their own home, superusers and Administrators included | The same | Always: the authenticator app, or a recovery code |
 
-- Links expire after 15 minutes and codes after 10. Each works once.
-- The emailed code is a second factor only after a password or a linked account. After an emailed link or code, or after a password reset by email, the authenticator or a recovery code is needed, because the mailbox has been used already.
+![The second step for somebody with an office: a field for the authenticator code, a link to use a recovery code instead, and a line that says to ask the superuser if both are lost](images/sign-in-second-factor.png)
+
+- The sign-in message holds a six-digit code and a link, which are one sign-in in two forms. Type the code on the page that is waiting, or open the link on any device and press **Sign in**. Using one uses up the other. Both expire after 10 minutes, and a new message replaces an older one.
+- Nothing sent by email counts as a second factor. Recovery codes are the only spare that people have themselves, so they belong somewhere safe, apart from the phone.
 - Somebody who receives an office or a right has to set up an authenticator before using anything. When the office or right ends, the authenticator stays until they remove it.
-- Voting online, setting up automatic payments and changing how an account signs in ask for a code unless one was accepted in that session within the last 10 minutes.
+- Voting online, setting up automatic payments and changing how an account signs in ask for a code unless one was accepted in that session within the last 10 minutes. Somebody whose role needs the authenticator uses it or a recovery code. Everybody else can have a code sent by email.
 - After too many attempts for one address, sign-in for it pauses for 15 minutes.
 
 ## What people can do themselves
@@ -21,7 +23,7 @@ Under **Account security**, signed in:
 
 | To | Needed |
 |---|---|
-| Replace an authenticator | The old one, a recovery code, or an emailed code and the password. The old one works until the new one is confirmed. |
+| Replace an authenticator | The old one or a recovery code. The old one works until the new one is confirmed. |
 | Replace recovery codes | The password, if there is one |
 | Change the email address | A code sent to the new address. The old address gets a notice and other devices are signed out. |
 | Add, change or remove a password, or a Google or Facebook link | A fresh code. An account with an office keeps at least one of them. |
@@ -33,10 +35,10 @@ Every change to how an account signs in is recorded, and its owner is told by em
 
 | Situation | Use |
 |---|---|
-| Forgotten password | An emailed link or code, or **Forgot password?**. An Administrator can also send either to the person. |
+| Forgotten password | A sign-in message, or **Forgot password?**. An Administrator can also send either to the person. |
 | Never signed in, invitation lost | An Administrator sends the invitation again. |
-| Lost authenticator | A recovery code, or a password and an emailed code. Then replace the authenticator. |
-| Lost authenticator, codes and password | Ask the superuser, and then [a named custodian](#a-named-custodian). An Administrator cannot reset a second factor. |
+| Lost authenticator | A recovery code. Then replace the authenticator. |
+| Lost authenticator and recovery codes | Ask the superuser, and then [a named custodian](#a-named-custodian). An Administrator cannot reset a second factor. |
 | No message arrives | Ask for another one. While [mail is limited](guide/settings.md#mail-while-you-prepare), a superuser has to allow the address first. If the page says email is not available, or **Operations** shows account mail as not configured or failed, the operator has to repair [email](DEPLOYMENT.md#first-start). |
 | Lost mailbox, still signed in | Change the email address under **Account security** |
 | Lost mailbox and signed out | An Administrator or a superuser can [move the account](#close-or-move-an-account) to a new address. |
@@ -52,7 +54,7 @@ For a superuser or an [Administrator](guide/offices.md#superuser-and-administrat
 2. Enter the address. Another account must not be using it.
 3. The person opens the link in the message and presses **Use this address**. The link works once and expires after 24 hours.
 
-Nothing changes before that. Then the old address gets a notice, all sessions end, and links and codes sent to the old address stop working. Offices, access and records stay with the account. The authenticator and password stay too. If they are lost as well, a custodian can help once the new address works.
+Nothing changes before that. Then the old address gets a notice, all sessions end, and messages sent to the old address stop working. Offices, access and records stay with the account. The authenticator and password stay too. If they are lost as well, a custodian can help once the new address works.
 
 Two cases are left to a superuser, because the address alone would open more than the account of one person: a new address that is a shared mailbox of the association, and somebody who holds an office or a right but has no authenticator yet. Everything is checked again when the address is confirmed.
 
