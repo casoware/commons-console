@@ -9,8 +9,9 @@ Anybody with an account. Balances and invoices appear after your invitation to a
 ## Claim your home
 
 1. Open the link in the invitation. Your email address is filled in. Press **Continue**, then **Email me a sign-in link** or **Email me a 6-digit code**. You need no password.
-2. In **My homes**, press **Claim invitation** beside the address of your home. The invitation names the address too. With several homes, claim each of them.
-3. Wait for a board member to approve it. Until then your **Overview** says **Waiting for approval** with the address. You get a notice when it is decided, with the reason if it was refused.
+2. The first page asks how the association should reach you. [Choose email or post](#email-or-post).
+3. In **My homes**, press **Claim invitation** beside the address of your home. The invitation names the address too. With several homes, claim each of them.
+4. Wait for a board member to approve it. Until then your **Overview** says **Waiting for approval** with the address. You get a notice when it is decided, with the reason if it was refused.
 
 ## See what you owe and pay
 
@@ -24,9 +25,21 @@ Anybody with an account. Balances and invoices appear after your invitation to a
 
 ## Keep your details current
 
-- **Contact confirmation**: confirm your details, or use **Request a correction**. An officer reviews it.
-- **Delivery and notices**: choose postal delivery, consent to email notices, and optional news.
-- **Private resident directory**: choose which of your details other approved residents may see.
+- **Contact and communication**: press **Confirm or change** to confirm your details and say how best to reach you, or **Request a correction**. An officer reviews it.
+- **Resident directory**: under **Confirm or change**, choose which of your details other approved residents may see.
+
+## Email or post
+
+![The question at the first sign-in: a short text, the choices Send it by email and No email from the association, and the address on file](../images/communication-choice.png)
+
+You choose once for everything the association sends:
+
+- **Send it by email**: notices, invoices and news.
+- **No email from the association**: only the mailings that are required, by post. You get no news.
+
+More goes out by email than by post, so choose email to stay up to date. Messages about your account, such as sign-in codes, always come by email.
+
+To change it, open **Account security → Notices**. The link at the end of a message from the association turns all of it off. If you pay automatically, that needs email: choosing no email stops automatic payments.
 
 ## Ask for something
 

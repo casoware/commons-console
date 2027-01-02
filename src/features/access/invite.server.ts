@@ -6,12 +6,20 @@ import {
 	type NamedMail,
 	type queueMail,
 } from "../account/mail.server";
-import { ensure, invitedHomes, today } from "../properties/access.server";
+import {
+	currentLink,
+	ensure,
+	formerHolder,
+	formerPerson,
+	invitedHomes,
+	today,
+} from "../properties/access.server";
 import { sortHomes } from "../properties/address";
 import { sendInvitation } from "../properties/residents.server";
 import {
 	invitations,
 	propertyRelationships as links,
+	properties,
 } from "../properties/schema";
 import { sentBy } from "../site/name.server";
 
@@ -49,10 +57,12 @@ export async function inviteAgain(
 			staff: sql<boolean>`(exists(select 1 from access_grant g where g.user_id=${to.id} and g.role not in ('owner','resident') and g.revoked_at is null and (g.ends_at is null or g.ends_at>statement_timestamp()))
  or exists(select 1 from office_term t where t.user_id=${to.id} and t.revoked_at is null and (t.ends_at is null or t.ends_at>statement_timestamp())))`,
 			homes: sql<boolean>`exists(select 1 from home_invitation i where i.user_id=${to.id})`,
+			former: formerHolder(sql`${to.id}`),
 		})
 		.from(user)
 		.where(eq(user.id, to.id));
-	const { staff, homes } = row;
+	const { staff, homes, former } = row;
+	ensure(staff || !former, formerPerson);
 	// The homes they can still claim, and until when.
 	const open = staff
 		? []
@@ -63,8 +73,11 @@ export async function inviteAgain(
 				})
 				.from(invitations)
 				.innerJoin(links, eq(links.id, invitations.relationshipId))
+				.innerJoin(properties, eq(properties.id, links.propertyId))
 				.where(
 					and(
+						currentLink,
+						eq(properties.status, "active"),
 						eq(invitations.userId, to.id),
 						eq(invitations.email, to.email.toLowerCase()),
 						isNull(invitations.revokedAt),

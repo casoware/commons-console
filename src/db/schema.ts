@@ -426,6 +426,9 @@ export const association = pgTable(
 		fiscalEndDay: integer("fiscal_end_day").notNull().default(31),
 		officerDirectory: text("officer_directory"),
 		noticeChannels: text("notice_channels").array().notNull().default([]),
+		// What a person reads beside the choice about electronic communication, in
+		// the association's own words. Empty means the wording that comes with it.
+		communicationText: text("communication_text"),
 		assessmentCents: integer("assessment_cents"),
 		issueDate: date("issue_date"),
 		dueDate: date("due_date"),

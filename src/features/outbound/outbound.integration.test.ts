@@ -858,7 +858,7 @@ it("counts who would be held before anything is sent", async () => {
 	const view = await desk(db, admin);
 	const draft = view.drafts.find((d) => d.title === "Everyone");
 	const reach = view.reach.find((r) => r.id === draft?.id);
-	expect(reach?.people).toBe(homes.size);
+	expect(reach?.email).toBe(homes.size);
 	expect(reach?.held).toBe(
 		[...homes.keys()].filter((x) => x !== allowed && x !== second).length,
 	);

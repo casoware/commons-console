@@ -507,9 +507,16 @@
       "breakpoints": true
     },
     {
+      "idx": 72,
+      "version": "7",
+      "when": 1798848588691,
+      "tag": "0072_one_communication_choice",
+      "breakpoints": true
+    },
+    {
       "idx": 73,
       "version": "7",
-      "when": 1798847653305,
+      "when": 1798850441131,
       "tag": "0073_accounting_workspace",
       "breakpoints": true
     }

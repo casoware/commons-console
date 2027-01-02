@@ -35,20 +35,18 @@ export async function keepPreferences(
 	const { id, createdAt, ...kept } = prior;
 	const ended: string[] = [];
 	const drop = (
-		key:
-			| "emailNotice"
-			| "optionalNews"
-			| "shareEmail"
-			| "sharePhone"
-			| "shareAddress",
+		key: "shareEmail" | "sharePhone" | "shareAddress",
 		text: string,
 	) => {
 		if (kept[key]) ended.push(text);
 		kept[key] = false;
 	};
 	if (!person.email) {
-		drop("emailNotice", "notices by email");
-		drop("optionalNews", "optional news by email");
+		if (kept.emailNotice || kept.optionalNews)
+			ended.push("communication by email");
+		kept.emailNotice = kept.optionalNews = false;
+		// Nothing to agree to now. A new address is asked about. A refusal stays.
+		if (kept.electronic) kept.electronic = null;
 		drop("shareEmail", "email in the directory");
 	}
 	if (!person.phone) drop("sharePhone", "phone in the directory");

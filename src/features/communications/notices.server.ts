@@ -29,6 +29,11 @@ import {
 	postalAddress,
 } from "#/features/properties/access.server";
 import {
+	currentChoice,
+	latestChoice,
+	recordAnswer,
+} from "#/features/properties/communication.server";
+import {
 	contactChoices as choices,
 	invitations,
 	propertyRelationships as links,
@@ -163,16 +168,19 @@ export async function desk(db: Database, a: Actor) {
 		.innerJoin(n, eq(n.id, d.noticeId))
 		.where(send(a))
 		.orderBy(desc(d.updatedAt));
-	// Who a draft would reach by email, before consent is checked, and how many
-	// of them would be held while mail is limited.
+	// Whom a draft reaches by email, by the choice of each person, how many of
+	// them are held while mail is limited, and how many get no email.
+	const byEmail = sql`(coalesce(${people.email},'')<>'' and coalesce(case when ${n.kind}='news' then ${choices.optionalNews} else ${choices.emailNotice} and not ${choices.postal} end,false))`;
 	const reach = await db
 		.select({
 			id: n.id,
-			people: sql<number>`count(*)::int`,
-			held: sql<number>`count(*) filter(where ${withheld(people.email)})::int`,
+			email: sql<number>`(count(*) filter(where ${byEmail}))::int`,
+			held: sql<number>`(count(*) filter(where ${byEmail} and ${withheld(people.email)}))::int`,
+			rest: sql<number>`(count(*) filter(where not ${byEmail}))::int`,
 		})
 		.from(n)
-		.innerJoin(people, and(target, sql`${people.email}<>''`))
+		.innerJoin(people, target)
+		.leftJoin(choices, currentChoice)
 		.where(
 			and(
 				publish(a),
@@ -330,7 +338,11 @@ export function digest(token: string) {
 export async function unsubscribe(db: Database, token: string) {
 	return db.transaction(async (tx) => {
 		const [row] = await tx
-			.select({ deliveryId: d.id, personId: people.id })
+			.select({
+				deliveryId: d.id,
+				personId: people.id,
+				revision: people.revision,
+			})
 			.from(d)
 			.innerJoin(people, eq(d.personId, people.id))
 			.innerJoin(n, eq(n.id, d.noticeId))
@@ -343,22 +355,21 @@ export async function unsubscribe(db: Database, token: string) {
 			)
 			.for("update", { of: people });
 		if (!row) return false;
-		const [added] = await tx
+		const { deliveryId, personId, revision } = row;
+		await tx
 			.insert(newsOptOuts)
-			.values(row)
-			.onConflictDoNothing()
-			.returning();
-		if (!added) return true;
-		const [current] = await tx
-			.select()
-			.from(choices)
-			.where(eq(choices.personId, row.personId))
-			.orderBy(desc(choices.id))
-			.limit(1);
-		if (current?.optionalNews) {
-			const { id, createdAt, ...copy } = current;
-			await tx.insert(choices).values({ ...copy, optionalNews: false });
-		}
+			.values({ deliveryId, personId })
+			.onConflictDoNothing();
+		// There is one choice, so this ends all of it. Nobody is signed in here:
+		// the record names who made the last one.
+		const current = await latestChoice(tx, personId);
+		if (current && current.electronic !== false)
+			await recordAnswer(
+				tx,
+				{ id: personId, revision, email: null },
+				false,
+				current.createdBy,
+			);
 		return true;
 	});
 }

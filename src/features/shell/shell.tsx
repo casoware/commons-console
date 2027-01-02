@@ -31,7 +31,7 @@ import { remembered } from "./remembered";
 type Access = Parameters<typeof ContextSelector>[0]["access"];
 
 const narrow = remembered("menu-narrow");
-async function signOut() {
+export async function signOut() {
 	await authClient.signOut();
 	window.location.replace("/");
 }

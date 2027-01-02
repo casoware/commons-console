@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
 	archiveRecords as archive,
 	contactChoices,
@@ -9,6 +9,7 @@ import {
 	propertyRelationships,
 	rosterPreviews,
 } from "#/db/schema";
+import { mayRegister } from "#/features/properties/access.server";
 import { fingerprint } from "../billing/context.server";
 import { type Batch, type Context, empty } from "./batch.server";
 import { key } from "./cells";
@@ -94,6 +95,15 @@ export async function roster(c: Context): Promise<Batch> {
 			issues: [],
 		};
 	});
+	const [{ register }] = await tx
+		.select({ register: mayRegister(a) })
+		.from(sql`(values(1)) as viewer`);
+	const blockers =
+		register || rows.every((row) => row.propertyId)
+			? []
+			: [
+					"This file adds homes, which only the superuser does. Leave those rows out, or ask the superuser to run the import.",
+				];
 	async function write(runId: string) {
 		const createdBy = a.userId;
 		const lots = new Map<string, string>(),
@@ -223,7 +233,7 @@ export async function roster(c: Context): Promise<Batch> {
 	return {
 		totals,
 		rows: outcomes,
-		blockers: [],
+		blockers,
 		write,
 		financial: false,
 		signature: current.snapshot,

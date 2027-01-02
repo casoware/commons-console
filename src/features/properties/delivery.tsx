@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Dialog } from "../documents/dialog";
+import { HeldNotice } from "../outbound/limited";
 import { homeNames } from "./address";
+import { communicationText, countingChoice } from "./communication";
 import { contactLabels } from "./contact";
 import {
 	activeOn,
@@ -8,9 +11,11 @@ import {
 	field,
 	type Lot,
 	link,
+	primary,
 	type Register,
 	relationshipLabel,
 } from "./editor";
+import { standing } from "./people";
 import { ActionForm, heading, panel } from "./preferences";
 import { ownRequest } from "./requests";
 
@@ -18,6 +23,40 @@ const active = (data: Register, propertyId: string) =>
 	data.relationships.filter(
 		(r) => r.propertyId === propertyId && r.personId && activeOn(r, data.today),
 	);
+/** A button whose question opens in a dialog. */
+function Asks({
+	label,
+	title,
+	submit,
+	values,
+	children,
+}: {
+	label: string;
+	title: string;
+	submit: string;
+	values: Record<string, string | number>;
+	children: ReactNode;
+}) {
+	const [open, setOpen] = useState(false);
+	const close = () => setOpen(false);
+	return (
+		<>
+			<button type="button" className={button} onClick={() => setOpen(true)}>
+				{label}
+			</button>
+			{open && (
+				<Dialog title={title} close={close}>
+					<ActionForm values={values} className="space-y-4" done={close}>
+						{children}
+						<button type="submit" className={primary}>
+							{submit}
+						</button>
+					</ActionForm>
+				</Dialog>
+			)}
+		</>
+	);
+}
 export function Household({ data, lot }: { data: Register; lot: Lot }) {
 	const rows = active(data, lot.id);
 	if (lot.status !== "active" || !rows.length) return null;
@@ -101,23 +140,23 @@ export function Household({ data, lot }: { data: Register; lot: Lot }) {
 												{invitation.status === "claimed" && (
 													<p className="basis-full">{ownRequest}</p>
 												)}
-												<details>
-													<summary className="cursor-pointer text-destructive">
-														Revoke
-													</summary>
-													<ActionForm
-														values={{
-															action: "decide",
-															decision: "revoke",
-															propertyId: lot.id,
-															invitationId: invitation.id,
-														}}
-													>
-														<button type="submit" className={button}>
-															Confirm revocation
-														</button>
-													</ActionForm>
-												</details>
+												<Asks
+													label="Revoke"
+													title={`Revoke access of ${party?.name}`}
+													submit="Revoke"
+													values={{
+														action: "decide",
+														decision: "revoke",
+														propertyId: lot.id,
+														invitationId: invitation.id,
+													}}
+												>
+													<p>
+														{invitation.status === "approved"
+															? "Access to this home ends now."
+															: "The invitation no longer works."}
+													</p>
+												</Asks>
 											</>
 										)
 									)}
@@ -132,13 +171,17 @@ export function Household({ data, lot }: { data: Register; lot: Lot }) {
 												: ""}
 										</p>
 										{lot.canInvite && party.email && (
-											<details className="mt-2">
-												<summary className="cursor-pointer font-medium">
-													Invite resident
-												</summary>
-												<ActionForm values={{ action: "invite", ...subject }}>
-													<label>
-														Expires at start of
+											<div className="mt-2">
+												<Asks
+													label="Invite"
+													title={`Invite ${party.name}`}
+													submit="Send invitation"
+													values={{ action: "invite", ...subject }}
+												>
+													<p>Goes to {party.email}.</p>
+													<HeldNotice addresses={[party.email]} />
+													<label className="block">
+														Expires at the start of
 														<input
 															type="date"
 															name="expiresOn"
@@ -147,11 +190,8 @@ export function Household({ data, lot }: { data: Register; lot: Lot }) {
 															className={field}
 														/>
 													</label>
-													<button className={button} type="submit">
-														Send invitation
-													</button>
-												</ActionForm>
-											</details>
+												</Asks>
+											</div>
 										)}
 									</div>
 								)
@@ -182,10 +222,12 @@ export function DeliveryList({
 		})),
 		{ lots: true },
 	);
+	// Mail goes to current people only, so nobody else has a delivery to fix.
 	const pending = data.parties.filter(
 		(p) =>
-			data.problems.some((i) => !i.resolvedAt && i.personId === p.id) ||
-			data.requests.some((i) => i.personId === p.id),
+			standing(data, p.id, data.today).now &&
+			(data.problems.some((i) => !i.resolvedAt && i.personId === p.id) ||
+				data.requests.some((i) => i.personId === p.id)),
 	);
 	return (
 		<div className="space-y-3">
@@ -250,11 +292,7 @@ export function DeliveryList({
 								);
 								const profile = data.parties.find((p) => p.id === r.personId);
 								if (!assignment || !profile) return [];
-								const choice = data.preferences.find(
-									(c) =>
-										c.personId === profile.id &&
-										c.revision === profile.revision,
-								);
+								const choice = countingChoice(data.preferences, profile);
 								const problems = data.problems.filter(
 									(p) => p.personId === profile.id && !p.resolvedAt,
 								);
@@ -322,18 +360,13 @@ export function DeliveryList({
 												<p>{profile.email}</p>
 											</div>
 											<div>
-												{choice?.postal && <p>Postal preferred</p>}
+												<p>{communicationText(choice)}</p>
 												{choice?.contactBy && (
 													<p>
 														Contact by{" "}
 														{contactLabels[choice.contactBy].toLowerCase()}
 													</p>
 												)}
-												<p>
-													{choice?.emailNotice
-														? "Email consent on file"
-														: "No email consent"}
-												</p>
 												{problems.length > 0 && (
 													<strong>Review failed delivery</strong>
 												)}

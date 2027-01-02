@@ -44,7 +44,4 @@ ALTER TABLE "reconciliation_draft" ADD CONSTRAINT "reconciliation_draft_actor_id
 CREATE INDEX "bank_rule_bank" ON "bank_rule" USING btree ("bank_id");--> statement-breakpoint
 CREATE INDEX "bank_rule_account" ON "bank_rule" USING btree ("account_id");--> statement-breakpoint
 CREATE INDEX "bank_rule_fund" ON "bank_rule" USING btree ("fund_id");--> statement-breakpoint
-ALTER TABLE "association" ADD CONSTRAINT "association_fiscal" CHECK (make_date(2001,"association"."fiscal_end_month","association"."fiscal_end_day") IS NOT NULL);--> statement-breakpoint
--- Hand-written from here.
--- Two fiscal periods never share a day, whoever adds them and at whatever moment.
-ALTER TABLE "fiscal_period" ADD CONSTRAINT "fiscal_period_apart" EXCLUDE USING gist (daterange("starts_on","ends_on",'[]') WITH &&);
+ALTER TABLE "association" ADD CONSTRAINT "association_fiscal" CHECK (make_date(2001,"association"."fiscal_end_month","association"."fiscal_end_day") IS NOT NULL);

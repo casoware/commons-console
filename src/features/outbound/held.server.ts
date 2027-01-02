@@ -16,7 +16,11 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import type { JobName, JobPayload } from "#/integrations/jobs/registry";
 import { type Actor, can } from "../access/access-sql.server";
-import { type Database, today } from "../properties/access.server";
+import {
+	currentPerson,
+	type Database,
+	today,
+} from "../properties/access.server";
 import { heldAction, heldPage, heldQuery, neverSent } from "./model";
 import { heldMail as held } from "./schema";
 
@@ -84,7 +88,7 @@ export async function listHeld(
 // An invitation has no delivery record, so look at what it invites to.
 const invited = (address: string) =>
 	sql<boolean>`exists(select 1 from "user" u where lower(u.email)=${address} and (
- exists(select 1 from home_invitation i where i.user_id=u.id and i.revoked_at is null and i.claimed_at is null and i.expires_on>${today})
+ exists(select 1 from home_invitation i join property_relationship r on r.id=i.relationship_id where i.user_id=u.id and i.revoked_at is null and i.claimed_at is null and i.expires_on>${today} and ${currentPerson(sql`r.person_id`)})
  or (not u.email_verified and (
  exists(select 1 from office_term t where t.user_id=u.id and t.revoked_at is null and (t.ends_at is null or t.ends_at>statement_timestamp()))
  or exists(select 1 from access_grant g where g.user_id=u.id and g.revoked_at is null and (g.ends_at is null or g.ends_at>statement_timestamp()))))))`;
