@@ -5,7 +5,7 @@ import {
 	IconTrash,
 } from "@tabler/icons-react";
 import { ClientOnly } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { DialogButton, useClose } from "#/components/dialog";
 import { categories } from "../documents/input";
 import { templates } from "../forms/templates";
@@ -676,6 +676,8 @@ export function PageFields({
 	setItems: (rows: Item[]) => void;
 	choices: Choices;
 }) {
+	// A new section opens, so it can be filled in right away.
+	const [added, setAdded] = useState("");
 	return (
 		<div className="space-y-4">
 			<details className={`${panel} space-y-0!`}>
@@ -717,7 +719,11 @@ export function PageFields({
 				const change = (next: Section) =>
 					setItems(replace(items, index, { key, row: next }));
 				return (
-					<details key={key} className={`${panel} space-y-0!`}>
+					<details
+						key={key}
+						open={key === added || undefined}
+						className={`${panel} space-y-0!`}
+					>
 						<summary className="cursor-pointer text-base font-semibold">
 							{kinds[row.kind].name}
 							{row.heading && (
@@ -755,12 +761,11 @@ export function PageFields({
 			{items.length < 20 && (
 				<DialogButton label="Add a section" wide>
 					<Kinds
-						add={(kind) =>
-							setItems([
-								...items,
-								{ key: crypto.randomUUID(), row: blank(kind) },
-							])
-						}
+						add={(kind) => {
+							const key = crypto.randomUUID();
+							setAdded(key);
+							setItems([...items, { key, row: blank(kind) }]);
+						}}
 					/>
 				</DialogButton>
 			)}
