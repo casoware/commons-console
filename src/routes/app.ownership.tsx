@@ -5,7 +5,13 @@ import { PageHeader, Section } from "#/components/section";
 import { Changes } from "#/features/ownership/changes";
 import { Homes, homeFilters } from "#/features/ownership/homes";
 import { readOwnership } from "#/features/ownership/ownership.functions";
-import { Entity, Instruments, Land } from "#/features/ownership/records";
+import {
+	Entity,
+	Instruments,
+	Land,
+	NewInstrument,
+	NewLand,
+} from "#/features/ownership/records";
 import { alertTag } from "#/features/ownership/view";
 
 const tabs = ["homes", "changes", "documents", "land", "record"] as const;
@@ -46,7 +52,12 @@ function OwnershipPage() {
 				<p role="status">Loading ownership records…</p>
 			) : (
 				<div className="grid min-w-0 gap-4 text-sm">
-					<PageHeader />
+					<PageHeader>
+						{data.rights.edit && tab === "documents" && (
+							<NewInstrument data={data} />
+						)}
+						{data.rights.edit && tab === "land" && <NewLand />}
+					</PageHeader>
 					{data.overdue && tab !== "record" && (
 						<p>
 							<Link

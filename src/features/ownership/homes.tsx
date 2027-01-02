@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Filter } from "#/components/section";
+import { Filter, Search, Toolbar } from "#/components/section";
 import { RecordLink } from "#/features/references/reference";
-import { button, input } from "../accounting/style";
+import { button } from "../accounting/style";
 import { finder } from "../properties/address";
 import { displayDay, transferKinds } from "./model";
 import type { readOwnership } from "./ownership.functions";
@@ -93,17 +93,8 @@ export function Homes({ data, show }: { data: Ownership; show: Shown }) {
 	);
 	return (
 		<div className="grid min-w-0 gap-4">
-			<div className="flex min-w-0 flex-wrap items-end gap-2">
-				<label className="min-w-0 grow">
-					Search by address or name
-					<input
-						type="search"
-						className={input}
-						value={term}
-						maxLength={120}
-						onChange={(e) => setTerm(e.target.value)}
-					/>
-				</label>
+			<Toolbar label="Homes" className="pb-2">
+				<Search label="Address or name" value={term} onChange={setTerm} />
 				<Filter
 					label="Show"
 					value={show}
@@ -119,11 +110,15 @@ export function Homes({ data, show }: { data: Ownership; show: Shown }) {
 						})
 					}
 				/>
-				<a className={button} href="/api/ownership" download>
+				<a
+					className={`${button} ml-auto py-1.5`}
+					href="/api/ownership"
+					download
+				>
 					Download CSV
 				</a>
-			</div>
-			<div className={`${card} lg:p-2`}>
+			</Toolbar>
+			<div className="min-w-0">
 				<table className="w-full text-sm [overflow-wrap:anywhere]">
 					<thead className="hidden lg:table-header-group">
 						<tr className="border-b text-left">

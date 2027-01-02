@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Actions, Dialog } from "#/components/dialog";
 import { SharedCheck } from "../access/shared";
-import { Dialog } from "../documents/dialog";
 import { communicationText, countingChoice } from "./communication";
 import { Answers } from "./communication-view";
 import { contactLabels } from "./contact";
@@ -213,7 +213,7 @@ export function Preferences({
 				{!staff && !pending && opens("correction", "Request a correction")}
 			</div>
 			{pending ? (
-				<div className="space-y-2 rounded-lg border p-3">
+				<div className="space-y-2 border-l-4 border-primary pl-3">
 					<strong>Correction pending review</strong>
 					<p>
 						{pending.email || "No email"} · {pending.phone || "No phone"}
@@ -285,9 +285,11 @@ export function Preferences({
 							}
 						/>
 						{!profile.email && <p>There is no email address on file.</p>}
-						<button type="submit" className={primary}>
-							Save
-						</button>
+						<Actions>
+							<button type="submit" className={primary}>
+								Save
+							</button>
+						</Actions>
 					</ActionForm>
 				</Dialog>
 			)}
@@ -340,9 +342,11 @@ export function Preferences({
 								)}
 							</div>
 						</fieldset>
-						<button type="submit" className={primary}>
-							Save preferences
-						</button>
+						<Actions>
+							<button type="submit" className={primary}>
+								Save preferences
+							</button>
+						</Actions>
 					</ActionForm>
 				</Dialog>
 			)}
@@ -385,9 +389,11 @@ export function Preferences({
 							Your preferences stay, except those for a detail you remove.
 							Sign-in and ownership stay the same.
 						</p>
-						<button className={primary} type="submit">
-							Send for review
-						</button>
+						<Actions>
+							<button className={primary} type="submit">
+								Send for review
+							</button>
+						</Actions>
 					</ActionForm>
 				</Dialog>
 			)}
@@ -482,9 +488,11 @@ export function Problems({
 								className={field}
 							/>
 						</label>
-						<button type="submit" className={primary}>
-							Report issue
-						</button>
+						<Actions>
+							<button type="submit" className={primary}>
+								Report issue
+							</button>
+						</Actions>
 					</ActionForm>
 				</Dialog>
 			)}

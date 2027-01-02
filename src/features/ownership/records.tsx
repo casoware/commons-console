@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { DialogButton } from "#/components/dialog";
+import { Filter, Search, Toolbar } from "#/components/section";
 import { fileOf } from "#/features/references/names";
-import { button, input } from "../accounting/style";
+import { button, input, primary } from "../accounting/style";
 import { finder, shortAddress } from "../properties/address";
 import type { Ownership } from "./homes";
 import { confirmMonths, displayDay, instrumentKinds } from "./model";
@@ -82,6 +84,17 @@ export function InstrumentRow({ item: i }: { item: Instrument }) {
 		</>
 	);
 }
+/** What the heading of the page adds. */
+export const NewInstrument = ({ data }: { data: Ownership }) => (
+	<DialogButton label="New recorded document" className={primary} wide>
+		<Edit choices={data} />
+	</DialogButton>
+);
+export const NewLand = () => (
+	<DialogButton label="New association land" className={primary}>
+		<ParcelForm />
+	</DialogButton>
+);
 export function Instruments({ data }: { data: Ownership }) {
 	const [term, setTerm] = useState("");
 	const [kind, setKind] = useState("");
@@ -101,54 +114,38 @@ export function Instruments({ data }: { data: Ownership }) {
 	);
 	return (
 		<div className="grid min-w-0 gap-4">
-			{data.rights.edit && (
-				<details className={card}>
-					<summary className="cursor-pointer font-semibold">
-						Add a recorded document
-					</summary>
-					<div className="mt-3">
-						<Edit choices={data} />
-					</div>
-				</details>
-			)}
-			<div className={grid}>
-				<label>
-					Search by name, number or address
-					<input
-						type="search"
-						className={input}
-						value={term}
-						maxLength={120}
-						onChange={(e) => setTerm(e.target.value)}
-					/>
-				</label>
-				<label>
-					Type
-					<select
-						className={input}
-						value={kind}
-						onChange={(e) => setKind(e.target.value)}
-					>
-						<option value="">All types</option>
-						{Object.entries(instrumentKinds).map(([id, label]) => (
-							<option key={id} value={id}>
-								{label}
-							</option>
-						))}
-					</select>
-				</label>
-			</div>
-			<ul className="divide-y border-y [overflow-wrap:anywhere]">
+			<Toolbar label="Recorded documents" className="pb-2">
+				<Search
+					label="Name, number or address"
+					value={term}
+					onChange={setTerm}
+				/>
+				<Filter
+					label="Type"
+					value={kind}
+					onChange={setKind}
+					choices={[
+						{ id: "", label: "All" },
+						...Object.entries(instrumentKinds).map(([id, label]) => ({
+							id,
+							label,
+						})),
+					]}
+				/>
+			</Toolbar>
+			<ul className="divide-y border-b [overflow-wrap:anywhere]">
 				{shown.map((i) => (
-					<li key={`${i.id}-${i.revision}`} className="grid gap-1 py-3">
-						<InstrumentRow item={i} />
+					<li
+						key={i.id}
+						className="flex flex-wrap items-start justify-between gap-2 py-3"
+					>
+						<div className="grid min-w-0 gap-1">
+							<InstrumentRow item={i} />
+						</div>
 						{data.rights.edit && (
-							<details>
-								<summary className="cursor-pointer">Edit</summary>
-								<div className="mt-2">
-									<Edit choices={data} item={i} />
-								</div>
-							</details>
+							<DialogButton label="Edit" title={`Edit ${i.title}`} wide>
+								<Edit choices={data} item={i} />
+							</DialogButton>
 						)}
 					</li>
 				))}
@@ -396,7 +393,14 @@ export function Land({ data }: { data: Ownership }) {
 			)}
 			{data.land.map((p) => (
 				<section key={p.id} className={card}>
-					<h2 className="font-semibold">{p.label || `Parcel ${p.number}`}</h2>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<h2 className="font-semibold">{p.label || `Parcel ${p.number}`}</h2>
+						{data.rights.edit && (
+							<DialogButton label="Edit" title={`Parcel ${p.number}`}>
+								<ParcelForm parcel={p} />
+							</DialogButton>
+						)}
+					</div>
 					<p className={small}>
 						{[`Parcel ${p.number}`, p.lot && `Lot ${p.lot}`]
 							.filter(Boolean)
@@ -410,26 +414,8 @@ export function Land({ data }: { data: Ownership }) {
 								<InstrumentRow item={i} />
 							</div>
 						))}
-					{data.rights.edit && (
-						<details>
-							<summary className="cursor-pointer">Edit</summary>
-							<div className="mt-2">
-								<ParcelForm parcel={p} />
-							</div>
-						</details>
-					)}
 				</section>
 			))}
-			{data.rights.edit && (
-				<details className={card}>
-					<summary className="cursor-pointer font-semibold">
-						Add association land
-					</summary>
-					<div className="mt-3">
-						<ParcelForm />
-					</div>
-				</details>
-			)}
 		</div>
 	);
 }
@@ -490,12 +476,76 @@ export function ParcelForm({
 
 export function Entity({ data }: { data: Ownership }) {
 	const { entity: e, rights } = data;
-	const [open, setOpen] = useState(!e);
 	return (
 		<div className="grid min-w-0 gap-4">
 			<section className={card}>
-				<h2 className="font-semibold">What the state has on file</h2>
-				{e && !open && (
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<h2 className="font-semibold">What the state has on file</h2>
+					{rights.edit && (
+						<DialogButton
+							label={e ? "Edit" : "Enter it"}
+							title="What the state has on file"
+							wide
+						>
+							<Save
+								label="Save record"
+								build={(d) => ({
+									action: "entity",
+									revision: e?.revision ?? 0,
+									legalName: value(d, "legalName"),
+									filingNumber: value(d, "filingNumber"),
+									formedOn: value(d, "formedOn"),
+									serviceAddress: value(d, "serviceAddress").replace(
+										/\s*\n\s*/g,
+										", ",
+									),
+								})}
+							>
+								<div className={grid}>
+									<label>
+										Legal name
+										<input
+											name="legalName"
+											required
+											maxLength={200}
+											defaultValue={e?.legalName ?? data.legalName ?? ""}
+											className={input}
+										/>
+									</label>
+									<label>
+										Filing number
+										<input
+											name="filingNumber"
+											maxLength={80}
+											defaultValue={e?.filingNumber ?? ""}
+											className={input}
+										/>
+									</label>
+									<label>
+										Formed on
+										<input
+											type="date"
+											name="formedOn"
+											defaultValue={e?.formedOn ?? ""}
+											className={input}
+										/>
+									</label>
+									<label>
+										Address for legal papers
+										<input
+											name="serviceAddress"
+											maxLength={500}
+											defaultValue={e?.serviceAddress ?? ""}
+											className={input}
+											title="Where the state sends papers served on the association"
+										/>
+									</label>
+								</div>
+							</Save>
+						</DialogButton>
+					)}
+				</div>
+				{e && (
 					<>
 						<dl className={grid}>
 							{[
@@ -528,114 +578,23 @@ export function Entity({ data }: { data: Ownership }) {
 									: `Nobody has confirmed the address for legal papers yet. Check it with the state every ${confirmMonths} months.`}
 							</p>
 						)}
-						{rights.edit && (
-							<div className="flex flex-wrap gap-2">
-								{e.serviceAddress && (
-									<Save
-										label="The address is still right"
-										build={() => ({ action: "confirm", revision: e.revision })}
-									/>
-								)}
-								<button
-									type="button"
-									className={`${button} self-start`}
-									onClick={() => setOpen(true)}
-								>
-									Edit
-								</button>
-							</div>
+						{rights.edit && e.serviceAddress && (
+							<Save
+								quiet
+								label="The address is still right"
+								build={() => ({ action: "confirm", revision: e.revision })}
+							/>
 						)}
 					</>
 				)}
-				{open && !rights.edit && <p>Nothing is on file here yet.</p>}
-				{open && rights.edit && (
-					<Save
-						label="Save record"
-						done={() => setOpen(false)}
-						build={(d) => ({
-							action: "entity",
-							revision: e?.revision ?? 0,
-							legalName: value(d, "legalName"),
-							filingNumber: value(d, "filingNumber"),
-							formedOn: value(d, "formedOn"),
-							serviceAddress: value(d, "serviceAddress").replace(
-								/\s*\n\s*/g,
-								", ",
-							),
-						})}
-					>
-						<div className={grid}>
-							<label>
-								Legal name
-								<input
-									name="legalName"
-									required
-									maxLength={200}
-									defaultValue={e?.legalName ?? data.legalName ?? ""}
-									className={input}
-								/>
-							</label>
-							<label>
-								Filing number
-								<input
-									name="filingNumber"
-									maxLength={80}
-									defaultValue={e?.filingNumber ?? ""}
-									className={input}
-								/>
-							</label>
-							<label>
-								Formed on
-								<input
-									type="date"
-									name="formedOn"
-									defaultValue={e?.formedOn ?? ""}
-									className={input}
-								/>
-							</label>
-							<label>
-								Address for legal papers
-								<input
-									name="serviceAddress"
-									maxLength={500}
-									defaultValue={e?.serviceAddress ?? ""}
-									className={input}
-									title="Where the state sends papers served on the association"
-								/>
-							</label>
-						</div>
-					</Save>
-				)}
+				{!e && <p>Nothing is on file here yet.</p>}
 			</section>
 			<Aliases data={data} />
 			<section className={card}>
-				<h2 className="font-semibold">Filings</h2>
-				{!data.filings.length && <p>No filing on file.</p>}
-				<ul className="divide-y">
-					{data.filings.map((f) => (
-						<li key={f.id} className="grid gap-1 py-2">
-							<p>
-								{displayDay(f.filedOn)} ·{" "}
-								<span className="font-medium">{f.kind}</span>
-								{f.number && ` · ${f.number}`}
-							</p>
-							{f.address && <p className={small}>{f.address}</p>}
-							{f.memo && <p>{f.memo}</p>}
-							{f.versionId && (
-								<a
-									className="justify-self-start underline"
-									href={fileOf("documents", f.versionId)}
-								>
-									Open the document
-								</a>
-							)}
-						</li>
-					))}
-				</ul>
-				{rights.edit && (
-					<details>
-						<summary className="cursor-pointer">Add a filing</summary>
-						<div className="mt-2">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<h2 className="font-semibold">Filings</h2>
+					{rights.edit && (
+						<DialogButton label="Add a filing" wide>
 							<Save
 								label="Add filing"
 								build={(d) => ({
@@ -692,9 +651,31 @@ export function Entity({ data }: { data: Ownership }) {
 									</label>
 								</div>
 							</Save>
-						</div>
-					</details>
-				)}
+						</DialogButton>
+					)}
+				</div>
+				{!data.filings.length && <p>No filing on file.</p>}
+				<ul className="divide-y">
+					{data.filings.map((f) => (
+						<li key={f.id} className="grid gap-1 py-2">
+							<p>
+								{displayDay(f.filedOn)} ·{" "}
+								<span className="font-medium">{f.kind}</span>
+								{f.number && ` · ${f.number}`}
+							</p>
+							{f.address && <p className={small}>{f.address}</p>}
+							{f.memo && <p>{f.memo}</p>}
+							{f.versionId && (
+								<a
+									className="justify-self-start underline"
+									href={fileOf("documents", f.versionId)}
+								>
+									Open the document
+								</a>
+							)}
+						</li>
+					))}
+				</ul>
 			</section>
 		</div>
 	);
@@ -706,33 +687,10 @@ function Aliases({ data }: { data: Ownership }) {
 	const { aliases, rights } = data;
 	return (
 		<section className={card}>
-			<h2 className="font-semibold">Other names of organizations</h2>
-			{!aliases.length && <p>No other name is on file.</p>}
-			{aliases.length > 0 && (
-				<ul className="divide-y">
-					{aliases.map((a) => (
-						<li
-							key={a.id}
-							className="flex flex-wrap items-center justify-between gap-2 py-2"
-						>
-							<p>
-								<span className="font-medium">{a.other}</span>{" "}
-								<span className={small}>is {a.name}</span>
-							</p>
-							{rights.edit && (
-								<Save
-									label="Remove"
-									build={() => ({ action: "forget", id: a.id })}
-								/>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
-			{rights.edit && (
-				<details>
-					<summary className="cursor-pointer">Add a name</summary>
-					<div className="mt-2">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<h2 className="font-semibold">Other names of organizations</h2>
+				{rights.edit && (
+					<DialogButton label="Add a name">
 						<Save
 							label="Add name"
 							build={(d) => ({
@@ -765,8 +723,31 @@ function Aliases({ data }: { data: Ownership }) {
 								</label>
 							</div>
 						</Save>
-					</div>
-				</details>
+					</DialogButton>
+				)}
+			</div>
+			{!aliases.length && <p>No other name is on file.</p>}
+			{aliases.length > 0 && (
+				<ul className="divide-y">
+					{aliases.map((a) => (
+						<li
+							key={a.id}
+							className="flex flex-wrap items-center justify-between gap-2 py-2"
+						>
+							<p>
+								<span className="font-medium">{a.other}</span>{" "}
+								<span className={small}>is {a.name}</span>
+							</p>
+							{rights.edit && (
+								<Save
+									quiet
+									label="Remove"
+									build={() => ({ action: "forget", id: a.id })}
+								/>
+							)}
+						</li>
+					))}
+				</ul>
 			)}
 		</section>
 	);

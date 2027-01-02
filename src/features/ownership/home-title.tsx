@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
+import { DialogButton } from "#/components/dialog";
 import { fileOf } from "#/features/references/names";
 import { input } from "../accounting/style";
 import { MergeOffer } from "../properties/merge-view";
@@ -77,9 +78,21 @@ export function HomeTitle({
 	}));
 	return (
 		<section className={`${panel} grid min-w-0 gap-3 text-sm`}>
-			<div className="flex flex-wrap items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				<h2 className={heading}>Ownership and public records</h2>
 				<State home={summary} />
+				<div className="ml-auto flex flex-wrap gap-2">
+					{rights.edit && (
+						<DialogButton label="Add a parcel number">
+							<ParcelForm home={id} />
+						</DialogButton>
+					)}
+					{rights.type && (
+						<DialogButton label="Type in a transfer" wide>
+							<TypedTransfer id={id} street={summary.street} />
+						</DialogButton>
+					)}
+				</div>
 			</div>
 			{!transfers.length && !parcels.length && (
 				<p className="text-muted-foreground">
@@ -267,14 +280,13 @@ export function HomeTitle({
 				title.ties
 					.filter((tie) => !tie.unclear)
 					.map((tie) => (
-						<details key={tie.ids.join()}>
-							<summary className="cursor-pointer">
-								Order of the deeds of {displayDay(tie.day)}
-							</summary>
-							<div className="mt-2">
-								<DeedOrder home={id} tie={tie} transfers={deeds} may />
-							</div>
-						</details>
+						<DialogButton
+							key={tie.ids.join()}
+							label={`Order of the deeds of ${displayDay(tie.day)}`}
+							wide
+						>
+							<DeedOrder home={id} tie={tie} transfers={deeds} may />
+						</DialogButton>
 					))}
 			{data.names.length > 0 && (
 				<details>
@@ -298,6 +310,7 @@ export function HomeTitle({
 								</div>
 								{rights.edit && (
 									<Save
+										quiet
 										label="Ask again"
 										build={() => ({ action: "forget", id: n.id })}
 									/>
@@ -305,14 +318,6 @@ export function HomeTitle({
 							</li>
 						))}
 					</ul>
-				</details>
-			)}
-			{rights.type && (
-				<details>
-					<summary className="cursor-pointer">Type in a transfer</summary>
-					<div className="mt-2">
-						<TypedTransfer id={id} street={summary.street} />
-					</div>
 				</details>
 			)}
 			{data.instruments.length > 0 && (
@@ -333,23 +338,12 @@ export function HomeTitle({
 					{p.lot && <p className={small}>Lot {p.lot} on the recorded map</p>}
 					<Years parcel={p} />
 					{rights.edit && (
-						<details>
-							<summary className="cursor-pointer">Edit parcel</summary>
-							<div className="mt-2">
-								<ParcelForm parcel={p} home={id} />
-							</div>
-						</details>
+						<DialogButton label="Edit parcel" title={`Parcel ${p.number}`}>
+							<ParcelForm parcel={p} home={id} />
+						</DialogButton>
 					)}
 				</div>
 			))}
-			{rights.edit && (
-				<details>
-					<summary className="cursor-pointer">Add a parcel number</summary>
-					<div className="mt-2">
-						<ParcelForm home={id} />
-					</div>
-				</details>
-			)}
 		</section>
 	);
 }

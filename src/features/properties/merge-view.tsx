@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { Actions, Dialog } from "#/components/dialog";
 import { RecordLink } from "#/features/references/reference";
-import { Dialog } from "../documents/dialog";
 import { nameKey } from "../ownership/names";
 import { button, field, link, type Party, primary } from "./editor";
 import {
@@ -238,19 +238,11 @@ export function Merge({
 										onSubmit={(event) => save(event, { digest: view.digest })}
 									>
 										{reason("How you know that they are one person")}
-										<div className="flex flex-wrap gap-2">
+										<Actions>
 											<button type="submit" className={primary} disabled={busy}>
 												Merge the two records
 											</button>
-											<button
-												type="button"
-												className={button}
-												disabled={busy}
-												onClick={close}
-											>
-												Cancel
-											</button>
-										</div>
+										</Actions>
 									</form>
 								)}
 							</div>
@@ -299,13 +291,11 @@ export function Merge({
 								{error}
 							</p>
 						)}
-						<button
-							type="submit"
-							className={`${primary} justify-self-start`}
-							disabled={busy}
-						>
-							Undo
-						</button>
+						<Actions>
+							<button type="submit" className={primary} disabled={busy}>
+								Undo
+							</button>
+						</Actions>
 					</form>
 				</Dialog>
 			)}

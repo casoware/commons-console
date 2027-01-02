@@ -1,5 +1,6 @@
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { Actions, Dialog } from "#/components/dialog";
 import { EvidenceField } from "../documents/evidence-field";
 import { shortAddress } from "./address";
 import { capacities } from "./capacity";
@@ -69,22 +70,22 @@ export function Editor({
 	close: () => void;
 	done: (id: string) => Promise<void>;
 }) {
-	const dialog = useRef<HTMLDialogElement>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [role, setRole] = useState("owner");
 	const [kind, setKind] = useState("letter");
+	const about =
+		action === "editContact"
+			? party?.name
+			: action !== "addProperty" && action !== "addPerson" && lot
+				? shortAddress(lot.streetAddress)
+				: undefined;
 	const isProfile = action === "editContact" || action === "addPerson";
 	const isProperty = action === "editProperty" || action === "addProperty";
 	const history = data.relationships.filter(
 		(row) => row.propertyId === lot?.id,
 	);
 	const represented = history.filter((row) => row.role === "owner");
-	useLayoutEffect(() => {
-		const node = dialog.current;
-		node?.showModal();
-		return () => node?.close();
-	}, []);
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const values: Record<string, string | number> = { action };
@@ -127,28 +128,13 @@ export function Editor({
 		}
 	}
 	return (
-		<dialog
-			aria-labelledby="register-editor"
-			className="m-auto max-h-[90dvh] w-[min(94vw,32rem)] overflow-y-auto rounded-xl border bg-card text-card-foreground shadow-xl backdrop:bg-black/50"
-			ref={dialog}
-			onCancel={(event) => {
-				event.preventDefault();
+		<Dialog
+			title={[headings[action], about].filter(Boolean).join(" · ")}
+			close={() => {
 				if (!busy) close();
 			}}
 		>
-			<form onSubmit={submit} className="space-y-4 p-5">
-				<div>
-					<h2 className="text-xl font-semibold" id="register-editor">
-						{headings[action]}
-					</h2>
-					<p className="mt-1 text-sm text-muted-foreground">
-						{action === "editContact"
-							? party?.name
-							: action !== "addProperty" && action !== "addPerson" && lot
-								? shortAddress(lot.streetAddress)
-								: null}
-					</p>
-				</div>
+			<form onSubmit={submit} className="space-y-4">
 				<fieldset
 					disabled={busy}
 					className="grid min-w-0 gap-3 text-sm font-medium"
@@ -482,20 +468,12 @@ export function Editor({
 						{error}
 					</p>
 				)}
-				<div className="flex justify-end gap-2">
-					<button
-						className={button}
-						type="button"
-						disabled={busy}
-						onClick={close}
-					>
-						Cancel
-					</button>
+				<Actions>
 					<button className={primary} type="submit" disabled={busy}>
 						{busy ? "Saving…" : "Save"}
 					</button>
-				</div>
+				</Actions>
 			</form>
-		</dialog>
+		</Dialog>
 	);
 }

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Actions } from "#/components/dialog";
 import { input, primary } from "../accounting/style";
 import { type Options, options, type Result } from "../migration/history-model";
 import { runHistory } from "../migration/migration.functions";
@@ -192,9 +193,11 @@ export function TypedTransfer({ id, street }: { id: string; street: string }) {
 					</label>
 				</div>
 				<Agreement />
-				<button type="submit" className={`${primary} justify-self-start`}>
-					Rehearse the transfer
-				</button>
+				<Actions>
+					<button type="submit" className={primary}>
+						Rehearse the transfer
+					</button>
+				</Actions>
 			</form>
 			{notice && <p role="status">{notice}</p>}
 			{preview && (

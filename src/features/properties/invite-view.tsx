@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { Dialog } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import { Filter, PageHeader, Toolbar } from "#/components/section";
 import { button, secondary } from "../account/security";
-import { Dialog } from "../documents/dialog";
 import { willHold } from "../outbound/model";
 import { displayDay } from "../ownership/model";
 import { RecordLink } from "../references/reference";
@@ -114,7 +114,7 @@ export function InvitePeople() {
 			</PageHeader>
 			<output aria-live="polite" className="block empty:hidden">
 				{outcome && (
-					<div className="space-y-2 rounded-lg border border-l-4 border-l-primary p-3">
+					<div className="space-y-2 border-l-4 border-l-primary px-3 py-1">
 						<p>
 							{[
 								`${messages(outcome.sent)} sent.`,

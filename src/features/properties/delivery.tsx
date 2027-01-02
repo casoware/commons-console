@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { Dialog } from "../documents/dialog";
+import { Dialog } from "#/components/dialog";
 import { HeldNotice } from "../outbound/limited";
 import { homeNames } from "./address";
 import { communicationText, countingChoice } from "./communication";

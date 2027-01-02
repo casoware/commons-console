@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Actions, Dialog } from "#/components/dialog";
 import { formatAmount } from "../accounting/journal";
-import { button, field, primary } from "../site/published";
+import { button as plain } from "../accounting/style";
+import { field, primary } from "../site/published";
 import { confirmTransfer, previewTransfer } from "./register.functions";
 export function Transfer({ id }: { id: string }) {
 	const [open, toggle] = useState(false),
@@ -62,143 +64,165 @@ export function Transfer({ id }: { id: string }) {
 		}
 	}
 	return (
-		<section className="grid min-w-0 gap-3 rounded-lg border bg-card p-4">
-			<button
-				type="button"
-				aria-expanded={open}
-				className={button}
-				onClick={() => toggle(!open)}
-			>
-				Ownership transfer
-			</button>
-			{message && <p role="status">{message}</p>}
-			{open &&
-				(isError ? (
-					<p>Transfer unavailable.</p>
-				) : !data ? (
-					<p>Checking the register…</p>
-				) : (
-					<>
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<strong>Current outstanding items</strong>
-							<button
-								className={button}
-								type="button"
-								onClick={() => refetch()}
-							>
-								Refresh balances
-							</button>
-						</div>
-						{due?.open.map((b) => (
-							<p key={b.invoice}>
-								{b.invoice} · {formatAmount(b.remaining)}
-							</p>
-						))}
-						{due?.credits.map((c) => (
-							<p key={c.fund + c.payer}>
-								Credit · {party(c.payer)?.name} ·{" "}
-								{formatAmount(BigInt(c.cents))}
-							</p>
-						))}
-						{!!due?.pending.length && (
-							<p>
-								{due.pending.length} pending payment attempts. Check settlement
-								separately.
-							</p>
-						)}
-						{!flag && <p>No open balances or pending payments.</p>}
-						<form key={data.snapshot} onSubmit={save}>
-							<fieldset className="grid min-w-0 gap-3" disabled={busy}>
-								<label>
-									Effective sale date
-									<input
-										className={field}
-										type="date"
-										required
-										max={data.day}
-										name="effective"
-									/>
-								</label>
-								<fieldset className="grid min-w-0 gap-2">
-									<legend>
-										Sellers and their representatives leave the property
-									</legend>
-									{owners?.map((o) => (
-										<label key={o.id}>
-											<input name="seller" type="checkbox" value={o.id} />{" "}
-											{party(o.personId)?.name} · Since {o.startsOn}
+		<section className="surface grid min-w-0 gap-3 text-sm">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<h2 className="text-lg font-semibold tracking-tight">
+					Ownership transfer
+				</h2>
+				<button
+					type="button"
+					aria-haspopup="dialog"
+					className={plain}
+					onClick={() => {
+						notify("");
+						toggle(true);
+					}}
+				>
+					Transfer this home
+				</button>
+			</div>
+			{message && !open && <p role="status">{message}</p>}
+			{open && (
+				<Dialog title="Transfer this home" wide close={() => toggle(false)}>
+					<div className="grid min-w-0 gap-3">
+						{isError ? (
+							<p>Transfer unavailable.</p>
+						) : !data ? (
+							<p>Checking the register…</p>
+						) : (
+							<>
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<strong>Current outstanding items</strong>
+									<button
+										className={plain}
+										type="button"
+										onClick={() => refetch()}
+									>
+										Refresh balances
+									</button>
+								</div>
+								{due?.open.map((b) => (
+									<p key={b.invoice}>
+										{b.invoice} · {formatAmount(b.remaining)}
+									</p>
+								))}
+								{due?.credits.map((c) => (
+									<p key={c.fund + c.payer}>
+										Credit · {party(c.payer)?.name} ·{" "}
+										{formatAmount(BigInt(c.cents))}
+									</p>
+								))}
+								{!!due?.pending.length && (
+									<p>
+										{due.pending.length} pending payment attempts. Check
+										settlement separately.
+									</p>
+								)}
+								{!flag && <p>No open balances or pending payments.</p>}
+								<form key={data.snapshot} onSubmit={save}>
+									<fieldset className="grid min-w-0 gap-3" disabled={busy}>
+										<label>
+											Effective sale date
+											<input
+												className={field}
+												type="date"
+												required
+												max={data.day}
+												name="effective"
+											/>
 										</label>
-									))}
-								</fieldset>
-								<fieldset className="grid max-h-48 min-w-0 gap-2 overflow-auto">
-									<legend>Buyers from the people register</legend>
-									{data.parties
-										.filter((p) => !owners?.some((o) => o.personId === p.id))
-										.sort((a, b) => a.name.localeCompare(b.name))
-										.map((p) => (
-											<label key={p.id}>
-												<input type="checkbox" name="buyer" value={p.id} />{" "}
-												{p.name} · {p.email ?? p.kind}
+										<fieldset className="grid min-w-0 gap-2">
+											<legend>
+												Sellers and their representatives leave the property
+											</legend>
+											{owners?.map((o) => (
+												<label key={o.id}>
+													<input name="seller" type="checkbox" value={o.id} />{" "}
+													{party(o.personId)?.name} · Since {o.startsOn}
+												</label>
+											))}
+										</fieldset>
+										<fieldset className="grid max-h-48 min-w-0 gap-2 overflow-auto">
+											<legend>Buyers from the people register</legend>
+											{data.parties
+												.filter(
+													(p) => !owners?.some((o) => o.personId === p.id),
+												)
+												.sort((a, b) => a.name.localeCompare(b.name))
+												.map((p) => (
+													<label key={p.id}>
+														<input type="checkbox" name="buyer" value={p.id} />{" "}
+														{p.name} · {p.email ?? p.kind}
+													</label>
+												))}
+										</fieldset>
+										<label>
+											Transfer evidence or recording reference
+											<textarea name="reason" className={field} required />
+										</label>
+										<label>
+											Unsettled items and responsible reviewer
+											<textarea
+												name="followup"
+												className={field}
+												required={flag}
+											/>
+										</label>
+										<label>
+											Buyer welcome message
+											<textarea name="welcome" className={field} required />
+										</label>
+										{data.documents.map((d) => (
+											<label key={d.id}>
+												<input name="document" type="checkbox" value={d.id} />{" "}
+												Include {d.name}
 											</label>
 										))}
-								</fieldset>
-								<label>
-									Transfer evidence or recording reference
-									<textarea name="reason" className={field} required />
-								</label>
-								<label>
-									Unsettled items and responsible reviewer
-									<textarea name="followup" className={field} required={flag} />
-								</label>
-								<label>
-									Buyer welcome message
-									<textarea name="welcome" className={field} required />
-								</label>
-								{data.documents.map((d) => (
-									<label key={d.id}>
-										<input name="document" type="checkbox" value={d.id} />{" "}
-										Include {d.name}
-									</label>
+										<label>
+											Invitation expires
+											<input
+												type="date"
+												className={field}
+												name="expires"
+												min={data.day}
+												required
+											/>
+										</label>
+										<p className="text-sm">
+											Accounts require a claim and approval. Arrange separate
+											delivery for entities or people without email.
+										</p>
+										<label>
+											<input type="checkbox" required /> I verified title and
+											reviewed open items. End seller access, recurring invoices
+											and autopay on this home and invite the buyers.
+										</label>
+										<Actions>
+											<button className={primary} type="submit">
+												Confirm transfer
+											</button>
+										</Actions>
+									</fieldset>
+								</form>
+								{data.history.map((item) => (
+									<details key={item.id}>
+										<summary>
+											{item.effective} · {item.reason}
+										</summary>
+										<p>{item.followup}</p>
+										<p>
+											{item.balances.open.length} open invoices ·{" "}
+											{item.balances.credits.length} credits ·{" "}
+											{item.balances.pending.length} pending payments
+										</p>
+									</details>
 								))}
-								<label>
-									Invitation expires
-									<input
-										type="date"
-										className={field}
-										name="expires"
-										min={data.day}
-										required
-									/>
-								</label>
-								<p className="text-sm">
-									Accounts require a claim and approval. Arrange separate
-									delivery for entities or people without email.
-								</p>
-								<label>
-									<input type="checkbox" required /> I verified title and
-									reviewed open items. End seller access, recurring invoices and
-									autopay on this home and invite the buyers.
-								</label>
-								<button className={primary} type="submit">
-									Confirm transfer
-								</button>
-							</fieldset>
-						</form>
-						{data.history.map((item) => (
-							<details key={item.id}>
-								<summary>
-									{item.effective} · {item.reason}
-								</summary>
-								<p>{item.followup}</p>
-								<p>
-									{item.balances.open.length} open invoices ·{" "}
-									{item.balances.credits.length} credits ·{" "}
-									{item.balances.pending.length} pending payments
-								</p>
-							</details>
-						))}
-					</>
-				))}
+							</>
+						)}
+						{message && <p role="alert">{message}</p>}
+					</div>
+				</Dialog>
+			)}
 		</section>
 	);
 }

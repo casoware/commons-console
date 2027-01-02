@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { Actions, useClose } from "#/components/dialog";
 import { formatAmount } from "../accounting/journal";
-import { primary } from "../accounting/style";
+import { button, primary } from "../accounting/style";
 import type { Command } from "./input";
 import { displayDay } from "./model";
 import { editOwnership } from "./ownership.functions";
@@ -44,13 +45,17 @@ export function Save({
 	build,
 	children,
 	done,
+	quiet,
 }: {
 	label: string;
 	build: (data: FormData) => Command;
 	children?: ReactNode;
 	done?: () => void;
+	// Not what the page is for, such as to remove something.
+	quiet?: boolean;
 }) {
 	const client = useQueryClient();
+	const close = useClose();
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState("");
 	async function submit(event: FormEvent<HTMLFormElement>) {
@@ -65,6 +70,7 @@ export function Save({
 			form.reset();
 			setNotice("Saved.");
 			done?.();
+			close();
 		} catch {
 			setNotice("Check the fields and try again.");
 		} finally {
@@ -75,13 +81,15 @@ export function Save({
 		<form className="grid min-w-0 gap-3" onSubmit={submit}>
 			{children}
 			{notice && <p role="status">{notice}</p>}
-			<button
-				type="submit"
-				disabled={busy}
-				className={`${primary} justify-self-start`}
-			>
-				{label}
-			</button>
+			<Actions>
+				<button
+					type="submit"
+					disabled={busy}
+					className={quiet ? button : primary}
+				>
+					{label}
+				</button>
+			</Actions>
 		</form>
 	);
 }

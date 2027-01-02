@@ -173,7 +173,7 @@ export function Changes({
 			{notice && (
 				<p
 					role="status"
-					className="sticky top-(--below-bar) z-10 rounded-lg border bg-card p-2"
+					className="sticky top-(--below-bar) z-10 border-l-4 border-primary bg-background px-3 py-1.5"
 				>
 					{notice}
 				</p>
