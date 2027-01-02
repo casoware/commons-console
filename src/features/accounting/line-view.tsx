@@ -3,12 +3,14 @@ import { total } from "#/features/billing/model";
 import { dayDistance } from "#/features/payments/model";
 import { RecordLink, Reference } from "#/features/references/reference";
 import type { BookLine } from "#/features/reports/model";
+import type { EntrySet } from "./entry-sets";
 import type { AccountingChange, Finance } from "./finance";
 import { parseAmount } from "./journal";
 import { dollars, Hint, text } from "./parts";
 import {
 	candidates,
 	type Line,
+	type Nearby,
 	type Suggestion,
 	similar,
 	wordingOf,
@@ -26,6 +28,8 @@ type Props = {
 	bank: Bank;
 	line: Line;
 	suggestion: Suggestion;
+	// What is still unmatched near the line's date.
+	near?: Nearby;
 	save: (change: AccountingChange, done: string) => Promise<unknown>;
 	// The fund that an account mostly holds.
 	fund: (accountId: string) => string;
@@ -199,18 +203,34 @@ function Copy({
 }
 
 const sum = (rows: BookLine[]) => total(rows.map((row) => row.amount));
+/** The entries of a set in a few words: whose, or what the entry says. */
+export function setText({ units }: EntrySet, amounts = true) {
+	const said = units.slice(0, 4).map(({ lines: [first], cents }) => {
+		const name = first.party || first.reference;
+		return amounts ? `${name} ${dollars(cents)}` : name;
+	});
+	const more = units.length - said.length;
+	return `${said.join(" + ")}${more ? ` and ${more} more` : ""}`;
+}
+// More than these are no help to choose from.
+const shownSets = 8;
 /** What is in the books already: the likely ones first, then all others. */
-function Entries({ line, data, bank, save }: Props) {
-	const [selected, setSelected] = useState<string[]>([]);
+function Entries({ line, data, bank, suggestion, save }: Props) {
+	const sets = suggestion.kind === "set" ? suggestion.sets : [];
+	// One set is ticked to begin with. Nothing is matched before somebody says so.
+	const [selected, setSelected] = useState<string[]>(
+		sets.length === 1 ? sets[0].lineIds : [],
+	);
 	const [words, setWords] = useState("");
 	const [kept, setKept] = useState(false);
 	const book = data.book[bank.id] ?? [];
 	const likely = candidates(line, book);
-	const same = new Set(
-		likely.flatMap(({ lines }) =>
+	const same = new Set([
+		...sets.slice(0, shownSets).flatMap(({ lineIds }) => lineIds),
+		...likely.flatMap(({ lines }) =>
 			lines.length === 1 ? lines.map((row) => row.id) : [],
 		),
-	);
+	]);
 	const asked = words.trim().toLowerCase();
 	const near = (row: BookLine) =>
 		Math.abs(dayDistance(row.day, line.occurredOn));
@@ -248,6 +268,37 @@ function Entries({ line, data, bank, save }: Props) {
 						value={words}
 						onChange={(event) => setWords(event.target.value)}
 					/>
+					{sets.length > 1 && (
+						<div className="space-y-1">
+							<p>
+								{sets.length > shownSets
+									? `${sets.length} sets add up. The ${shownSets} likeliest:`
+									: `${sets.length} sets add up. Choose one:`}
+							</p>
+							<ul className="flex flex-col items-start gap-1">
+								{sets.slice(0, shownSets).map((one) => (
+									<li key={one.lineIds.join()} className="min-w-0 max-w-full">
+										<button
+											type="button"
+											aria-pressed={
+												selected.length === one.lineIds.length &&
+												one.lineIds.every((id) => selected.includes(id))
+											}
+											className="min-h-8 rounded-lg border px-2.5 py-1 text-left [overflow-wrap:anywhere] hover:bg-muted aria-pressed:border-primary aria-pressed:font-medium"
+											onClick={() => setSelected(one.lineIds)}
+										>
+											{setText(one)}
+											<span className="block text-xs text-muted-foreground">
+												{one.days
+													? `up to ${when(one.days)}`
+													: "all on the same day"}
+											</span>
+										</button>
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
 					<ul className="max-h-60 divide-y overflow-y-auto border-y">
 						{rows.slice(0, 100).map((row) => (
 							<li key={row.id} className="flex items-start gap-2 py-1.5">
@@ -347,10 +398,16 @@ function Record({
 	bank,
 	line,
 	suggestion,
+	near,
 	save,
 	fund,
 }: Props) {
-	const known = suggestion.kind === "record" ? suggestion : undefined;
+	const known =
+		suggestion.kind === "record"
+			? suggestion
+			: suggestion.kind === "near"
+				? suggestion.idea
+				: undefined;
 	const others = figures.banks.filter((row) => row.id !== bank.id);
 	const start =
 		suggestion.kind === "transfer"
@@ -665,6 +722,15 @@ function Record({
 							</>
 						)}
 					</div>
+				)}
+				{!recorded && near && Math.abs(near.cents) >= Math.abs(line.cents) && (
+					<p role="note" className="border-l-4 border-destructive px-3 py-1">
+						{near.count === 1
+							? "1 entry near this date is not matched yet. It comes"
+							: `${near.count} entries near this date are not matched yet. They come`}{" "}
+						to {dollars(near.cents)}. If this line is part of that, match it
+						instead. A new entry would count the money twice.
+					</p>
 				)}
 				{recorded && (
 					<label className="flex items-start gap-2">

@@ -1,5 +1,6 @@
 // What to do with a bank line: a suggestion with its reason. It only suggests.
 // Somebody accepts it, and the server checks it again.
+import { total } from "#/features/billing/model";
 import { dayDistance } from "#/features/payments/model";
 import {
 	type BankLine,
@@ -7,6 +8,13 @@ import {
 	compareLikeness,
 	suggest,
 } from "#/features/reports/model";
+import {
+	addingUp,
+	type EntrySet,
+	type Found,
+	nearby,
+	unitsOf,
+} from "./entry-sets";
 import type { Finance } from "./finance";
 import {
 	checkOf,
@@ -33,6 +41,9 @@ export type Suggestion =
 	// this is one of them: each line and each entry is in it once.
 	| { kind: "group"; candidate: Candidate; items: Pair[] }
 	| { kind: "several"; count: number }
+	// Entries that together are the amount, the likeliest set first. `exact` as
+	// for one entry.
+	| { kind: "set"; sets: EntrySet[]; exact: boolean }
 	// `recorded` when an entry has the amount already, so it may be in the books.
 	| { kind: "transfer"; bankId: string; pair: Line; recorded: boolean }
 	| {
@@ -44,7 +55,16 @@ export type Suggestion =
 			rule?: Rule;
 			before?: string;
 	  }
+	// Nothing has the amount, but entries near the date are still unmatched, so
+	// recording one more could count the money twice. `idea` is what it would be.
+	| {
+			kind: "near";
+			near: Nearby;
+			idea?: Extract<Suggestion, { kind: "record" }>;
+	  }
 	| { kind: "none" };
+/** Unmatched entries on the side of a line near its date. */
+export type Nearby = { count: number; cents: number };
 
 // A check can take months to arrive. Nothing is recorded long after the bank
 // shows it.
@@ -70,6 +90,10 @@ export const wordingOf = (description: string) => {
 	return words.slice(0, 4).join(" ") || plainText(description).slice(0, 60);
 };
 
+const aCheck = /\b(check|chk|ck)\b(?! ?card)/i;
+/** A check that was paid, whether or not the bank gives its number. */
+export const isCheck = (line: Line) =>
+	line.cents < 0 && (!!checkOf(line) || aCheck.test(line.description));
 const asBankLine = (line: Line): BankLine => ({
 	id: line.id,
 	day: line.occurredOn,
@@ -84,8 +108,13 @@ export function candidates(line: Line, book: BookLine[]) {
 			reasons.includes("Check") || (days >= earliest && days <= latest),
 	);
 }
+const numberOf = ({ lines }: Candidate) =>
+	checkOf({ description: lines[0].reference });
 const numbered = ({ reasons }: Candidate) => reasons.includes("Check");
 const idsOf = ({ lines }: Candidate) => lines.map(({ id }) => id);
+/** Nothing but its amount says that this entry is meant, and weeks can lie between. */
+const isFar = (one: Candidate) =>
+	Math.abs(one.days) > pairDays && !numbered(one) && !one.named;
 const isTransfer = (line: Line) =>
 	/\b(transfers?|xfer|tfr|trf|trnsfr)\b/i.test(line.description);
 
@@ -93,7 +122,12 @@ type Books = Pick<
 	Finance,
 	"transactions" | "matches" | "payouts" | "rules" | "banks"
 > & { book: Record<string, BookLine[]> };
-export type Reviewed = { line: Line; suggestion: Suggestion };
+export type Reviewed = {
+	line: Line;
+	suggestion: Suggestion;
+	/** What a new entry for this line could repeat. */
+	near?: Nearby;
+};
 export type States = {
 	review: Reviewed[];
 	pending: Line[];
@@ -180,7 +214,11 @@ export function reviewOf(data: Books, bankId: string): States {
 		if (
 			first &&
 			!doubted(line, list) &&
-			(Math.abs(first.days) <= pairDays || numbered(first) || first.named) &&
+			!isFar(first) &&
+			// The number decides for a check. Without it the day has to be close.
+			(numbered(first) ||
+				Math.abs(first.days) <= nearDays ||
+				!(isCheck(line) || (line.cents < 0 && numberOf(first)))) &&
 			// Two of this amount on that day are a choice, whatever else they say.
 			(numbered(first) ||
 				!list.some((one) => one !== first && one.days === first.days)) &&
@@ -204,6 +242,7 @@ export function reviewOf(data: Books, bankId: string): States {
 		);
 	// Several lines and as many entries of one amount on one day.
 	const groups = new Map<string, { candidate: Candidate; items: Pair[] }>();
+	const grouped = new Set<string>();
 	const alike = new Map<string, { line: Line; list: Candidate[] }[]>();
 	for (const line of open) {
 		if (clear.has(line.id)) continue;
@@ -236,8 +275,81 @@ export function reviewOf(data: Books, bankId: string): States {
 			transactionId,
 			lineIds: idsOf(one),
 		}));
-		for (const [id, candidate] of pairs) groups.set(id, { candidate, items });
+		for (const [id, candidate] of pairs) {
+			groups.set(id, { candidate, items });
+			for (const one of idsOf(candidate)) grouped.add(one);
+		}
 	}
+	// Several entries for one line. None of them is offered to another line as
+	// its clear match or in an equal group.
+	const units = unitsOf(book);
+	const free = (used: Set<string>) =>
+		units.filter((unit) => !unit.lines.some(({ id }) => used.has(id)));
+	const wanted = (line: Line) => ({ ...line, check: checkOf(line) });
+	const offered = new Set([...taken, ...grouped]);
+	const sets = new Map<string, Found>();
+	const loose = open.filter(
+		(line) =>
+			!clear.has(line.id) && !groups.has(line.id) && rest(line).every(isFar),
+	);
+	const left = free(offered);
+	for (const line of loose) {
+		const found = addingUp(wanted(line), left);
+		if (found.sets.length) sets.set(line.id, found);
+	}
+	const alone = [...sets].filter(([, found]) => found.exact);
+	const uses = new Map<string, number>();
+	for (const [, found] of alone)
+		for (const id of found.sets[0].lineIds)
+			uses.set(id, (uses.get(id) ?? 0) + 1);
+	for (const [id, found] of alone) {
+		const [{ lineIds, days }] = found.sets;
+		const line = byId.get(id);
+		found.exact =
+			!!line &&
+			// Money that left another account of ours may be a transfer.
+			!mirror(line) &&
+			(days >= -nearDays || !isCheck(line) || !!found.numbered) &&
+			lineIds.every(
+				(one) =>
+					uses.get(one) === 1 &&
+					// Another line has the amount of this entry alone.
+					!claims
+						.get(one)
+						?.some(
+							(claim) =>
+								!clear.has(claim.line) &&
+								!groups.has(claim.line) &&
+								!isFar(claim.one),
+						),
+			);
+		if (!found.exact) continue;
+		// The others are further away, or not as few.
+		found.sets.length = 1;
+		for (const one of lineIds) offered.add(one);
+	}
+	// What the clear sets leave for the others.
+	const after = free(offered);
+	for (const line of loose) {
+		const found = sets.get(line.id);
+		if (
+			!found ||
+			found.exact ||
+			!found.sets.some(({ lineIds }) => lineIds.some((id) => offered.has(id)))
+		)
+			continue;
+		const { sets: others } = addingUp(wanted(line), after);
+		if (others.length) sets.set(line.id, { sets: others, exact: false });
+		else sets.delete(line.id);
+	}
+	for (const [, { sets: some, exact }] of sets)
+		if (exact) for (const id of some[0].lineIds) taken.add(id);
+	const around = (line: Line): Nearby | undefined => {
+		const near = nearby(wanted(line), after);
+		return near.length
+			? { count: near.length, cents: total(near.map((unit) => unit.cents)) }
+			: undefined;
+	};
 	// What was recorded for lines that read the same, the newest first.
 	const matched = new Map(data.matches.map((row) => [row.transactionId, row]));
 	const earlier = new Map<string, { accountId: string; fundId: string }>();
@@ -253,7 +365,7 @@ export function reviewOf(data: Books, bankId: string): States {
 		)
 			earlier.set(key, { ...other });
 	}
-	const suggestionFor = (line: Line): Suggestion => {
+	const suggestionFor = (line: Line, near?: Nearby): Suggestion => {
 		const exact = clear.get(line.id);
 		if (exact) return { kind: "match", candidate: exact, exact: true };
 		const group = groups.get(line.id);
@@ -271,6 +383,9 @@ export function reviewOf(data: Books, bankId: string): States {
 							similar(other, data.book[other.bankId] ?? []).length > 0,
 					}
 				: undefined;
+		const found = sets.get(line.id);
+		if (found)
+			return (isTransfer(line) && transfer(true)) || { kind: "set", ...found };
 		if (list.length) {
 			const moved = doubted(line, list) && transfer(true);
 			if (moved) return moved;
@@ -279,21 +394,7 @@ export function reviewOf(data: Books, bankId: string): States {
 				? { kind: "match", candidate: first, exact: false }
 				: { kind: "several", count: list.length };
 		}
-		const rule = data.rules
-			.filter((one) => applies(one, line))
-			.sort((a, b) => b.wording.length - a.wording.length)[0];
-		if (rule)
-			return {
-				kind: "record",
-				as: "other",
-				because: "rule",
-				accountId: rule.accountId,
-				fundId: rule.fundId,
-				rule,
-			};
-		const moved = transfer(false);
-		if (moved) return moved;
-		const before = earlier.get(`${line.cents > 0}/${habit(line.description)}`);
+		// The bank says itself that it is a fee or interest.
 		const as =
 			line.cents < 0
 				? /\bfees?\b|\b(service|maintenance|analysis|returned item) charge/i.test(
@@ -302,25 +403,49 @@ export function reviewOf(data: Books, bankId: string): States {
 				: /\binterest\b|\bdividend\b|\bint (earned|paid|pymt)\b/i.test(
 						line.description,
 					) && ("interest" as const);
+		const careful = (idea: Extract<Suggestion, { kind: "record" }>) =>
+			near && !as ? ({ kind: "near", near, idea } as const) : idea;
+		const rule = data.rules
+			.filter((one) => applies(one, line))
+			.sort((a, b) => b.wording.length - a.wording.length)[0];
+		if (rule)
+			return careful({
+				kind: "record",
+				as: "other",
+				because: "rule",
+				accountId: rule.accountId,
+				fundId: rule.fundId,
+				rule,
+			});
+		const moved = transfer(false);
+		if (moved) return moved;
+		const before = earlier.get(`${line.cents > 0}/${habit(line.description)}`);
 		if (before)
-			return {
+			return careful({
 				kind: "record",
 				as: as || "other",
 				because: "before",
 				...before,
-			};
+			});
 		if (as) return { kind: "record", as, because: "words" };
+		if (near) return { kind: "near", near };
 		return { kind: "none" };
 	};
 	return {
 		review: own
 			.filter((line) => !line.pending && (isUndecided(line) || waits(line)))
-			.map((line) => ({
-				line,
-				suggestion: isUndecided(line)
-					? { kind: "copy", other: byId.get(line.candidateId ?? "") }
-					: suggestionFor(line),
-			})),
+			.map((line) => {
+				if (isUndecided(line))
+					return {
+						line,
+						suggestion: {
+							kind: "copy",
+							other: byId.get(line.candidateId ?? ""),
+						},
+					};
+				const near = around(line);
+				return { line, near, suggestion: suggestionFor(line, near) };
+			}),
 		// One that a posted line may have followed is part of that question.
 		pending: own.filter(
 			(line) =>
@@ -345,6 +470,7 @@ export const kinds = {
 	group: "Same amount and day",
 	one: "One possible",
 	several: "Several candidates",
+	near: "Unmatched entries nearby",
 	record: "To record",
 	copy: "Possible copies",
 	none: "Nothing found",
@@ -354,6 +480,12 @@ export function kindOf(suggestion: Suggestion): Kind {
 	switch (suggestion.kind) {
 		case "match":
 			return suggestion.exact ? "clear" : "one";
+		case "set":
+			return suggestion.exact
+				? "clear"
+				: suggestion.sets.length > 1
+					? "several"
+					: "one";
 		case "transfer":
 			return "record";
 		default:
@@ -362,10 +494,12 @@ export function kindOf(suggestion: Suggestion): Kind {
 }
 /** What can be accepted together with others: a clear match or an equal pair. */
 export const pairOf = ({ line, suggestion }: Reviewed): Pair | undefined =>
-	(suggestion.kind === "match" && suggestion.exact) ||
-	suggestion.kind === "group"
-		? { transactionId: line.id, lineIds: idsOf(suggestion.candidate) }
-		: undefined;
+	suggestion.kind === "set" && suggestion.exact
+		? { transactionId: line.id, lineIds: suggestion.sets[0].lineIds }
+		: (suggestion.kind === "match" && suggestion.exact) ||
+				suggestion.kind === "group"
+			? { transactionId: line.id, lineIds: idsOf(suggestion.candidate) }
+			: undefined;
 /** Lines whose check number stands only in the bank's wording. */
 export const unnumbered = (lines: Line[]) =>
 	lines.filter(

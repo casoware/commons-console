@@ -12,14 +12,17 @@ The books by fund: bank review, reconciliation, financial statements, budgets an
 
 ![Bank review: each line shows its amount and a suggestion with the reason, and one line is open to choose an entry, record a new one or set it aside](../images/bank-review.png)
 
-**Bank** shows the lines of a bank account that still need an answer, each with a suggestion. The counts above the table show how many have a clear match, several candidates or nothing. Press one to see only those.
+**Bank** shows the lines of a bank account that still need an answer, each with a suggestion. The counts above the table show how many have a clear match, several candidates or nothing. Press one to see only those. A framed note such as **8 days earlier** marks an entry that is not close to the bank’s date. For a check without its number, compare it before you accept.
 
 | The suggestion says | Do this |
 |---|---|
 | Matches a payment, bill or entry | **Accept**. To take all clear matches at once, press **Choose the … clear matches**, then accept them. Shift and click chooses a range. |
+| Matches several entries that add up | **Accept**, if the line is one deposit or payment for all of them. The row is then matched to each. |
+| Several sets add up | **Choose**, then press the set that was deposited or paid together, and **Match**. |
 | Several lines match as many entries of the same amount on this day | **Accept all**. Which is which does not matter to the books. |
 | Looks like a transfer | **Record transfer**. It answers the lines of both accounts. |
 | Bank fee, interest, or a rule | **Record** |
+| Unmatched entries near this date | **Choose**, and tick the entries that this line is. Record a new one only if it is something else, or the money counts twice. |
 | Several entries have this amount, or nothing found | **Choose**. The row opens in place. Pick the entry, record a new one to an account and fund, split it, or set it aside with a reason. |
 | Looks like the pending line of another day | **Same line**, or open it if they are two |
 

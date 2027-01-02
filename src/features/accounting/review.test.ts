@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { BookLine } from "#/features/reports/model";
+import { setDays, setPool } from "./entry-sets";
 import { kindOf, type Line, pairOf, reviewOf } from "./review";
 
 const line = (
@@ -41,6 +42,7 @@ const review = (
 	transactions: Line[],
 	checking: BookLine[],
 	savings: BookLine[] = [],
+	more: Partial<Parameters<typeof reviewOf>[0]> = {},
 ) =>
 	reviewOf(
 		{
@@ -50,6 +52,7 @@ const review = (
 			payouts: [],
 			rules: [],
 			banks: [],
+			...more,
 		},
 		"checking",
 	).review;
@@ -179,12 +182,13 @@ test("whatever the lines and entries are, no two suggestions use the same one", 
 	};
 	const day = () => `2025-03-${String(1 + pick(12)).padStart(2, "0")}`;
 	const names = ["", " HARPER", " REED", " CHECK 101", " CHECK 102"];
+	let sets = 0;
 	for (let round = 0; round < 60; round++) {
 		const lines = Array.from({ length: 14 }, (_, index) =>
 			line(
 				`line ${index}`,
 				day(),
-				100 * (1 + pick(2)),
+				100 * (1 + pick(6)),
 				`D${names[pick(names.length)]}`,
 			),
 		);
@@ -196,8 +200,15 @@ test("whatever the lines and entries are, no two suggestions use the same one", 
 				`D${names[pick(names.length)]}`,
 			),
 		);
-		const pairs = review(lines, entries).flatMap((row) => pairOf(row) ?? []);
+		const rows = review(lines, entries);
+		const pairs = rows.flatMap((row) => pairOf(row) ?? []);
 		const used = pairs.flatMap((row) => row.lineIds);
+		sets += pairs.filter((row) => row.lineIds.length > 1).length;
+		// A set that is only offered leaves the clear matches of others alone.
+		for (const { suggestion } of rows)
+			if (suggestion.kind === "set" && !suggestion.exact)
+				for (const { lineIds } of suggestion.sets)
+					expect(lineIds.some((id) => used.includes(id))).toBe(false);
 		expect(new Set(used).size).toBe(used.length);
 		for (const row of pairs)
 			expect(
@@ -208,4 +219,225 @@ test("whatever the lines and entries are, no two suggestions use the same one", 
 				),
 			).toBe(lines.find((one) => one.id === row.transactionId)?.cents);
 	}
+	expect(sets).toBeGreaterThan(10);
+});
+
+test("a deposit of several payments goes with the entries that add up to it", () => {
+	const rows = review(
+		[
+			line("today", "2025-03-10", 65000, "DEPOSIT"),
+			line("payout", "2025-04-09", 90000, "QUICKPAY PAYOUT"),
+			line("bills", "2025-05-12", -41250, "ONLINE BILLPAY"),
+			line("dues", "2025-06-30", 180000, "DEPOSIT"),
+			line("single", "2025-06-30", 12345, "DEPOSIT"),
+		],
+		[
+			entry("a", "2025-03-10", 30000, "Harper"),
+			entry("b", "2025-03-10", 35000, "Reed"),
+			// Adds up as well, but not on the day.
+			entry("c", "2025-03-08", 25000, "Nair"),
+			entry("d", "2025-03-07", 40000, "Pell"),
+			entry("e", "2025-04-04", 29900, "Cole"),
+			entry("f", "2025-04-05", 30100, "Marsh"),
+			entry("g", "2025-04-07", 30000, "Vance"),
+			// Too early, and too late.
+			entry("h", "2025-04-03", 60000, "Boone"),
+			entry("i", "2025-04-10", 60000, "Teague"),
+			entry("j", "2025-05-12", -30000, "Greenline"),
+			entry("k", "2025-05-12", -11250, "Lakeside Electric"),
+			// Money in does not explain money out.
+			entry("l", "2025-05-12", 11250, "Ferris"),
+			// More than a search puts together, but all of one day.
+			...Array.from({ length: 6 }, (_, index) =>
+				entry(`due ${index}`, "2025-06-28", 30000, `Dues ${index}`),
+			),
+			entry("its own", "2025-06-30", 12345, "Okafor"),
+		],
+	);
+	expect(
+		rows.map(({ line, suggestion }) => [
+			line.id,
+			kindOf(suggestion),
+			suggestion.kind === "set" && suggestion.sets[0].lineIds,
+		]),
+	).toEqual([
+		["today", "clear", ["b", "a"]],
+		["payout", "clear", ["g", "f", "e"]],
+		["bills", "clear", ["j", "k"]],
+		["dues", "clear", [0, 1, 2, 3, 4, 5].map((index) => `due ${index}`)],
+		["single", "clear", false],
+	]);
+});
+
+test("a set is a choice when another one, or another line, could be meant", () => {
+	const deposit = line("deposit", "2025-03-10", 60000, "DEPOSIT");
+	const dues = ["Harper", "Reed", "Nair"].map((name) =>
+		entry(name, "2025-03-10", 30000, name),
+	);
+	const only = (...given: Parameters<typeof review>) => {
+		const [{ suggestion }] = review(...given);
+		if (suggestion.kind !== "set") throw new Error(suggestion.kind);
+		return suggestion;
+	};
+	const several = only([deposit], dues);
+	expect(several.exact).toBe(false);
+	expect(several.sets).toHaveLength(3);
+	expect(pairOf(review([deposit], dues)[0])).toBeUndefined();
+	// Fewer entries lead, but more of them within the same days add up too.
+	const apart = [
+		entry("x", "2025-03-09", 20000, "x"),
+		entry("y", "2025-03-09", 40000, "y"),
+		entry("z", "2025-03-09", 15000, "z"),
+		entry("v", "2025-03-09", 25000, "v"),
+	];
+	const ranked = only([deposit], apart);
+	expect(ranked.sets.map(({ lineIds }) => lineIds)).toEqual([
+		["y", "x"],
+		["v", "x", "z"],
+	]);
+	expect(ranked.exact).toBe(false);
+	expect(
+		only(
+			[deposit],
+			apart.map((one) =>
+				one.id === "z" ? { ...one, day: "2025-03-06" } : one,
+			),
+		).exact,
+	).toBe(true);
+	// Two deposits want the same entries, and a third line one of them alone.
+	const two = dues.slice(0, 2);
+	expect(only([deposit], two).exact).toBe(true);
+	for (const other of [
+		line("same", "2025-03-11", 60000, "DEPOSIT"),
+		line("one", "2025-03-12", 30000, "DEPOSIT"),
+	])
+		expect(only([deposit, other], two).exact).toBe(false);
+	// The clear match of another line is not part of any set.
+	expect(
+		review(
+			[deposit, line("one", "2025-03-10", 20000, "DEPOSIT")],
+			apart.slice(0, 2),
+		).map(({ suggestion }) => kindOf(suggestion)),
+	).toEqual(["near", "clear"]);
+});
+
+test("for a check the number decides, and without it only a day close by", () => {
+	const check = (id: string, number?: string) =>
+		line(id, "2025-03-14", -52000, number ? "CHECK" : "CHECK PAID", {
+			checkNumber: number ?? null,
+		});
+	const books = (day: string, reference: string) => [
+		entry("it", day, -52000, reference),
+	];
+	const kind = (one: Line, book: BookLine[]) =>
+		found(review([one], book))[one.id];
+	expect(kind(check("a", "1042"), books("2025-03-07", "Check 1042"))).toEqual([
+		"clear",
+		"it",
+	]);
+	for (const [one, reference] of [
+		[check("b", "1042"), "Greenline"],
+		[check("c"), "Check 1042"],
+		[check("d"), "Greenline"],
+		// The name does not make up for the number.
+		[line("e", "2025-03-14", -52000, "CHECK GREENLINE"), "Greenline"],
+		[line("f", "2025-03-14", -52000, "WITHDRAWAL"), "Check 1042"],
+	] as const)
+		expect([one.id, ...kind(one, books("2025-03-07", reference))]).toEqual([
+			one.id,
+			"one",
+			undefined,
+		]);
+	expect(kind(check("g", "1042"), books("2025-03-12", "Greenline"))[0]).toBe(
+		"clear",
+	);
+	// A card payment is no check.
+	expect(
+		kind(
+			line("h", "2025-03-14", -52000, "CHECK CARD GREENLINE"),
+			books("2025-03-07", "Greenline"),
+		)[0],
+	).toBe("clear");
+	// One check can pay several bills, and two checks are never one line.
+	const parts = (...references: string[]) => [
+		entry("one", "2025-02-20", -20000, references[0]),
+		entry("two", "2025-02-20", -32000, references[1]),
+	];
+	expect(
+		pairOf(review([check("i", "1042")], parts("Check 1042", "Check 1042"))[0])
+			?.lineIds,
+	).toEqual(["one", "two"]);
+	expect(
+		review(
+			[line("j", "2025-02-20", -52000, "WITHDRAWAL")],
+			parts("Check 1042", "Check 1043"),
+		)[0].suggestion.kind,
+	).toBe("near");
+});
+
+test("entries that nobody has matched come before recording one more", () => {
+	const deposit = line("deposit", "2025-03-10", 60000, "DEPOSIT 7741");
+	const rule = {
+		id: "rule",
+		bankId: null,
+		wording: "deposit",
+		direction: "in" as const,
+		accountId: "income",
+		fundId: "operating",
+	};
+	const near = [
+		entry("a", "2025-03-05", 25000, "Harper"),
+		entry("b", "2025-03-13", 30000, "Reed"),
+	];
+	const away = [
+		entry("c", "2025-03-04", 25000, "Nair"),
+		entry("d", "2025-03-14", 30000, "Pell"),
+		entry("e", "2025-03-10", -60000, "Paving"),
+	];
+	const only = (book: BookLine[], rules = [rule], one = deposit) =>
+		review([one], book, [], { rules })[0];
+	expect(only([...near, ...away], [])).toMatchObject({
+		near: { count: 2, cents: 55000 },
+		suggestion: { kind: "near", near: { count: 2, cents: 55000 } },
+	});
+	expect(only(near).suggestion).toMatchObject({
+		kind: "near",
+		idea: { kind: "record", because: "rule", accountId: "income" },
+	});
+	expect(only(away).suggestion).toMatchObject({ kind: "record" });
+	expect(only(away, []).suggestion).toEqual({ kind: "none" });
+	// The bank says itself that this is no payment of an owner.
+	const interest = line("interest", "2025-03-10", 42, "INTEREST PAID");
+	expect(only(near, [], interest).suggestion).toMatchObject({
+		kind: "record",
+		as: "interest",
+	});
+});
+
+test("the search for sets stays quick with hundreds of open entries", () => {
+	let seed = 5;
+	const pick = (n: number) => {
+		seed = (seed * 48271) % 2147483647;
+		return seed % n;
+	};
+	const day = (n: number) => `2025-03-${String(1 + (n % 28)).padStart(2, "0")}`;
+	// As many entries within the days of a line as a search takes at most.
+	const entries = Array.from({ length: 500 }, (_, index) =>
+		entry(
+			`entry ${index}`,
+			day(Math.floor(index / (setPool / (setDays + 1)))),
+			20000 + pick(30000),
+			`Dues ${index}`,
+		),
+	);
+	const lines = Array.from({ length: 100 }, (_, index) =>
+		line(`line ${index}`, day(index), 60000 + pick(90000), "DEPOSIT"),
+	);
+	review(lines.slice(0, 5), entries);
+	const start = performance.now();
+	const rows = review(lines, entries);
+	const time = performance.now() - start;
+	expect(rows.some(({ suggestion }) => suggestion.kind === "set")).toBe(true);
+	expect(time).toBeLessThan(300);
+	if (process.env.TIMED) console.log(time);
 });

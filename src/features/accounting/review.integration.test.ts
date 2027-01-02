@@ -792,3 +792,58 @@ it("moves a check number out of the wording, and back", () =>
 		await numbers([ids[0]], true);
 		expect(await held()).toEqual(before);
 	}));
+
+it("matches a deposit to all entries of a set at once, and only when somebody accepts", () =>
+	books(async (f, kit) => {
+		const entries = [
+			await f.post("2025-02-06", 30000, "Dues Harper"),
+			await f.post("2025-02-05", 30100, "Dues Nair"),
+			await f.post("2025-02-03", 30300, "Dues Reed"),
+		];
+		const deposit = await f.line("2025-02-07", 90400, "MOBILE DEPOSIT");
+		const posted = await f.entries();
+		const { review } = await f.review();
+		const [{ suggestion }] = review;
+		if (suggestion.kind !== "set") throw new Error(suggestion.kind);
+		expect(suggestion.exact).toBe(true);
+		const [{ lineIds }] = suggestion.sets;
+		expect([...lineIds].sort()).toEqual([...entries].sort());
+		expect(await f.matches()).toEqual([]);
+		const accept: AccountingChange = {
+			action: "match",
+			transactionId: deposit,
+			lineIds,
+		};
+		const reader = await kit.operator(["accounting.view"]);
+		await expect(f.change(accept, reader)).rejects.toThrow(/unavailable/);
+		// All of them or none.
+		await expect(
+			f.change({ ...accept, lineIds: lineIds.slice(1) }),
+		).rejects.toThrow(/equal the bank amount/);
+		expect(await f.matches()).toEqual([]);
+		// Another line cannot have one of them once this one is accepted, and two
+		// browsers that accept it make one match.
+		await Promise.allSettled([f.change(accept), f.change(accept)]);
+		const matches = await f.matches();
+		expect(matches.map((row) => row.lineId).sort()).toEqual(
+			[...entries].sort(),
+		);
+		expect(matches.map((row) => row.position).sort()).toEqual([1, 2, 3]);
+		const single = await f.line("2025-02-08", 30000, "DEPOSIT");
+		await expect(
+			f.change({
+				action: "match",
+				transactionId: single,
+				lineIds: [entries[0]],
+			}),
+		).rejects.toThrow();
+		expect(await f.entries()).toEqual(posted);
+		const logged = (await f.db.select().from(s.auditEvents)).filter(
+			(event) => event.action === "accounting.transaction.match",
+		);
+		expect(logged).toHaveLength(1);
+		expect(logged[0]).toMatchObject({
+			subjectId: deposit,
+			metadata: { lines: 3 },
+		});
+	}));

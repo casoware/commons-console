@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
 import { nameOf } from "#/features/references/names";
 import { idIf, useOpenRecord } from "#/features/references/record";
@@ -9,7 +9,7 @@ import { moment } from "./feed-view";
 import type { AccountingChange, Finance } from "./finance";
 import { getFinance, saveFinance } from "./finance.functions";
 import { parseAmount } from "./journal";
-import { LineWork, plainAccounts } from "./line-view";
+import { LineWork, plainAccounts, setText } from "./line-view";
 import { useOpenRow } from "./open-row";
 import {
 	books,
@@ -25,6 +25,7 @@ import {
 	useDialogSave,
 } from "./parts";
 import {
+	isCheck,
 	type Kind,
 	kindOf,
 	kinds,
@@ -39,11 +40,19 @@ import {
 } from "./review";
 import { type Col, Opener, Rows } from "./rows";
 import { exceptionReasons, feedStates } from "./simplefin";
-import { checkOf, saidCheck } from "./statements";
+import { checkOf, nearDays, saidCheck } from "./statements";
 import { button, input, primary } from "./style";
 import type { Figures as Numbers, PageProps } from "./workspace";
 
 type Bank = Numbers["banks"][number];
+/** What the page says about a line, and what one press can do. */
+type Offer = {
+	text: string;
+	why?: string;
+	// How far the entry is from the bank's date, when that speaks against it.
+	gap?: string;
+	action?: { label: string; run: () => unknown };
+};
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 /** "3 days earlier": an entry against the bank's date. */
 export const apart = (n: number) =>
@@ -176,6 +185,10 @@ export function BankReview(props: PageProps) {
 		figures.banks.find((row) => row.code === at.bank) ??
 		figures.banks.find((row) => row.id === first) ??
 		figures.banks[0];
+	const view = useMemo(
+		() => query.data && bank && reviewOf(query.data, bank.id),
+		[query.data, bank],
+	);
 	if (!bank)
 		return (
 			<>
@@ -193,10 +206,9 @@ export function BankReview(props: PageProps) {
 			</>
 		);
 	if (query.isError) return <Failed error={query.error} />;
-	if (query.isPending) return loading;
+	if (query.isPending || !view) return loading;
 	const data = query.data;
 	const may = data.access.correct;
-	const view = reviewOf(data, bank.id);
 	const tabs = Object.keys(states) as (keyof States)[];
 	if (named && origin.current?.id !== named.id)
 		origin.current = {
@@ -228,6 +240,7 @@ export function BankReview(props: PageProps) {
 	const suggestions = new Map(
 		view.review.map(({ line, suggestion }) => [line.id, suggestion]),
 	);
+	const near = new Map(view.review.map((row) => [row.line.id, row.near]));
 	const counts = (Object.keys(kinds) as Kind[]).flatMap((kind) => {
 		const count = view.review.filter(
 			({ suggestion }) => kindOf(suggestion) === kind,
@@ -281,8 +294,10 @@ export function BankReview(props: PageProps) {
 			: undefined);
 	const ending = { fund: setup.funds.filter((row) => row.active).length > 1 };
 
-	const offer = (line: Line) => {
-		const suggestion = suggestions.get(line.id) ?? { kind: "none" as const };
+	const offer = (
+		line: Line,
+		suggestion: Suggestion = suggestions.get(line.id) ?? { kind: "none" },
+	): Offer => {
 		const act = (label: string, action: AccountingChange, done: string) => ({
 			label,
 			run: () => save(action, done),
@@ -311,9 +326,10 @@ export function BankReview(props: PageProps) {
 			}
 			case "match": {
 				const { lines, days: n, reasons, named } = suggestion.candidate;
+				const numbered = reasons.includes("Check");
 				const told = [
 					reasons.includes("Payout") && "payout",
-					reasons.includes("Check") && "check number",
+					numbered && "check number",
 					named
 						? "name"
 						: reasons.some((one) =>
@@ -322,7 +338,14 @@ export function BankReview(props: PageProps) {
 				].filter(Boolean);
 				return {
 					text: `Matches ${lines[0].about ?? lines[0].reference}`,
-					why: `${lines[0].day}, ${apart(n)}${told.length ? `; the bank gives the same ${told.join(" and ")}` : ""}`,
+					gap: Math.abs(n) > nearDays ? apart(n) : undefined,
+					why: [
+						`${lines[0].day}, ${apart(n)}`,
+						told.length && `the bank gives the same ${told.join(" and ")}`,
+						isCheck(line) && !numbered && "no check number says it is this one",
+					]
+						.filter(Boolean)
+						.join("; "),
 					action: act(
 						"Accept",
 						{
@@ -350,6 +373,39 @@ export function BankReview(props: PageProps) {
 				return {
 					text: `${suggestion.count} entries have this amount: choose`,
 				};
+			case "set": {
+				const { sets } = suggestion;
+				const [{ units, lineIds, days: n }] = sets;
+				if (sets.length > 1)
+					return {
+						text: "Several sets add up: choose",
+						why: `${sets
+							.slice(0, 3)
+							.map((one) => setText(one, false))
+							.join("; or ")}${sets.length > 3 ? "; or others" : ""}`,
+					};
+				return {
+					text: `Matches ${units.length} entries that add up: ${setText(sets[0])}`,
+					gap: n < -nearDays ? apart(n) : undefined,
+					why: n
+						? `${units[units.length - 1].lines[0].day} to ${units[0].lines[0].day}, up to ${apart(n)}`
+						: `All of ${line.occurredOn}, the same day`,
+					action: act(
+						"Accept",
+						{ action: "match", transactionId: line.id, lineIds },
+						`Matched to ${units.length} entries.`,
+					),
+				};
+			}
+			case "near": {
+				const { near, idea } = suggestion;
+				const other =
+					idea && offer(line, idea).text.replace(/^./, (a) => a.toLowerCase());
+				return {
+					text: `${near.count === 1 ? "1 unmatched entry" : `${near.count} unmatched entries`} near this date: open to choose`,
+					why: `${near.count === 1 ? "It comes" : "Together they come"} to ${dollars(near.cents)}, and nothing has this amount${idea ? `. If it is something else, record it there (${other})` : ""}`,
+				};
+			}
 			case "transfer": {
 				const other = accountOf(suggestion.bankId);
 				return {
@@ -465,10 +521,16 @@ export function BankReview(props: PageProps) {
 				? `A copy of the line of ${kept?.occurredOn ?? "another day"}`
 				: line.reason;
 		}
-		const { text: what, why } = offer(line);
+		const { text: what, why, gap } = offer(line);
 		return (
 			<span title={why}>
 				{what}
+				{gap && " "}
+				{gap && (
+					<strong className="ml-0.5 rounded border border-current px-1 text-xs whitespace-nowrap">
+						{gap}
+					</strong>
+				)}
 				{why && (
 					<span className="block text-xs text-muted-foreground">{why}</span>
 				)}
@@ -752,7 +814,7 @@ export function BankReview(props: PageProps) {
 								type="button"
 								className={primary}
 								disabled={!ready.length || change.busy}
-								title="Lines with one clear match, and lines of an equal group. The others need an answer of their own."
+								title="Lines with one clear match, which can be several entries, and lines of an equal group. The others need an answer of their own."
 								onClick={async () => {
 									const done = await save(
 										{
@@ -789,7 +851,7 @@ export function BankReview(props: PageProps) {
 								className="min-h-9 underline"
 								title={
 									kind === "clear"
-										? "Lines for which one entry leads and no other has the amount on the same day"
+										? "Lines for which one entry leads and no other has the amount on the same day, and lines that one set of entries adds up to"
 										: "As many lines as entries have the same amount on the same day"
 								}
 								onClick={() => setIds(rows.map((row) => row.transactionId))}
@@ -831,6 +893,7 @@ export function BankReview(props: PageProps) {
 									bank={bank}
 									line={line}
 									suggestion={suggestions.get(line.id) ?? { kind: "none" }}
+									near={near.get(line.id)}
 									save={save}
 									fund={fund}
 								/>
