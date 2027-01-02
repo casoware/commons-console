@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
+import { referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { associations } from "../migration/testing";
 import type { Field } from "../site/input";
@@ -123,6 +124,9 @@ it("keeps a doubtful submission from everybody until a reviewer releases it", ()
 		const { id } = result.receipt;
 		expect(await again()).toEqual(result);
 		expect(await readdir(d.folder)).toHaveLength(1);
+		// The reference on the receipt does not say that it waits.
+		const reference = await referenceTo(db, id);
+		expect(reference).toMatch(/^REQ-/);
 
 		expect(d.told).toEqual([]);
 		expect(await db.select().from(s.submissions)).toEqual([]);
@@ -135,7 +139,7 @@ it("keeps a doubtful submission from everybody until a reviewer releases it", ()
 			d.review.file(
 				d.reviewer,
 				new Request(
-					`https://example.test/api/submissions?id=${id}&attachment=${attachment}`,
+					`https://example.test/api/submissions?ref=${await referenceTo(db, id)}&attachment=${await referenceTo(db, attachment)}`,
 				),
 			),
 		).rejects.toThrow();
@@ -167,6 +171,7 @@ it("keeps a doubtful submission from everybody until a reviewer releases it", ()
 		]);
 		expect(both.filter((one) => one.status === "fulfilled")).toHaveLength(1);
 		expect(d.told).toEqual([`receipt ${id}`, `alert ${id}`]);
+		expect(await referenceTo(db, id)).toBe(reference);
 		const item = await d.review.detail(d.reviewer, id);
 		expect(item.attachments.map((a) => a.name)).toEqual(["fence.pdf"]);
 		expect(await d.quarantine.list(d.reviewer)).toEqual([]);

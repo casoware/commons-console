@@ -19,6 +19,8 @@ import { button, input, secondary } from "#/features/account/security";
 import { Correspondence } from "#/features/correspondence/panel";
 import { HeldNotice } from "#/features/outbound/limited";
 import { heldText, statusText } from "#/features/outbound/model";
+import { fileOf } from "#/features/references/names";
+import { Reference } from "#/features/references/reference";
 import type { Editing } from "./compose";
 import { addresses } from "./input";
 import {
@@ -174,6 +176,7 @@ export function Conversation(props: Props) {
 								.filter(Boolean)
 								.join(" · ")}
 						</p>
+						<Reference id={thread.id} />
 					</div>
 					{(props.previous || props.next) && (
 						<div className="flex max-@3xl:hidden">
@@ -657,7 +660,7 @@ function MessageCard({
 						{box.view ? (
 							<a
 								className={secondary}
-								href={`/api/mail-attachment?id=${f.id}`}
+								href={fileOf("mail-attachment", f.id)}
 								download
 							>
 								{f.name}

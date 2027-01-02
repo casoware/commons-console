@@ -36,6 +36,7 @@ import {
 	shortAddress,
 	sortHomes,
 } from "../properties/address";
+import { referenceOf } from "../references/references.server";
 import { rights } from "../vendors/rights.server";
 import {
 	type Anchor,
@@ -204,8 +205,9 @@ export async function choices(
 			id: string;
 			street: string;
 			lot: string;
+			reference: string;
 		}>(sql`
- select ${r.id} as id,${r.name} as street,${k === "property" ? properties.lotId : sql`''`} as lot from ${r.table}
+ select ${r.id} as id,${referenceOf(r.id)} as reference,${r.name} as street,${k === "property" ? properties.lotId : sql`''`} as lot from ${r.table}
  where ${scope} and ${condition}`);
 		const found = finder(search);
 		const named =
@@ -215,15 +217,16 @@ export async function choices(
 						rows.map((row) => ({ id: row.id, name: row.street })),
 						(row) => row.name,
 					);
+		const references = new Map(rows.map((row) => [row.id, row.reference]));
 		return named
-			.filter((row) => found(row.name, row.id))
+			.filter((row) => found(row.name, references.get(row.id) ?? ""))
 			.slice(0, 60)
 			.map((row) => ({ id: row.id, label: row.name }));
 	}
 	return (
 		await db.execute<{ id: string; label: string }>(sql`
  select ${r.id} as id,${r.name} as label from ${r.table}
- where ${scope} and ${condition} and position(lower(${search}) in lower(concat_ws(' ',${r.name},${r.id}::text)))>0
+ where ${scope} and ${condition} and position(lower(${search}) in lower(concat_ws(' ',${r.name},${referenceOf(r.id)})))>0
  order by 2,1 limit 60`)
 	).rows;
 }

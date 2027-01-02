@@ -1,47 +1,47 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
-import {
-	Filter,
-	PageHeader,
-	Section,
-	useOpenRecord,
-} from "#/components/section";
+import { Filter, PageHeader, Section } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { input } from "#/features/accounting/style";
 import { type Kind, kinds } from "#/features/matters/input";
 import { loadMatter, loadMatters } from "#/features/matters/matters.functions";
 import { MatterPage, NewMatter, Rows } from "#/features/matters/view";
+import { addressOf } from "#/features/references/kinds";
+import { nameOf } from "#/features/references/names";
+import {
+	openFromMail,
+	pageIn,
+	useOpenRecord,
+} from "#/features/references/record";
 
+const views = ["active", "closed"] as const;
 export const Route = createFileRoute("/app/matters")({
 	staticData: { section: true },
 	validateSearch: z.object({
-		view: z.enum(["active", "closed"]).optional().catch(undefined),
+		view: z.enum(views).optional().catch(undefined),
 		kind: z
 			.enum(Object.keys(kinds) as [Kind, ...Kind[]])
 			.optional()
 			.catch(undefined),
-		// The link in an email names the matter. The address does not keep it.
-		matter: z.uuid().optional(),
+		// Messages that the application has sent name the matter like this.
+		matter: z.uuid().optional().catch(undefined),
 	}),
+	beforeLoad: async ({ search: { matter } }) => {
+		if (matter) await openFromMail("/app/matters", matter);
+	},
 	gcTime: 0,
 	preload: false,
 	component: MattersPage,
 });
 function MattersPage() {
 	const { user, access } = Route.useRouteContext();
-	const { matter: named, view = "active", kind } = Route.useSearch();
-	const matter = useOpenRecord() ?? named;
+	const { kind, ...asked } = Route.useSearch();
+	const record = useOpenRecord();
+	const matter = record?.id;
+	const view = pageIn(views, asked.view, record) ?? "active";
 	const navigate = useNavigate();
-	useEffect(() => {
-		if (named)
-			void navigate({
-				to: "/app/matters",
-				state: { record: named },
-				replace: true,
-			});
-	}, [named, navigate]);
 	const scope = user.id + access.officeId;
 	const [search, setSearch] = useState("");
 	const list = useQuery({
@@ -93,14 +93,13 @@ function MattersPage() {
 					]}
 					onChange={(key) =>
 						void navigate({
-							to: "/app/matters",
+							...(addressOf(record?.reference ?? "") ?? { to: "/app/matters" }),
 							search: { view, kind: key || undefined },
-							state: { record: matter },
 						})
 					}
 				/>
 			</div>
-			<Rows rows={rows} search={{ view, kind }} current={matter} />
+			<Rows rows={rows} current={matter} />
 		</div>
 	);
 	return (
@@ -108,9 +107,9 @@ function MattersPage() {
 			at={view}
 			counts={list.isPlaceholderData ? {} : { [view]: all.length }}
 			countLabel="matters"
-			flush={!!matter}
+			flush={!!record}
 		>
-			{matter ? (
+			{record ? (
 				<SplitView open list={<div className="p-3 text-sm">{body}</div>}>
 					<div className="grid min-w-0 gap-4 px-4 py-5 text-sm md:px-6">
 						<Link
@@ -146,12 +145,10 @@ function MattersPage() {
 							<div className="mt-3">
 								<NewMatter
 									offices={list.data.offices}
-									done={(id) =>
-										void navigate({
-											to: "/app/matters",
-											state: { record: id },
-										})
-									}
+									done={(id) => {
+										const address = addressOf(nameOf(id) ?? "");
+										if (address) void navigate(address);
+									}}
 								/>
 							</div>
 						</details>

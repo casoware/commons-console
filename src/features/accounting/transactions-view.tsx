@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
+import { nameOf } from "#/features/references/names";
+import { idIf, useOpenRecord } from "#/features/references/record";
+import { Reference } from "#/features/references/reference";
 import { PeriodPicker } from "#/features/reports/period-view";
 import { periodChoices } from "#/features/reports/periods";
 import { EntryDetail, EntryDialog } from "./entry-view";
 import { getFinance } from "./finance.functions";
 import { entryKinds, origin } from "./journal";
 import { getJournal } from "./journal.functions";
+import { useOpenRow } from "./open-row";
 import {
 	books,
 	dollars,
@@ -50,8 +54,10 @@ const moved = (entry: Entry, equity: Set<string>) => {
 };
 
 /** Every entry of the books, or the register of one account. */
-export function Transactions(props: PageProps & { record?: string }) {
-	const { setup, figures, scope, at, open, record } = props;
+export function Transactions(props: PageProps) {
+	const { setup, figures, scope, at, open } = props;
+	const record = useOpenRecord();
+	const openRow = useOpenRow();
 	const query = useQuery({
 		queryKey: [books, "journal", scope],
 		queryFn: () => getJournal(),
@@ -59,15 +65,19 @@ export function Transactions(props: PageProps & { record?: string }) {
 	});
 	const change = useChange();
 	const [words, setWords] = useState("");
-	// The entry that somebody came for. A bank account opens its register.
-	const [opened, setOpened] = useState(record ?? "");
+	// The entry that the address names. A bank account opens its register.
+	const opened = idIf(record, "JE");
+	const register = idIf(record, "BANK");
+	// Of an entry with two lines in this register, the one that was chosen.
+	const [picked, setPicked] = useState("");
 	const [adding, setAdding] = useState(false);
 	const account =
 		setup.accounts.find((row) => row.code === at.account) ??
 		setup.accounts.find(
 			(row) =>
 				!at.account &&
-				row.id === figures.banks.find((bank) => bank.id === record)?.accountId,
+				row.id ===
+					figures.banks.find((bank) => bank.id === register)?.accountId,
 		);
 	const fund = setup.funds.find((row) => row.code === at.fund);
 	const bank = figures.banks.find((row) => row.accountId === account?.id);
@@ -84,7 +94,6 @@ export function Transactions(props: PageProps & { record?: string }) {
 	const choices = periodChoices(figures.today, setup.settings, first);
 	const range = at.from && at.to ? { from: at.from, to: at.to } : undefined;
 	const go = (next: Partial<typeof at>) => {
-		setOpened("");
 		open("transactions", {
 			account: account?.code,
 			fund: at.fund,
@@ -154,6 +163,7 @@ export function Transactions(props: PageProps & { record?: string }) {
 		({ entry, amount }) =>
 			!asked ||
 			[
+				nameOf(entry.id),
 				entry.reference,
 				entry.accountingDate,
 				entry.memo,
@@ -171,8 +181,15 @@ export function Transactions(props: PageProps & { record?: string }) {
 				.includes(asked),
 	);
 	// An entry can be linked from anywhere. In a register its line opens.
-	const row = all.find(({ id, entry }) => id === opened || entry.id === opened);
-	const toggle = (id: string) => setOpened(row?.id === id ? "" : id);
+	const mine = opened ? all.filter(({ entry }) => entry.id === opened) : [];
+	const row = mine.find(({ id }) => id === picked) ?? mine[0];
+	const choose = (id: string) => {
+		setPicked(id);
+		openRow(all.find((one) => one.id === id)?.entry.id ?? "", {
+			account: account?.code,
+		});
+	};
+	const toggle = (id: string) => choose(row?.id === id ? "" : id);
 	const others = (entry: Entry, accountId?: string) => {
 		const names = [
 			...new Set(
@@ -306,7 +323,14 @@ export function Transactions(props: PageProps & { record?: string }) {
 	const may = data.permissions.post || data.permissions.correct;
 	return (
 		<>
-			<PageHeader detail={!may && "Read only"}>
+			<PageHeader
+				detail={
+					<>
+						{!may && "Read only"}
+						{account && <Reference id={bank?.id ?? account.id} />}
+					</>
+				}
+			>
 				{may && (
 					<button
 						type="button"
@@ -381,14 +405,14 @@ export function Transactions(props: PageProps & { record?: string }) {
 			<Figures items={numbers} />
 			<Said change={change} />
 			<Rows
-				key={`${account?.id}/${opened && !row ? "" : "list"}`}
+				key={account?.id}
 				label={account ? `Register of ${account.name}` : "Entries"}
 				rows={shown}
 				id={(one) => one.id}
 				columns={columns}
 				sort={{ by: "Date", down: true }}
 				open={row?.id ?? ""}
-				onOpen={setOpened}
+				onOpen={choose}
 				empty={
 					data.entries.length
 						? "No entry matches."
@@ -404,8 +428,13 @@ export function Transactions(props: PageProps & { record?: string }) {
 						change={change}
 						show={(id) => {
 							setWords("");
-							if (all.some(({ entry }) => entry.id === id)) setOpened(id);
-							else open("transactions", {}, id);
+							const here = all.some(({ entry }) => entry.id === id);
+							openRow(
+								id,
+								here
+									? { account: account?.code }
+									: { account: undefined, fund: undefined },
+							);
 						}}
 					/>
 				)}

@@ -27,6 +27,7 @@ import {
 	resolveRoute,
 	routeOf,
 } from "../forms/routing.server";
+import { recordOf, referenceOf } from "../references/references.server";
 import { edit } from "./input";
 import { publications as p } from "./schema";
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
@@ -52,6 +53,25 @@ export function eligible(actor: Actor | null) {
 export function intake(actor: Actor | null, id: string) {
 	return and(eq(p.id, id), eq(p.section, "form"), eligible(actor), live);
 }
+/** The version of this form that the person can fill in now. */
+export async function currentForm(
+	db: Database,
+	actor: Actor | null,
+	reference: string,
+) {
+	const [form] = await db
+		.select({ id: p.id })
+		.from(p)
+		.where(
+			and(
+				eq(p.familyId, await recordOf(db, reference, "FORM")),
+				eq(p.section, "form"),
+				eligible(actor),
+				live,
+			),
+		);
+	return form?.id;
+}
 const projection = {
 	id: p.id,
 	familyId: p.familyId,
@@ -72,7 +92,7 @@ export async function published(db: Database, actor: Actor | null = null) {
 		.from(association)
 		.where(and(publicSiteEnabled(), isNotNull(association.acceptedAt)));
 	const entries = await db
-		.select(projection)
+		.select({ ...projection, reference: referenceOf(p.familyId) })
 		.from(p)
 		.where(
 			and(live, eligible(actor), actor ? eq(p.section, "form") : undefined),

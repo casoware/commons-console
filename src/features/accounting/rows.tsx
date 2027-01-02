@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 /** One column: what it sorts by, and what it shows when that differs. */
 export type Col<T> = {
@@ -76,7 +76,12 @@ export function Rows<T>({
 	const pages = Math.max(1, Math.ceil(sorted.length / size));
 	const where = open ? sorted.findIndex((row) => id(row) === open) : -1;
 	// The page with the open row comes first, until somebody turns the page.
-	const [turned, setTurned] = useState(open);
+	const [turned, setTurned] = useState<string>();
+	// A record that an address names may be far down.
+	const named = useRef<HTMLTableRowElement>(null);
+	useEffect(() => {
+		named.current?.scrollIntoView({ block: "center" });
+	}, []);
 	const page = Math.min(
 		where >= 0 && turned !== open ? Math.floor(where / size) : at,
 		pages - 1,
@@ -181,8 +186,9 @@ export function Rows<T>({
 							return [
 								<tr
 									key={key}
+									ref={open === key ? named : undefined}
 									aria-expanded={detail ? opened : undefined}
-									className={opened ? "bg-muted/60" : undefined}
+									className={open === key ? "bg-muted/60" : undefined}
 									// A row opens where nothing else takes the click. The name in
 									// it is a button for the keyboard.
 									onClick={(event) => {

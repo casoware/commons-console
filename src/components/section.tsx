@@ -11,6 +11,7 @@ import {
 	useId,
 	useState,
 } from "react";
+import { useRecordProblem } from "#/features/references/record";
 
 /** A page of a screen, with an address of its own. */
 export type Part = {
@@ -162,13 +163,12 @@ const HereContext = createContext<string | undefined>(undefined);
 /** How much waits on the open screen, as the menu counts it. */
 export const useWaiting = () => use(PlaceContext).place?.count ?? 0;
 /**
- * The record that is open, from the history entry, or what it is `from`. The
- * server knows no history entry, so after a reload the page is drawn without
- * it first.
+ * What the page starts from, out of the history entry. The server knows no
+ * history entry, so after a reload the page is drawn without it first.
  */
-export function useOpenRecord(key: "record" | "from" = "record") {
-	const record = useLocation({ select: (at) => at.state[key] });
-	return useHydrated() ? record : undefined;
+export function useOrigin() {
+	const from = useLocation({ select: (at) => at.state.from });
+	return useHydrated() ? from : undefined;
 }
 /**
  * One screen: the main area, and what the menu shall know about its pages.
@@ -218,6 +218,7 @@ export function Section({
 	const shut =
 		!!at && parts.length > 0 && (!part || !!without?.includes(partId(part)));
 	const here = named ?? part?.label;
+	const problem = useRecordProblem();
 	return (
 		<div className="flex min-w-0 flex-1 flex-col lg:flex-row">
 			{nav && (
@@ -264,7 +265,11 @@ export function Section({
 						{notice}
 					</div>
 				)}
-				{shut ? (
+				{problem ? (
+					<p role="alert" className={flush ? "p-4" : undefined}>
+						{problem}
+					</p>
+				) : shut ? (
 					<p role="alert">Your rights do not open this page.</p>
 				) : (
 					<HereContext value={here}>{children}</HereContext>

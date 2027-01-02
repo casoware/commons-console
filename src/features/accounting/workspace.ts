@@ -36,5 +36,5 @@ export type PageProps = {
 	// Part of the key of every query, so that nobody sees another's answer.
 	scope: string;
 	at: Narrowed;
-	open: (page: Page, at?: Narrowed, record?: string) => void;
+	open: (page: Page, at?: Narrowed) => void;
 };

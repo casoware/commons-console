@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { apart } from "#/features/access/labels";
-import { RecordLink } from "#/features/record-link";
+import { fileOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import { button, input, primary } from "../accounting/style";
 import { EvidenceField } from "../documents/evidence-field";
 import {
@@ -120,12 +121,7 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 		<fieldset disabled={busy} className="mt-2 grid min-w-0 gap-3">
 			{notice && <p role="status">{notice}</p>}
 			{data.sources.map((item) => (
-				<RecordLink
-					key={item.id}
-					kind={item.kind}
-					id={item.id}
-					className="underline"
-				>
+				<RecordLink key={item.id} id={item.id} className="underline">
 					{types[item.kind]} · {item.label}
 				</RecordLink>
 			))}
@@ -134,7 +130,7 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 			)}
 			{data.linked.map((r) => (
 				<div key={r.id} className="border-l-2 pl-2">
-					<RecordLink className="underline" kind={r.kind} id={r.target}>
+					<RecordLink className="underline" id={r.target}>
 						{r.kind === "thread" ? "Email" : types[r.kind]} ·{" "}
 						{r.label || "No subject"}
 					</RecordLink>
@@ -155,10 +151,7 @@ function Panel({ anchor, scope }: { anchor: Anchor; scope: string }) {
 							Recorded by {r.actor}
 						</p>
 						{r.file && (
-							<a
-								className="underline"
-								href={`/api/documents?version=${r.file}`}
-							>
+							<a className="underline" href={fileOf("documents", r.file)}>
 								{r.name}
 							</a>
 						)}

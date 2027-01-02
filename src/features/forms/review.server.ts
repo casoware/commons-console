@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { z } from "zod";
 import { association, user } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access.server";
 import { zonedFormat } from "#/features/access/time";
 import { zoneOf } from "#/features/properties/access.server";
+import {
+	recordOf,
+	referenceFor,
+} from "#/features/references/references.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -348,7 +351,7 @@ export function createReview(
 	}
 	async function file(actor: Actor, request: Request) {
 		const params = new URL(request.url).searchParams;
-		const id = z.uuid().parse(params.get("id"));
+		const id = await recordOf(db, params.get("ref"), "REQ");
 		const attachment = params.get("attachment");
 		const exporting = params.get("format") === "json";
 		const condition = and(
@@ -368,7 +371,9 @@ export function createReview(
 				})
 				.from(files)
 				.innerJoin(s, eq(s.id, files.submissionId))
-				.where(and(condition, eq(files.id, z.uuid().parse(attachment))));
+				.where(
+					and(condition, eq(files.id, await recordOf(db, attachment, "FILE"))),
+				);
 			requireValue(item);
 			const object = await storage.getObject(item.storageKey, {
 				signal: request.signal,
@@ -389,19 +394,20 @@ export function createReview(
 			contentType = item.contentType;
 		} else {
 			const row = await detail(actor, id, exporting);
+			const reference = await referenceFor(db, id);
 			if (exporting) {
-				name = `submission-${id}.json`;
+				name = `${reference}.json`;
 				contentType = "application/json";
 				bytes = new TextEncoder().encode(JSON.stringify(row, null, 2));
 			} else {
 				const { renderPdf } = await import("#/lib/pdf.server");
 				const at = await zoneOf(db);
-				name = `submission-${id}.pdf`;
+				name = `${reference}.pdf`;
 				contentType = "application/pdf";
 				bytes = await renderPdf(
 					{
 						title: row.title,
-						reference: `${id} · Version ${row.revision} · ${row.status}`,
+						reference: `${reference} · Version ${row.revision} · ${row.status}`,
 						issuedAt: row.createdAt,
 						sections: [
 							{ heading: "Instructions", body: row.body },

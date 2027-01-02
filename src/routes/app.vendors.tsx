@@ -8,9 +8,10 @@ import {
 	Section,
 	TabLink,
 	Tabs,
-	useOpenRecord,
+	useOrigin,
 } from "#/components/section";
 import { button } from "#/features/accounting/style";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Contracts } from "#/features/vendors/contracts";
 import { Conflicts, Directory, Limits } from "#/features/vendors/directory";
 import { command } from "#/features/vendors/input";
@@ -54,19 +55,14 @@ function Workspace() {
 	const navigate = useNavigate();
 	const record = useOpenRecord();
 	// The message that a new bill is recorded from.
-	const message = useOpenRecord("from");
+	const message = useOrigin();
 	const has = (right: (typeof access.actions)[number]) =>
 		access.actions.includes(right);
 	// Whoever only manages access has the screens that set limits.
 	const at: View =
-		view ??
-		(record || message
-			? "payables"
-			: has("vendors.view")
-				? "directory"
-				: "authority");
+		pageIn(views, view, record) ??
+		(message ? "payables" : has("vendors.view") ? "directory" : "authority");
 	const mail = at === "payables" || at === "reimbursements";
-	const payable = mail ? record : undefined;
 	const [privateId, setPrivate] = useState<string>();
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -121,14 +117,8 @@ function Workspace() {
 			setBusy(false);
 		}
 	};
-	const selected = data?.bills.find((b) => b.id === payable);
-	// A link to a bill does not say that it is a reimbursement.
-	const open =
-		at === "payables" && !view && selected?.kind === "reimbursement"
-			? "reimbursements"
-			: at;
 	const bills = (data?.bills ?? []).filter(
-		(b) => (b.kind === "reimbursement") === (open === "reimbursements"),
+		(b) => (b.kind === "reimbursement") === (at === "reimbursements"),
 	);
 	const count = (kind: boolean) =>
 		data?.bills.filter(
@@ -136,7 +126,7 @@ function Workspace() {
 		).length;
 	return (
 		<Section
-			at={open}
+			at={at}
 			counts={{
 				payables: count(false),
 				reimbursements: count(true),
@@ -150,7 +140,7 @@ function Workspace() {
 				<p role="status">Loading vendors…</p>
 			) : (
 				<section className="grid min-w-0 gap-4 text-sm">
-					<PageHeader title={open === "directory" ? "Vendors" : undefined}>
+					<PageHeader title={at === "directory" ? "Vendors" : undefined}>
 						<button
 							type="button"
 							className={button}
@@ -168,17 +158,17 @@ function Workspace() {
 						</p>
 					)}
 					<fieldset disabled={busy} className="grid min-w-0 gap-4">
-						{data.access.view && open === "contracts" && (
+						{data.access.view && at === "contracts" && (
 							<Contracts data={data} save={save} />
 						)}
-						{data.access.view && open === "directory" && (
+						{data.access.view && at === "directory" && (
 							<>
 								<Tabs label="Vendors">
 									{[false, true].map((old) => (
 										<TabLink
 											key={String(old)}
 											to="/app/vendors"
-											search={{ view: open, retired: old || undefined }}
+											search={{ view: at, retired: old || undefined }}
 											current={retired === old}
 											count={data.list.filter((v) => v.active !== old).length}
 											countLabel="vendors"
@@ -192,7 +182,6 @@ function Workspace() {
 									data={data}
 									save={save}
 									active={!retired}
-									vendor={record}
 									privateId={privateId}
 									select={setPrivate}
 								/>
@@ -200,15 +189,14 @@ function Workspace() {
 						)}
 						{mail && data.access.bills && (
 							<>
-								{payable && !selected && <p>Payable unavailable.</p>}
 								<Payables
-									key={[open, state, message, payable].join()}
+									key={[at, state, message].join()}
 									data={data}
 									save={save}
 									rows={bills.filter((b) => !state || b.state === state)}
-									reimburse={open === "reimbursements"}
+									all={bills}
+									reimburse={at === "reimbursements"}
 									message={message}
-									first={payable}
 									filter={
 										<Filter
 											label="State"
@@ -225,7 +213,7 @@ function Workspace() {
 											onChange={(key) =>
 												void navigate({
 													to: "/app/vendors",
-													search: { view: open, state: key || undefined },
+													search: { view: at, state: key || undefined },
 												})
 											}
 										/>
@@ -233,8 +221,8 @@ function Workspace() {
 								/>
 							</>
 						)}
-						{open === "conflicts" && <Conflicts data={data} save={save} />}
-						{data.access.manage && open === "authority" && (
+						{at === "conflicts" && <Conflicts data={data} save={save} />}
+						{data.access.manage && at === "authority" && (
 							<Limits data={data} save={save} />
 						)}
 					</fieldset>

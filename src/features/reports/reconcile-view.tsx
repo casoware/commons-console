@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
 import { PageHeader } from "#/components/section";
+import { fileOf } from "#/features/references/names";
+import { idIf, useOpenRecord } from "#/features/references/record";
+import { RecordLink, Reference } from "#/features/references/reference";
 import { BankPicker, bankFigures, FeedState } from "../accounting/bank-view";
+import { useOpenRow } from "../accounting/open-row";
 import {
 	books,
 	dollars,
@@ -20,7 +24,6 @@ import { button, input, primary } from "../accounting/style";
 import type { PageProps } from "../accounting/workspace";
 import { total } from "../billing/model";
 import { EvidenceField } from "../documents/evidence-field";
-import { RecordLink } from "../record-link";
 import { type BookLine, type StatementInput, signedInput } from "./model";
 import { monthEnd } from "./periods";
 import {
@@ -45,13 +48,20 @@ const sum = (rows: { amount: number }[]) =>
 /** One bank account against the statement that the bank sent. */
 export function Reconcile(props: PageProps) {
 	const { figures, scope, at, open } = props;
-	const bank =
-		figures.banks.find((row) => row.code === at.bank) ?? figures.banks[0];
+	const opened = idIf(useOpenRecord(), "REC") ?? "";
+	const openRow = useOpenRow();
 	const overview = useQuery({
 		queryKey: [books, "overview", scope],
 		queryFn: () => getOverview(),
 		retry: false,
 	});
+	// A reconciliation that the address names is of one account.
+	const named = overview.data?.result?.history.find((row) => row.id === opened);
+	const bank =
+		figures.banks.find((row) => row.id === named?.bankId) ??
+		figures.banks.find((row) => row.code === at.bank) ??
+		figures.banks[0];
+	const setOpened = (id: string) => openRow(id, { bank: bank?.code });
 	const start = useQuery({
 		queryKey: [books, "start", scope, bank?.id],
 		queryFn: () => getStart({ data: bank?.id ?? "" }),
@@ -60,7 +70,6 @@ export function Reconcile(props: PageProps) {
 	});
 	const change = useChange();
 	const [asking, setAsking] = useState<"start" | "settle">();
-	const [opened, setOpened] = useState("");
 	const [reopening, setReopening] = useState<Finished>();
 	const saveDialog = useDialogSave();
 	if (!bank)
@@ -140,7 +149,7 @@ export function Reconcile(props: PageProps) {
 				)}
 			</div>
 			<Said change={change} />
-			{draft ? (
+			{draft && !named ? (
 				<Work
 					key={`${bank.id}/${draft.endsOn}`}
 					{...props}
@@ -191,7 +200,7 @@ export function Reconcile(props: PageProps) {
 								row.attached && (
 									<a
 										className="underline"
-										href={`/api/documents?version=${row.evidenceId}`}
+										href={fileOf("documents", row.evidenceId)}
 									>
 										Statement
 									</a>
@@ -207,6 +216,7 @@ export function Reconcile(props: PageProps) {
 					]}
 					detail={(row) => (
 						<div className="space-y-3 px-1 py-3">
+							<Reference id={row.id} />
 							{!row.reopenedAt && (
 								<div className="flex flex-wrap gap-2">
 									{data.access.export && (
@@ -777,7 +787,6 @@ function Entries({
 			grows: true,
 			show: (row) => (
 				<RecordLink
-					kind="entry"
 					id={row.entryId}
 					className="inline-block min-w-32 py-1 [overflow-wrap:anywhere] hover:underline"
 				>
@@ -855,7 +864,7 @@ function Evidence({ id }: { id: string }) {
 	const query = useQuery({
 		queryKey: ["statement-file", id],
 		queryFn: async () => {
-			const response = await fetch(`/api/documents?version=${id}`);
+			const response = await fetch(fileOf("documents", id));
 			if (!response.ok) throw new Error("You cannot open the statement.");
 			// Files are served without their type.
 			const file = await response.blob();
@@ -867,7 +876,7 @@ function Evidence({ id }: { id: string }) {
 		retry: false,
 	});
 	const link = (
-		<a className="underline" href={`/api/documents?version=${id}`}>
+		<a className="underline" href={fileOf("documents", id)}>
 			Open the file
 		</a>
 	);

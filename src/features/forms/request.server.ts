@@ -29,10 +29,11 @@ function visitor() {
 	});
 	return value;
 }
-export async function open(id: string) {
+export async function open(reference: string) {
 	setResponseHeader("Cache-Control", "private, no-store");
 	const actor = await requireActor(getRequestHeaders()).catch(() => null);
-	return service.open(actor, id, actor ? null : visitor());
+	const id = await currentForm(db, actor, reference);
+	return id ? service.open(actor, id, actor ? null : visitor()) : null;
 }
 export async function submit({ request }: { request: Request }) {
 	const headers = { "Cache-Control": "private, no-store" };
@@ -46,7 +47,14 @@ export async function submit({ request }: { request: Request }) {
 		request,
 		actor ? null : (getCookie(visitorCookie) ?? null),
 	);
-	if (result.ok) return Response.json(result, { status: 201, headers });
+	if (result.ok) {
+		const { id, createdAt } = result.receipt;
+		const reference = await referenceFor(db, id);
+		return Response.json(
+			{ ok: true, receipt: { reference, createdAt } },
+			{ status: 201, headers },
+		);
+	}
 	const { ok, message, wait } = result;
 	return wait
 		? tooMany(wait, message)
@@ -56,6 +64,8 @@ export async function submit({ request }: { request: Request }) {
 import type { Actor } from "#/features/access/access.server";
 import { report } from "#/lib/fault.server";
 import { refused } from "#/lib/public-error";
+import { referenceFor } from "../references/references.server";
+import { currentForm } from "../site/site.server";
 import { createQuarantine } from "./quarantine.server";
 import { createReview } from "./review.server";
 import { destinations, notifiable } from "./routing.server";

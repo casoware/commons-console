@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
-import { RecordLink } from "#/features/record-link";
+import { RecordLink } from "#/features/references/reference";
 import { useSetupSave } from "./chart-view";
 import { books, Failed, FormDialog, loading, text } from "./parts";
 import { type PostingEvent, postingEvents } from "./posting";
@@ -157,7 +157,6 @@ export function Posting({ setup, figures, scope, open }: PageProps) {
 											<td className="max-md:hidden">
 												{example ? (
 													<RecordLink
-														kind="entry"
 														id={example.entryId}
 														className="underline"
 														title="Open the newest entry of this kind"

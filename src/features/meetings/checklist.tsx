@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { type Column, Listing } from "#/components/listing";
+import { fileOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import { EvidenceField } from "../documents/evidence-field";
 import { field } from "../site/published";
 import { Save } from "./controls";
@@ -96,7 +97,7 @@ export function Checklist({
 		const row = data.offices.find((o) => o.id === id);
 		return row ? row.title + (row.filled ? "" : " · Vacant") : "Unassigned";
 	};
-	const rows = items.map((row) => ({
+	const all = data.items.map((row) => ({
 		...row,
 		about: String(
 			row.year ??
@@ -106,10 +107,13 @@ export function Checklist({
 		),
 		office: office(row.officeId),
 	}));
+	const shown = new Set(items.map((row) => row.id));
+	const rows = all.filter((row) => shown.has(row.id));
 	return (
 		<Listing
 			label="Annual checklist and follow-ups"
 			rows={rows}
+			all={all}
 			columns={columns}
 			id={lineId}
 			empty="No tasks here."
@@ -122,13 +126,9 @@ export function Checklist({
 						{row.status} · {row.office} · {row.dueOn ?? "No due date"}
 					</p>
 					{row.matterId && (
-						<Link
-							to="/app/matters"
-							state={{ record: row.matterId }}
-							className="underline"
-						>
+						<RecordLink id={row.matterId} className="underline">
 							Open the matter
-						</Link>
+						</RecordLink>
 					)}
 					<Save
 						grid
@@ -175,7 +175,7 @@ export function Checklist({
 								{h.status} · {h.dueOn ?? "No due date"} · {h.note}{" "}
 								{h.fileName && (
 									<a
-										href={`/api/documents?version=${h.evidenceId}`}
+										href={fileOf("documents", h.evidenceId)}
 										className="underline"
 									>
 										{h.fileName}

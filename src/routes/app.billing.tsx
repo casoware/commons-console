@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { PageHeader, Section, useOpenRecord } from "#/components/section";
+import { PageHeader, Section } from "#/components/section";
 import {
 	getBilling,
 	saveBilling,
@@ -19,6 +19,7 @@ import { Deposits, Payments } from "#/features/billing/payment-view";
 import { heldText } from "#/features/outbound/model";
 import { Collections } from "#/features/payments/collections-view";
 import { Processor } from "#/features/payments/processor-view";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 
 export const Route = createFileRoute("/app/billing")({
 	component: Billing,
@@ -40,14 +41,15 @@ const views = {
 type View = keyof typeof views;
 const names = Object.keys(views) as View[];
 function Billing() {
-	const { view = "invoices" } = Route.useSearch();
+	const view =
+		pageIn(names, Route.useSearch().view, useOpenRecord()) ?? "invoices";
 	return (
 		<Section at={view}>
-			<Books view={view} invoice={useOpenRecord()} />
+			<Books view={view} />
 		</Section>
 	);
 }
-function Books({ view, invoice }: { view: View; invoice?: string }) {
+function Books({ view }: { view: View }) {
 	const { user, access } = Route.useRouteContext();
 	const navigate = useNavigate();
 	const query = useQuery({
@@ -155,13 +157,7 @@ function Books({ view, invoice }: { view: View; invoice?: string }) {
 					</p>
 				)}
 				{allowed ? (
-					<Page
-						key={view}
-						books={books}
-						save={save}
-						deliver={deliver}
-						linked={invoice}
-					/>
+					<Page key={view} books={books} save={save} deliver={deliver} />
 				) : (
 					<p>Your office cannot open this.</p>
 				)}

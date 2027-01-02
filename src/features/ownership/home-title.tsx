@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
+import { fileOf } from "#/features/references/names";
 import { input } from "../accounting/style";
 import { MergeOffer } from "../properties/merge-view";
 import { State } from "./homes";
@@ -206,7 +207,7 @@ export function HomeTitle({
 										<li key={`${s.sourceId}-${s.row}`}>
 											<a
 												className="underline"
-												href={`/api/migration-source?id=${s.sourceId}`}
+												href={fileOf("migration-source", s.sourceId)}
 												title="Opens for people who may migrate records"
 												download
 											>

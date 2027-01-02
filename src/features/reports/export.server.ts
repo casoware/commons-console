@@ -3,6 +3,7 @@ import { and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { association } from "#/db/schema";
+import { recordOf } from "#/features/references/references.server";
 import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
 import { can, requireActor } from "../access/access.server";
@@ -46,7 +47,7 @@ const query = z.object({
 	// Shown in the browser, to read or to print.
 	view: z.literal("1").optional(),
 	// The statements that were kept when a period was closed.
-	archive: z.uuid().optional(),
+	archive: z.string().max(40).optional(),
 	part: z.coerce.number().int().nonnegative().optional(),
 });
 export async function downloadReport({ request }: { request: Request }) {
@@ -68,7 +69,11 @@ export async function downloadReport({ request }: { request: Request }) {
 					);
 				requireBilling(ok);
 				if (archive) {
-					const { snapshot } = await archived(tx, actor, archive);
+					const { snapshot } = await archived(
+						tx,
+						actor,
+						await recordOf(tx, archive, "CLOSE"),
+					);
 					const kept = snapshot.statements ?? [];
 					return {
 						zone: ok.zone,

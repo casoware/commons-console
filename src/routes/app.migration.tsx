@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { PageHeader, Section } from "#/components/section";
@@ -35,11 +35,16 @@ import {
 import { type Act, RosterBatch } from "#/features/migration/rehearsal";
 import { RosterForm } from "#/features/migration/roster-form";
 import { RosterReview } from "#/features/migration/roster-review";
+import { addressOf } from "#/features/references/kinds";
+import { fileOf, nameOf } from "#/features/references/names";
+import { idIf, pageIn, useOpenRecord } from "#/features/references/record";
+import { RecordItem, Reference } from "#/features/references/reference";
 
+const views = ["files", "history", "records"] as const;
 export const Route = createFileRoute("/app/migration")({
 	staticData: { section: true },
 	validateSearch: z.object({
-		view: z.enum(["files", "history", "records"]).optional().catch(undefined),
+		view: z.enum(views).optional().catch(undefined),
 	}),
 	component: Migration,
 	gcTime: 0,
@@ -54,11 +59,23 @@ const formatOf = (name: string) =>
 
 function Migration() {
 	const { user, access } = Route.useRouteContext();
-	const { view = "files" } = Route.useSearch();
+	const record = useOpenRecord();
+	const view = pageIn(views, Route.useSearch().view, record) ?? "files";
+	const navigate = useNavigate();
+	// The file stays chosen during a look at another page.
 	const [source, setSource] = useState<string>();
 	const [preview, setPreview] = useState<string>();
 	const [use, setUse] = useState<Use>();
-	const [term, search] = useState("");
+	const named = idIf(record, "SRC");
+	if (named && named !== source) {
+		setSource(named);
+		setPreview(undefined);
+		setUse(undefined);
+	}
+	// A link to an imported record finds it by its reference.
+	const kept = record?.kind === "ARC" ? record.reference : "";
+	const [asked, search] = useState<string>();
+	const term = asked ?? kept;
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
 	const query = useQuery({
@@ -81,6 +98,7 @@ function Migration() {
 		setPreview(undefined);
 		setUse(undefined);
 		setNotice("");
+		void navigate(addressOf(nameOf(id) ?? "") ?? { to: "/app/migration" });
 	};
 	async function upload(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -224,7 +242,10 @@ function Migration() {
 				<fieldset className="grid min-w-0 gap-4" disabled={busy}>
 					{/* Stays, so that a mapping in progress survives a look elsewhere. */}
 					<div className="grid min-w-0 gap-4" hidden={view !== "files"}>
-						<details className={card} open={!data.list.length}>
+						<details
+							className={card}
+							open={!data.list.length || current?.kind === "reference"}
+						>
 							<summary className="cursor-pointer font-semibold">
 								Add files
 							</summary>
@@ -267,22 +288,25 @@ function Migration() {
 								</button>
 							</form>
 							{supporting.length > 0 && (
-								<details className="mt-3">
+								<details
+									className="mt-3"
+									open={current?.kind === "reference" || undefined}
+								>
 									<summary className="cursor-pointer">
 										Supporting files · {supporting.length}
 									</summary>
 									<ul className="mt-2">
 										{supporting.map((s) => (
-											<li key={s.id}>
+											<RecordItem key={s.id} id={s.id}>
 												<a
 													className="underline"
-													href={`/api/migration-source?id=${s.id}`}
+													href={fileOf("migration-source", s.id)}
 													download
 												>
 													{s.name}
 												</a>{" "}
-												· {s.label}
-											</li>
+												· {s.label} · <Reference id={s.id} />
+											</RecordItem>
 										))}
 									</ul>
 								</details>
@@ -308,9 +332,10 @@ function Migration() {
 						{ready && (
 							<article className={card}>
 								<h2 className="text-lg font-semibold">{current.name}</h2>
+								<Reference id={current.id} />
 								<a
 									className="justify-self-start text-primary underline"
-									href={`/api/migration-source?id=${current.id}`}
+									href={fileOf("migration-source", current.id)}
 									download
 								>
 									Download original

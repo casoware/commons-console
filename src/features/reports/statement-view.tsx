@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { RecordLink } from "#/features/record-link";
+import { RecordLink } from "#/features/references/reference";
 import type { PageProps } from "../accounting/workspace";
 import { cellText, type Line, type Statement } from "./statement";
 
@@ -17,19 +17,19 @@ export function StatementView({
 		const at = { className: "statement-link" };
 		if (line.payable)
 			return (
-				<RecordLink kind="payable" id={line.payable} {...at}>
+				<RecordLink id={line.payable} {...at}>
 					{line.label}
 				</RecordLink>
 			);
 		if (line.invoice)
 			return (
-				<RecordLink kind="invoice" id={line.invoice} {...at}>
+				<RecordLink id={line.invoice} {...at}>
 					{line.label}
 				</RecordLink>
 			);
 		if (line.entry)
 			return (
-				<RecordLink kind="entry" id={line.entry} {...at}>
+				<RecordLink id={line.entry} {...at}>
 					{line.label}
 				</RecordLink>
 			);

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
+import { idIf, useOpenRecord } from "#/features/references/record";
+import { Reference } from "#/features/references/reference";
 import {
 	dollars,
 	Figures,
@@ -49,12 +51,15 @@ export function Chart({
 	open,
 }: PageProps & { entity: "account" | "fund" }) {
 	const save = useSetupSave();
+	// One that an address names is marked in the list.
+	const named = idIf(useOpenRecord(), "ACCT", "FUND");
 	const [words, setWords] = useState("");
 	const [retired, setRetired] = useState(false);
 	const [editing, setEditing] = useState<Ledger | "new">();
 	const account = entity === "account";
 	const kinds: Record<string, string> = account ? accountKinds : fundKinds;
 	const rows: Ledger[] = account ? setup.accounts : setup.funds;
+	const marked = rows.find((row) => row.id === named);
 	const order = Object.keys(kinds);
 	const cents = new Map<string, number>();
 	for (const row of figures.balances) {
@@ -115,7 +120,7 @@ export function Chart({
 		},
 	];
 	const listed = rows
-		.filter((row) => row.active || retired)
+		.filter((row) => row.active || retired || row.id === named)
 		.filter((row) =>
 			`${row.code} ${row.name} ${kinds[row.kind]}`
 				.toLowerCase()
@@ -125,7 +130,7 @@ export function Chart({
 	const current = editing === "new" ? undefined : editing;
 	return (
 		<>
-			<PageHeader>
+			<PageHeader detail={marked && <Reference id={marked.id} />}>
 				{setup.settings.editable && (
 					<button
 						type="button"
@@ -172,6 +177,7 @@ export function Chart({
 				label={account ? "Accounts" : "Funds"}
 				rows={listed}
 				id={(row) => row.id}
+				open={named}
 				columns={columns}
 				size={200}
 				empty={
@@ -262,6 +268,7 @@ export function Chart({
 							</select>
 						</label>
 					)}
+					{current && <Reference id={current.id} />}
 				</FormDialog>
 			)}
 		</>

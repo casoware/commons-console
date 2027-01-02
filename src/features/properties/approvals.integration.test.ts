@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
+import { internalId } from "#/features/references/testing";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 import { type Actor, readActor } from "../access/access.server";
@@ -232,8 +233,10 @@ it("names the home from the claim to the decision, and grants nothing when refus
 		);
 		expect(answers[1].body).toContain("Birch Court (tenant): not approved.");
 		expect(answers[1].body).toContain("Reason: The lease b ended /b in May");
-		for (const { title } of answers)
+		for (const { title, body } of answers) {
 			expect(title).not.toMatch(/Alder|Birch|Olive/);
+			expect(body).not.toMatch(internalId);
+		}
 
 		// The person reads the same in the account history, without the name of
 		// whoever decided. The audit record has it.
@@ -451,6 +454,7 @@ it("tells those who may decide, at most once an hour, without naming anybody", (
 			expect(title).toBe("A request about a home waits for approval");
 			expect(body).toContain("1 Alder Lane (owner)");
 			expect(title + body).not.toMatch(/Olive|Operator|@example|LOT-/);
+			expect(title + body).not.toMatch(internalId);
 		}
 
 		// Within the hour nothing more goes out. The next notice has all of it,
@@ -536,4 +540,5 @@ it("writes the address in the text of an invitation and never in its subject", (
 		])
 			expect(sent[1].text).toContain(line);
 		expect(sent[1].text).not.toMatch(/LOT-/);
+		for (const { text } of sent) expect(text).not.toMatch(internalId);
 	}));

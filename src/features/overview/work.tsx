@@ -1,5 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
 import { age, minor, stamp } from "../mail/view";
 import { displayDay } from "../ownership/model";
@@ -135,21 +136,13 @@ export function Tasks({
 			late: task.late,
 			link: (children: ReactNode) =>
 				task.matterId ? (
-					<Link
-						to="/app/matters"
-						state={{ record: task.matterId }}
-						className={line}
-					>
+					<RecordLink id={task.matterId} className={line}>
 						{children}
-					</Link>
+					</RecordLink>
 				) : (
-					<Link
-						to="/app/meetings"
-						search={{ view: "checklist" }}
-						className={line}
-					>
+					<RecordLink id={task.id} className={line}>
 						{children}
-					</Link>
+					</RecordLink>
 				),
 		})),
 		...work.forms.map((form) => ({
@@ -160,9 +153,9 @@ export function Tasks({
 			due: form.dueOn,
 			late: form.late,
 			link: (children: ReactNode) => (
-				<Link to="/app/forms" state={{ record: form.id }} className={line}>
+				<RecordLink id={form.id} className={line}>
 					{children}
-				</Link>
+				</RecordLink>
 			),
 		})),
 		...work.bills.map((bill) => ({
@@ -172,9 +165,9 @@ export function Tasks({
 			note: formatAmount(bill.cents),
 			due: bill.dueOn,
 			link: (children: ReactNode) => (
-				<Link to="/app/vendors" state={{ record: bill.id }} className={line}>
+				<RecordLink id={bill.id} className={line}>
 					{children}
-				</Link>
+				</RecordLink>
 			),
 		})),
 	].sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));

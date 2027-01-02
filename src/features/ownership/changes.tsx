@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { RecordLink } from "#/features/references/reference";
 import { button, input, primary } from "../accounting/style";
 import { type Options, options, type Result } from "../migration/history-model";
 import { runHistory } from "../migration/migration.functions";
@@ -308,14 +308,9 @@ function Review({
 		<section className={card}>
 			<div>
 				<h2 className="font-semibold">
-					<Link
-						to="/app/properties"
-						search={{ view: "properties" }}
-						state={{ record: home.id }}
-						className="underline"
-					>
+					<RecordLink id={home.id} className="underline">
 						{home.street}
-					</Link>
+					</RecordLink>
 				</h2>
 				<p>
 					{!home.unclear &&

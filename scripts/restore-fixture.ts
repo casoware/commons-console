@@ -15,6 +15,7 @@ import {
 import { createDocuments } from "../src/features/documents/documents.server";
 import { track } from "../src/features/operations/health.server";
 import { save, status } from "../src/features/operations/status.server";
+import { referenceFor } from "../src/features/references/references.server";
 import { createJobsBoss } from "../src/integrations/jobs/boss.server";
 import { jobRegistry } from "../src/integrations/jobs/registry";
 import { auth } from "../src/lib/auth";
@@ -247,7 +248,7 @@ async function seed() {
 			email: "custodian@example.test",
 			password: manager.password,
 			factor: manager.factor,
-			version: versionId,
+			file: await referenceFor(db, versionId),
 			sha256: digest(bytes),
 		}),
 	);
@@ -293,9 +294,10 @@ async function verify() {
 	assert.equal(rows.length, 1);
 	const [evidence] = rows;
 	const library = createDocuments(db, files);
+	const reference = await referenceFor(db, evidence.id);
 	const request = () =>
 		new Request(
-			`https://restore.example.test/api/documents?version=${evidence.id}`,
+			`https://restore.example.test/api/documents?ref=${reference}`,
 		);
 	assert.equal((await library.handle(member, request())).status, 404);
 	const file = await library.handle(custodian, request());

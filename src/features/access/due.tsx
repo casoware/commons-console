@@ -4,6 +4,8 @@ import { Frame } from "#/components/frame";
 import { displayDay } from "#/features/ownership/model";
 import { shortAddress } from "#/features/properties/address";
 import { relationshipRole } from "#/features/properties/editor";
+import { addressOf } from "#/features/references/kinds";
+import { nameOf } from "#/features/references/names";
 import type { DueDecisions as Due } from "./review.server";
 import { actAs } from "./selector";
 import { zonedFormat } from "./time";
@@ -12,10 +14,7 @@ const row = "flex flex-wrap items-center justify-between gap-2 border-t py-3";
 const action =
 	"inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 hover:bg-muted";
 
-const home = {
-	to: "/app/properties",
-	search: { view: "properties" },
-} as const;
+const access = { to: "/app/access" } as const;
 // Opens a screen, and switches to the rights of their own first when those have
 // what it needs.
 function Open({
@@ -33,9 +32,7 @@ function Open({
 	if (here)
 		return (
 			<Link
-				{...(property
-					? { ...home, state: { record: property } }
-					: { to: "/app/access" })}
+				{...(addressOf(nameOf(property) ?? "") ?? access)}
 				className={action}
 			>
 				{children}
@@ -48,11 +45,7 @@ function Open({
 			onClick={async () => {
 				setFailed(
 					!(await actAs("administrator", async () => {
-						await navigate(
-							property
-								? { ...home, state: { record: property } }
-								: { to: "/app/access" },
-						);
+						await navigate(addressOf(nameOf(property) ?? "") ?? access);
 						// Everything else shows what the other rights allow.
 						window.location.reload();
 					}).catch(() => false)),

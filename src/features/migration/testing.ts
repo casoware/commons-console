@@ -349,7 +349,11 @@ async function prepare(
 			"select table_name as name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1",
 		);
 		const counts: Record<string, string> = {};
-		for (const { name } of rows)
+		// The reference of a record comes and stays with it, so those say nothing of
+		// their own.
+		for (const { name } of rows.filter(
+			({ name }) => name !== "record_reference",
+		))
 			counts[name] = (
 				await pool.query(`select count(*)::text as n from "${name}"`)
 			).rows[0].n;

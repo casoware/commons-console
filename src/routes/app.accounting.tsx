@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ComponentType } from "react";
-import { Section, useOpenRecord, useWaiting } from "#/components/section";
+import { Section, useWaiting } from "#/components/section";
 import { BankReview } from "#/features/accounting/bank-view";
 import { Banks } from "#/features/accounting/banks-view";
 import { Budgets } from "#/features/accounting/budget-view";
@@ -19,11 +19,23 @@ import {
 	pages,
 } from "#/features/accounting/workspace";
 import { FiscalYears } from "#/features/accounting/year-view";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Close } from "#/features/reports/close-view";
 import { Reconcile } from "#/features/reports/reconcile-view";
 import { Reports } from "#/features/reports/reports-view";
 
-const narrowed = ["show", "account", "fund", "bank", "from", "to"] as const;
+// What a page is narrowed to. Accounts, funds and banks go by their codes, which
+// may look like numbers.
+const code = /^[A-Z0-9][A-Z0-9.-]{0,19}$/;
+const day = /^\d{4}-\d\d-\d\d$/;
+const narrowed = {
+	show: /^[a-z]{1,20}$/,
+	account: code,
+	fund: code,
+	bank: code,
+	from: day,
+	to: day,
+};
 export const Route = createFileRoute("/app/accounting")({
 	component: Accounting,
 	staticData: { section: true },
@@ -31,20 +43,16 @@ export const Route = createFileRoute("/app/accounting")({
 		params: Record<string, unknown>,
 	): Narrowed & { section?: Page } => ({
 		section: pages.find((name) => name === params.section),
-		// What the page is narrowed to. Accounts and funds go by their codes,
-		// which may look like numbers.
 		...Object.fromEntries(
-			narrowed.flatMap((key) => {
-				const value = params[key];
-				return typeof value === "string" || typeof value === "number"
-					? [[key, String(value).slice(0, 80)]]
-					: [];
+			Object.entries(narrowed).flatMap(([key, form]) => {
+				const value = String(params[key] ?? "");
+				return form.test(value) ? [[key, value]] : [];
 			}),
 		),
 	}),
 });
 
-const views: Record<Page, ComponentType<PageProps & { record?: string }>> = {
+const views: Record<Page, ComponentType<PageProps>> = {
 	summary: Summary,
 	bank: BankReview,
 	reconcile: Reconcile,
@@ -77,14 +85,13 @@ function Accounting() {
 	});
 	// Before there are accounts, the section opens on setting them up.
 	const page =
-		section ??
+		pageIn(pages, section, record) ??
 		(setup.data && !setup.data.accounts.length ? "accounts" : "summary");
 	const View = views[page];
-	const open: PageProps["open"] = (to, next, record) =>
+	const open: PageProps["open"] = (to, next) =>
 		void navigate({
 			to: "/app/accounting",
 			search: { section: to, ...next },
-			state: { record },
 		});
 	return (
 		<Section
@@ -99,14 +106,12 @@ function Accounting() {
 					loading
 				) : (
 					<View
-						// Each page starts anew. So does one that another record opens.
-						key={`${page}/${record ?? ""}`}
+						key={page}
 						setup={setup.data}
 						figures={figures.data}
 						scope={scope}
 						at={at}
 						open={open}
-						record={record}
 					/>
 				)}
 			</div>

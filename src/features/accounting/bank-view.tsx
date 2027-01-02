@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
-import { RecordLink } from "#/features/record-link";
+import { nameOf } from "#/features/references/names";
+import { idIf, useOpenRecord } from "#/features/references/record";
+import { RecordLink } from "#/features/references/reference";
 import { explain } from "./bank-balance";
 import { moment } from "./feed-view";
 import type { AccountingChange, Finance } from "./finance";
 import { getFinance, saveFinance } from "./finance.functions";
 import { parseAmount } from "./journal";
 import { LineWork, plainAccounts } from "./line-view";
+import { useOpenRow } from "./open-row";
 import {
 	books,
 	dollars,
@@ -145,14 +148,20 @@ export function BankReview(props: PageProps) {
 	const change = useChange();
 	const saveDialog = useDialogSave();
 	const [words, setWords] = useState("");
-	const [opened, setOpened] = useState("");
+	// The line that the address names.
+	const opened = idIf(useOpenRecord(), "LINE") ?? "";
+	const openRow = useOpenRow();
+	// The list it was in when it opened. An answer takes it to another one.
+	const origin = useRef<{ id: string; tab: keyof States }>(undefined);
 	const [ids, setIds] = useState<string[]>([]);
 	const [asking, setAsking] = useState<"line" | "rules" | "aside" | "unread">();
 	// The account with lines to review, and still the same after the last one.
 	const [first] = useState(
 		() => (figures.banks.find((row) => row.review) ?? figures.banks[0])?.id,
 	);
+	const named = query.data?.transactions.find((row) => row.id === opened);
 	const bank =
+		figures.banks.find((row) => row.id === named?.bankId) ??
 		figures.banks.find((row) => row.code === at.bank) ??
 		figures.banks.find((row) => row.id === first) ??
 		figures.banks[0];
@@ -177,23 +186,39 @@ export function BankReview(props: PageProps) {
 	const data = query.data;
 	const may = data.access.correct;
 	const view = reviewOf(data, bank.id);
+	const tabs = Object.keys(states) as (keyof States)[];
+	if (named && origin.current?.id !== named.id)
+		origin.current = {
+			id: named.id,
+			tab: view.review.some(({ line }) => line.id === named.id)
+				? "review"
+				: (tabs.find(
+						(key) =>
+							key !== "review" && view[key].some((row) => row.id === named.id),
+					) ?? "review"),
+		};
 	const tab =
-		(Object.keys(states) as (keyof States)[]).find((key) => key === at.show) ??
+		(named && origin.current?.tab) ??
+		tabs.find((key) => key === at.show) ??
 		"review";
+	const setOpened = (id: string) => openRow(id, { bank: bank.code, show: tab });
 	const go = (show: keyof States, code = bank.code) => {
-		setOpened("");
 		setIds([]);
 		open("bank", { show, bank: code });
 	};
-	const save = (data: AccountingChange, done: string) =>
-		change.run(() => saveFinance({ data }), done);
+	const save = async (data: AccountingChange, done: string) => {
+		const answer = await change.run(() => saveFinance({ data }), done);
+		// The line is answered, and the list goes on without it.
+		if (answer && opened) setOpened("");
+		return answer;
+	};
 	const suggestions = new Map(
 		view.review.map(({ line, suggestion }) => [line.id, suggestion]),
 	);
 	const listed: Line[] = (
 		tab === "review" ? view.review.map(({ line }) => line) : view[tab]
 	).filter((line) =>
-		`${line.occurredOn} ${line.checkNumber ?? ""} ${line.reference ?? ""} ${line.description} ${dollars(line.cents)}`
+		`${nameOf(line.id) ?? ""} ${line.occurredOn} ${line.checkNumber ?? ""} ${line.reference ?? ""} ${line.description} ${dollars(line.cents)}`
 			.toLowerCase()
 			.includes(words.trim().toLowerCase()),
 	);
@@ -348,7 +373,7 @@ export function BankReview(props: PageProps) {
 		const payout = data.payouts.find((row) => row.transactionId === line.id);
 		if (!own.length && payout)
 			return (
-				<RecordLink kind="entry" id={payout.entryId} className="underline">
+				<RecordLink id={payout.entryId} className="underline">
 					Payout of the processor
 				</RecordLink>
 			);
@@ -365,7 +390,7 @@ export function BankReview(props: PageProps) {
 						? "Transfer, "
 						: "Recorded to "
 					: "Matched to "}
-				<RecordLink kind="entry" id={first.entryId} className="underline">
+				<RecordLink id={first.entryId} className="underline">
 					{first.recorded && others.length
 						? moved
 							? name(moved)

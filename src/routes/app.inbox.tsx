@@ -5,7 +5,6 @@ import {
 	useLocation,
 	useNavigate,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
 import { Section } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { secondary } from "#/features/account/security";
@@ -15,7 +14,6 @@ import {
 	inboxSearch,
 	mailboxKey,
 	resolveInbox,
-	threadLink,
 } from "#/features/mail/address";
 import { Compose } from "#/features/mail/compose";
 import { ConversationList } from "#/features/mail/list";
@@ -27,10 +25,15 @@ import { keep, Thread } from "#/features/mail/thread";
 import { useInbox } from "#/features/mail/use-inbox";
 import { type Box, field, minor, row, syncStatus } from "#/features/mail/view";
 import { readInboxStart } from "#/features/personal/personal.functions";
-
+import { addressOf } from "#/features/references/kinds";
+import { nameOf } from "#/features/references/names";
+import { openFromMail, useOpenRecord } from "#/features/references/record";
 export const Route = createFileRoute("/app/inbox")({
 	staticData: { section: true },
 	validateSearch: inboxSearch,
+	beforeLoad: async ({ search }) => {
+		if (search.threadId) await openFromMail("/app/inbox", search.threadId);
+	},
 	component: InboxPage,
 	loader: async () => {
 		const [start, boxes] = await Promise.all([
@@ -49,13 +52,12 @@ function InboxPage() {
 	const search = Route.useSearch();
 	const at = useLocation({ select: (place) => place.state });
 	const navigate = useNavigate();
-	// The link in an email names the conversation. The address does not keep it.
-	const mailed = search.threadId;
-	useEffect(() => {
-		if (mailed) void navigate({ ...threadLink(mailed), replace: true });
-	}, [mailed, navigate]);
-	const thread = at.thread ?? mailed;
-	const filter = { ...resolveInbox(search, boxes, start), threadId: thread };
+	const record = useOpenRecord();
+	const thread = record?.id;
+	const filter = {
+		...resolveInbox(search, boxes, start, !!record),
+		threadId: thread,
+	};
 	const desk = useInbox(`${user.id} ${access.officeId}`, filter);
 	const { query, data, detail, refetch, update } = desk;
 	if (query.isError)
@@ -95,10 +97,15 @@ function InboxPage() {
 	const go = (next?: InboxSearch, state: HistoryState = {}) =>
 		void navigate({
 			to: "/app/inbox",
-			search: next ? words(next) : search,
+			// The list stays as it is when a conversation closes.
+			search: next || !Object.keys(search).length ? words(next) : search,
 			state,
 		});
-	const open = (id?: string) => go(undefined, id ? { thread: id } : {});
+	const open = (id?: string) => {
+		const address = addressOf(nameOf(id) ?? "");
+		if (address) void navigate({ ...address, search });
+		else go();
+	};
 	const senders = available.filter((b) => b.send);
 	const from = senders.find((b) => b === box) ?? senders[0];
 	const write = (b: Box) =>
@@ -262,7 +269,7 @@ function InboxPage() {
 	return (
 		<Section nav={nav} here={here} flush>
 			<Notice desk={desk} />
-			<SplitView list={list} open={!!thread || (!!at.compose && !!from)}>
+			<SplitView list={list} open={!!record || (!!at.compose && !!from)}>
 				{at.compose && from ? (
 					<div className="max-w-3xl px-4 py-4 @3xl:px-6">
 						<Compose
@@ -295,7 +302,7 @@ function InboxPage() {
 					/>
 				) : (
 					<p className="p-6 text-sm text-muted-foreground">
-						{!thread
+						{!record
 							? "Choose a conversation."
 							: query.isPlaceholderData
 								? "Loading…"

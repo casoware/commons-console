@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { db } from "#/db";
+import { askedFor } from "#/features/references/references.server";
 import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { isPublic, refused } from "#/lib/public-error";
@@ -66,7 +66,7 @@ export async function migrationRequest({ request }: { request: Request }) {
 			return await store.download(
 				db,
 				actor,
-				z.uuid().parse(new URL(request.url).searchParams.get("id")),
+				await askedFor(db, request, "SRC"),
 			);
 		if (!fromOwnPage(request))
 			return new Response(null, { status: 403, headers });

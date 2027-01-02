@@ -20,6 +20,7 @@ import {
 	custodyPolicies as policies,
 	user,
 } from "#/db/schema";
+import { referenceFor } from "#/features/references/references.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -73,6 +74,10 @@ const visible = (a: Actor) =>
  and ${packs.id} not in (select held.id from ${packs} held cross join unnest(held.versions) as v(id)
  left join (select ${documentVersions.id} from ${documentVersions} where ${visibleVersion(a)}) readable on readable.id=v.id
  where readable.id is null))`;
+/** Packages that this person has on the list. */
+export const listed = (a: Actor) =>
+	sql<boolean>`(${manage(a)} or ${packs.id} in (select ${packs.id} from ${packs} left join ${mailboxes} on ${mailboxes.id}=${packs.mailboxId}
+ where ${permitted(a)} and ${visible(a)} and ${packs.disposedAt} is null))`;
 export async function custody(db: Database, a: Actor) {
 	const manager = manage(a),
 		read = can(a, "custody.export");
@@ -355,7 +360,7 @@ export async function download(
 	});
 	const response = fileDelivery({
 		contentType: "application/zip",
-		filename: `${row.scope}-${id}.zip`,
+		filename: `${row.scope}-${await referenceFor(db, id)}.zip`,
 		download: true,
 		inlineTypes: [],
 	});

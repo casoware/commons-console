@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { total } from "#/features/billing/model";
 import { dayDistance } from "#/features/payments/model";
-import { RecordLink } from "#/features/record-link";
+import { RecordLink, Reference } from "#/features/references/reference";
 import type { BookLine } from "#/features/reports/model";
 import type { AccountingChange, Finance } from "./finance";
 import { parseAmount } from "./journal";
@@ -128,6 +128,9 @@ export function LineWork(props: Props) {
 				</Block>
 			)}
 			<Aside {...props} />
+			<div className="lg:col-span-full">
+				<Reference id={line.id} />
+			</div>
 		</div>
 	);
 }
@@ -269,7 +272,6 @@ function Entries({ line, data, bank, save }: Props) {
 									</span>
 									<span className="block text-xs text-muted-foreground">
 										<RecordLink
-											kind="entry"
 											id={row.entryId}
 											className="underline"
 											title="Open the entry"

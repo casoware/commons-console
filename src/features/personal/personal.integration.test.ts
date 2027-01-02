@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { associations } from "#/features/migration/testing";
+import { internalId } from "#/features/references/testing";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 import type { Actor } from "../access/access-sql.server";
@@ -258,6 +259,7 @@ it("records who changed what, tells the person once and keeps the words out", ()
 			channels: [],
 		});
 		expect(o.told[0].input.body).toContain("Ada Admin changed your settings");
+		expect(o.told[0].input.body).not.toMatch(internalId);
 		expect(JSON.stringify(o.told)).not.toMatch(/Confidential|Secretname/);
 		const { history } = await o.read(ann);
 		expect(history).toHaveLength(2);

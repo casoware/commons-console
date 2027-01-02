@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader } from "#/components/section";
 import { Dialog } from "#/features/documents/dialog";
+import { fileOf } from "#/features/references/names";
 import { FeedSetup, moment } from "./feed-view";
 import type { Finance } from "./finance";
 import { getFinance, saveFinance } from "./finance.functions";
@@ -336,7 +337,7 @@ function History({
 						show: (row) =>
 							may &&
 							row.format !== "feed" && (
-								<a href={`/api/statements?id=${row.id}`} className="underline">
+								<a href={fileOf("statements", row.id)} className="underline">
 									Original
 								</a>
 							),

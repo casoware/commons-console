@@ -1,12 +1,10 @@
 // How the address of the inbox names what it shows: words that people can read.
-// The conversation is not in it. It is in the entry of the browser's history.
+// An open conversation is named by its reference, as every record is.
 import { z } from "zod";
 import { type Folder, folderKeys, folderNames } from "./folders";
 
 declare module "@tanstack/react-router" {
 	interface HistoryState {
-		/** The conversation that is open in the inbox. */
-		thread?: string;
 		/** Whether a new message is being written. */
 		compose?: boolean;
 	}
@@ -22,7 +20,7 @@ export const inboxSearch = z.object({
 	q: words(120),
 	page: z.int().min(2).max(100000).optional().catch(undefined),
 	view: z.literal("settings").optional().catch(undefined),
-	// The link in an email names a conversation like this.
+	// Messages that the application has sent name a conversation like this.
 	threadId: z.uuid().optional().catch(undefined),
 });
 export type InboxSearch = z.infer<typeof inboxSearch>;
@@ -39,11 +37,13 @@ export function resolveInbox(
 	search: InboxSearch,
 	boxes: Name[],
 	start: { mailboxId: string | null; folder: Folder },
+	// A conversation opens beside all of them, wherever it is filed.
+	open = false,
 ) {
-	const { folder, mailbox, tag, q, page = 1, threadId } = search;
-	const chosen = folder || mailbox || tag || q || threadId;
+	const { folder, mailbox, tag, q, page = 1 } = search;
+	const chosen = folder || mailbox || tag || q || open;
 	return {
-		view: folder ?? (q || threadId ? "all" : chosen ? "open" : start.folder),
+		view: folder ?? (q || open ? "all" : chosen ? "open" : start.folder),
 		mailboxId: boxes.find((box) =>
 			chosen ? mailboxKey(box, boxes) === mailbox : box.id === start.mailboxId,
 		)?.id,
@@ -52,11 +52,4 @@ export function resolveInbox(
 		page: page - 1,
 	};
 }
-/** A link to one conversation, wherever it is filed. */
-export const threadLink = (thread: string) =>
-	({
-		to: "/app/inbox",
-		search: { folder: "all", mailbox: "all" },
-		state: { thread },
-	}) as const;
 export const folderTitle = (folder: Folder) => folderNames[folder];

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { displayDay } from "#/features/ownership/model";
-import { RecordLink } from "#/features/record-link";
+import { RecordLink } from "#/features/references/reference";
 import { decide, listRequests } from "./approvals.functions";
 import type { HomeRequest } from "./approvals.server";
 import { button, field, link, primary } from "./editor";
@@ -230,6 +230,7 @@ export function Approvals({ scope }: { scope: string }) {
 					</Decide>
 				)}
 				<Listing
+					local
 					label="Requests to approve"
 					rows={open}
 					columns={columns}
@@ -247,11 +248,7 @@ export function Approvals({ scope }: { scope: string }) {
 							<Facts row={row} />
 							<div className="flex flex-wrap items-end gap-3">
 								<Decide key={key(row)} rows={[row]} done={done} />
-								<RecordLink
-									kind={row.kind === "home" ? "property" : "person"}
-									id={row.about}
-									className={`${link} py-2`}
-								>
+								<RecordLink id={row.about} className={`${link} py-2`}>
 									{row.kind === "home" ? "Open the home" : "Open the person"}
 								</RecordLink>
 							</div>

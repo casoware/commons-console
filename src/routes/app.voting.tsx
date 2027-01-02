@@ -1,17 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import {
-	PageHeader,
-	Section,
-	TabLink,
-	Tabs,
-	useOpenRecord,
-} from "#/components/section";
+import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
 import { finder } from "#/features/properties/address";
-import { button, field, heading } from "#/features/site/published";
+import { addressOf } from "#/features/references/kinds";
+import { nameOf } from "#/features/references/names";
+import { useOpenRecord } from "#/features/references/record";
+import { RecordLink, Reference } from "#/features/references/reference";
+import { field, heading } from "#/features/site/published";
 import {
 	type Contest,
 	type Data,
@@ -148,7 +146,7 @@ function Voting() {
 	const contests = data?.contests ?? [];
 	const count = (view: View) =>
 		contests.filter((row) => viewOf(row) === view).length;
-	const chosen = contests.find((row) => row.id === named);
+	const chosen = contests.find((row) => row.id === named?.id);
 	const view = chosen
 		? viewOf(chosen)
 		: (search.view ?? views.find(count) ?? "open");
@@ -185,15 +183,19 @@ function Voting() {
 						))}
 					{row && part ? (
 						<>
-							<h2 className={heading}>{row.question.title}</h2>
+							<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+								<h2 className={heading}>{row.question.title}</h2>
+								<Reference id={row.id} />
+							</div>
 							{offered.length > 1 && (
 								<Tabs label="Contest">
 									{offered.map((name) => (
 										<TabLink
 											key={name}
-											to="/app/voting"
-											search={{ view, part: name }}
-											state={{ record: row.id }}
+											{...(addressOf(nameOf(row.id) ?? "") ?? {
+												to: "/app/voting",
+											})}
+											search={{ part: name }}
 											current={part === name}
 										>
 											{parts[name]}
@@ -213,10 +215,8 @@ function Voting() {
 						<ul className="divide-y border-y">
 							{listed.map((row) => (
 								<li key={row.id}>
-									<Link
-										to="/app/voting"
-										search={{ view }}
-										state={{ record: row.id }}
+									<RecordLink
+										id={row.id}
 										className="grid gap-1 py-3 hover:bg-muted"
 									>
 										<span className="font-medium underline">
@@ -229,7 +229,7 @@ function Voting() {
 											{new Date(row.rules.closes).toLocaleString()} ·{" "}
 											<span className="capitalize">{standing(row)}</span>
 										</span>
-									</Link>
+									</RecordLink>
 								</li>
 							))}
 						</ul>
@@ -324,6 +324,7 @@ function Seats({
 				/>
 			</label>
 			<Listing
+				local
 				label="Entitlements"
 				rows={seats.filter((s) => found(s.label))}
 				columns={seatColumns[part]}
@@ -354,7 +355,7 @@ function Ballot({
 	const label = (seat: string | null) =>
 		seats.find((s) => s.id === seat)?.label;
 	return (
-		<article id={id} className="space-y-4">
+		<article className="space-y-4">
 			<header className="space-y-1">
 				<h2 className={heading}>{q.title}</h2>
 				<p>
@@ -497,13 +498,7 @@ function Ballot({
 						(code ? (
 							<p>
 								You volunteer as a proxy. Owners need your code.{" "}
-								<button
-									className={button}
-									type="button"
-									onClick={() => void navigator.clipboard.writeText(code.id)}
-								>
-									Copy code
-								</button>
+								<Reference id={code.id} />
 							</p>
 						) : (
 							<Save

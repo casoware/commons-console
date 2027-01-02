@@ -38,13 +38,36 @@ A route builds its page from these parts:
 | `Listing` in `src/components/listing.tsx` | Records as a sorted table. The chosen one opens above it. `pick` adds boxes to choose several, also a range with Shift. |
 | `SplitView`, `Pane`, `useKeys` in `src/components/split-view.tsx` | A list beside the open record, and keys for next and previous. On a narrow screen the record replaces the list. |
 | `Frame` in `src/components/frame.tsx` | The decorated frame, for one thing on a screen that must not be missed |
-| `RecordLink` in `src/features/record-link.tsx` | A link that opens one record on its screen |
+| `RecordLink`, `RowLink`, `Reference` in `src/features/references/reference.tsx` | A link that opens one record on its screen, the same as a whole row, and the reference with its copy buttons |
 
 A route that uses `Section` itself sets `staticData: { section: true }`. The shell puts every other page into one. `app.inbox.tsx` and `src/features/mail` are the example for a list with records, `app.vendors.tsx` for a screen with pages and tables, `app.index.tsx` for a page of short lists.
 
-A page is an address: `validateSearch` reads it from `view`. Put no internal identifier in an address or on the screen. To open a record from another page use `RecordLink`, which hands its ID over in the history state, and read it with `useOpenRecord`. A link in an email can name a conversation or a matter, and the screen takes the ID out of the address when it opens.
+A page is an address: `validateSearch` reads it from `view`. Put no internal identifier in an address or on the screen. A record has an address of its own, see [Addresses and references](#addresses-and-references).
 
 Put nothing in a menu or sidebar that changes data. The folders of the library are the exception, because they take what is dropped on them. Set parts of a page apart with space, a heading and a divider: the class `surface` does that, see [Appearance](APPEARANCE.md#surfaces).
+
+## Addresses and references
+
+Every record that somebody can open has a reference, such as `MAT-K7Q42`, and an address made from it: `/app/matters/MAT-K7Q42`. The address opens the record in any browser, after a reload and for everybody who may see it. Some say more for the reader, such as `/app/properties/HOME-T4XRB/12-maple-way`. Only the reference counts, so a new name or street leaves the address working. The words are a street, a date or a code. They are never the name, the email address or the phone number of a person.
+
+`record_reference` holds one line for each record, and the database makes it: a trigger calls `give_reference` with every insert. The code comes from the ID of the record, so a restored or repeated upgrade gives the same one. It says nothing of how many records there are or which came first. The line stays when the record is deleted, so no reference is used twice. Only an invoice goes by its number, which the payer has on paper.
+
+| Part | Where |
+| --- | --- |
+| Kinds, screens and how an address is written | `places`, `addressOf`, `pathOf` and `filePath` in `src/features/references/kinds.ts` |
+| Who may open what | `rule` in `open.server.ts`. It names the access rule of the list that shows the record. A reference that somebody may not open gives the answer of one that does not exist, on every path |
+| What the browser needs | `referenceMiddleware` adds the references of all records in an answer. `nameOf(id)` and `fileOf(route, id)` read them |
+| The open record | `useOpenRecord()` in `record.ts` |
+
+To give a new kind of record an address:
+
+1. Add its prefix and screen to `places`, and its access rule to `rule`.
+2. Write a migration with a trigger on its table and a call of `give_reference` for the records that exist.
+3. Add one to `fixtures/browser/e2e/references.e2e.ts`.
+
+A download takes `?ref=`. On the server, `askedFor(db, request, "FILE")` turns it into the ID for the query, which then checks access as always. Mail, notices, file names and printed pages use `referenceFor`. A superuser can copy the internal identifier beside the reference, and it is shown to nobody.
+
+Two links from messages that were sent before this keep working: `/app/inbox?threadId=` and `/app/matters?matter=`. They lead to the address with the reference, or to the answer for a record that does not exist. `addresses.test.ts` fails for any other address, link or download that carries an internal identifier.
 
 ## Dated authority
 
@@ -223,7 +246,7 @@ Releases to the board, all officers, one committee or one person come from befor
 
 ### Addresses
 
-`/app/documents/<path>` and `/records/<path>` name folders and documents by their slugs. After a rename or a move only the new address works. A path that leads to something the reader may not open gives the same answer as one that never existed. `GET /api/documents?file=<path>&v=<version>` delivers a file. Records name the exact version they were given with `?version=<id>`, because evidence has no address in the library.
+`/app/documents/<path>` and `/records/<path>` name folders and documents by their slugs. After a rename or a move only the new address works. A path that leads to something the reader may not open gives the same answer as one that never existed. `GET /api/documents?file=<path>&v=<version>` delivers a file. Records name the exact version they were given by its [reference](#addresses-and-references), as in `?ref=FILE-K7Q42`, because evidence has no address in the library.
 
 Every change writes an audit event with the person and the office: `document-folder.*` for the tree, `document.move`, `document.rename` and `document.details`, and one `document.publish` or `document.withdraw` for each release. File names and contents are never logged.
 

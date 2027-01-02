@@ -8,7 +8,9 @@ const reached = new WeakSet<Request>();
 export const pageMiddleware = createMiddleware().server(
 	async ({ request, next, handlerType }) => {
 		const nonce = crypto.randomUUID().replaceAll("-", "");
-		const result = await next({ context: { nonce } });
+		// What this page calls its records by. `names` in features/references.
+		const names: Partial<Record<string, string>> = {};
+		const result = await next({ context: { nonce, names } });
 		const { response } = result;
 		// The framework explains why it could not read a call. Nobody who uses the
 		// pages needs that.

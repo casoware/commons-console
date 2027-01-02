@@ -34,7 +34,7 @@ Each line specifies a fund, one account ID or a purpose from automatic posting, 
 
 ## Registers and budgets
 
-**Transactions** lists every entry. Choose an account for its register with a running balance, and a fund or dates to narrow it. Rows open in place. For a bank account, the register shows which entries are reconciled and which are not at the bank yet.
+**Transactions** lists every entry. Choose an account for its register with a running balance, and a fund or dates to narrow it. Rows open in place. For a bank account, the register shows which entries are reconciled and which are not at the bank yet. An open entry, bank line, reconciliation or archive shows its reference, with buttons to copy it or a link that opens the same record.
 
 The bank’s name and the last three or four digits of an account are optional and help to recognize it. Enter a confirmed zero opening date only when the account actually opened at zero. Otherwise post an opening entry with its offset. The balance stays unset until then. A transfer between bank accounts within a fund credits the sending asset and debits the receiving asset.
 

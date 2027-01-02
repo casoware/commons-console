@@ -94,7 +94,7 @@ async function verifyDocuments(page) {
 
 // Only the disposable preview database receives these records.
 function sql(statement) {
-	compose(
+	return compose(
 		[
 			"exec",
 			"-T",
@@ -103,6 +103,7 @@ function sql(statement) {
 			"-X",
 			"-v",
 			"ON_ERROR_STOP=1",
+			"-qAt",
 			"-U",
 			"preview",
 			"-d",
@@ -123,13 +124,14 @@ async function submitForm(page) {
 		choices: [],
 		when: null,
 	};
-	sql(
+	const reference = sql(
 		`INSERT INTO publication
  (id,family_id,revision,section,title,body,email,audience,fields,created_by,reviewed_by,reviewed_at,published_by,published_at)
  SELECT '${id}', '${id}', 1, 'form', 'Preview request', '', '', 'signed', '${JSON.stringify([field])}', id, id, now(), id, now()
- FROM "user" WHERE email = 'preview-smoke@example.test';`,
+ FROM "user" WHERE email = 'preview-smoke@example.test';
+SELECT reference FROM record_reference WHERE record_id = '${id}';`,
 	);
-	await page.goto(`${env.PREVIEW_BASE_URL}/forms/${id}`);
+	await page.goto(`${env.PREVIEW_BASE_URL}/forms/${reference}`);
 	await page.getByLabel(/Request/).fill("Preview");
 	await page.getByRole("button", { name: "Submit form" }).click();
 	await page.getByRole("heading", { name: "Submission received" }).waitFor();

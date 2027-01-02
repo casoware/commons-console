@@ -1,7 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { RecordLink } from "#/features/record-link";
+import { fileOf } from "#/features/references/names";
+import {
+	RecordLink,
+	Reference,
+	RowLink,
+} from "#/features/references/reference";
 import { button, input, primary } from "../accounting/style";
 import { Correspondence } from "../correspondence/panel";
 import { EvidenceField } from "../documents/evidence-field";
@@ -27,7 +32,6 @@ import {
 	loadMatters,
 	saveMatter,
 } from "./matters.functions";
-
 export type List = Awaited<ReturnType<typeof loadMatters>>;
 export type Matter = Awaited<ReturnType<typeof loadMatter>>;
 type Entry = Matter["entries"][number];
@@ -219,12 +223,10 @@ export function NewMatter({
 
 export function Rows({
 	rows,
-	search = {},
 	current,
 }: {
 	rows: List["rows"];
-	// The list that stays beside the matter.
-	search?: { view?: "active" | "closed"; kind?: Kind };
+	// The one that is open beside the list.
 	current?: string;
 }) {
 	return (
@@ -235,15 +237,13 @@ export function Rows({
 					className={`grid gap-1 py-3 ${m.id === current ? "bg-muted px-2" : ""}`}
 				>
 					<p>
-						<Link
-							to="/app/matters"
-							search={search}
-							state={{ record: m.id }}
+						<RowLink
+							id={m.id}
 							aria-current={m.id === current ? "true" : undefined}
 							className="font-medium underline"
 						>
 							{m.title}
-						</Link>{" "}
+						</RowLink>{" "}
 						{m.due && m.due < today() && (
 							<span className={alertTag}>Overdue</span>
 						)}{" "}
@@ -344,6 +344,7 @@ export function MatterPage({
 							.filter(Boolean)
 							.join(" · ")}
 					</p>
+					<Reference id={m.id} />
 				</div>
 				{m.summary && <p className="whitespace-pre-line">{m.summary}</p>}
 				{closed && (
@@ -523,7 +524,7 @@ function Subject({ subject: s }: { subject: Matter["subjects"][number] }) {
 	return access.actions.includes(
 		s.kind === "vendor" ? "vendors.view" : "properties.view",
 	) ? (
-		<RecordLink kind={s.kind} id={s.record} className="underline">
+		<RecordLink id={s.record} className="underline">
 			{label}
 		</RecordLink>
 	) : (
@@ -752,7 +753,7 @@ function LogEntry({ entry: e, matter: m }: { entry: Entry; matter: Matter }) {
 					<a
 						key={f.id}
 						className="justify-self-start underline"
-						href={`/api/documents?version=${f.id}`}
+						href={fileOf("documents", f.id)}
 					>
 						{f.name}
 					</a>

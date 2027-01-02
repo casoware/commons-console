@@ -2,6 +2,8 @@ import { useState } from "react";
 import { total } from "#/features/billing/model";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
+import { fileOf } from "#/features/references/names";
+import { Reference } from "#/features/references/reference";
 import {
 	balanceError,
 	entryKinds,
@@ -122,7 +124,7 @@ export function EntryDetail({
 				{entry.evidenceVersionId && (
 					<a
 						className="underline"
-						href={`/api/documents?version=${entry.evidenceVersionId}`}
+						href={fileOf("documents", entry.evidenceVersionId)}
 					>
 						{entry.evidenceName}
 					</a>
@@ -167,6 +169,7 @@ export function EntryDetail({
 					</span>
 				)}
 			</div>
+			<Reference id={entry.id} />
 			<Correspondence kind="entry" id={entry.id} />
 			{reversing && (
 				<FormDialog

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { PageHeader } from "#/components/section";
 import { total } from "#/features/billing/model";
-import { RecordLink } from "#/features/record-link";
+import { RecordLink } from "#/features/references/reference";
 import { monthEnd } from "#/features/reports/periods";
 import { getFindings } from "#/features/reports/reports.functions";
 import { FeedState } from "./bank-view";
@@ -314,13 +314,13 @@ function Where({ row, children }: { row: Found; children: ReactNode }) {
 	const look = "underline";
 	if (row.payable)
 		return (
-			<RecordLink kind="payable" id={row.payable} className={look}>
+			<RecordLink id={row.payable} className={look}>
 				{children}
 			</RecordLink>
 		);
 	if (row.invoice)
 		return (
-			<RecordLink kind="invoice" id={row.invoice} className={look}>
+			<RecordLink id={row.invoice} className={look}>
 				{children}
 			</RecordLink>
 		);
@@ -336,7 +336,7 @@ function Where({ row, children }: { row: Found; children: ReactNode }) {
 		);
 	if (row.entry)
 		return (
-			<RecordLink kind="entry" id={row.entry} className={look}>
+			<RecordLink id={row.entry} className={look}>
 				{children}
 			</RecordLink>
 		);

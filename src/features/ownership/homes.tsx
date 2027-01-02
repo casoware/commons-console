@@ -1,6 +1,7 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Filter } from "#/components/section";
+import { RecordLink } from "#/features/references/reference";
 import { button, input } from "../accounting/style";
 import { finder } from "../properties/address";
 import { displayDay, transferKinds } from "./model";
@@ -141,14 +142,9 @@ export function Homes({ data, show }: { data: Ownership; show: Shown }) {
 								className="grid gap-1 py-3 align-top lg:table-row lg:p-0"
 							>
 								<td className="lg:whitespace-nowrap lg:p-3">
-									<Link
-										to="/app/properties"
-										search={{ view: "properties" }}
-										state={{ record: h.id }}
-										className="font-medium underline"
-									>
+									<RecordLink id={h.id} className="font-medium underline">
 										{h.street}
-									</Link>
+									</RecordLink>
 								</td>
 								<td className="lg:p-3">
 									{h.owners.join(", ") || (

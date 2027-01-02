@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader } from "#/components/section";
+import { nameOf as referenceOf } from "#/features/references/names";
+import { idIf, useOpenRecord } from "#/features/references/record";
+import { Reference } from "#/features/references/reference";
 import { fiscalYear, yearFrom } from "../accounting/fiscal";
+import { useOpenRow } from "../accounting/open-row";
 import {
 	books,
 	dollars,
@@ -59,7 +63,8 @@ export function Close(props: PageProps) {
 		retry: false,
 	});
 	const change = useChange();
-	const [opened, setOpened] = useState("");
+	const opened = idIf(useOpenRecord(), "CLOSE") ?? "";
+	const setOpened = useOpenRow();
 	const [closing, setClosing] = useState(false);
 	const [reopening, setReopening] = useState<Archive>();
 	const saveDialog = useDialogSave();
@@ -152,60 +157,70 @@ export function Close(props: PageProps) {
 						amount: true,
 					},
 				]}
-				detail={(row) => (
-					<div className="space-y-4 px-1 py-3">
-						<Figures items={totalsOf(row.summary)} />
-						{row.reason && <p>Reopened: {row.reason}</p>}
-						<div className="flex flex-wrap items-center gap-2">
-							{row.available && row.kept && data.access.export && (
-								<Downloads params={{ archive: row.id }} />
-							)}
-							{!row.reopened && !row.withdrawn && !row.approved && (
-								<Act
-									may={data.access.approve}
-									label="Approve the summary"
-									run={() =>
-										save(
-											{ action: "approve", id: row.id },
-											"Approved. It can be published now.",
-										)
-									}
-								/>
-							)}
-							{!row.reopened &&
-								!row.withdrawn &&
-								row.approved &&
-								!row.published && (
+				detail={(row) => {
+					const archive = referenceOf(row.id);
+					return (
+						<div className="space-y-4 px-1 py-3">
+							<Reference id={row.id} />
+							<Figures items={totalsOf(row.summary)} />
+							{row.reason && <p>Reopened: {row.reason}</p>}
+							<div className="flex flex-wrap items-center gap-2">
+								{archive && row.available && row.kept && data.access.export && (
+									<Downloads params={{ archive }} />
+								)}
+								{!row.reopened && !row.withdrawn && !row.approved && (
 									<Act
-										may={data.access.publish}
-										label="Publish the summary"
+										may={data.access.approve}
+										label="Approve the summary"
 										run={() =>
 											save(
-												{ action: "publish", id: row.id },
-												"Owners see the totals now.",
+												{ action: "approve", id: row.id },
+												"Approved. It can be published now.",
 											)
 										}
 									/>
 								)}
-							{!row.reopened && !row.withdrawn && row.published && (
-								<Act
-									may={data.access.publish}
-									label="Withdraw the summary"
-									run={() =>
-										save(
-											{ action: "withdraw", id: row.id },
-											"Owners do not see it any more.",
-										)
-									}
-								/>
-							)}
-							{!row.reopened && (
-								<Act may={may} label="Reopen…" run={() => setReopening(row)} />
+								{!row.reopened &&
+									!row.withdrawn &&
+									row.approved &&
+									!row.published && (
+										<Act
+											may={data.access.publish}
+											label="Publish the summary"
+											run={() =>
+												save(
+													{ action: "publish", id: row.id },
+													"Owners see the totals now.",
+												)
+											}
+										/>
+									)}
+								{!row.reopened && !row.withdrawn && row.published && (
+									<Act
+										may={data.access.publish}
+										label="Withdraw the summary"
+										run={() =>
+											save(
+												{ action: "withdraw", id: row.id },
+												"Owners do not see it any more.",
+											)
+										}
+									/>
+								)}
+								{!row.reopened && (
+									<Act
+										may={may}
+										label="Reopen…"
+										run={() => setReopening(row)}
+									/>
+								)}
+							</div>
+							{row.available && row.kept && (
+								<Packet id={row.id} scope={scope} />
 							)}
 						</div>
-						{row.available && row.kept && <Packet id={row.id} scope={scope} />}
-					</div>
-				)}
+					);
+				}}
 			/>
 			{closing && (
 				<CloseDialog

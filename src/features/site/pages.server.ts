@@ -185,7 +185,7 @@ async function fill(
 		}
 		if (target.startsWith("form:")) {
 			const form = pick(target.slice(5))[0];
-			return form ? `/forms/${form.id}` : null;
+			return form ? `/forms/${form.reference}` : null;
 		}
 		return target;
 	};
@@ -240,6 +240,7 @@ async function fill(
 					more: news.length > row.count,
 					items: news.slice(0, row.count).map((item) => ({
 						id: item.id,
+						reference: item.reference,
 						title: item.title,
 						date: day(item.at, zone),
 						pinned: item.pinned,
@@ -306,6 +307,7 @@ async function fill(
 					items: (row.forms.length ? row.forms.flatMap(pick) : forms).map(
 						(item) => ({
 							id: item.id,
+							href: `/forms/${item.reference}`,
 							title: item.title,
 							text: plain(item.body, 200),
 							until:

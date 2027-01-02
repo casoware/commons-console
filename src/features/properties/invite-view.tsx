@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { Filter, PageHeader, Toolbar } from "#/components/section";
@@ -7,6 +7,7 @@ import { button, secondary } from "../account/security";
 import { Dialog } from "../documents/dialog";
 import { willHold } from "../outbound/model";
 import { displayDay } from "../ownership/model";
+import { RecordLink } from "../references/reference";
 import { finder } from "./address";
 import { type InviteState, obstacles, standings } from "./invite";
 import { readInvitable, sendInvitations } from "./invite.functions";
@@ -179,6 +180,7 @@ export function InvitePeople() {
 				rows={rows}
 				columns={columns}
 				id={id}
+				local
 				empty={
 					shown === "ready" && !search
 						? "Nobody is left to invite."
@@ -207,14 +209,9 @@ export function InvitePeople() {
 								: standings[row.state]}
 							{row.invitedOn && ` Last invited ${displayDay(row.invitedOn)}.`}
 						</p>
-						<Link
-							to="/app/properties"
-							search={{ view: "people" }}
-							state={{ record: row.id }}
-							className="underline"
-						>
+						<RecordLink id={row.id} className="underline">
 							Open the person
-						</Link>
+						</RecordLink>
 					</article>
 				)}
 			/>

@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "#/db";
 import { can, requireActor, under } from "#/features/access/access.server";
+import {
+	askedFor,
+	referenceFor,
+} from "#/features/references/references.server";
 import { refusalText } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
@@ -68,7 +71,7 @@ export async function handleStatement({ request }: { request: Request }) {
 			AbortSignal.timeout(30000),
 		]);
 		if (request.method === "GET") {
-			const id = z.uuid().parse(new URL(request.url).searchParams.get("id"));
+			const id = await askedFor(db, request, "FILE");
 			const lookup = () =>
 				db
 					.select()
@@ -100,7 +103,7 @@ export async function handleStatement({ request }: { request: Request }) {
 						...headers,
 						...fileDelivery({
 							contentType: "application/octet-stream",
-							filename: `statement-${id}.${record.format}`,
+							filename: `${await referenceFor(db, id)}.${record.format}`,
 							download: true,
 						}).headers,
 					},

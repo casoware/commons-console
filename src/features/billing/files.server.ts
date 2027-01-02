@@ -5,6 +5,10 @@ import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { ownsProfile, zoneOf } from "#/features/properties/access.server";
+import {
+	askedFor,
+	referenceFor,
+} from "#/features/references/references.server";
 import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
 import { savedLogo } from "./branding.server";
 import { authorize, balances, hash, paymentTotal } from "./context.server";
@@ -14,15 +18,21 @@ import { invoicePaper, invoicePdf, originals } from "./paper.server";
 import { homeBilling, homeInvoice } from "./read.server";
 import { allocations, deposits, invoices, receipts } from "./schema";
 
-const options = z.strictObject({
-	type: z.enum(["invoice", "receipt", "deposit", "statement", "pack", "paper"]),
-	id: z.uuid(),
-});
+// What each paper is about: the record that its address names.
+const about = {
+	invoice: "INV",
+	receipt: "PAY",
+	deposit: "DEP",
+	statement: "HOME",
+	pack: "RUN",
+	paper: "RUN",
+} as const;
+type Type = keyof typeof about;
 const access = (actor: Actor) => authorize(actor, "export");
 
 export async function billingPdf(
 	actor: Actor,
-	{ type, id }: z.infer<typeof options>,
+	{ type, id }: { type: Type; id: string },
 ) {
 	const staff = access(actor);
 	if (type === "invoice") {
@@ -108,7 +118,7 @@ export async function billingPdf(
 				return renderPdf(
 					{
 						title: row.reversalId ? "Reversed receipt" : "Receipt",
-						reference: id,
+						reference: await referenceFor(tx, id),
 						issuedAt: row.createdAt,
 						sections: [
 							{
@@ -205,7 +215,7 @@ export async function billingPdf(
 			return renderPdf(
 				{
 					title: "Property statement",
-					reference: rows[0].snapshot.property ?? id,
+					reference: rows[0].snapshot.property ?? (await referenceFor(tx, id)),
 					issuedAt: new Date(),
 					sections: [
 						...rows.map((row) => ({
@@ -231,16 +241,17 @@ export async function downloadBilling({ request }: { request: Request }) {
 	};
 	try {
 		const actor = await requireActor(request.headers);
-		const input = options.parse(
-			Object.fromEntries(new URL(request.url).searchParams),
-		);
-		const bytes = await billingPdf(actor, input);
+		const type = z
+			.enum(Object.keys(about) as [Type, ...Type[]])
+			.parse(new URL(request.url).searchParams.get("type"));
+		const id = await askedFor(db, request, about[type]);
+		const bytes = await billingPdf(actor, { type, id });
 		return new Response(Buffer.from(bytes), {
 			headers: {
 				...headers,
 				...fileDelivery({
 					contentType: "application/pdf",
-					filename: `${input.type}-${input.id}.pdf`,
+					filename: `${type}-${await referenceFor(db, id)}.pdf`,
 				}).headers,
 			},
 		});

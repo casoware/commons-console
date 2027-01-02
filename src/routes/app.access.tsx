@@ -44,6 +44,7 @@ import { addresses, categories } from "#/features/mail/input";
 import { willHold } from "#/features/outbound/model";
 import { heldAmong } from "#/features/outbound/outbound.functions";
 import { finder } from "#/features/properties/address";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 
 const views = [
 	"decisions",
@@ -105,7 +106,9 @@ function AccessPage() {
 	const data = Route.useLoaderData();
 	const due = data ? decisionsDue(data).count : 0;
 	// What waits comes first. Otherwise who holds which office.
-	const { view = due ? "decisions" : "offices" } = Route.useSearch();
+	const view =
+		pageIn(views, Route.useSearch().view, useOpenRecord()) ??
+		(due ? "decisions" : "offices");
 	return (
 		<Section at={view} counts={{ decisions: due }} countLabel="decisions due">
 			<Access view={view} />
@@ -606,13 +609,6 @@ function Access({ view }: { view: View }) {
 								<p key={b.id} className="my-3 break-all text-sm">
 									{b.title} · {b.address}
 									{b.aliases.length > 0 ? ` · ${b.aliases.join(", ")}` : ""}{" "}
-									<button
-										type="button"
-										className="underline"
-										onClick={() => navigator.clipboard.writeText(b.id)}
-									>
-										Copy mailbox ID
-									</button>{" "}
 									{b.retired && "· Retired "}
 									<button
 										type="button"

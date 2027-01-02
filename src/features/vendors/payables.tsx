@@ -1,11 +1,10 @@
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
-import { RecordLink } from "#/features/record-link";
+import { fileOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
-import { threadLink } from "../mail/address";
 import { Intake } from "./intake";
 import {
 	Amount,
@@ -201,7 +200,7 @@ function Voided({ data, entryId }: { data: Data; entryId: string }) {
 			Voided {formatAmount(entry.cents)} on {entry.accountingDate} by{" "}
 			{entry.actor}
 			{entry.office && ` · ${entry.office}`} · {entry.reason} ·{" "}
-			<RecordLink className="underline" kind="entry" id={entryId}>
+			<RecordLink className="underline" id={entryId}>
 				Reversal
 			</RecordLink>
 		</p>
@@ -317,7 +316,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 	const due = b.state === "approved" || b.state === "partial";
 	const original = data.credits.find((c) => c.payableId === b.id);
 	return (
-		<article className={card} id={`payable-${b.id}`}>
+		<article className={card}>
 			<header className={row}>
 				<div className="mr-auto">
 					<h3 className="font-semibold">
@@ -352,7 +351,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					className={m.likely ? "rounded-md border p-2 font-medium" : hint}
 				>
 					{m.likely ? "Likely duplicate" : "Similar record"} ·{" "}
-					<RecordLink className="underline" kind="payable" id={m.other}>
+					<RecordLink className="underline" id={m.other}>
 						{other(m.other) ?? "Another record"}
 					</RecordLink>{" "}
 					has {m.why}.
@@ -364,7 +363,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 					<a
 						className="text-primary underline"
 						key={f.id}
-						href={`/api/payable-evidence?id=${f.id}`}
+						href={fileOf("payable-evidence", f.id)}
 						download
 					>
 						{f.name}
@@ -373,27 +372,19 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 			{data.links
 				.filter((m) => m.payableId === b.id)
 				.map((m) => (
-					<Link
+					<RecordLink
 						key={m.id}
 						className="text-primary underline"
-						{...threadLink(m.threadId)}
+						id={m.threadId}
 					>
 						Email · {m.subject}
-					</Link>
+					</RecordLink>
 				))}
 			{b.entryId && (
 				<p className={hint}>
-					<RecordLink className="underline" kind="entry" id={b.entryId}>
+					<RecordLink className="underline" id={b.entryId}>
 						Journal entry
-					</RecordLink>{" "}
-					·{" "}
-					<button
-						type="button"
-						className="underline"
-						onClick={() => navigator.clipboard.writeText(b.entryId ?? "")}
-					>
-						Copy reference
-					</button>
+					</RecordLink>
 				</p>
 			)}
 			{b.voidEntryId && <Voided data={data} entryId={b.voidEntryId} />}
@@ -414,7 +405,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 							· Posted {accountingDate}
 						</p>
 						<p className={hint}>
-							<RecordLink className="underline" kind="entry" id={p.entryId}>
+							<RecordLink className="underline" id={p.entryId}>
 								Journal entry
 							</RecordLink>
 						</p>
@@ -529,19 +520,20 @@ export function Payables({
 	data,
 	save,
 	rows,
+	all,
 	reimburse,
 	message,
-	first,
 	filter,
 }: {
 	data: Data;
 	save: Save;
 	rows: Bill[];
+	// Also those in another state.
+	all: Bill[];
 	// Beside the search.
 	filter: ReactNode;
 	reimburse: boolean;
 	message?: string;
-	first?: string;
 }) {
 	const [name, setName] = useState("");
 	const found = rows.filter((b) =>
@@ -579,9 +571,9 @@ export function Payables({
 			<Listing
 				label={reimburse ? "Reimbursements" : "Vendor bills and expenses"}
 				rows={found}
+				all={all}
 				columns={columns}
 				id={billId}
-				first={first}
 				sort={{ by: "Date", down: true }}
 				detail={(b) => (
 					<Record key={b.id + b.revision} data={data} save={save} b={b} />

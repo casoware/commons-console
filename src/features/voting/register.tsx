@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useRef, useState } from "react";
+import { fileOf } from "#/features/references/names";
 import { local } from "../meetings/controls";
 import { finder } from "../properties/address";
 import { button, field, panel } from "../site/published";
@@ -477,7 +478,10 @@ export function VoterList({ data, row }: { data: Data; row: Contest }) {
 	const usable =
 		!domain || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain);
 	const link = (form: string) =>
-		`/api/vote-roll?${new URLSearchParams({ id: row.id, names: form, ...(domain && form !== "key" ? { domain } : {}) })}`;
+		fileOf("vote-roll", row.id, {
+			names: form,
+			...(domain && form !== "key" ? { domain } : {}),
+		});
 	const ready = usable && (names === "opaque" || agreed);
 	return (
 		<details className={panel}>

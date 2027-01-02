@@ -23,9 +23,7 @@ import type { associationStatus } from "./association/association.functions";
 
 declare module "@tanstack/react-router" {
 	interface HistoryState {
-		/** The record that a screen opens with, where it has no readable address. */
-		record?: string;
-		/** What the record is for: the message of a new bill, the person to merge. */
+		/** What a page starts from: the message of a new bill, the person to merge. */
 		from?: string;
 	}
 }
@@ -52,9 +50,9 @@ const parts = (
 	group?: string,
 	key = "view",
 ): ScreenPart[] =>
-	Object.entries(entries).map(([id, label]) => ({
+	Object.entries(entries).map(([page, label]) => ({
 		label,
-		search: { [key]: id },
+		search: { [key]: page },
 		group,
 	}));
 const needing = (

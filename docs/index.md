@@ -30,6 +30,10 @@ One installation holds one association. It serves three kinds of people:
 | [Meetings and voting](guide/meetings-voting.md) | Agendas, minutes, notices and votes |
 | [Handover and records](guide/handover.md) | Change officers, bring in old records, export them, check backups |
 
+## Point somebody to a record
+
+Every record has a reference, such as `MAT-K7Q42` for a matter or `BILL-T4XRB` for a bill. It stands beside the open record, with a button to copy it and one to copy a link. The link opens the record for everybody who may see it. To others it says the same as a link to nothing. A reference stays the same when the record gets a new name, and no other record gets it later.
+
 ## Before you decide
 
 - Ballots cast here can be traced to the home in the database. A secret vote is cast and counted outside, and you enter the signed result.

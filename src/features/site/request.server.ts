@@ -2,10 +2,10 @@ import {
 	getRequestHeaders,
 	setResponseHeader,
 } from "@tanstack/react-start/server";
-import { z } from "zod";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
 import { admit } from "#/features/protection/guard.server";
+import { askedFor } from "#/features/references/references.server";
 import { refusalText, report } from "#/lib/fault.server";
 import { fromOwnPage } from "#/lib/origin.server";
 import { createSiteImages } from "./images.server";
@@ -94,8 +94,8 @@ export async function imageRequest({ request }: { request: Request }) {
 		}
 		const query = new URL(request.url).searchParams;
 		if (query.has("logo")) return await images.logo(request);
-		const id = z.uuid().safeParse(query.get("id"));
-		return id.success ? await images.read(actor, id.data, request) : none(404);
+		const id = await askedFor(db, request, "FILE");
+		return await images.read(actor, id, request);
 	} catch {
 		return none(503);
 	}

@@ -1,8 +1,13 @@
 import { fileDelivery } from "@formless63/file-delivery";
 import { z } from "zod";
 import { db } from "#/db";
+import { env } from "#/env";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { admit } from "#/features/protection/guard.server";
+import {
+	askedFor,
+	referenceFor,
+} from "#/features/references/references.server";
 import { renderPdf } from "#/lib/pdf.server";
 import type { Database } from "../properties/access.server";
 import { resultLines } from "../voting/model";
@@ -93,7 +98,7 @@ export async function packet(
 						"VERSION:2.0",
 						"PRODID:-//Commons Console//Calendar//EN",
 						"BEGIN:VEVENT",
-						`UID:${event.id}`,
+						`UID:${await referenceFor(database, event.id)}@${new URL(env.APP_BASE_URL).hostname}`,
 						`SEQUENCE:${event.revision}`,
 						`DTSTAMP:${stamp(event.approvedAt)}`,
 						`DTSTART:${stamp(startsAt)}`,
@@ -135,7 +140,7 @@ export async function download({ request }: { request: Request }) {
 			(await packet(
 				db,
 				actor,
-				z.uuid().parse(url.searchParams.get("id")),
+				await askedFor(db, request, "MTG"),
 				z.enum(["ics", "pdf"]).parse(url.searchParams.get("format")),
 			)) ?? unavailable
 		);
