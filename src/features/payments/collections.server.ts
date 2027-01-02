@@ -165,16 +165,17 @@ export async function roll(
 				});
 			const remaining = total(parts.map((part) => part.remaining));
 			const age = parts.find((p) => p.remaining)?.age ?? 0;
+			const historical = "Historical balance";
 			const excluded = !present
 				? null
-				: row.imported
-					? "Historical balance"
-					: status.pending
-						? "Payment processing"
-						: status.disputed
-							? "Processor dispute"
-							: hold && hold.kind !== "release"
-								? hold.kind
+				: status.pending
+					? "Payment processing"
+					: status.disputed
+						? "Processor dispute"
+						: hold && hold.kind !== "release"
+							? hold.kind
+							: row.imported
+								? historical
 								: null;
 			const former =
 				!!row.propertyId &&
@@ -190,8 +191,15 @@ export async function roll(
 				former ||
 				kinds.has("penalty") ||
 				isImportedLate(row) ||
-				(excluded && !(row.imported && rule?.imported));
+				(excluded && !(excluded === historical && rule?.imported));
 			const standing = row.charges.filter((charge) => !charge.removalId);
+			// The earlier system charged for these months already.
+			const carried = new Set(
+				standing.flatMap((one) => (one.carriedFrom ? (one.month ?? []) : [])),
+			);
+			const first = [rule?.from ?? "", row.lateFrom ?? ""].sort()[1];
+			const open = (at: { day: string }) =>
+				at.day >= first && !carried.has(at.day.slice(0, 7));
 			const release = log.find((e) => e.kind === "release");
 			// A person took the late charge of this installment back. It is left
 			// alone until somebody lets late fees apply again.
@@ -219,7 +227,7 @@ export async function roll(
 					: "";
 				return all.flatMap((at) => {
 					if (
-						at.day < rule.from ||
+						!open(at) ||
 						at.day < since ||
 						standing.some(
 							(one) =>
@@ -243,7 +251,7 @@ export async function roll(
 			});
 			// The next charge if nothing else is paid.
 			const ahead = late.flatMap((part) => {
-				const at = rule && nextCharge(part, rule, day);
+				const at = rule && nextCharge(part, rule, day, open);
 				const fee = penalty(rule, part.cents, part.remaining, prior);
 				return at && fee ? [{ day: at.day, fee }] : [];
 			});
@@ -285,9 +293,20 @@ export async function roll(
 					age >= rule.escalate
 				),
 				charges: row.charges.flatMap(
-					({ id, day: on, cents, removedOn, reason, remover }) =>
+					({ id, day: on, cents, month, carriedFrom, ...charge }) =>
 						on <= day
-							? [{ id, day: on, cents, removedOn, reason, remover }]
+							? [
+									{
+										id,
+										day: on,
+										cents,
+										month,
+										carriedFrom,
+										removedOn: charge.removedOn,
+										reason: charge.reason,
+										remover: charge.remover,
+									},
+								]
 							: [],
 				),
 				log: log.map((e) => {

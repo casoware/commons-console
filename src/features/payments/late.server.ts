@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { PublicError } from "#/lib/public-error";
 import { postEntry, reverseEntry } from "../accounting/journal.server";
 import { byPolicy, type Poster } from "../accounting/poster.server";
+import { journalEntries } from "../accounting/schema";
 import {
 	authorize,
 	balances,
@@ -77,7 +78,7 @@ export async function lateCharges(
 						allowed,
 						inArray(
 							collectionRules.revision,
-							standing.map(({ charge }) => charge.revision),
+							standing.flatMap(({ charge }) => charge.revision ?? []),
 						),
 					),
 				)
@@ -108,8 +109,10 @@ export async function lateCharges(
 		.orderBy(receipts.createdAt);
 	return standing.map(({ bill, charge }) => {
 		const part = bill.installments[charge.installment];
-		const policy = rules.get(charge.revision);
+		// None for one that the earlier system charged, which therefore stays.
+		const policy = rules.get(charge.revision ?? 0);
 		const rule = policy?.rule;
+		const { cycle } = charge;
 		const prior = total(
 			standing.flatMap((one) =>
 				one.bill === bill && one.charge.position < charge.position
@@ -127,24 +130,27 @@ export async function lateCharges(
 			day: charge.day,
 			lateSince: charge.lateSince,
 			installment: charge.installment,
-			cycle: charge.cycle,
+			cycle,
+			month: charge.month,
+			carried: !!charge.carriedFrom,
 			policy,
 			// What the rule asks for, by the day payments were received.
-			due: rule
-				? Math.min(
-						charge.cents,
-						penalty(
-							rule,
-							part.cents,
-							openFor(
-								{ ...part, paid: paidOn(bill.id, charge.installment) },
+			due:
+				rule && cycle !== null
+					? Math.min(
+							charge.cents,
+							penalty(
 								rule,
-								charge.cycle,
+								part.cents,
+								openFor(
+									{ ...part, paid: paidOn(bill.id, charge.installment) },
+									rule,
+									cycle,
+								),
+								prior,
 							),
-							prior,
-						),
-					)
-				: null,
+						)
+					: null,
 			paid: paid.flatMap(({ invoiceId, position, kind, ...row }) =>
 				invoiceId === bill.id && position === charge.position
 					? [
@@ -166,29 +172,64 @@ export const shownCharges = async (...args: Parameters<typeof lateCharges>) =>
 	);
 export type LateCharge = Awaited<ReturnType<typeof shownCharges>>[number];
 
+type Target = Pick<
+	Bill,
+	"id" | "fundId" | "payerId" | "propertyId" | "displayNumber"
+>;
 /** Adds the charge for one cycle of an installment, under its rule. */
 export async function addLateCharge(
 	tx: Tx,
 	policy: { actorId: string; officeId: string | null; revision: number },
 	rule: Rule,
-	bill: Pick<
-		Bill,
-		"id" | "fundId" | "payerId" | "propertyId" | "displayNumber"
-	>,
+	bill: Target,
 	due: { installment: number; cycle: number; fee: number },
 	day: string,
 ) {
-	const actor = policyActor(policy);
-	const allowed = authorize(actor, "post");
 	requireBilling(rule.accountId, "The late charge rule names no account.");
+	return putLateCharge(
+		tx,
+		policyActor(policy),
+		bill,
+		{
+			installment: due.installment,
+			cycle: due.cycle,
+			revision: policy.revision,
+			day,
+			cents: due.fee,
+			note: rule.note,
+			accountId: rule.accountId,
+		},
+		day,
+	);
+}
+type Entered = Pick<
+	typeof invoiceCharges.$inferInsert,
+	| "installment"
+	| "cycle"
+	| "revision"
+	| "day"
+	| "cents"
+	| "note"
+	| "month"
+	| "carriedFrom"
+>;
+/** Puts a late charge on an invoice, with an entry of its own. */
+export async function putLateCharge(
+	tx: Tx,
+	actor: Poster,
+	bill: Target,
+	{ accountId, ...charge }: Entered & { accountId: string },
+	postedOn: string,
+) {
+	const allowed = authorize(actor, "post");
 	const id = crypto.randomUUID();
-	const common = { fundId: bill.fundId, cents: due.fee };
+	const common = { fundId: bill.fundId, cents: charge.cents };
 	const entry = await postEntry(tx, actor, {
 		kind: "source",
 		sourceType,
 		sourceId: id,
-		accountingDate: day,
-		reference: `${bill.displayNumber} · Late charge`,
+		accountingDate: postedOn,
+		reference: `${bill.displayNumber} · Late charge${charge.month ? ` for ${charge.month}` : ""}`,
 		currency: "USD",
 		lines: [
 			{
@@ -198,7 +239,7 @@ export async function addLateCharge(
 				purpose: "receivables",
 				side: "debit",
 			},
-			{ ...common, accountId: rule.accountId, side: "credit" },
+			{ ...common, accountId, side: "credit" },
 		],
 	});
 	// After the installments and the charges so far, removed ones too: what was
@@ -214,24 +255,26 @@ export async function addLateCharge(
 		.where(and(allowed, eq(invoices.id, bill.id)));
 	const saved = await tx.insert(invoiceCharges).values({
 		...provenance(actor),
+		...charge,
 		id,
 		invoiceId: bill.id,
 		position,
-		installment: due.installment,
-		cycle: due.cycle,
-		revision: policy.revision,
-		day,
-		cents: due.fee,
-		note: rule.note,
 		entryId: entry.id,
 	});
 	requireBilling(saved.rowCount);
-	await logChange(tx, actor, "collection", id, "charge", {
-		invoiceId: bill.id,
-		cents: due.fee,
-		entryId: entry.id,
-	});
-	return id;
+	await logChange(
+		tx,
+		actor,
+		"collection",
+		id,
+		charge.carriedFrom ? "carry" : "charge",
+		{
+			invoiceId: bill.id,
+			cents: charge.cents,
+			entryId: entry.id,
+		},
+	);
+	return { id, position };
 }
 
 /** Reverses the entry of a charge and marks the line. Nothing may be paid on it. */
@@ -244,7 +287,13 @@ export async function dropLateCharge(
 	reason: string,
 ) {
 	const allowed = authorize(actor, "correct");
-	const on = charge.day > day ? charge.day : day;
+	// One that was carried over is older than its entry.
+	const [posted] = await tx
+		.select({ day: journalEntries.accountingDate })
+		.from(journalEntries)
+		.where(and(allowed, eq(journalEntries.id, charge.entryId)));
+	requireBilling(posted);
+	const [on] = [charge.day, posted.day, day].sort().slice(-1);
 	const reversal = await reverseEntry(
 		tx,
 		actor,
@@ -365,9 +414,10 @@ export async function recheckLateCharges(
 		blocked?: string;
 	}[] = [];
 	for (const charge of await lateCharges(tx, allowed, bills)) {
-		const { due, policy, number, cents } = charge;
+		const { due, policy, number, cents, cycle } = charge;
 		const bill = bills.find((row) => row.id === charge.invoiceId);
-		if (due === null || due >= cents || !policy || !bill) continue;
+		if (due === null || due >= cents || !policy || !bill || cycle === null)
+			continue;
 		const { rule } = policy;
 		try {
 			const credit = await tx.transaction(async (step) => {
@@ -384,7 +434,7 @@ export async function recheckLateCharges(
 						policy,
 						rule,
 						bill,
-						{ ...charge, fee: due },
+						{ installment: charge.installment, cycle, fee: due },
 						today,
 					);
 				return freed;

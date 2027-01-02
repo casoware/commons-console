@@ -283,11 +283,15 @@ export const invoiceCharges = pgTable(
 		position: integer("position").notNull(),
 		// The installment it is for, and the how-many-th charge of it, from 0.
 		installment: integer("installment").notNull(),
-		cycle: integer("cycle").notNull(),
-		revision: integer("revision")
-			.notNull()
-			.references(() => collectionRules.revision),
+		// Empty for one that the earlier system charged. The rule never asked for it.
+		cycle: integer("cycle"),
+		revision: integer("revision").references(() => collectionRules.revision),
 		day: date("day").notNull(),
+		// The month that somebody named for it, such as 2026-03. Empty for one that
+		// the rule added by itself.
+		month: text("month"),
+		// The imported invoice that was this late fee until it moved here.
+		carriedFrom: uuid("carried_from").references(() => invoices.id),
 		cents: money("cents"),
 		note: text("note"),
 		entryId: uuid("entry_id")
@@ -309,7 +313,12 @@ export const invoiceCharges = pgTable(
 		uniqueIndex("invoice_charge_cycle")
 			.on(t.invoiceId, t.installment, t.cycle)
 			.where(sql`${t.removalId} is null`),
+		index("invoice_charge_carried").on(t.carriedFrom),
 		check("invoice_charge_cents", sql`${t.cents}>0`),
+		check(
+			"invoice_charge_carried",
+			sql`num_nonnulls(${t.cycle},${t.revision})=(case when ${t.carriedFrom} is null then 2 else 0 end) and (${t.carriedFrom} is null or ${t.month} is not null)`,
+		),
 		check(
 			"invoice_charge_removal",
 			sql`num_nonnulls(${t.removalId},${t.removedOn},${t.removedAt},${t.reason}) in (0,4)`,

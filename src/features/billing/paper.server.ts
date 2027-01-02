@@ -82,7 +82,7 @@ export function currentPaper(
 							body: row.charges
 								.map(
 									(charge) =>
-										`${charge.day} · ${formatAmount(charge.cents)} · for the installment due ${charge.lateSince}${charge.removedOn ? `\nRemoved ${charge.removedOn} · ${charge.reason}` : ""}`,
+										`${charge.day} · ${formatAmount(charge.cents)} · ${charge.month ? `for ${charge.month}` : `for the installment due ${charge.lateSince}`}${charge.removedOn ? `\nRemoved ${charge.removedOn} · ${charge.reason}` : ""}`,
 								)
 								.join("\n"),
 						},

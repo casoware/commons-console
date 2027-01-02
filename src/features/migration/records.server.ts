@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
 	allocations,
 	archiveRecords as archive,
@@ -81,6 +81,8 @@ type Part = {
 	account?: string;
 	// What the line of a grouped invoice says.
 	text?: string;
+	// The number or period of the invoice that a late fee was charged on.
+	belongs?: string;
 };
 type Posting = {
 	debit: string;
@@ -293,6 +295,7 @@ async function post(c: Context, items: Posted[]) {
 							quantity: 1000,
 							unitCents: charged.cents,
 							accountId: charged.account ?? p.credit,
+							...(charged.belongs ? { belongs: charged.belongs } : {}),
 						})),
 						installments: p.installments ?? [{ dueOn: p.due, cents: p.cents }],
 						totalCents: p.cents,
@@ -653,7 +656,8 @@ export async function records(c: Context): Promise<Batch> {
 		earlier: string[] = [],
 		shifted: string[] = [],
 		crossed: string[] = [],
-		twins: string[] = [];
+		twins: string[] = [],
+		strays: string[] = [];
 	// Bank rows often have no ID, so the same row in a second file is known only
 	// by what it says.
 	const twin = (r: Row) =>
@@ -905,9 +909,12 @@ export async function records(c: Context): Promise<Batch> {
 			);
 		}
 		// A date stands for its year, so that one column can hold either.
+		const period = (text: string) =>
+			readDate(text, order).value?.slice(0, 4) ?? text;
 		const group = ["invoice", "payment"].includes(category)
-			? (readDate(line.invoice, order).value?.slice(0, 4) ?? line.invoice)
+			? period(line.invoice)
 			: "";
+		const belongs = category === "invoice" ? period(line.belongs) : "";
 		const owed =
 			category === "invoice" && plan.billed && given(line.open)
 				? readCents(line.open).value
@@ -1123,6 +1130,7 @@ export async function records(c: Context): Promise<Batch> {
 					parts: parts.map((part) => ({
 						...part,
 						...(separate(part) ? { account: incomeOf(part)?.id } : {}),
+						...(part.charge === "late" && belongs ? { belongs } : {}),
 						...(group
 							? {
 									text: [
@@ -1294,6 +1302,54 @@ export async function records(c: Context): Promise<Batch> {
 	if (twins.length)
 		warnings.push(
 			`Same date, amount and description as a ledger row that is already imported: ${listing(twins)}. Check that this is not the same row again.`,
+		);
+	const fees = rows.filter(
+		({ row, line, outcome }) =>
+			row.category === "invoice" &&
+			line.belongs &&
+			row.propertyId &&
+			!outcome.issues.length,
+	);
+	if (fees.length) {
+		const known = await tx
+			.select({
+				propertyId: archive.propertyId,
+				groupKey: archive.groupKey,
+				external: archive.external,
+			})
+			.from(archive)
+			.where(
+				and(
+					gate,
+					eq(archive.category, "invoice"),
+					isNull(archive.undoneAt),
+					inArray(archive.propertyId, [
+						...new Set(fees.flatMap(({ row }) => row.propertyId ?? [])),
+					]),
+				),
+			);
+		const names = new Set(
+			[
+				...known,
+				...rows.flatMap(({ row }) => (row.category === "invoice" ? row : [])),
+			]
+				.flatMap((row) =>
+					[row.groupKey, row.external].map(
+						(name) => name && `${row.propertyId}/${key(name)}`,
+					),
+				)
+				.filter(Boolean),
+		);
+		for (const { row, line } of fees) {
+			const name =
+				readDate(line.belongs, order).value?.slice(0, 4) ?? line.belongs;
+			if (!names.has(`${row.propertyId}/${key(name)}`))
+				strays.push(`row ${row.row}`);
+		}
+	}
+	if (strays.length)
+		warnings.push(
+			`Late fees for an invoice that this home does not have: ${listing(strays)}. They import as their own charges. Check the number or period they name.`,
 		);
 	if (earlier.length)
 		warnings.push(

@@ -605,6 +605,7 @@ const guesses: Record<
 		person,
 		charge: ["Charge type"],
 		late: ["Late fees", "Late fee"],
+		belongs: ["Belongs to invoice", "For invoice", "Late fee for invoice"],
 		legal: ["Legal cost", "Legal fees"],
 		fund: ["Fund", "Fund code"],
 		fee: [

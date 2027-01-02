@@ -276,11 +276,13 @@ export function openFor(part: PaidInstallment, rule: Repeats, cycle: number) {
 /** The first charge after a day, if the installment stays open. */
 export function nextCharge(
 	part: PaidInstallment,
-	rule: Repeats & Pick<Rule, "from">,
+	rule: Repeats,
 	after: string,
+	// Whether the rule may charge on this day.
+	may: (at: { day: string }) => boolean,
 ) {
 	for (const at of chargeDays(part.dueOn, rule))
-		if (at.day > after && at.day >= rule.from) return at;
+		if (at.day > after && may(at)) return at;
 }
 /** The fee on an installment. Without a rule that names one there is none. */
 export function penalty(

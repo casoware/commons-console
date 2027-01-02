@@ -52,7 +52,10 @@ export const itemSchema = z.strictObject({
 	accountId: id,
 	note: z.string().trim().max(300).optional(),
 });
-export type Item = z.infer<typeof itemSchema>;
+export type Item = z.infer<typeof itemSchema> & {
+	// What the sheet of an import named as the invoice that a late fee is for.
+	belongs?: string;
+};
 /** How an imported late fee is described, which has no kind of its own. */
 export const importedLate = "Late fees";
 /** Late fees from earlier records are an invoice, and bring no late charge. */

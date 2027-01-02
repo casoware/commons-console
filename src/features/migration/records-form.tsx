@@ -39,6 +39,7 @@ const first: Column[] = [
 const posting: Column[] = ["fund", "offset", "debit", "credit"];
 const charge: Column[] = [
 	"invoice",
+	"belongs",
 	"open",
 	"late",
 	"lateAccount",
@@ -55,6 +56,8 @@ const hints: Partial<Record<Column, string>> = {
 	amount: "For bank rows, money out has a minus sign.",
 	invoice:
 		"Rows of one home with the same value become one invoice. On a payment, the invoice it pays. A date counts as its year.",
+	belongs:
+		"If the file says it, the number or period of the invoice that a late fee was charged on. It is kept with the fee, for bringing these balances under the late charge rule.",
 	open: "What the earlier system still shows as owed. Payments never reduce the charge below it.",
 	bank: "The bank account the money moved in or out of.",
 	contra:

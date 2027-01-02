@@ -96,7 +96,7 @@ Under **Late charges and reminders**, set a fixed amount or a percentage, the gr
 - A late charge is the amount or percentage of your rule. Nothing accrues from day to day, and no charge is made on a late charge.
 - A percentage is of what was open at the end of the day before. A payment counts from the day it was received, whenever it was entered.
 - **Start on** keeps the past free: nothing is charged for a day before it. It moves to today when you change the grace days or the repetition, unless you choose another day.
-- No charge goes to an invoice with an exception, a payment still processing or a dispute, to a former owner, or to an imported balance. A setting includes imported balances.
+- No charge goes to an invoice with an exception, a payment still processing or a dispute, to a former owner, or to an imported balance. A setting includes imported balances, and a [command](MIGRATION-PREVIEWS.md#late-charges-on-imported-balances) brings them under the rule with the late fees of the earlier system.
 - The audit log names the system and the revision of the rule. The rule stays in force after the person who set it leaves office.
 
 When you record a payment that was received in time, or correct its date, the charge it rules out is removed in the same step and you are told. If only part of the money came in time, a charge for the rest takes its place.

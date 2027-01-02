@@ -40,6 +40,7 @@ export const columns = {
 	legal: "Legal cost in the amount",
 	open: "Still open (USD)",
 	invoice: "Invoice number or period",
+	belongs: "Invoice a late fee is for",
 	street: "Street address",
 	lot: "Lot ID",
 	payer: "Payer name",

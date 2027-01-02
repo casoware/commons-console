@@ -234,9 +234,21 @@ export async function residentBilling(actor: Actor, database = db) {
 					remaining: row.remaining,
 					parts: row.parts,
 					charges: row.charges.map(
-						({ id, day, cents, remaining, lateSince, removedOn, reason }) => ({
+						({
 							id,
 							day,
+							month,
+							carriedFrom,
+							cents,
+							remaining,
+							lateSince,
+							removedOn,
+							reason,
+						}) => ({
+							id,
+							day,
+							month,
+							carriedFrom,
 							cents,
 							remaining,
 							lateSince,

@@ -103,6 +103,11 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 						))),
 		);
 		const ids = new Map(mine.map((bill) => [bill.id, bill]));
+		const merged = new Set(
+			mine.flatMap((bill) =>
+				bill.charges.flatMap((charge) => charge.carriedFrom ?? []),
+			),
+		);
 		const moves: Move[] = [];
 		for (const bill of mine) {
 			const text = `${bill.items.map((item) => item.description).join(", ")} · ${bill.displayNumber}`;
@@ -118,13 +123,13 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 					...common,
 					key: `void/${bill.id}`,
 					on: held.get(bill.id)?.canceledOn ?? bill.issueDate,
-					text: `${text}, canceled`,
+					text: `${text}, ${merged.has(bill.id) ? "moved to the invoices it was for" : "canceled"}`,
 					cents: -bill.totalCents,
 				});
 			for (const charge of bill.charges) {
 				const late = {
 					group: charge.id,
-					text: `Late charge · ${bill.displayNumber}`,
+					text: `Late charge${charge.month ? ` for ${charge.month}` : ""} · ${bill.displayNumber}`,
 				};
 				moves.push({
 					...late,
@@ -249,7 +254,9 @@ export async function homeAccounts(tx: Tx, allowed: SQL<boolean>) {
 			late: mine.flatMap((bill) =>
 				bill.charges.filter(
 					(charge) =>
-						!charge.removalId && news.has(`late/${charge.id}/${bill.id}`),
+						!charge.removalId &&
+						!charge.carriedFrom &&
+						news.has(`late/${charge.id}/${bill.id}`),
 				),
 			),
 		};

@@ -14,6 +14,9 @@ type Line = {
 	day: string;
 	cents: number;
 	remaining?: number;
+	// Named for a month by somebody, or carried over from the earlier system.
+	month?: string | null;
+	carriedFrom?: string | null;
 	removedOn: string | null;
 	reason: string | null;
 	// Who took it back. Nobody means the rule did.
@@ -31,7 +34,14 @@ export function LateLines({
 }) {
 	return lines.map((line) => {
 		const charge = standing.find((one) => one.id === line.id);
-		const text = `Late charge ${line.day} · ${formatAmount(line.cents)}`;
+		const text = [
+			`Late charge ${line.day}`,
+			line.month && `for ${line.month}`,
+			line.carriedFrom && "carried over",
+			formatAmount(line.cents),
+		]
+			.filter(Boolean)
+			.join(" · ");
 		return (
 			<div
 				key={line.id}

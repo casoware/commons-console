@@ -21,6 +21,7 @@ import {
 	entityFilings,
 	instrumentLinks,
 	instruments,
+	invoices,
 	journalEntries,
 	ledgerAccounts,
 	ownershipNames,
@@ -190,6 +191,21 @@ export async function undo(
 			"A completed reconciliation starts from a balance of this batch. Reopen that reconciliation first.",
 		);
 		const bills = rows.flatMap((r) => (r.invoiceId ? [r.invoiceId] : []));
+		const [late] = await tx
+			.select({ id: invoices.id })
+			.from(invoices)
+			.where(
+				and(
+					gate,
+					inArray(invoices.id, bills),
+					sql`(${invoices.lateFrom} is not null or exists(select 1 from invoice_charge c where c.carried_from=invoice.id))`,
+				),
+			)
+			.limit(1);
+		check(
+			!late,
+			"Balances of this batch came under the late charge rule since. This batch stays. Correct single invoices in Billing.",
+		);
 		const [paid] = await tx
 			.select({ id: allocations.invoiceId })
 			.from(allocations)

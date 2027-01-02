@@ -63,11 +63,13 @@ A charge can be split into assessment, late fees and legal cost, from columns or
 
 Map **Invoice number or period** to put several charge rows on one invoice. Rows of the same home with the same value become one invoice with a line for each row. A full date counts as its year. The earliest charge date is the invoice date and, under full history, the posting date. Each due date stays as an installment. Rows that bill different people or funds are refused.
 
+If the file says which invoice a late fee was charged on, map **Invoice a late fee is for**. The value is the number or period of that invoice. The fee still imports as its own charge, and the name is kept for [late charges on imported balances](#late-charges-on-imported-balances). The rehearsal warns when the home has no such invoice.
+
 A charge can be older than the ownership of the person it would bill. The rehearsal lists these charges so that you can decide who owes them. If you apply them, the person billed can see the invoice. If someone else owes a charge, leave its row out.
 
 To attach a supporting file, map the column with its name. A batch can attach up to 256 MiB.
 
-Under opening balances the ledger uses the cutover date and the invoice keeps its original dates. Under full history the original date is the posting date. Imported invoices can be paid in Billing. They get no reminders, recurrence or automatic payment, and no late charges unless the rule includes them. Imported credits cannot be deposited again.
+Under opening balances the ledger uses the cutover date and the invoice keeps its original dates. Under full history the original date is the posting date. Imported invoices can be paid in Billing. They get no reminders, recurrence or automatic payment, and no late charges unless the rule includes them or you [bring them under it](#late-charges-on-imported-balances). Imported credits cannot be deposited again.
 
 Imported payments appear in **Billing**, under **Payments**, and on the home in **Properties**, marked as imported. The list can show only the payments that are not matched to the ledger, or those without a payer. With `accounting.correct`, record the payer later: a present or past owner of the home. This posts nothing and is kept in the audit trail. Residents with approved access see their own payments and those of their home that name nobody. They do not see a payment that names someone else.
 
@@ -166,6 +168,7 @@ Only the latest batch can be undone, with a reason, by a person who may correct 
 Undo is refused, with the reason, in these cases:
 
 - a later batch exists
+- an invoice of it came under the late charge rule
 - a payment is applied to an invoice, or a credit is used
 - a person matched an entry to the bank, or it is settled. Matches that the application made are released with the batch
 - a completed reconciliation starts from an opening balance of the batch
@@ -182,6 +185,45 @@ Enter the balance of each account in each fund at the cutover, from bank stateme
 Each bank account also needs the date of its statement. If that is before the cutover, you must accept the older balance. The declaration keeps the date.
 
 After this, [settle the imported bank history](ACCOUNTING.md#settle-imported-history) in Accounting. This needs `accounting.view` and `accounting.post`. Afterwards no batch can post, except for [processing fees](#processing-fees) that change no asset or liability. Record corrections in Billing or Accounting.
+
+## Late charges on imported balances
+
+An earlier system often billed late fees as charges of their own, without saying which assessment they belong to. This command moves each one to its assessment and brings that assessment under the [late charge rule](BILLING.md). The person who runs the server uses it once, after the import. There is no screen for it. Imported balances stay as they are until then.
+
+Nobody owes more or less afterwards, except for the months that you list yourself.
+
+[Back up](DEPLOYMENT.md#back-up) first. Then write the sheet, in the name of an account that may view, post, correct and approve in Accounting:
+
+```sh
+docker compose --env-file .env.local exec -T app \
+  node .output/earlier-balances.mjs --as treasurer@example.test --export > balances.csv
+```
+
+The sheet has a row for each home with an open imported balance, and below it a row for each invoice and each late fee. It names homes, invoices and matters by reference only. It holds what owners owe, so keep it private.
+
+| `type` | What it is | What to fill in |
+|---|---|---|
+| `home` | The home, its balance and, if the account may see them, its matters | `rule`: `yes` brings its assessments under the rule, `no` or nothing leaves them as they are. `hold`: a reason puts the home on hold, and nothing is charged until somebody ends that in Billing |
+| `assessment` | An invoice that comes under the rule when the home says `yes` | Delete the row to leave one out. `note` lists the months that were late and have no late fee |
+| `fee` | One line of an imported late fee invoice | `into`: the assessment it belongs to. `month`: the month it was charged for, such as `2026-03` |
+| `catchup` | A late charge to add. The export has none | `invoice`: the assessment. `month`: the month to charge for, at the amount of the rule. Each month is a row of its own |
+| `other` | Another imported charge, such as legal cost | Nothing. It stays as it is |
+
+`into` is filled in only when one assessment is possible: the import named it, or only one was unpaid then. Otherwise `note` lists those to choose from. The other columns are there to read, and changes to them have no effect.
+
+Check the completed sheet with `--dry-run`, then give it again without that:
+
+```sh
+docker compose --env-file .env.local exec -T app \
+  node .output/earlier-balances.mjs --as treasurer@example.test --dry-run < balances.csv
+```
+
+It prints for each home what is owed before and after, what moves, what is added and when the rule charges next.
+
+- Each late fee becomes a dated late charge on its assessment. Its old invoice is voided on the same day, and both postings go to the same accounts. Payments on the old invoice move to the late fees that they paid.
+- From that day the assessment gets reminders, statements, online payment and late charges like any other invoice. The rule charges nothing for an earlier day or for a month that was carried over. Carried late fees count toward the most that the rule allows.
+- One wrong row stops the whole sheet before anything changes. It refuses an unknown reference, a late fee that is named twice or has no assessment, an old invoice of which only some lines are named, an assessment of another home, person or fund, and a month to add that the rule does not ask for or that has its late fee already.
+- Each home is changed by itself, and only if the ledger and the home's balance come out the same but for the months you added. Giving the same sheet again skips homes that are done.
 
 ## Export
 

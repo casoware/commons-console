@@ -62,10 +62,17 @@ export function Invoices({ books, save, deliver }: Screen) {
 	const [picked, setPicked] = useState<string[]>([]);
 	const [editing, setEditing] = useState("");
 	const { today } = books.access;
+	const merged = new Set(
+		books.invoices.flatMap((row) =>
+			row.charges.flatMap((charge) => charge.carriedFrom ?? []),
+		),
+	);
 	const voids = new Map(books.voids.map((row) => [row.id, row]));
 	const statusOf = (row: Invoice) =>
 		row.voidEntryId
-			? "Void"
+			? merged.has(row.id)
+				? "Merged"
+				: "Void"
 			: !row.entryId
 				? "Draft"
 				: !row.remaining
@@ -179,7 +186,8 @@ export function Invoices({ books, save, deliver }: Screen) {
 							</p>
 							{undone && (
 								<p>
-									Voided on {undone.day}
+									{statusOf(row) === "Merged" ? "Merged" : "Voided"} on{" "}
+									{undone.day}
 									{undone.by && ` by ${undone.by}`} · {undone.reason}
 									{row.voidEntryId && (
 										<>

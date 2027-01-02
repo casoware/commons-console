@@ -15,6 +15,7 @@ RUN for script in provision-account restore-administrator; do \
 RUN for script in configure-mailbox jobs-doctor jobs-smoke jobs-worker runtime-smoke \
     webhooks-smoke notifications-smoke email-check email-smoke \
     import-export-unit import-export-operator import-export-fixture \
+    earlier-balances \
     stripe-worker-fixture stripe-unit stripe-durable-fixture; do \
       bun build "scripts/$script.ts" --target=node --define process.env.NODE_ENV=process.env.NODE_ENV \
         --outfile=".output/$script.mjs" || exit 1; \

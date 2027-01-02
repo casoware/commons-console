@@ -86,6 +86,9 @@ export const invoices = pgTable(
 		...actor(),
 		...dimensions(),
 		imported: boolean("imported").notNull().default(false),
+		// An imported balance that came under the late charge rule on this day. The
+		// rule charges nothing for a day before it.
+		lateFrom: date("late_from"),
 		number: serial("number").notNull().unique(),
 		runId: uuid("run_id").references(() => assessmentRuns.id),
 		annualYear: integer("annual_year"),
