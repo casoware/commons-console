@@ -50,17 +50,24 @@ async function verifyDocuments(page) {
 	const name = "test-minutes.txt";
 	const versions = ["original minutes", "corrected minutes"];
 	for (const [index, content] of versions.entries()) {
-		// Attached, not visible: the label around it is the control.
-		const input = page.getByLabel(index ? "New version" : "Add files", {
-			exact: true,
-		});
-		await input.waitFor({ state: "attached" });
-		await input.setInputFiles({
+		const file = {
 			name,
 			mimeType: "text/plain",
 			buffer: Buffer.from(content),
-		});
-		if (!index) await page.getByRole("link", { name, exact: true }).click();
+		};
+		if (index) {
+			// Attached, not visible: the label around it is the control.
+			const input = page.getByLabel("New version", { exact: true });
+			await input.waitFor({ state: "attached" });
+			await input.setInputFiles(file);
+		} else {
+			const [chooser] = await Promise.all([
+				page.waitForEvent("filechooser"),
+				page.getByRole("button", { name: "Add files", exact: true }).click(),
+			]);
+			await chooser.setFiles(file);
+			await page.getByRole("link", { name, exact: true }).click();
+		}
 		await page
 			.getByRole("link", { name: `Download version ${index + 1}`, exact: true })
 			.waitFor();
