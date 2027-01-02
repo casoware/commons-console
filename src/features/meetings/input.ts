@@ -41,6 +41,7 @@ export const change = z.discriminatedUnion("action", [
 		endsAt: at,
 		remindAt: at.or(z.literal("")),
 		agenda: body,
+		sendNotice: z.boolean().default(false),
 		evidenceId: ref,
 	}),
 	z.strictObject({

@@ -45,7 +45,10 @@ import { referenceOf } from "../references/references.server";
 import type { Channel } from "./channels";
 import { edit } from "./input";
 import { noticeDeliveries as d, notices as n, newsOptOuts } from "./schema";
-export const currentMeeting = sql<boolean>`(${n.meetingId} is null or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null and (${meetings.audience}='public' or ${n.audience}='meeting')))`;
+// A notice that went out by itself stands until the day, time or audience of its
+// meeting changes. The rule of the association says that owners get it.
+export const currentMeeting = sql<boolean>`(${n.meetingId} is null or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${n.ruleRevision} is not null and ${meetings.termsRevision}<=${n.meetingRevision} and ${meetings.cancelledAt} is null)
+ or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null and (${meetings.audience}='public' or ${n.audience}='meeting')))`;
 export const live = sql<boolean>`(${n.approvedAt} is not null and ${n.withdrawnAt} is null and ${n.startsAt}<=now() and ${n.expiresAt}>now() and ${currentMeeting})`;
 export const matches = sql<boolean>`(${currentLink} and ${lots.status}='active' and (${n.section} is null or ${lots.section}=${n.section}) and
  (${n.audience} in ('homes','public') or (${n.audience}='owners' and ${links.role}='owner') or (${n.audience}='residents' and (${links.residence}='resident' or ${links.role} in ('tenant','occupant')))))`;
@@ -146,6 +149,7 @@ export async function desk(db: Database, a: Actor) {
 		.select({
 			id: d.id,
 			noticeId: d.noticeId,
+			home: lots.streetAddress,
 			status: d.status,
 			reason: d.reason,
 			attempts: d.attempts,
@@ -153,12 +157,13 @@ export async function desk(db: Database, a: Actor) {
 			name: sql<string | null>`case when ${personal} then ${people.name} end`,
 			address: sql<
 				string | null
-			>`case when ${personal} and ${d.status}='postal' and ${d.revision}=${people.revision} and ${live} and ${target} then ${postalAddress()} end`,
+			>`case when ${personal} and ${d.status}='postal' and ${d.propertyId} is null and ${d.revision}=${people.revision} and ${live} and ${target} then ${postalAddress()} end`,
 			atHome: sql<boolean>`${personal} and ${homeAddress()} is not null`,
 		})
 		.from(d)
 		.innerJoin(people, eq(d.personId, people.id))
 		.innerJoin(n, eq(n.id, d.noticeId))
+		.leftJoin(lots, eq(lots.id, d.propertyId))
 		.where(send(a))
 		.orderBy(desc(d.updatedAt));
 	// Whom a draft reaches: how many chose email, how many of them are held while
@@ -233,6 +238,8 @@ export async function update(db: Database, a: Actor, input: unknown) {
 				.where(
 					and(
 						inArray(d.id, ids),
+						// The printed pieces of a mailing are recorded all at once.
+						isNull(d.propertyId),
 						mailed
 							? eq(d.status, "postal")
 							: sql`${d.status} in ('failed','held')`,

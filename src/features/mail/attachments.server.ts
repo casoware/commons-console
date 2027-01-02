@@ -7,7 +7,12 @@ import { createPrivateFiles } from "#/lib/private-files.server";
 import type { Actor } from "../access/access.server";
 import { check, type Database, right, type Tx } from "./rights.server";
 
-export type Attachment = { name: string; bytes: Buffer };
+export type Attachment = {
+	name: string;
+	bytes: Buffer;
+	// Only of a file that the application made itself.
+	type?: string;
+};
 const digest = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 export function attachmentStore(root?: string) {
 	const files = createPrivateFiles(["mail"], root);

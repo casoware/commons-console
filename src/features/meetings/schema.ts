@@ -46,6 +46,8 @@ export const meetings = pgTable(
 		endsAt: instant("ends_at").notNull(),
 		remindAt: instant("remind_at"),
 		agenda: text("agenda").notNull(),
+		// Owners get the notice of this meeting. Those of annual ones always do.
+		sendNotice: boolean("send_notice").notNull().default(false),
 		evidenceId: evidence(),
 		revision: integer("revision").notNull().default(1),
 		// Revision of the last change to time, type or audience. A vote drafted

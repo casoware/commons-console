@@ -186,6 +186,7 @@ export async function workspace(db: Database, a: Actor) {
 			endsAt: m.endsAt,
 			remindAt: m.remindAt,
 			agenda: m.agenda,
+			sendNotice: m.sendNotice,
 			revision: m.revision,
 			approvedAt: m.approvedAt,
 			cancelledAt: m.cancelledAt,

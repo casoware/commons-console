@@ -58,7 +58,6 @@ type Activity = {
 type Slice = { from: string; to: string; fund?: Fund; rows: Activity[] };
 type Books = {
 	tx: Tx;
-	actor: Actor;
 	view: SQL<boolean>;
 	name: string;
 	fiscal: FiscalEnd;
@@ -147,8 +146,7 @@ function rangeTitle({ from, to }: { from: string; to: string }) {
 	return short.formatRange(new Date(from), new Date(to));
 }
 
-async function open(tx: Tx, actor: Actor, request: StatementRequest) {
-	const view = can(actor, "accounting.view");
+async function open(tx: Tx, view: SQL<boolean>, request: StatementRequest) {
 	const [settings] = await tx
 		.select({
 			name: association.displayName,
@@ -165,7 +163,6 @@ async function open(tx: Tx, actor: Actor, request: StatementRequest) {
 	requireBilling(settings, "Your rights do not open the books.");
 	const books: Books = {
 		tx,
-		actor,
 		view,
 		name: fullName(settings) ?? "",
 		fiscal: { month: settings.month, day: settings.day },
@@ -1408,7 +1405,7 @@ export async function buildStatement(
 	// Read already, for several statements about the same days.
 	read?: Report,
 ): Promise<Statement> {
-	const books = await open(tx, actor, request);
+	const books = await open(tx, can(actor, "accounting.view"), request);
 	const rows = async () =>
 		read ??
 		buildReport(tx, actor, {
@@ -1450,6 +1447,17 @@ export async function buildStatement(
 		default:
 			return listReport(books, await rows(), report);
 	}
+}
+/** One of the statements that go out to owners, under a right of the sender. */
+export async function ownerStatement(
+	tx: Tx,
+	view: SQL<boolean>,
+	request: StatementRequest & { report: "balance" | "income" },
+) {
+	const books = await open(tx, view, request);
+	return request.report === "balance"
+		? balanceSheet(books)
+		: incomeStatement(books);
 }
 export async function readStatement(actor: Actor, request: StatementRequest) {
 	return db.transaction((tx) => buildStatement(tx, actor, request), {

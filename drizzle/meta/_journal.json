@@ -582,6 +582,13 @@
       "when": 1798871067522,
       "tag": "0082_late_charge_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798873153492,
+      "tag": "0083_association_mailings",
+      "breakpoints": true
     }
   ]
 }

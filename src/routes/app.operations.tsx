@@ -57,6 +57,7 @@ const jobNames: Record<ApplicationQueue, string> = {
 	"billing.send": "Invoice delivery",
 	"calendar.remind": "Meeting reminders",
 	"notices.poll": "Announcements",
+	"mailings.schedule": "Scheduled mailings",
 	"forms.notify": "Form mail",
 	"mail.poll": "Shared mail schedule",
 	"mail.sync": "Shared mail sync",

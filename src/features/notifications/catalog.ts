@@ -53,6 +53,10 @@ const catalog = {
 		...both,
 	},
 	"billing.print": { title: "Statements to print and mail", ...both },
+	"mailing.print": {
+		title: "Association mailing to check, or to print and mail",
+		...both,
+	},
 	"meeting.reminder": { title: "Upcoming meeting", app: true },
 	"vendor.reminder": { title: "Vendor deadline", app: true },
 	// The notice in the application cannot be turned off, so nobody can hide

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { db } from "#/db";
 import { mailboxes as boxes } from "#/db/schema";
@@ -7,6 +7,8 @@ import { canQueued } from "#/features/access/access-sql.server";
 import { noticeMessageId } from "#/features/mail/bounces.server";
 import { transportFor } from "#/features/mail/credentials.server";
 import { deliver } from "#/features/mail/outbound.server";
+import { composeMail } from "#/features/mail/outgoing.server";
+import { sendSmtp } from "#/features/mail/smtp.server";
 import {
 	type Database,
 	postalAddress,
@@ -17,12 +19,19 @@ import {
 	contactIssues as issues,
 	people as p,
 } from "#/features/properties/schema";
+import { resolveEmailConfig } from "#/integrations/email/config.server";
 import { getApplicationEmail, neverTaken } from "#/lib/email.server";
 import type { Item } from "../outbound/gate.server";
 import { heldText } from "../outbound/model";
 import { mailName, sentBy } from "../site/name.server";
+import { mailingFiles, stored } from "./mailings.server";
 import { digest, goesBy, live, sendsFrom, target } from "./notices.server";
-import { noticeDeliveries as d, notices as n } from "./schema";
+import {
+	noticeDeliveries as d,
+	mailings,
+	notices as n,
+	mailingRules as rules,
+} from "./schema";
 
 export async function plan(database: Database) {
 	return database.transaction(async (tx) => {
@@ -102,9 +111,14 @@ async function claim(database: Database) {
 			officeId: notice.officeId ?? undefined,
 		};
 		// Whoever released it still has to be somebody who may, at every message.
+		// A mailing that goes out by itself needs its rule instead, which holds
+		// after the person who set it has left.
+		const ruled = notice.ruleRevision !== null;
 		const [allowed] = await tx
 			.select({
-				ok: sql<boolean>`${canQueued(actor, "announcements.publish")} and ${canQueued(actor, "announcements.send")}`,
+				ok: ruled
+					? sql<boolean>`exists(select 1 from ${rules} where ${rules.revision}=${notice.ruleRevision})`
+					: sql<boolean>`${canQueued(actor, "announcements.publish")} and ${canQueued(actor, "announcements.send")}`,
 			})
 			.from(sql`(values(1)) as check_access`);
 		const stopped = "The person who approved this may no longer send it";
@@ -137,7 +151,8 @@ async function claim(database: Database) {
 		const chose = news ? contact.news : contact.consent && !contact.postal;
 		const byEmail = notice.channels.includes("email");
 		if (!byEmail || !chose || !contact.email || contact.bounced) {
-			if (notice.channels.includes("post"))
+			// What is printed for a mailing was made with it.
+			if (notice.channels.includes("post") && !ruled)
 				return contact.address && !contact.returned
 					? mark("postal", "To be posted")
 					: mark("held", "No usable mailing address");
@@ -154,9 +169,20 @@ async function claim(database: Database) {
 			if (!box) return mark("held", stopped);
 			sender = box.address;
 		}
+		const [attached] = ruled
+			? await tx
+					.select({
+						key: mailings.fileKey,
+						hash: mailings.fileHash,
+						title: mailings.title,
+					})
+					.from(mailings)
+					.where(eq(mailings.noticeId, notice.id))
+			: [];
 		const token = news ? randomBytes(32).toString("base64url") : null;
 		const body = [
 			notice.body,
+			...(attached?.key ? ["The letter is attached as a PDF."] : []),
 			sentBy(await mailName(tx), "its communication to you goes by email"),
 			...(token
 				? [
@@ -183,6 +209,9 @@ async function claim(database: Database) {
 			body,
 			headerId: sender && noticeMessageId(item.id, item.attempts + 1, sender),
 			sender,
+			file: attached?.key
+				? { key: attached.key, hash: attached.hash, name: attached.title }
+				: null,
 		};
 	});
 }
@@ -203,6 +232,46 @@ async function fromAssociation(
 	} catch (error) {
 		return neverTaken(error) ? "failed" : "uncertain";
 	}
+}
+// The package behind account mail takes no files. This goes to the same server,
+// through the other gated sender.
+async function withFile(
+	{ to, subject, body, file }: Claimed,
+	gate: Item,
+	files: typeof mailingFiles,
+): Promise<Status> {
+	let status: Status = "failed";
+	try {
+		if (!file) return status;
+		const bytes = await stored(file.key, file.hash, files);
+		const { from, ...login } = resolveEmailConfig();
+		const message = await composeMail(
+			{ displayName: from.name ?? "" },
+			{
+				sender: from.address,
+				recipients: [to],
+				cc: [],
+				subject,
+				body,
+				references: [],
+				headerId: `<${randomUUID()}@${from.address.split("@")[1]}>`,
+			},
+			[
+				{
+					name: `${file.name.replace(/[^\p{L}\p{N} .-]+/gu, " ").trim() || "Letter"}.pdf`,
+					bytes,
+					type: "application/pdf",
+				},
+			],
+		);
+		status = "uncertain";
+		const { outcome, accepted } = await sendSmtp(login, message, subject, gate);
+		if (outcome === "sent" && accepted === 1) return "sent";
+		if (outcome === "failed" || outcome === "restricted") return outcome;
+	} catch {
+		// Transport details are sensitive. Only record the safe outcome.
+	}
+	return status;
 }
 async function fromMailbox(
 	database: typeof db,
@@ -241,13 +310,19 @@ type Claimed = Extract<
 	{ to: string }
 >;
 type Status = "failed" | "sent" | "uncertain" | "restricted";
-export async function dispatch(database: typeof db, sender = deliver) {
+export async function dispatch(
+	database: typeof db,
+	sender = deliver,
+	files = mailingFiles,
+) {
 	const item = await claim(database);
 	if (!item || !("to" in item)) return item?.status;
 	const gate: Item = { kind: "announcement", ref: item.id, database };
 	const status = item.mailbox
 		? await fromMailbox(database, item, gate, sender)
-		: await fromAssociation(item, gate);
+		: item.file
+			? await withFile(item, gate, files)
+			: await fromAssociation(item, gate);
 	await database
 		.update(d)
 		.set({

@@ -15,11 +15,14 @@ import { createAuditActor } from "#/integrations/audit-log/audit.server";
 type Policy = JobActor & {
 	via: "policy";
 	revision: number;
-	// The billing cycle, which reads the books and sends. Without it, late charges.
-	rule?: "cycle";
+	// The billing cycle, which reads the books and sends, or a mailing, which
+	// does the same. Without it, late charges.
+	rule?: "cycle" | "mailing";
 };
 const policyRights = ["view", "post", "correct", "approve"];
 const cycleRights = ["view", "send"];
+const mailingRights = ["accounting.view", "announcements.send"];
+const names = { cycle: "billing-cycle", mailing: "association-mailing" };
 export type Poster = Actor | (JobActor & { via: "schedule" }) | Policy;
 export const byPolicy = (actor: JobActor): actor is Policy =>
 	"via" in actor && actor.via === "policy";
@@ -41,6 +44,10 @@ export function permittedFor(
 		return cycleRights.some((right) => action === `accounting.${right}`)
 			? sql<boolean>`exists(select 1 from billing_cycle_policy held where held.revision=${actor.revision} and held.actor_id=${actor.userId})`
 			: sql<boolean>`false`;
+	if (actor.rule === "mailing")
+		return mailingRights.includes(action)
+			? sql<boolean>`exists(select 1 from mailing_rule held where held.revision=${actor.revision} and held.actor_id=${actor.userId})`
+			: sql<boolean>`false`;
 	return policyRights.some((right) => action === `accounting.${right}`)
 		? sql<boolean>`exists(select 1 from collection_rule held where held.revision=${actor.revision} and held.actor_id=${actor.userId})`
 		: sql<boolean>`false`;
@@ -56,7 +63,7 @@ export function auditedBy(
 		? {
 				actor: createAuditActor(
 					"system",
-					actor.rule === "cycle" ? "billing-cycle" : "late-charge-policy",
+					actor.rule ? names[actor.rule] : "late-charge-policy",
 				),
 				metadata: { revision: actor.revision, ...metadata },
 			}

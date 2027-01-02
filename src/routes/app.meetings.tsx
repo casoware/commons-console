@@ -138,6 +138,7 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 					endsAt: voting ? row.endsAt.toISOString() : time(v.endsAt),
 					remindAt: time(v.remindAt),
 					agenda: v.agenda,
+					sendNotice: !!v.sendNotice,
 					evidenceId: v.evidenceId,
 				})}
 			>
@@ -225,6 +226,14 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 						defaultValue={local(row?.remindAt)}
 						className={field}
 					/>
+				</label>
+				<label title="Goes by post and email as set under Announcements, Mailings. Owners always get the notice of an annual meeting.">
+					<input
+						type="checkbox"
+						name="sendNotice"
+						defaultChecked={row?.sendNotice}
+					/>{" "}
+					Send the notice to owners
 				</label>
 				<Text name="agenda" title="Agenda" initial={row?.agenda} />
 			</Save>

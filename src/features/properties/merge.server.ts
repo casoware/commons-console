@@ -668,7 +668,7 @@ export async function changeMerge(db: Database, a: Actor, raw: unknown) {
 		};
 		const doubled =
 			await twice(sql`update notice_delivery x set former_person_id=${from}
- where x.person_id=${from} and x.former_person_id is null and exists(select 1 from notice_delivery y where y.person_id=${to} and y.notice_id=x.notice_id and y.former_person_id is null) returning x.id::text as id`);
+ where x.person_id=${from} and x.former_person_id is null and exists(select 1 from notice_delivery y where y.person_id=${to} and y.notice_id=x.notice_id and y.property_id is not distinct from x.property_id and y.former_person_id is null) returning x.id::text as id`);
 		const moved: Record<string, string[]> = {};
 		for (const c of columns) moved[keyOf(c)] = await point(tx, c, from, to);
 		let { revision } = survivor;

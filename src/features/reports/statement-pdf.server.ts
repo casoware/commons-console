@@ -28,21 +28,32 @@ export async function statementPdf(
 		},
 	});
 	doc.registerFont("plain", await paperFont("400Regular"));
-	doc.registerFont("strong", await paperFont("600SemiBold"));
+	doc.registerFont("bold", await paperFont("600SemiBold"));
 	const chunks: Buffer[] = [];
 	const done = new Promise<Uint8Array>((resolve, reject) => {
 		doc.on("data", (chunk) => chunks.push(chunk));
 		doc.on("error", reject);
 		doc.on("end", () => resolve(Buffer.concat(chunks)));
 	});
+	drawStatements(doc, statements, prepared);
+	doc.end();
+	return done;
+}
+/** Adds the pages of these statements to a PDF with both fonts. */
+export function drawStatements(
+	doc: PDFKit.PDFDocument,
+	statements: readonly Statement[],
+	prepared: string,
+) {
 	// Which statement each page is of, for its foot.
 	const pages: Statement[] = [];
+	const start = doc.bufferedPageRange().count;
 
 	for (const statement of statements) {
 		const { columns, lines } = statement;
 		const width = (text: string, strong: boolean, size: number) =>
 			doc
-				.font(strong ? "strong" : "plain")
+				.font(strong ? "bold" : "plain")
 				.fontSize(size)
 				.widthOfString(text);
 		const widths = (size: number) =>
@@ -109,7 +120,7 @@ export async function statementPdf(
 		};
 		const heads = () => {
 			doc
-				.font("strong")
+				.font("bold")
 				.fontSize(size - 0.5)
 				.fillColor(quiet);
 			const heights = columns.map(({ title }, index) =>
@@ -159,7 +170,7 @@ export async function statementPdf(
 					y += height + 1;
 				};
 				if (statement.association) centre(statement.association, "plain", 12);
-				centre(statement.title, "strong", 16);
+				centre(statement.title, "bold", 16);
 				centre(statement.period, "plain", 11);
 				centre(statement.basis, "plain", 8.5, quiet);
 				y += 16;
@@ -168,7 +179,7 @@ export async function statementPdf(
 		};
 		const heightOf = (line: Line) => {
 			const strong = line.kind !== "line";
-			doc.font(strong ? "strong" : "plain").fontSize(size);
+			doc.font(strong ? "bold" : "plain").fontSize(size);
 			return Math.max(
 				doc.heightOfString(line.label || " ", {
 					width: label - (line.level ?? 0) * 12,
@@ -204,7 +215,7 @@ export async function statementPdf(
 			y += before[line.kind];
 			if (line.kind === "subtotal" || line.kind === "total") strokeOver(y - 1);
 			doc
-				.font(line.kind === "line" ? "plain" : "strong")
+				.font(line.kind === "line" ? "plain" : "bold")
 				.fontSize(size)
 				.fillColor(ink)
 				.text(line.label, margin + (line.level ?? 0) * 12, y, {
@@ -247,7 +258,7 @@ export async function statementPdf(
 		}
 	}
 	for (const [index, statement] of pages.entries()) {
-		doc.switchToPage(index);
+		doc.switchToPage(start + index);
 		const { width, height } = doc.page;
 		doc
 			.lineWidth(0.4)
@@ -271,6 +282,4 @@ export async function statementPdf(
 				ellipsis: true,
 			});
 	}
-	doc.end();
-	return done;
 }

@@ -34,6 +34,15 @@ The calendar lists the next meeting first. Past ones are under **Earlier**. Read
 
 **Sent** holds everything that was released. Its **Status** column says whether an announcement expired or was withdrawn, and the filter above lists only those.
 
+### Let notices go out by themselves
+
+1. Under **Announcements**, open **Mailings** and press **Set up** beside **Meeting notice** or **Annual update**.
+2. Enter when it goes out and who gets it by post. For the notice pick the size of the postcard, and for the annual update tick the financial statements.
+3. Write the text, or leave it empty for the short one shown there. Press **Save**.
+4. On the day, the emails go out and the print pack is made. Open the mailing under **Went out**, print the pack, mail it and press **Record as mailed**.
+
+Until you set a day, nothing goes out. Annual meetings always get the notice. For another meeting, tick **Send the notice to owners** when you schedule it. Under the next mailing you can preview it, edit its text, send it now or skip it. [More about the rules](../MEETINGS.md#mailings-that-go-out-by-themselves).
+
 Who gets email is [one choice of each person](properties.md#email-or-post). Former owners and occupants get nothing.
 
 ## Run a vote

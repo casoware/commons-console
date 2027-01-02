@@ -69,7 +69,7 @@ export async function composeMail(
 		attachments: parts.map((p) => ({
 			filename: p.name,
 			content: p.bytes,
-			contentType: "application/octet-stream",
+			contentType: p.type ?? "application/octet-stream",
 		})),
 	}).compile();
 	return { envelope: node.getEnvelope(), raw: await node.build() };

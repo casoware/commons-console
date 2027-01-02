@@ -6,15 +6,17 @@ import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
 import { Filter, PageHeader, Section, Toolbar } from "#/components/section";
 import { type Channel, channels } from "#/features/communications/channels";
+import { Mailings } from "#/features/communications/mailings-view";
 import { Dialog } from "#/features/documents/dialog";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
 import { statusText, willHold } from "#/features/outbound/model";
+import { shortAddress } from "#/features/properties/address";
 import { fileOf } from "#/features/references/names";
 import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Body, button, field, heading } from "#/features/site/published";
 
-const views = ["drafts", "scheduled", "sent"] as const;
+const views = ["drafts", "scheduled", "sent", "mailings"] as const;
 export const Route = createFileRoute("/app/announcements")({
 	staticData: { section: true },
 	validateSearch: z.object({ view: z.enum(views).optional().catch(undefined) }),
@@ -241,7 +243,12 @@ function Announcements() {
 			}}
 			countLabel="announcements"
 		>
-			{desk.isError ? (
+			{view === "mailings" ? (
+				<section className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
+					<PageHeader title="Mailings" />
+					<Mailings />
+				</section>
+			) : desk.isError ? (
 				<p role="alert">Announcements unavailable.</p>
 			) : !data ? (
 				<p role="status">Loading announcements…</p>
@@ -446,7 +453,9 @@ function Announcements() {
 												<div key={d.id} className="space-y-1 border-t py-2">
 													<p>
 														<strong>
-															{d.name ?? "Contact"} · {statusText(d.status)}
+															{d.name ?? "Contact"}
+															{d.home && ` · ${shortAddress(d.home)}`} ·{" "}
+															{statusText(d.status)}
 														</strong>{" "}
 														· {d.reason} · Attempts {d.attempts} ·{" "}
 														{d.updatedAt.toLocaleString()}
@@ -466,12 +475,13 @@ function Announcements() {
 															/>
 														</>
 													)}
-													{(d.status === "failed" || d.status === "held") && (
-														<Save
-															label="Recheck and retry"
-															notice={() => ({ action: "retry", id: d.id })}
-														/>
-													)}
+													{(d.status === "failed" || d.status === "held") &&
+														!d.home && (
+															<Save
+																label="Recheck and retry"
+																notice={() => ({ action: "retry", id: d.id })}
+															/>
+														)}
 												</div>
 											))}
 										</details>
