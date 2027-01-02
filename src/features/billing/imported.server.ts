@@ -3,10 +3,12 @@ import { db } from "#/db";
 import {
 	archiveRecords as archive,
 	association,
+	journalEntries,
 	propertyRelationships as links,
 	people,
 } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access.server";
+import { lateCharges } from "../payments/late.server";
 import {
 	authorize,
 	balances,
@@ -139,16 +141,18 @@ export async function propertyMoney(
 	return database.transaction(
 		async (tx) => {
 			const [access] = await tx
-				.select({ correct: can(actor, "accounting.correct") })
+				.select({
+					correct: can(actor, "accounting.correct"),
+					approve: can(actor, "accounting.approve"),
+				})
 				.from(association)
 				.where(view);
 			if (!access) return null;
-			const bills = (
-				await balances(
-					tx,
-					sql<boolean>`${view} and ${invoices.propertyId}=${propertyId} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`,
-				)
-			)
+			const standing = await balances(
+				tx,
+				sql<boolean>`${view} and ${invoices.propertyId}=${propertyId} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`,
+			);
+			const bills = [...standing]
 				.sort((a, b) => b.issueDate.localeCompare(a.issueDate))
 				.map((row) => ({
 					id: row.id,
@@ -168,8 +172,10 @@ export async function propertyMoney(
 					payer: people.name,
 					reference: receipts.reference,
 					own: ownReceipt,
+					postedOn: journalEntries.accountingDate,
 				})
 				.from(receipts)
+				.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 				.innerJoin(people, eq(people.id, receipts.payerId))
 				.where(
 					and(
@@ -182,6 +188,7 @@ export async function propertyMoney(
 			return {
 				access,
 				bills,
+				lateCharges: await lateCharges(tx, view, standing),
 				owed: total(bills.map((row) => row.remaining)),
 				credit: total(held.map((row) => row.credit)),
 				receipts: held.filter((row) => row.own),

@@ -22,7 +22,6 @@ import {
 } from "#/features/documents/publications.server";
 import {
 	appendAuditEvents,
-	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import {
@@ -35,7 +34,13 @@ import {
 	repeatSchema,
 	reverseSchema,
 } from "./journal";
-import { type Poster, permittedFor } from "./poster.server";
+import {
+	auditedBy,
+	type Poster,
+	permittedFor,
+	type System,
+	system,
+} from "./poster.server";
 import {
 	journalEntries as entries,
 	fiscalPeriods,
@@ -142,7 +147,7 @@ async function replays(tx: Tx, permitted: SQL<boolean>, inputs: Entry[]) {
 // Posts any number of entries with the same few statements.
 async function writeEntries(
 	tx: Tx,
-	actor: Poster,
+	actor: Poster | System,
 	items: Item[],
 	right: PostingRight = "accounting.post",
 ) {
@@ -155,7 +160,9 @@ async function writeEntries(
 		),
 	);
 	// The office the source acted for, when it gives this right as well.
-	actor = under(actor, [...kinds], undefined, actor.officeId);
+	if (!("system" in actor))
+		actor = under(actor, [...kinds], undefined, actor.officeId);
+	const by = "system" in actor ? undefined : actor;
 	const permitted = sql<boolean>`(${sql.join(
 		[...kinds].map((action) => permittedFor(actor, action)),
 		sql` and `,
@@ -200,7 +207,7 @@ async function writeEntries(
  (source_type,source_id,fingerprint,line_count,kind,currency,period_id,accounting_date,service_date,payment_date,import_date,
  reference,memo,evidence_version_id,reversal_of,recurring_from,frequency,actor_id,office_id)
  select x.source_type,x.source_id,x.fingerprint,x.line_count,x.kind,x.currency,x.period_id,x.accounting_date,x.service_date,x.payment_date,x.import_date,
- x.reference,x.memo,x.evidence_version_id,x.reversal_of,x.recurring_from,x.frequency,${actor.userId},${actor.officeId ?? null}::uuid
+ x.reference,x.memo,x.evidence_version_id,x.reversal_of,x.recurring_from,x.frequency,${by?.userId ?? null},${by?.officeId ?? null}::uuid
  from jsonb_to_recordset(${JSON.stringify(
 		rows.map(({ input, period, snapshots, reversalOf, recurringFrom }) => ({
 			source_type: input.sourceType,
@@ -274,17 +281,15 @@ async function writeEntries(
 			await appendAuditEvents(
 				tx,
 				written.map(({ key, input, period, snapshots, reversalOf }) => ({
-					actor: createAuditActor("user", actor.userId),
-					action: "accounting.journal.post",
-					subject: createAuditSubject("entry", posted.get(key) ?? ""),
-					outcome: "success",
-					metadata: {
-						officeId: actor.officeId ?? null,
+					...auditedBy(actor, {
 						kind: input.kind,
 						periodId: period ?? null,
 						lineCount: snapshots.length,
 						reversalOf: reversalOf ?? null,
-					},
+					}),
+					action: "accounting.journal.post",
+					subject: createAuditSubject("entry", posted.get(key) ?? ""),
+					outcome: "success",
 				})),
 			);
 		}
@@ -309,6 +314,15 @@ const writeEntry = async (
 // The journal rechecks the actor's posting permission, including on a retry.
 export async function postEntry(tx: Tx, actor: Poster, input: EntryInput) {
 	return (await postEntries(tx, actor, [input]))[0];
+}
+// What a bank line is, when the bank or a rule of the treasurer says it. The
+// database takes an entry without an author from nowhere else.
+export async function postItself(
+	tx: Tx,
+	input: EntryInput & { sourceType: "bank-line" },
+) {
+	const entry = entrySchema.parse(input);
+	return (await writeEntries(tx, system, [{ input: entry }]))[0];
 }
 // Approving a bill is the decision, and its entry is what follows from it. The
 // journal rechecks the right to approve, and takes nothing but the bill.

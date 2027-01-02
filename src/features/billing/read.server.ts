@@ -35,8 +35,11 @@ import {
 	ownsProfile,
 	today,
 } from "#/features/properties/access.server";
+import { closedRanges } from "../accounting/setup.server";
 import { attachable } from "../documents/publications.server";
 import { pending } from "../payments/authorization.server";
+import { lateCharges } from "../payments/late.server";
+import { collectionEvents } from "../payments/schema";
 import { balances, policy, roster, type Tx } from "./context.server";
 import { undelivered } from "./delivery.server";
 import { requireBilling } from "./model";
@@ -177,14 +180,28 @@ export async function residentBilling(actor: Actor) {
 				.from(invoices)
 				.where(visible);
 			const metadata = new Map(snapshots.map((row) => [row.id, row]));
+			const late = new Map(
+				(
+					await tx
+						.select({
+							id: collectionEvents.chargeId,
+							source: collectionEvents.invoiceId,
+						})
+						.from(collectionEvents)
+						.innerJoin(invoices, eq(invoices.id, collectionEvents.chargeId))
+						.where(and(visible, eq(collectionEvents.kind, "penalty")))
+				).map((row) => [row.id, row.source]),
+			);
 			const payments = await tx
 				.select({
 					id: receipts.id,
 					propertyId: receipts.propertyId,
 					amount: receipts.amount,
 					date: receipts.receivedOn,
+					postedOn: journalEntries.accountingDate,
 				})
 				.from(receipts)
+				.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 				.where(
 					and(
 						homeBilling(
@@ -195,6 +212,7 @@ export async function residentBilling(actor: Actor) {
 						),
 						ownsProfile(actor, receipts.payerId),
 						isNull(receipts.reversalId),
+						isNull(receipts.freedFrom),
 						ownReceipt,
 					),
 				);
@@ -216,6 +234,8 @@ export async function residentBilling(actor: Actor) {
 					propertyId: row.propertyId,
 					number: row.displayNumber,
 					issueDate: row.issueDate,
+					// The invoice that a late charge is for.
+					lateFor: late.get(row.id) ?? null,
 					remaining: row.remaining,
 					installments: row.installments,
 					remittance: row.snapshot.remittance,
@@ -315,9 +335,39 @@ export async function readBilling(actor: Actor) {
 					.from(assessmentRuns)
 					.where(view)
 					.orderBy(desc(assessmentRuns.createdAt)),
+				// The days that take no entry, for the date a payment posts on.
+				closed: await closedRanges(tx, view),
+				lateCharges: await lateCharges(tx, view, billing),
+				voids: await tx
+					.select({
+						id: invoices.id,
+						day: journalEntries.accountingDate,
+						by: user.name,
+						reason: sql<string>`coalesce(${collectionEvents.reason},${journalEntries.reference})`,
+						removed: sql<boolean>`${collectionEvents.id} is not null`,
+						automatic: sql<boolean>`coalesce(${collectionEvents.automatic},false)`,
+					})
+					.from(invoices)
+					.innerJoin(
+						journalEntries,
+						eq(journalEntries.id, invoices.voidEntryId),
+					)
+					.leftJoin(user, eq(user.id, journalEntries.actorId))
+					.leftJoin(
+						collectionEvents,
+						and(
+							eq(collectionEvents.invoiceId, invoices.id),
+							eq(collectionEvents.kind, "removal"),
+						),
+					)
+					.where(view),
 				receipts: await tx
-					.select()
+					.select({
+						...getTableColumns(receipts),
+						postedOn: journalEntries.accountingDate,
+					})
 					.from(receipts)
+					.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 					.where(view)
 					.orderBy(desc(receipts.createdAt)),
 				imported: await importedPayments(tx, view),

@@ -1,7 +1,10 @@
 import { type ReactNode, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
+import { firstOpenDay } from "#/features/accounting/fiscal";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
+import { FormDialog } from "#/features/accounting/parts";
 import { button, input, primary } from "#/features/accounting/style";
+import { dayDistance } from "#/features/payments/model";
 import { sortHomes } from "#/features/properties/address";
 import { RecordLink } from "#/features/references/reference";
 import {
@@ -11,14 +14,16 @@ import {
 	Correction,
 	card,
 	DeliveryControls,
+	daysOf,
 	grid,
 	link,
 	Pdf,
 	type Screen,
+	useBillingChange,
 	value,
 } from "./controls";
 import { ImportedPayment, nameless } from "./imported";
-import { receiptKinds, total } from "./model";
+import { isLateCharge, kindLabel, receiptKinds, total } from "./model";
 
 function Undo({
 	books,
@@ -121,8 +126,7 @@ function Returned({
 }
 
 const receiptId = (row: Receipt) => row.id;
-const kindOf = (row: Receipt) =>
-	row.kind === "provider" ? "Online payment" : receiptKinds[row.kind];
+const kindOf = (row: Receipt) => kindLabel(row.kind);
 const stateOf = (row: Receipt) =>
 	row.reversalId
 		? row.returnId
@@ -134,7 +138,22 @@ const stateOf = (row: Receipt) =>
 				? "Undeposited"
 				: "Posted";
 const columns: Column<Receipt>[] = [
-	{ title: "Date", value: (r) => r.receivedOn },
+	{
+		title: "Date",
+		hint: "The day it was received",
+		value: (r) => r.receivedOn,
+		show: (r) =>
+			r.postedOn === r.receivedOn ? (
+				r.receivedOn
+			) : (
+				<>
+					<span className="block whitespace-nowrap">{r.receivedOn}</span>
+					<span className="block whitespace-nowrap text-muted-foreground">
+						posted {r.postedOn}
+					</span>
+				</>
+			),
+	},
 	{ title: "Payer", value: (r) => r.payer.name, opens: true },
 	{ title: "Type", value: kindOf, wide: true },
 	{ title: "Reference", value: (r) => r.reference, wide: true },
@@ -147,20 +166,40 @@ const columns: Column<Receipt>[] = [
 	},
 ];
 
-export function Payments({ books, save, deliver }: Screen) {
-	const [request, setRequest] = useState(() => crypto.randomUUID());
+function RecordPayment({
+	books,
+	close,
+	saved,
+}: {
+	books: Books;
+	close: () => void;
+	saved: (message: string) => void;
+}) {
+	const change = useBillingChange(saved);
+	const { today } = books.access;
+	const [request] = useState(() => crypto.randomUUID());
 	const [fund, setFund] = useState("");
 	const [property, setProperty] = useState("");
 	const [payer, setPayer] = useState("");
 	const [kind, setKind] = useState("");
 	const [order, setOrder] = useState<string[]>([]);
-	const matching = books.invoices.filter(
-		(row) =>
-			row.entryId &&
-			row.remaining > 0 &&
-			row.fundId === fund &&
-			(row.propertyId ?? "") === property,
-	);
+	const [received, setReceived] = useState("");
+	const [posted, setPosted] = useState("");
+	const money = !kind || ["check", "cash", "external"].includes(kind);
+	// The first day from the received one on that takes an entry.
+	const first = received && firstOpenDay(received, books.closed, today);
+	const postedOn = posted || first || "";
+	const dueOn = (row: Books["invoices"][number]) =>
+		row.installments.find((part) => part.remaining)?.dueOn ?? "";
+	const matching = books.invoices
+		.filter(
+			(row) =>
+				row.entryId &&
+				row.remaining > 0 &&
+				row.fundId === fund &&
+				(row.propertyId ?? "") === property,
+		)
+		.sort((a, b) => dueOn(a).localeCompare(dueOn(b)));
 	const credits = total(
 		books.receipts
 			.filter(
@@ -172,210 +211,284 @@ export function Payments({ books, save, deliver }: Screen) {
 			)
 			.map((r) => r.creditDelta),
 	);
+	return (
+		<FormDialog
+			title="Record payment or correction"
+			submit="Record transaction"
+			wide
+			close={close}
+			save={async (fields) => {
+				const invoiceIds = kind === "refund" ? [] : order;
+				return change({
+					action: "receipt",
+					payment: {
+						id: request,
+						kind,
+						payerId: payer,
+						propertyId: property || undefined,
+						fundId: fund,
+						invoiceIds,
+						amount: amount(fields, "amount"),
+						receivedOn: received,
+						postedOn,
+						reference: value(fields, "reference"),
+						accountId: value(fields, "accountId") || undefined,
+					},
+				});
+			}}
+		>
+			<div className={grid}>
+				<label>
+					Method
+					<select
+						className={input}
+						value={kind}
+						required
+						onChange={(event) => setKind(event.target.value)}
+					>
+						<option value="">Choose method</option>
+						{Object.entries(receiptKinds)
+							.filter(([id]) =>
+								["check", "cash", "external", "apply"].includes(id)
+									? books.access.post
+									: books.access.correct,
+							)
+							.map(([id, label]) => (
+								<option key={id} value={id}>
+									{label}
+								</option>
+							))}
+					</select>
+				</label>
+				<label>
+					Payer
+					<select
+						className={input}
+						value={payer}
+						required
+						onChange={(event) => setPayer(event.target.value)}
+					>
+						<option value="">Choose person or entity</option>
+						{books.people.map((row) => (
+							<option key={row.id} value={row.id}>
+								{row.name}
+							</option>
+						))}
+					</select>
+				</label>
+				<label>
+					Property
+					<select
+						className={input}
+						value={property}
+						onChange={(event) => {
+							setProperty(event.target.value);
+							setOrder([]);
+						}}
+					>
+						<option value="">External · no property</option>
+						{books.homes.map((row) => (
+							<option key={row.propertyId} value={row.propertyId}>
+								{row.property}
+							</option>
+						))}
+					</select>
+				</label>
+				<label>
+					Fund
+					<select
+						className={input}
+						value={fund}
+						required
+						onChange={(event) => {
+							setFund(event.target.value);
+							setOrder([]);
+						}}
+					>
+						<option value="">Choose fund</option>
+						{books.funds
+							.filter((row) => row.active)
+							.map((row) => (
+								<option key={row.id} value={row.id}>
+									{row.code} · {row.name}
+								</option>
+							))}
+					</select>
+				</label>
+				<label>
+					Amount (USD)
+					<input className={input} inputMode="decimal" name="amount" required />
+				</label>
+				<label>
+					{money ? "Received" : "Effective date"}
+					<input
+						type="date"
+						className={input}
+						value={received}
+						required
+						max={today}
+						title={
+							money
+								? "The day the association got it. This decides whether it came on time."
+								: undefined
+						}
+						onChange={(event) => setReceived(event.target.value)}
+					/>
+				</label>
+				<label>
+					Posted
+					<input
+						type="date"
+						className={input}
+						value={postedOn}
+						required
+						min={received}
+						max={today}
+						title="The accounting date. The same day, unless the books are closed for it."
+						onChange={(event) => setPosted(event.target.value)}
+					/>
+				</label>
+				{received && received <= today && first !== received && (
+					<p className="sm:col-span-2" role="status">
+						{first
+							? `The books are closed for ${received}. This posts on ${first}, the first open day.`
+							: `The books are closed from ${received} through today. Reopen a period first.`}
+					</p>
+				)}
+				<label>
+					Check number, reference or correction reason
+					<input className={input} name="reference" required maxLength={160} />
+				</label>
+				{["writeoff", "credit", "adjustment", "refund"].includes(kind) && (
+					<Account books={books} kind={kind === "refund" ? "bank" : "offset"} />
+				)}
+			</div>
+			{fund && payer && <p>Available credit · {formatAmount(credits)}</p>}
+			{kind !== "refund" && (
+				<fieldset className="space-y-2">
+					<legend>
+						Allocate to invoices ·{" "}
+						{books.settings?.settings.order === "oldest"
+							? "Earliest due first"
+							: "Selection order"}
+					</legend>
+					{matching.map((row) => (
+						<label key={row.id} className="flex items-center gap-2">
+							<input
+								type="checkbox"
+								checked={order.includes(row.id)}
+								onChange={(event) =>
+									setOrder(
+										event.target.checked
+											? [...order, row.id]
+											: order.filter((id) => id !== row.id),
+									)
+								}
+							/>
+							{order.includes(row.id) && `${order.indexOf(row.id) + 1}. `}
+							{row.displayNumber}
+							{isLateCharge(row) && " · Late charge"} · due {dueOn(row)} ·{" "}
+							{row.snapshot.recipient.name} · {formatAmount(row.remaining)}
+						</label>
+					))}
+					<p>
+						Selected ·{" "}
+						{formatAmount(
+							total(
+								matching
+									.filter((row) => order.includes(row.id))
+									.map((row) => row.remaining),
+							),
+						)}
+					</p>
+					<p>
+						Unallocated receipts become credit for this payer, property and
+						fund.
+					</p>
+				</fieldset>
+			)}
+		</FormDialog>
+	);
+}
+
+// The day somebody wrote down was not the day the payment came.
+function Redate({
+	row,
+	close,
+	saved,
+}: {
+	row: Receipt;
+	close: () => void;
+	saved: (message: string) => void;
+}) {
+	const change = useBillingChange(saved);
+	return (
+		<FormDialog
+			title="Correct the received date"
+			submit="Save date"
+			close={close}
+			save={(fields) =>
+				change({
+					action: "redate",
+					id: row.id,
+					receivedOn: value(fields, "receivedOn"),
+					reason: value(fields, "reason"),
+				})
+			}
+		>
+			<p>
+				{row.payer.name} · {row.reference} · {formatAmount(row.amount)} · posted{" "}
+				{row.postedOn}
+			</p>
+			<div className={grid}>
+				<label>
+					Received
+					<input
+						type="date"
+						name="receivedOn"
+						className={input}
+						required
+						max={row.postedOn}
+						defaultValue={row.receivedOn}
+					/>
+				</label>
+				<label>
+					Reason
+					<input name="reason" className={input} required maxLength={160} />
+				</label>
+			</div>
+		</FormDialog>
+	);
+}
+
+export function Payments({ books, save, deliver }: Screen) {
+	const [recording, setRecording] = useState(false);
+	const [redating, setRedating] = useState("");
+	// What came with the last change, such as a late charge that was removed.
+	const [news, setNews] = useState("");
+	const { access } = books;
 	// An imported payment that settled charges shows once, in its own list.
 	const shown = new Set(books.imported.flatMap((row) => row.receiptId ?? []));
 	const receipts = books.receipts.filter((row) => !shown.has(row.id));
 	return (
 		<>
-			{(books.access.post || books.access.correct) && (
-				<details>
-					<summary className="cursor-pointer font-semibold">
-						Record payment or correction
-					</summary>
-					<form
-						className="space-y-3 pt-3"
-						onSubmit={async (event) => {
-							event.preventDefault();
-							const form = event.currentTarget;
-							const fields = new FormData(form);
-							if (
-								await save({
-									action: "receipt",
-									payment: {
-										id: request,
-										kind,
-										payerId: payer,
-										propertyId: property || undefined,
-										fundId: fund,
-										invoiceIds: kind === "refund" ? [] : order,
-										amount: amount(fields, "amount"),
-										receivedOn: value(fields, "receivedOn"),
-										reference: value(fields, "reference"),
-										accountId: value(fields, "accountId") || undefined,
-									},
-								})
-							) {
-								form.reset();
-								setOrder([]);
-								setKind("");
-								setRequest(crypto.randomUUID());
-							}
-						}}
-					>
-						<div className={grid}>
-							<label>
-								Method
-								<select
-									className={input}
-									value={kind}
-									required
-									onChange={(event) => setKind(event.target.value)}
-								>
-									<option value="">Choose method</option>
-									{Object.entries(receiptKinds)
-										.filter(([id]) =>
-											["check", "cash", "external", "apply"].includes(id)
-												? books.access.post
-												: books.access.correct,
-										)
-										.map(([id, label]) => (
-											<option key={id} value={id}>
-												{label}
-											</option>
-										))}
-								</select>
-							</label>
-							<label>
-								Payer
-								<select
-									className={input}
-									value={payer}
-									required
-									onChange={(event) => setPayer(event.target.value)}
-								>
-									<option value="">Choose person or entity</option>
-									{books.people.map((row) => (
-										<option key={row.id} value={row.id}>
-											{row.name}
-										</option>
-									))}
-								</select>
-							</label>
-							<label>
-								Property
-								<select
-									className={input}
-									value={property}
-									onChange={(event) => {
-										setProperty(event.target.value);
-										setOrder([]);
-									}}
-								>
-									<option value="">External · no property</option>
-									{books.homes.map((row) => (
-										<option key={row.propertyId} value={row.propertyId}>
-											{row.property}
-										</option>
-									))}
-								</select>
-							</label>
-							<label>
-								Fund
-								<select
-									className={input}
-									value={fund}
-									required
-									onChange={(event) => {
-										setFund(event.target.value);
-										setOrder([]);
-									}}
-								>
-									<option value="">Choose fund</option>
-									{books.funds
-										.filter((row) => row.active)
-										.map((row) => (
-											<option key={row.id} value={row.id}>
-												{row.code} · {row.name}
-											</option>
-										))}
-								</select>
-							</label>
-							<label>
-								Amount (USD)
-								<input
-									className={input}
-									inputMode="decimal"
-									name="amount"
-									required
-								/>
-							</label>
-							<label>
-								Received or effective date
-								<input
-									type="date"
-									className={input}
-									name="receivedOn"
-									required
-									max={books.access.today}
-								/>
-							</label>
-							<label>
-								Check number, reference or correction reason
-								<input
-									className={input}
-									name="reference"
-									required
-									maxLength={160}
-								/>
-							</label>
-							{["writeoff", "credit", "adjustment", "refund"].includes(
-								kind,
-							) && (
-								<Account
-									books={books}
-									kind={kind === "refund" ? "bank" : "offset"}
-								/>
-							)}
-						</div>
-						{fund && payer && <p>Available credit · {formatAmount(credits)}</p>}
-						{kind !== "refund" && (
-							<fieldset className="space-y-2">
-								<legend>
-									Allocate to invoices ·{" "}
-									{books.settings?.settings.order === "oldest"
-										? "Earliest due first"
-										: "Selection order"}
-								</legend>
-								{matching.map((row) => (
-									<label key={row.id} className="flex items-center gap-2">
-										<input
-											type="checkbox"
-											checked={order.includes(row.id)}
-											onChange={(event) =>
-												setOrder(
-													event.target.checked
-														? [...order, row.id]
-														: order.filter((id) => id !== row.id),
-												)
-											}
-										/>
-										{order.includes(row.id) && `${order.indexOf(row.id) + 1}. `}
-										{row.displayNumber} · {row.snapshot.recipient.name} ·{" "}
-										{formatAmount(row.remaining)}
-									</label>
-								))}
-								<p>
-									Selected ·{" "}
-									{formatAmount(
-										total(
-											matching
-												.filter((row) => order.includes(row.id))
-												.map((row) => row.remaining),
-										),
-									)}
-								</p>
-								<p>
-									Unallocated receipts become credit for this payer, property
-									and fund.
-								</p>
-							</fieldset>
-						)}
-						<button type="submit" className={primary}>
-							Record transaction
-						</button>
-					</form>
-				</details>
+			{(access.post || access.correct) && (
+				<button
+					type="button"
+					className={primary}
+					onClick={() => setRecording(true)}
+				>
+					Record payment or correction
+				</button>
 			)}
+			{recording && (
+				<RecordPayment
+					books={books}
+					close={() => setRecording(false)}
+					saved={setNews}
+				/>
+			)}
+			{news && <p role="status">{news}</p>}
 			<Imported books={books} save={save} />
 			<Listing
 				label="Payments and credits"
@@ -390,7 +503,8 @@ export function Payments({ books, save, deliver }: Screen) {
 							{row.payer.name} · {formatAmount(row.amount)} · {kindOf(row)}
 						</h2>
 						<p>
-							{row.receivedOn} · {row.reference} · {stateOf(row)}
+							{daysOf(row.receivedOn, row.postedOn)} · {row.reference} ·{" "}
+							{stateOf(row)}
 						</p>
 						{row.reason && <p>{row.reason}</p>}
 						{books.allocations
@@ -421,8 +535,28 @@ export function Payments({ books, save, deliver }: Screen) {
 									address={row.payer.address}
 									atHome={row.payer.atHome}
 								/>
-								{books.access.correct &&
-									row.kind !== "provider" &&
+								{access.correct &&
+									!row.imported &&
+									["check", "cash", "external", "provider"].includes(
+										row.kind,
+									) && (
+										<button
+											type="button"
+											className={button}
+											onClick={() => setRedating(row.id)}
+										>
+											Correct the received date
+										</button>
+									)}
+								{redating === row.id && (
+									<Redate
+										row={row}
+										close={() => setRedating("")}
+										saved={setNews}
+									/>
+								)}
+								{access.correct &&
+									!["provider", "freed"].includes(row.kind) &&
 									(row.depositId ? (
 										<Returned books={books} row={row} save={save} />
 									) : (
@@ -598,6 +732,7 @@ function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 	);
 }
 
+const waited = (days: number) => (days === 1 ? "1 day" : `${days} days`);
 type Batch = Books["deposits"][number];
 const depositId = (batch: Batch) => batch.id;
 const depositColumns: Column<Batch>[] = [
@@ -627,6 +762,19 @@ export function Deposits({ books, save }: Screen) {
 	const [chosen, setChosen] = useState<string[]>([]);
 	const [fee, setFee] = useState("");
 	const [notice, setNotice] = useState("");
+	const { today } = books.access;
+	// The columns keep their identity while the page is open.
+	const [undepositedColumns] = useState((): Column<Receipt>[] => [
+		{ title: "Received", value: (r) => r.receivedOn },
+		{
+			title: "Waiting",
+			hint: "Since it was received",
+			value: (r) => dayDistance(r.receivedOn, today),
+			show: (r) => waited(dayDistance(r.receivedOn, today)),
+			amount: true,
+		},
+		...columns.filter((c) => !["Date", "Status"].includes(c.title)),
+	]);
 	const waiting = books.receipts.filter(
 		(row) =>
 			!row.depositId &&
@@ -647,9 +795,9 @@ export function Deposits({ books, save }: Screen) {
 				local
 				label="Undeposited payments"
 				rows={waiting}
-				columns={columns}
+				columns={undepositedColumns}
 				id={receiptId}
-				sort={{ by: "Date", down: true }}
+				sort={{ by: "Received" }}
 				empty="Nothing waits for a deposit."
 				pick={
 					books.access.post && waiting.length
@@ -663,8 +811,8 @@ export function Deposits({ books, save }: Screen) {
 				}
 				detail={(row) => (
 					<p>
-						{row.receivedOn} · {row.payer.name} · {kindOf(row)} ·{" "}
-						{row.reference} · {formatAmount(row.amount)}
+						{daysOf(row.receivedOn, row.postedOn)} · {row.payer.name} ·{" "}
+						{kindOf(row)} · {row.reference} · {formatAmount(row.amount)}
 					</p>
 				)}
 			/>

@@ -60,6 +60,8 @@ export const statementRequest = z
 		fund: code.optional(),
 		compare: z.enum(["prior", "year", "budget"]).optional(),
 		split: z.literal("funds").optional(),
+		// What owners owe with one line for each home instead of each invoice.
+		per: z.literal("home").optional(),
 		// The general ledger of one account, or the bank account of a
 		// reconciliation that ends on the last day.
 		account: code.optional(),

@@ -17,12 +17,11 @@ import {
 	propertyRelationships,
 } from "#/db/schema";
 import { type Actor, under } from "../access/access-sql.server";
-import { nextOccurrence } from "../accounting/journal";
+import { formatAmount, nextOccurrence } from "../accounting/journal";
 import type { Poster } from "../accounting/poster.server";
 import {
 	authorize,
 	balances,
-	fingerprint,
 	lockBilling,
 	logChange,
 	provenance,
@@ -30,15 +29,30 @@ import {
 } from "../billing/context.server";
 import { deliver, sendOverdueQueue } from "../billing/delivery.server";
 import { createDraft, issueInvoice } from "../billing/invoices.server";
-import { remindersFor, requireBilling, total } from "../billing/model";
+import {
+	isLateCharge,
+	remindersFor,
+	requireBilling,
+	total,
+} from "../billing/model";
 import { currentLink, today } from "../properties/access.server";
-import { actorOf, pending } from "./authorization.server";
+import { actorOf, pending, policyActor } from "./authorization.server";
+import {
+	issueLateCharge,
+	paidByDay,
+	recheckLateCharges,
+	removeLateCharge,
+} from "./late.server";
 import {
 	bucket,
 	type CollectionAction,
 	dayDistance,
+	lateCycles,
+	nextCharge,
+	openOn,
 	penalty,
 	plusDays,
+	removalCauses,
 } from "./model";
 import {
 	attempts,
@@ -47,7 +61,17 @@ import {
 	collectionRules as rules,
 } from "./schema";
 
-async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
+/**
+ * What is owed at the end of a day, and what to do about it. Payments count
+ * from the day they were received. A day that is over only shows its aging.
+ */
+async function roll(
+	tx: Tx,
+	allowed: SQL<boolean>,
+	day: string,
+	now: string = day,
+) {
+	const present = day === now;
 	const allRules = await tx
 		.select()
 		.from(rules)
@@ -64,6 +88,10 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 		.where(allowed)
 		.orderBy(desc(events.createdAt));
 	const rows = await balances(tx, allowed);
+	const paidOn = await paidByDay(tx, allowed);
+	const removed = new Map(
+		history.flatMap((e) => (e.kind === "removal" ? [[e.invoiceId, e]] : [])),
+	);
 	const statuses = await tx
 		.select({
 			id: invoices.id,
@@ -72,8 +100,19 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 		})
 		.from(invoices)
 		.where(allowed);
+	const links = await tx
+		.select({
+			propertyId: propertyRelationships.propertyId,
+			personId: propertyRelationships.personId,
+			startsOn: propertyRelationships.startsOn,
+		})
+		.from(propertyRelationships)
+		.where(and(allowed, currentLink));
 	const list = rows
-		.filter((row) => row.entryId && !row.voidEntryId)
+		.filter(
+			(row) =>
+				row.entryId && !row.voidEntryId && (present || row.issueDate <= day),
+		)
 		.map((row) => {
 			const reminderMode = remindersFor(row);
 			const status = statuses.find((s) => s.id === row.id);
@@ -84,74 +123,121 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 					.map((i) => i.kind),
 			);
 			const match = (scope: string) => allRules.find((r) => r.scope === scope);
-			const selected = row.imported
-				? undefined
-				: (match(row.id) ??
-					(kinds.size === 1 ? match([...kinds][0]) : undefined) ??
-					match("association"));
+			const selected =
+				match(row.id) ??
+				(kinds.size === 1 ? match([...kinds][0]) : undefined) ??
+				match("association");
 			const rule = selected?.rule;
 			const log = history.filter((e) => e.invoiceId === row.id);
 			const hold = log.find((e) =>
 				["waiver", "plan", "dispute", "release"].includes(e.kind),
 			);
-			const parts = row.installments.map((part) => {
+			const parts = row.installments.map((part, position) => {
 				const age = dayDistance(part.dueOn, day);
+				const paid = paidOn(row.id, position);
 				return {
 					age,
+					position,
+					paid,
 					dueOn: part.dueOn,
 					bucket: bucket(age),
-					remaining: part.remaining,
+					remaining: openOn({ ...part, paid }, day),
 					cents: part.cents,
 				};
 			});
+			const remaining = total(parts.map((part) => part.remaining));
 			const age = parts.find((p) => p.remaining)?.age ?? 0;
-			const excluded = row.imported
-				? "Historical balance"
-				: status.pending
-					? "Payment processing"
-					: status.disputed
-						? "Processor dispute"
-						: hold && hold.kind !== "release"
-							? hold.kind
-							: null;
-			const penalties = log.filter(
-				(e) =>
-					e.kind === "penalty" &&
-					e.chargeId &&
-					rows.some((r) => r.id === e.chargeId && !r.voidEntryId),
+			const excluded = !present
+				? null
+				: row.imported
+					? "Historical balance"
+					: status.pending
+						? "Payment processing"
+						: status.disputed
+							? "Processor dispute"
+							: hold && hold.kind !== "release"
+								? hold.kind
+								: null;
+			const former =
+				!!row.propertyId &&
+				!links.some(
+					(link) =>
+						link.propertyId === row.propertyId &&
+						link.personId === row.payerId &&
+						(link.startsOn ?? "") <= row.issueDate,
+				);
+			// A former owner gets no new charge, and a late charge brings none.
+			const barred =
+				!present ||
+				former ||
+				kinds.has("penalty") ||
+				isLateCharge(row) ||
+				(excluded && !(row.imported && rule?.imported));
+			const standing = log.filter((e) => e.kind === "penalty" && !e.removedAt);
+			const release = log.find((e) => e.kind === "release");
+			// A person took the late charge of this installment back. It is left
+			// alone until somebody lets late fees apply again.
+			const spared = new Set(
+				log.flatMap((e) => {
+					const removal = e.chargeId && removed.get(e.chargeId);
+					return e.kind === "penalty" &&
+						removal &&
+						!removal.automatic &&
+						!(release && release.createdAt > removal.createdAt)
+						? [e.installment]
+						: [];
+				}),
 			);
-			const previous = total(
-				penalties.map(
+			let prior = total(
+				standing.map(
 					(e) => rows.find((r) => r.id === e.chargeId)?.totalCents ?? 0,
 				),
 			);
-			const eligible =
-				rule &&
-				!excluded &&
-				!kinds.has("penalty") &&
-				(!penalties.length ||
-					(rule.repeatDays &&
-						dayDistance(penalties[0].day, day) >= rule.repeatDays));
-			const overdue = parts.filter(
-				(p) => p.remaining > 0 && p.age > (rule?.grace ?? 0),
-			);
-			const fee = eligible
-				? penalty(
-						rule,
-						total(overdue.map((p) => p.cents)),
-						total(overdue.map((p) => p.remaining)),
-						age,
-						previous,
+			const late =
+				barred || !rule
+					? []
+					: parts.filter(
+							(part) => part.remaining > 0 && !spared.has(part.position),
+						);
+			const due = late.flatMap((part) => {
+				if (!rule) return [];
+				const all = lateCycles(part, rule, day);
+				// After an exception ends, the cycles that passed meanwhile are gone.
+				const since = release
+					? (all.filter((at) => at.day <= release.day).at(-1)?.day ?? "")
+					: "";
+				return all.flatMap((at) => {
+					if (
+						at.day < rule.from ||
+						at.day < since ||
+						standing.some(
+							(e) => e.installment === part.position && e.cycle === at.cycle,
+						)
 					)
-				: 0;
-			const preview = fingerprint({
-				day,
-				invoice: row.id,
-				fee,
-				remaining: row.remaining,
-				revision: selected?.revision,
-				previous,
+						return [];
+					const fee = penalty(rule, part.cents, at.open, prior);
+					prior += fee;
+					return fee
+						? [
+								{
+									installment: part.position,
+									cycle: at.cycle,
+									fee,
+									day: at.day,
+								},
+							]
+						: [];
+				});
 			});
+			// The next charge if nothing else is paid.
+			const ahead = late.flatMap((part) => {
+				const at = rule && nextCharge(part, rule, day);
+				const fee = penalty(rule, part.cents, part.remaining, prior);
+				return at && fee ? [{ day: at.day, fee }] : [];
+			});
+			const [next] = [...due.map((at) => ({ ...at, day })), ...ahead].sort(
+				(a, b) => a.day.localeCompare(b.day),
+			);
 			return {
 				id: row.id,
 				issued: row.issueDate,
@@ -160,29 +246,55 @@ async function roll(tx: Tx, allowed: SQL<boolean>, day: string) {
 				property: row.snapshot.property ?? row.snapshot.recipient.name,
 				propertyId: row.propertyId,
 				total: row.totalCents,
-				remaining: row.remaining,
-				parts,
+				remaining,
+				parts: parts.map(({ paid: _paid, ...part }) => part),
 				age,
-				fee,
-				preview,
+				due,
+				next: next && {
+					day: next.day,
+					cents: total(
+						[...due.map((at) => ({ ...at, day })), ...ahead]
+							.filter((at) => at.day === next.day)
+							.map((at) => at.fee),
+					),
+				},
+				spared: spared.size > 0,
 				excluded,
+				former,
 				selected: selected ?? null,
 				escalate: !!(
-					row.remaining &&
+					present &&
+					remaining &&
 					!excluded &&
 					rule?.escalate != null &&
 					age >= rule.escalate
 				),
-				log,
+				log: log.map((e) => {
+					const removal = e.chargeId && removed.get(e.chargeId);
+					const charge = rows.find((r) => r.id === e.chargeId);
+					return {
+						...e,
+						charge: charge && { id: charge.id, number: charge.displayNumber },
+						removed: removal
+							? { day: removal.day, reason: removal.reason }
+							: null,
+					};
+				}),
 			};
 		});
 	return {
+		day,
 		list,
+		bills: rows,
 		allRules,
 		schedules: await tx.select().from(repeats).where(allowed),
 	};
 }
-export async function readCollections(actor: Actor, database = db) {
+export async function readCollections(
+	actor: Actor,
+	database: Pick<typeof db, "transaction"> = db,
+	asOf?: string,
+) {
 	return database.transaction(async (tx) => {
 		const allowed = authorize(actor, "view");
 		const [row] = await tx
@@ -191,7 +303,14 @@ export async function readCollections(actor: Actor, database = db) {
 			.where(allowed)
 			.limit(1);
 		requireBilling(row);
-		return roll(tx, allowed, row.today);
+		requireBilling(!asOf || asOf <= row.today, "Choose a day up to today.");
+		const { bills: _bills, ...shown } = await roll(
+			tx,
+			allowed,
+			asOf ?? row.today,
+			row.today,
+		);
+		return shown;
 	});
 }
 async function currentOwner(
@@ -336,6 +455,23 @@ export async function changeCollections(
 				.returning();
 			requireBilling(updated);
 			await logChange(tx, actor, "recurrence", input.id, "stop");
+		} else if (input.action === "remove") {
+			const reason =
+				input.cause === "other"
+					? input.note
+					: [removalCauses[input.cause], input.note].filter(Boolean).join(": ");
+			requireBilling(reason, "Say why the charge is removed.");
+			const credit = await removeLateCharge(
+				tx,
+				under(actor, "accounting.correct"),
+				input.id,
+				reason,
+				day,
+				input.paid,
+			);
+			return credit
+				? `Late charge removed. ${formatAmount(credit)} is now credit.`
+				: "Late charge removed.";
 		} else {
 			const [bill] = await tx
 				.select()
@@ -367,7 +503,7 @@ export async function changeCollections(
 					})
 					.returning();
 				await logChange(tx, actor, "recurrence", row.id, "schedule");
-			} else if (input.action === "hold") {
+			} else {
 				await tx.insert(events).values({
 					...provenance(actor),
 					invoiceId: bill.id,
@@ -376,46 +512,6 @@ export async function changeCollections(
 					reason: input.reason,
 				});
 				await logChange(tx, actor, "collection", bill.id, input.kind);
-			} else {
-				const impact = (await roll(tx, allowed, day)).list.find(
-					(r) => r.id === bill.id,
-				);
-				const rule = impact?.selected?.rule;
-				requireBilling(
-					impact?.fee &&
-						rule?.accountId &&
-						impact.preview === input.preview &&
-						(await currentOwner(tx, allowed, bill)),
-					"Review the current balance and exclusions before approving.",
-				);
-				const chargeId = randomUUID();
-				await createDraft(tx, actor, chargeId, {
-					fundId: bill.fundId,
-					payerId: bill.payerId,
-					propertyId: bill.propertyId ?? undefined,
-					issueDate: day,
-					dueDates: [plusDays(day, rule.dueDays ?? 0)],
-					items: [
-						{
-							kind: "penalty",
-							description: `Late charge · ${impact.number}`,
-							quantity: 1000,
-							unitCents: impact.fee,
-							accountId: rule.accountId,
-							authority: rule.authority,
-						},
-					],
-				});
-				await issueInvoice(tx, actor, chargeId);
-				await tx.insert(events).values({
-					...provenance(actor),
-					invoiceId: bill.id,
-					kind: "penalty",
-					day,
-					reason: rule.authority,
-					chargeId,
-					revision: impact.selected?.revision,
-				});
 			}
 		}
 		return "Saved.";
@@ -498,8 +594,55 @@ export async function runRecurrence(id: string) {
 		requireBilling(result.rowCount);
 	});
 }
+/**
+ * Charges what is late on a day, which is today unless a billing cycle names
+ * its own, and takes back what money received in time rules out. Running it
+ * again changes nothing. One charge that fails does not hold up the others.
+ */
+export async function applyLateCharges(
+	day?: string,
+	database: Pick<typeof db, "transaction"> = db,
+) {
+	return database.transaction(async (tx) => {
+		const done = { charged: 0, removed: 0, failed: 0 };
+		const [latest] = await tx
+			.select()
+			.from(rules)
+			.orderBy(desc(rules.revision))
+			.limit(1);
+		// Without a rule nothing is ever charged.
+		if (!latest) return done;
+		const allowed = authorize(policyActor(latest), "post");
+		const { today } = await lockBilling(tx, allowed);
+		const on = day ?? today;
+		requireBilling(on <= today, "Choose a day up to today.");
+		const back = await recheckLateCharges(
+			tx,
+			allowed,
+			`${removalCauses.ontime}: entered later`,
+		);
+		done.removed = back.filter((one) => !one.blocked).length;
+		const { list, bills } = await roll(tx, allowed, on);
+		for (const { id, due, selected } of list) {
+			const bill = bills.find((row) => row.id === id);
+			const rule = selected?.rule;
+			if (!due.length || !rule || !bill) continue;
+			try {
+				await tx.transaction(async (step) => {
+					for (const one of due)
+						await issueLateCharge(step, selected, rule, bill, one, on);
+				});
+				done.charged += due.length;
+			} catch {
+				done.failed++;
+			}
+		}
+		return done;
+	});
+}
 export async function runCollections() {
 	await sendOverdueQueue().catch(() => undefined);
+	const late = await applyLateCharges();
 	const due = await db
 		.select({ id: repeats.id })
 		.from(repeats)
@@ -535,4 +678,6 @@ export async function runCollections() {
 				() => undefined,
 			);
 	}
+	if (late.failed)
+		throw new Error(`${late.failed} invoices could not be charged late fees`);
 }

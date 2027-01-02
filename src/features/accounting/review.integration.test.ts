@@ -172,6 +172,7 @@ it("suggests, and posts or matches only what somebody accepts", () =>
 			direction: "out",
 			accountId: f.repairs,
 			fundId: f.operating,
+			automatic: false,
 		} as const;
 		const reader = await kit.operator(["accounting.view"]);
 		await expect(f.finance(rule, reader)).rejects.toThrow(/unavailable/);

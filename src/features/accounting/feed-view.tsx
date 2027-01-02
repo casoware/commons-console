@@ -70,8 +70,8 @@ export function FeedSetup({
 				<h2 className="mr-auto text-base font-semibold">
 					Bank feed
 					<Hint>
-						SimpleFIN reads the accounts at the bank. It cannot move money, and
-						nothing it brings is posted until somebody accepts it under Bank.
+						SimpleFIN reads the accounts at the bank. It cannot move money. What
+						is clear is matched, and the rest waits under Bank.
 					</Hint>
 				</h2>
 				{(!feed || state === "reconnect") && (

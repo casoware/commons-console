@@ -18,6 +18,7 @@ const none = {
 	ownRequests: 0,
 	forms: 0,
 	bank: 0,
+	bankAt: null,
 	bills: 0,
 	otherBills: 0,
 	held: 0,

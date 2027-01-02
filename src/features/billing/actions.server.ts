@@ -5,6 +5,9 @@ import {
 import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { refusalText } from "#/lib/fault.server";
+import { formatAmount } from "../accounting/journal";
+import { recheckReceipt } from "../payments/late.server";
+import { authorize, type Tx } from "./context.server";
 import { sendInvoices } from "./delivery.server";
 import { assignPayments } from "./imported.server";
 import {
@@ -21,6 +24,7 @@ import type { Change } from "./model";
 import {
 	allocateReceipt,
 	deposit,
+	redateReceipt,
 	reverseDeposit,
 	reverseReceipt,
 } from "./settlement.server";
@@ -41,6 +45,18 @@ export async function action<T>(work: (actor: Actor) => Promise<T>) {
 			),
 		};
 	}
+}
+/** Takes back the late charges that this payment came in time for. */
+async function settled(tx: Tx, actor: Actor, receiptId: string) {
+	const removed = await recheckReceipt(tx, authorize(actor, "view"), receiptId);
+	return [
+		"Saved.",
+		...removed.map(({ number, cents, due, credit, blocked }) =>
+			blocked
+				? `This payment came in time for late charge ${number}, which could not be removed by itself. ${blocked}`
+				: `Late charge ${number} of ${formatAmount(cents)} was removed, because this payment came in time.${due ? ` A late charge of ${formatAmount(due)} takes its place.` : ""}${credit ? ` ${formatAmount(credit)} paid on it is now credit.` : ""}`,
+		),
+	].join(" ");
 }
 export async function change(actor: Actor, input: Change) {
 	return db.transaction(async (tx) => {
@@ -73,13 +89,16 @@ export async function change(actor: Actor, input: Change) {
 				break;
 			case "receipt":
 				await allocateReceipt(tx, actor, input.payment);
-				break;
+				return settled(tx, actor, input.payment.id);
 			case "deposit":
 				await deposit(tx, actor, input);
 				break;
 			case "undeposit":
 				await reverseDeposit(tx, actor, input);
 				break;
+			case "redate":
+				await redateReceipt(tx, actor, input);
+				return settled(tx, actor, input.id);
 			case "assign":
 				return assignPayments(tx, actor, input);
 			case "reverse":

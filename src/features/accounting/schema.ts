@@ -135,9 +135,8 @@ export const journalEntries = pgTable(
 			(): AnyPgColumn => journalEntries.id,
 		),
 		frequency: text("frequency").$type<NonNullable<EntryInput["frequency"]>>(),
-		actorId: text("actor_id")
-			.notNull()
-			.references(() => user.id),
+		// Nobody, for an entry that the application recorded from a bank line.
+		actorId: text("actor_id").references(() => user.id),
 		officeId: uuid("office_id").references(() => offices.id),
 		postedAt: timestamp("posted_at", { withTimezone: true })
 			.defaultNow()
@@ -153,6 +152,10 @@ export const journalEntries = pgTable(
 		index("journal_office").on(t.officeId),
 		index("journal_evidence").on(t.evidenceVersionId),
 		check("journal_line_count", sql`${t.lineCount} between 2 and 500`),
+		check(
+			"journal_author",
+			sql`${t.actorId} is not null or ${t.sourceType} = 'bank-line'`,
+		),
 		check("journal_usd", sql`${t.currency} = 'USD'`),
 		check(
 			"journal_reversal_kind",

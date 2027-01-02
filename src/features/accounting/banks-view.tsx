@@ -14,7 +14,9 @@ import {
 	FormDialog,
 	Hint,
 	loading,
+	Said,
 	text,
+	useChange,
 	useDialogSave,
 } from "./parts";
 import { Rows } from "./rows";
@@ -46,6 +48,7 @@ export function Banks(props: PageProps) {
 			: undefined,
 	);
 	const save = useDialogSave();
+	const change = useChange();
 	const may = figures.access.correct;
 	const free = setup.accounts.filter(
 		(row) =>
@@ -137,6 +140,34 @@ export function Banks(props: PageProps) {
 					},
 				]}
 			/>
+			{may && figures.banks.length > 0 && (
+				<label className="flex items-center gap-2 text-sm">
+					<input
+						type="checkbox"
+						checked={figures.matching.active}
+						disabled={change.busy || !figures.access.post}
+						onChange={(event) =>
+							void change.run(
+								() =>
+									saveFinance({
+										data: { action: "matching", active: event.target.checked },
+									}),
+								event.target.checked
+									? "On. What was clear is matched."
+									: "Off. Every line waits for a person.",
+							)
+						}
+					/>
+					Match clear lines automatically
+					<Hint>
+						Clear matches are made as soon as lines or entries arrive. Fees and
+						interest of the bank, and lines with a rule that says so, are
+						recorded. Each can be undone under Bank, Done. Turned off, every
+						line waits until somebody accepts it.
+					</Hint>
+				</label>
+			)}
+			<Said change={change} />
 			{query.isError ? (
 				<Failed error={query.error} />
 			) : query.isPending ? (

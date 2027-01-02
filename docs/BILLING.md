@@ -6,7 +6,7 @@ An accounting view grant opens the billing workspace. Posting, correcting, sendi
 
 ## Invoices and assessments
 
-- In **New draft**, select a recipient and optionally a property. Enter positive rates. Credits and discounts subtract. Quantities accept three decimal places. Each line rounds to cents, with exact ties away from zero. Include the authority for an approved penalty. Attachments refer to specific document versions and retain their own access controls.
+- In **New draft**, select a recipient and optionally a property. Enter positive rates. Credits and discounts subtract. Quantities accept three decimal places. Each line rounds to cents, with exact ties away from zero. A line can carry a note, which stays in the records and does not print. Attachments refer to specific document versions and retain their own access controls.
 - Save the numbered draft. Review the PDF, then issue it from **Invoices**. **Edit draft** keeps the number and applies the current settings and recipient details. **Discard draft** removes it and leaves a gap in the numbering. The audit log keeps the number. Neither is available after issue. Issuing posts the receivable once and preserves the original PDF with its recipient, branding, terms and remittance instructions. A void creates a linked reversal. Reverse existing allocations first.
 - In **Assessments**, enter the approved charge and expected active property count. Review every exception, supply a reason for skipped homes, and resolve missing recipients. Multiple installment dates must be ascending. Any remaining cents go to the earliest installments. Each included property receives one invoice per run regardless of co-owner count. An annual assessment cannot be issued twice for the same property and year. A later preview for that year marks the homes already billed and includes only the rest. Use **Bill missed properties** on the issued run to start one with the same details.
 - Saving a preview sends nothing. Issuing requires reviewing the count, exceptions and total. Changed roster or billing details require a fresh preview. Choose **No follow-up reminders** to exclude the run from collection reminders, **Manual reminders only** for individual officer follow-up or **Manual and adopted collection reminders** to also permit automatic notices when the applicable collections rule provides an interval. A prior free-text reminder note conveys no authority. Initial delivery and explicit resends remain separate.
@@ -14,9 +14,16 @@ An accounting view grant opens the billing workspace. Posting, correcting, sendi
 
 ## Payments and delivery
 
-Use **Payments** to record the payer, date and reference. Select invoices in the same property and fund. The allocation policy applies across open installments. Excess stays with the payer, property and fund as unapplied credit. Refund entries record an external refund already made. They do not move money at a bank. Give the reason and offset for a credit memo, adjustment or write-off.
+Record a payment as soon as you have it, also before it goes to the bank. In **Payments**, enter the payer, the reference and two dates:
 
-In **Deposits**, select checks, cash or external receipts and the receiving register. Each receipt can enter one batch. If a payment service kept part of the money, enter it as the processing fee. The batch then debits the bank with what arrived and processor fees with the rest, and credits undeposited funds with the full payments, in one entry. Several funds share the fee by their part of the payments. Map **Processor fees** for each fund first. Print the batch from its record. Apply or reverse related credit activity in the correct order before the corrections below. Both require the correction grant.
+- **Received** is the day the association got it. It can be in the past. It decides what was paid on time: aging, late charges, receipts and the history of the payer use it.
+- **Posted** is the accounting date. It is the same day, or the first open day when the books are closed for that one. The ledger and every report that ties to it use it.
+
+Both dates show wherever they differ. **Correct the received date** on a payment changes the first one only, needs the correction grant and keeps the reason in the audit log. The received date cannot be later than the posted one.
+
+Select invoices in the same property and fund. The allocation policy applies across open installments. Excess stays with the payer, property and fund as unapplied credit. Refund entries record an external refund already made. They do not move money at a bank. Give the reason and offset for a credit memo, adjustment or write-off.
+
+Under **Deposits**, the payments not yet deposited are listed with the days they have waited, oldest first. Select checks, cash or external receipts and the receiving register. Each receipt can enter one batch. If a payment service kept part of the money, enter it as the processing fee. The batch then debits the bank with what arrived and processor fees with the rest, and credits undeposited funds with the full payments, in one entry. Several funds share the fee by their part of the payments. Map **Processor fees** for each fund first. Print the batch from its record. Apply or reverse related credit activity in the correct order before the corrections below. Both require the correction grant.
 
 - A check the bank sent back: choose **Record as returned by the bank** on the payment or its batch. The deposit stays. The return posts as its own bank withdrawal on the return date, and each invoice the check paid owes that amount again. It appears under **Returned payments** in the treasurer review.
 - A batch recorded in error: choose **Reverse this deposit**. The linked reversal takes the whole deposit out of the register and makes its payments undeposited again. They come back selected for a new batch. Clear a check that does not belong before recording it. Bank movements for returned checks in the batch are reversed too, and those payments stay returned. Reopen any completed reconciliation that matched the deposit first. Any other match is released, and the bank line needs a new explanation.
@@ -45,9 +52,25 @@ Approved co-owners see the same household obligation. Each person sees only thei
 
 ## Schedules and collections
 
-**Collections** shows installment aging by issue period and property. The settlement percentage includes all applied receipts and credits. Invoice rules take precedence over a single charge type and then the association default. A disabled override blocks the broader rule. Aging, reminders, escalation and late charges count from the due date on the invoice, or on each installment. Grace days are added to that date for late charges only. The days until a late charge invoice is due apply to the new penalty invoice.
+**Collections** shows installment aging by issue period and property. The settlement percentage includes all applied receipts and credits. Invoice rules take precedence over a single charge type and then the association default. A disabled override blocks the broader rule. Aging, reminders, escalation and late charges count from the due date on the invoice, or on each installment. Grace days are added to that date for late charges only. Choose an earlier day in **As of** to see what was open then, by the day payments were received.
 
-Record a reason for waivers, plans and disputes. Pending payments and active exceptions exclude follow-up and penalties. Review the proposed charge before approving each new penalty invoice. Grace must elapse first. A recurring fee requires an explicit repeat interval. Record the actual date for paper follow-up. Review email history before resending. A reminder states the balance still open when it is sent. The history shows whether each one was sent. An automatic reminder the mail server refused is tried again the next day.
+Record a reason for exceptions, plans and disputes. Pending payments and active exceptions exclude follow-up and late charges. Record the actual date for paper follow-up. Review email history before resending. A reminder states the balance still open when it is sent. The history shows whether each one was sent. An automatic reminder the mail server refused is tried again the next day.
+
+### Late charges
+
+Under **Late charges and reminders**, set a fixed amount or a percentage, the grace days and whether it repeats. Nothing is charged until you do. After that the application charges by itself. The background worker checks every hour and issues each charge on the first day after the grace, as an invoice of its own. The owner owes it at once, sees it in **My homes** and can pay it online. Nobody approves single charges.
+
+- Each installment gets one charge, or one for each month or interval that it stays open. Running the check again adds nothing.
+- A percentage is of what was open at the end of the day before. A payment counts from the day it was received, whenever it was entered.
+- **Start on** keeps the past free: nothing is charged for a day before it. It moves to today when you change the grace days or the repetition, unless you choose another day.
+- No charge goes to an invoice with an exception, a payment still processing or a dispute, to a former owner, or to an imported balance. A setting includes imported balances.
+- The audit log names the system and the revision of the rule. The rule stays in force after the person who set it leaves office.
+
+When you record a payment that was received in time, or correct its date, the charge it rules out is removed in the same step and you are told. If only part of the money came in time, a charge for the rest takes its place.
+
+To take back any other late charge, press **Remove this late charge** in Collections, on the invoice or on the home, and choose the reason. The window shows what will happen first. The entry is reversed, and what was paid on the charge becomes unapplied credit of the same payer, home and fund. A write-off on it is reversed. The invoice and its PDF stay, marked as removed. That installment gets no other late charge until you record **Charge late fees and remind again** on its invoice. This needs the correction and approval grants.
+
+**Do not charge late fees on this invoice** is for the time before a charge. It does not remove one.
 
 Recurring invoices copy an individual invoice on the selected schedule, without authorizing payment. Separately, enabling autopay requires an authority reference. Owners can authorize remaining installments of a specific invoice when paying the first unpaid installment. They choose a limit, notice period and end date and can cancel from the same screen. Autopay requires a fee-free checkout, current ownership, an unchanged authorization, an accepted advance email and the same open amount on the due date. Missed or changed installments require review.
 

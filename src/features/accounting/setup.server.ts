@@ -19,7 +19,7 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { PublicError } from "#/lib/public-error";
 import { bankAccounts } from "./finance-schema";
-import { endBefore } from "./fiscal";
+import { endBefore, type Range } from "./fiscal";
 import { currentYears, dropUnusedYears, ensureYears } from "./fiscal.server";
 import { postingPurposes } from "./posting";
 import {
@@ -311,6 +311,17 @@ export async function requireOpenPeriods(
 			`The books are closed for ${closed}. Choose a later date, or reopen the period first.`,
 		);
 	return periods;
+}
+
+/** The days that take no entry, because their period is locked or closed. */
+export async function closedRanges(
+	tx: Pick<LedgerTransaction, "execute">,
+	permitted: SQL<boolean>,
+) {
+	const { rows } = await tx.execute<Range>(sql`
+ select starts_on::text as "startsOn",ends_on::text as "endsOn" from fiscal_period where locked and ${permitted}
+ union select starts_on::text,ends_on::text from financial_close where reopened_at is null and ${permitted}`);
+	return rows;
 }
 
 // The fund and the mapped accounts that each fund needs.

@@ -11,7 +11,7 @@ import {
 import type { z } from "zod";
 import { association } from "#/db/schema";
 import { type Actor, under } from "#/features/access/access-sql.server";
-import { changeFinance, logChange, modify } from "./finance.server";
+import { changeFinance, logChange, logChanges, modify } from "./finance.server";
 import { bankMatches, processorFees } from "./finance-schema";
 import type { reverseSchema } from "./journal";
 import { reverseEntry } from "./journal.server";
@@ -122,6 +122,40 @@ export async function releaseBankLines(
 			reversed: entryId,
 		});
 	}
+}
+
+// What the application matched to these entries by itself, before an import that
+// brought them is taken back. The lines are free again, and nobody has to undo
+// what nobody did. Ends each match as a whole, as above.
+export async function releaseAutomatic(
+	tx: LedgerTransaction,
+	actor: Actor,
+	entryIds: string[],
+) {
+	const allowed = modify(actor);
+	const released = await tx
+		.update(bankMatches)
+		.set({ releasedAt: new Date() })
+		.where(
+			and(
+				allowed,
+				isNull(bankMatches.releasedAt),
+				isNotNull(bankMatches.automatic),
+				sql`${bankMatches.transactionId} in (select m.transaction_id from bank_match m join journal_line l on l.id=m.line_id
+ where m.released_at is null and l.entry_id=any(${sql.param(entryIds)}::uuid[]))`,
+			),
+		)
+		.returning({ id: bankMatches.transactionId });
+	await logChanges(
+		tx,
+		actor,
+		"transaction",
+		"unmatch",
+		[...new Set(released.map((row) => row.id))].map((id) => ({
+			id,
+			metadata: { reason: "import undone" },
+		})),
+	);
 }
 
 // The journal's own "Reverse entry". Other records reverse their entries

@@ -193,6 +193,8 @@ export type RecordKind = keyof typeof recordKinds;
 export const nearDays = 3;
 export const pairDays = 10;
 export const lateDays = 31;
+// How long a check can take to arrive.
+export const checkDays = 120;
 
 type Decided = {
 	id: string;
@@ -205,6 +207,10 @@ export const isOpen = (row: Decided) =>
 	row.resolution === "distinct" || (!row.resolution && !row.candidateId);
 export const isMerged = (row: Decided) =>
 	row.resolution === "duplicate" || row.resolution === "advance";
+/** A pending line that the application itself took for a posted one. */
+export const isJoined = (
+	row: Decided & { pending: boolean; decidedBy: string | null },
+) => row.pending && row.resolution === "duplicate" && !row.decidedBy;
 // Several sources can describe one bank line. Follow merges to the kept one.
 export function keptLine<T extends Decided>(rows: Map<string, T>, row: T) {
 	let current = row;

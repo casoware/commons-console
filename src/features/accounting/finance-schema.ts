@@ -193,10 +193,13 @@ export const bankTransactions = pgTable(
 
 // The register lines that explain a bank line. Releasing keeps the history.
 // Positions start at one, so an active row blocks a second posting or match.
+// One that the application made by itself has no author, and says why it was sure.
 export const bankMatches = pgTable(
 	"bank_match",
 	{
 		...author(),
+		actorId: text("actor_id").references(() => user.id),
+		automatic: text("automatic"),
 		transactionId: uuid("transaction_id")
 			.notNull()
 			.references(() => bankTransactions.id),
@@ -206,8 +209,15 @@ export const bankMatches = pgTable(
 		position: integer("position").notNull(),
 		recorded: text("recorded").$type<RecordKind>(),
 		releasedAt: timestamp("released_at", { withTimezone: true }),
+		// A person undid it, so the application leaves the line and the entry to
+		// people. Otherwise it ended because an entry was reversed.
+		undone: boolean("undone").notNull().default(false),
 	},
 	(t) => [
+		check(
+			"bank_match_author",
+			sql`(${t.actorId} is null) = (${t.automatic} is not null)`,
+		),
 		uniqueIndex("bank_match_line")
 			.on(t.lineId)
 			.where(sql`${t.releasedAt} is null`),
@@ -252,7 +262,7 @@ export const processorFees = pgTable(
 );
 
 // What a treasurer wants to happen with lines of a wording. It fills in the
-// suggestion for a new line. It never posts.
+// suggestion for a new line, and records it if the treasurer said so.
 export const bankRules = pgTable(
 	"bank_rule",
 	{
@@ -267,6 +277,7 @@ export const bankRules = pgTable(
 		fundId: uuid("fund_id")
 			.notNull()
 			.references(() => funds.id),
+		automatic: boolean("automatic").notNull().default(false),
 		retiredAt: timestamp("retired_at", { withTimezone: true }),
 	},
 	(t) => [
@@ -276,6 +287,23 @@ export const bankRules = pgTable(
 		check("bank_rule_direction", sql`${t.direction} in ('in','out')`),
 		check("bank_rule_wording", sql`length(${t.wording}) between 3 and 200`),
 	],
+);
+
+// Whether the application matches by itself, and when it last did. It does until
+// somebody turns it off, so there may be no row.
+export const bankMatching = pgTable(
+	"bank_matching",
+	{
+		singleton: boolean("singleton").primaryKey().default(true),
+		active: boolean("active").notNull().default(true),
+		ranAt: timestamp("ran_at", { withTimezone: true }),
+		// The day it was first turned on. Earlier lines are matched, and never
+		// recorded: imported history may hold them in a way that no search pairs.
+		recordsFrom: date("records_from"),
+		// What the last run saw. Nothing is looked at again until it differs.
+		seen: text("seen"),
+	},
+	(t) => [check("bank_matching_singleton", sql`${t.singleton}`)],
 );
 
 export const statementRows = pgTable(

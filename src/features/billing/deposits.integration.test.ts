@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { migratedDatabase } from "#/db/testing";
+import { matchWaiting } from "../accounting/matching.server";
 import { changeLine } from "../accounting/statement-lines.server";
 import { plusDays } from "../payments/model";
 import { buildReport } from "../reports/reports.server";
@@ -614,4 +615,43 @@ it("matches a payout that is less than its deposits, and takes the fee back with
 		const now = await moved(before);
 		expect(now.cash + now.undeposited).toBe(whole.cash);
 	}
+});
+
+// A payment has the day it was received and the day it posted. Neither is when
+// the money reached the bank, and a wrong day would leave the line unmatched.
+it("compares a bank line with the day of the deposit, not of the payment", async () => {
+	const receipt = await receive([await invoice()], 4321, {
+		receivedOn: plusDays(day, -20),
+		postedOn: plusDays(day, -8),
+	});
+	const batch = await bank([receipt]);
+	const [line] = await db
+		.insert(s.bankTransactions)
+		.values({
+			bankId,
+			occurredOn: plusDays(day, -4),
+			cents: 4321,
+			description: "DEPOSIT",
+			pending: false,
+		})
+		.returning();
+	await matchWaiting(db);
+	const [match] = await db
+		.select({
+			reason: s.bankMatches.automatic,
+			day: s.journalEntries.accountingDate,
+			batch: s.journalEntries.sourceId,
+		})
+		.from(s.bankMatches)
+		.innerJoin(s.journalLines, eq(s.journalLines.id, s.bankMatches.lineId))
+		.innerJoin(
+			s.journalEntries,
+			eq(s.journalEntries.id, s.journalLines.entryId),
+		)
+		.where(eq(s.bankMatches.transactionId, line.id));
+	expect(match).toEqual({
+		reason: "Same amount, 1 day earlier",
+		day: plusDays(day, -5),
+		batch,
+	});
 });

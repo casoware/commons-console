@@ -3,6 +3,7 @@ import { association, reconciliations, stripePayouts } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access-sql.server";
 import { plusDays } from "#/features/payments/model";
 import { suggest } from "#/features/reports/model";
+import { feeEntry, unitsOf } from "./entry-sets";
 import { shareFee } from "./fees";
 import { linkFees } from "./fees.server";
 import type { LineChange } from "./finance";
@@ -14,7 +15,8 @@ import {
 	feedExceptions,
 } from "./finance-schema";
 import type { LineInput } from "./journal";
-import { postEntry, reverseEntry } from "./journal.server";
+import { postEntry, postItself, reverseEntry } from "./journal.server";
+import type { System } from "./poster.server";
 import {
 	journalEntries as entries,
 	ledgerAccounts,
@@ -26,6 +28,7 @@ import { appendedCheck, lineSource, openBook } from "./statement-book.server";
 import { classify, heldLines } from "./statement-store.server";
 import {
 	checkOf,
+	isJoined,
 	isMerged,
 	isOpen,
 	isUndecided,
@@ -38,6 +41,8 @@ import {
 } from "./statements";
 
 type Row = typeof bankTransactions.$inferSelect;
+/** The application, and why it is sure. */
+export type Itself = System & { reason: string };
 const refuse: (message: string) => never = (message) => {
 	throw new AccountingError(message);
 };
@@ -137,18 +142,19 @@ async function readyLine(tx: Tx, allowed: SQL<boolean>, id: string) {
 
 async function link(
 	tx: Tx,
-	actor: Actor,
+	actor: Actor | Itself,
 	allowed: SQL<boolean>,
 	transactionId: string,
 	lineIds: string[],
 	recorded: RecordKind | null,
 ) {
+	const by = "system" in actor ? undefined : actor;
 	const rows = lineIds.map(
 		(id, index) => sql`(${id}::uuid,${index + 1}::integer)`,
 	);
 	const result = await tx.execute(sql`
- insert into ${bankMatches} (transaction_id,line_id,position,recorded,actor_id,office_id)
- select ${transactionId},items.line,items.position,case when items.position=1 then ${recorded}::text end,${actor.userId},${actor.officeId ?? null}::uuid
+ insert into ${bankMatches} (transaction_id,line_id,position,recorded,automatic,actor_id,office_id)
+ select ${transactionId},items.line,items.position,case when items.position=1 then ${recorded}::text end,${"system" in actor ? actor.reason : null},${by?.userId ?? null},${by?.officeId ?? null}::uuid
  from (values ${sql.join(rows, sql`,`)}) items(line,position) where ${allowed}
  on conflict do nothing`);
 	if (result.rowCount !== lineIds.length)
@@ -315,6 +321,30 @@ async function restore(
 	if (row.resolution !== "duplicate" && row.resolution !== "excluded")
 		refuse(unavailable);
 	await requireOpenRange(tx, allowed, row.bankId, row.occurredOn);
+	// The application took a posted line for this pending one. Both are again what
+	// they were, and a person decides.
+	if (isJoined(row) && row.candidateId) {
+		const posted = await readLine(tx, allowed, row.candidateId);
+		await requireUnmatched(tx, allowed, [posted]);
+		await requireOpenRange(tx, allowed, posted.bankId, posted.occurredOn);
+		await decide(tx, actor, allowed, id, {
+			candidateId: null,
+			resolution: null,
+			reason: null,
+		});
+		await tx
+			.update(bankTransactions)
+			.set({
+				candidateId: id,
+				decidedBy: actor.userId,
+				decidedAt: new Date(),
+			})
+			.where(and(allowed, eq(bankTransactions.id, posted.id)));
+		return logChange(tx, actor, "transaction", id, "restore", {
+			from: "posted",
+			candidateId: posted.id,
+		});
+	}
 	await decide(tx, actor, allowed, id, {
 		candidateId: row.candidateId,
 		resolution: row.resolution === "duplicate" ? "distinct" : null,
@@ -326,7 +356,11 @@ async function restore(
 	});
 }
 
-async function requirePosting(tx: Tx, actor: Actor, allowed: SQL<boolean>) {
+export async function requirePosting(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+) {
 	const [permission] = await tx
 		.select({ post: can(actor, "accounting.post") })
 		.from(association)
@@ -375,6 +409,16 @@ async function match(
 			fee
 				? "The selected register lines less the processing fee must equal the bank amount."
 				: "Select unmatched register lines of this account that equal the bank amount.",
+		);
+	// The fee can be in the books already, and a second one would count it twice.
+	const known = feeEntry(
+		row,
+		unitsOf(book.filter((line) => !ids.includes(line.id))),
+		fee,
+	);
+	if (known)
+		refuse(
+			`“${known.lines[0].reference}” on ${known.lines[0].day} is an unmatched entry of this fee. Match it together with the payments.`,
 		);
 	const posted = fee
 		? await postFee(tx, actor, allowed, row, bank.accountId, ids, fee)
@@ -469,10 +513,15 @@ async function unmatch(
 	actor: Actor,
 	allowed: SQL<boolean>,
 	id: string,
+	// What went with other lines of the same request.
+	freed = new Set<string>(),
 ) {
 	await readLine(tx, allowed, id);
 	const own = await activeMatches(tx, allowed, [id]);
-	if (!own.length) refuse(unavailable);
+	if (!own.length) {
+		if (freed.has(id)) return;
+		refuse(unavailable);
+	}
 	const posted = own.find(({ match }) => match.recorded);
 	const released = own.map(({ match }) => match);
 	if (posted) {
@@ -517,9 +566,14 @@ async function unmatch(
 				reference: `Undo ${entry.reference}`.slice(0, 120),
 			});
 	}
+	// Reversing an entry releases what it explained, so this is without the
+	// condition that they are still active.
 	await tx
 		.update(bankMatches)
-		.set({ releasedAt: new Date() })
+		.set({
+			releasedAt: sql`coalesce(${bankMatches.releasedAt},now())`,
+			undone: true,
+		})
 		.where(
 			and(
 				allowed,
@@ -527,9 +581,9 @@ async function unmatch(
 					bankMatches.id,
 					released.map((row) => row.id),
 				),
-				isNull(bankMatches.releasedAt),
 			),
 		);
+	for (const row of released) freed.add(row.transactionId);
 	await logChange(tx, actor, "transaction", id, "unmatch", {
 		reversed: posted?.entryId ?? null,
 	});
@@ -594,14 +648,15 @@ export async function plainAccount(
 	return account;
 }
 
-// Post one balanced entry for a bank line and link both in one transaction.
-async function record(
+// Post one balanced entry for a bank line and link both in one transaction. The
+// application does the same by itself where the bank or a rule says what it is.
+export async function record(
 	tx: Tx,
-	actor: Actor,
+	actor: Actor | Itself,
 	allowed: SQL<boolean>,
 	input: Extract<LineChange, { action: "record" }>,
 ) {
-	await requirePosting(tx, actor, allowed);
+	if (!("system" in actor)) await requirePosting(tx, actor, allowed);
 	const { row, bank } = await readyLine(tx, allowed, input.transactionId);
 	if (!input.separate) await requireNew(tx, allowed, row, bank.accountId);
 	const { entry, fundId } = input;
@@ -689,16 +744,20 @@ async function record(
 			},
 		);
 	}
-	const posted = await postEntry(tx, actor, {
+	const wanted = {
 		sourceType: lineSource,
 		sourceId: await nextSource(tx, allowed, row.id),
-		kind: kind === "other" ? "manual" : kind,
-		currency: "USD",
+		kind: kind === "other" ? ("manual" as const) : kind,
+		currency: "USD" as const,
 		accountingDate,
 		reference: row.description.slice(0, 120),
 		memo: input.memo || undefined,
 		lines: posting,
-	});
+	};
+	const posted =
+		"system" in actor
+			? await postItself(tx, wanted)
+			: await postEntry(tx, actor, wanted);
 	if (posted.replayed) refuse("This bank line already has an entry.");
 	const created = await tx
 		.select({ id: lines.id, accountId: lines.accountId })
@@ -724,6 +783,7 @@ async function record(
 		kind: entry.kind,
 		entryId: posted.id,
 		pair: pair?.id ?? null,
+		...("system" in actor ? { reason: actor.reason } : {}),
 	});
 }
 
@@ -838,6 +898,12 @@ export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
 			return keepNumbers(tx, actor, allowed, input);
 		case "unmatch":
 			return unmatch(tx, actor, allowed, input.transactionId);
+		case "undo": {
+			const freed = new Set<string>();
+			for (const id of new Set(input.transactionIds))
+				await unmatch(tx, actor, allowed, id, freed);
+			return;
+		}
 		case "record":
 			return record(tx, actor, allowed, input);
 	}

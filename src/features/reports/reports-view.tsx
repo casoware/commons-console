@@ -50,6 +50,7 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 	const offered = comparable[report] ?? [];
 	const compare = offered.find((one) => one === how);
 	const split = how === "funds" && perFund.includes(report) && !fund;
+	const perHome = how === "home" && report === "receivable";
 	const request: StatementRequest | undefined =
 		report === "reconciliation"
 			? bank && closing
@@ -61,6 +62,7 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 					...(fund ? { fund: fund.code } : {}),
 					...(compare ? { compare } : {}),
 					...(split ? { split: "funds" } : {}),
+					...(perHome ? { per: "home" } : {}),
 					...(report === "ledger" && account ? { account: account.code } : {}),
 				};
 	const query = useQuery({
@@ -208,6 +210,21 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 												: against[one]}
 									</option>
 								))}
+							</select>
+						)}
+						{report === "receivable" && (
+							<select
+								aria-label="Lines"
+								className="field min-h-9"
+								value={perHome ? "home" : ""}
+								onChange={(event) =>
+									go({
+										show: event.target.value ? `${report}.home` : report,
+									})
+								}
+							>
+								<option value="">A line for each invoice</option>
+								<option value="home">A line for each home</option>
 							</select>
 						)}
 						{report === "ledger" && (

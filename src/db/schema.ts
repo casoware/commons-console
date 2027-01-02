@@ -20,6 +20,7 @@ export {
 	bankBalances,
 	bankFeed,
 	bankMatches,
+	bankMatching,
 	bankRules,
 	bankTransactions,
 	budgetRevisions,

@@ -16,6 +16,7 @@ import { modify } from "./finance.server";
 import {
 	bankAccounts,
 	bankFeed,
+	bankMatching,
 	bankTransactions,
 	feedExceptions,
 } from "./finance-schema";
@@ -109,6 +110,10 @@ export async function readFigures(
 				.select({ mapped: bankFeed.mapped })
 				.from(bankFeed)
 				.where(view);
+			const [matching] = await tx
+				.select({ active: bankMatching.active, ranAt: bankMatching.ranAt })
+				.from(bankMatching)
+				.where(view);
 			const fed = Object.values(feed?.mapped ?? {});
 			const moved = [...(await findTransfers(tx, view)).keys()];
 			const { rows: used } = await tx.execute<Uses & { fund: string }>(sql`
@@ -128,6 +133,7 @@ export async function readFigures(
 					used.map(({ fund, ...uses }): [string, Uses] => [fund, uses]),
 				),
 				feed: await feedHealth(tx, view),
+				matching: matching ?? { active: true, ranAt: null },
 				balances: balances.map((row) => ({
 					accountId: row.account,
 					fundId: row.fund,

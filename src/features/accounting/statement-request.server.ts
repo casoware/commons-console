@@ -12,6 +12,7 @@ import { fromOwnPage } from "#/lib/origin.server";
 import { statementFiles as files, readStored } from "./file-balance.server";
 import { modify } from "./finance.server";
 import { bankAccounts, statementImports } from "./finance-schema";
+import { matchNow } from "./matching.server";
 import { parseStatement, readColumns } from "./parse-statement.server";
 import { AccountingError } from "./setup.server";
 import {
@@ -181,6 +182,7 @@ export async function handleStatement({ request }: { request: Request }) {
 		});
 		// Only a confirmed replay proves this new key has no committed reference.
 		if (result.replayed) await files.deleteObject(storageKey);
+		await matchNow(db);
 		return Response.json(result, { headers });
 	} catch (error) {
 		return Response.json(

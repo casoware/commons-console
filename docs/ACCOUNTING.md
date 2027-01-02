@@ -42,23 +42,48 @@ In **Budgets**, select a fund and fiscal year, and type the amounts into the tab
 
 ## Bank review
 
-**Bank** lists the lines of one bank account that need an answer, newest first. Each has one suggestion with its reason, in this order: a payment, bill or entry of the same amount, several entries that add up to it, a rule, a transfer to another bank account, and a bank fee or interest. A check number decides first: a line with a number suggests the entry that names it, and never one that names another. Entries are then ordered by what fits the line best: the same day first, then the payer’s or payee’s name in the bank’s wording, then the nearest day. Words such as “deposit” or “payment” are no name. A line without a description is compared by amount, date and check number.
+The application matches what is clear by itself. **Bank** lists the lines of one bank account that need a person, newest first. Each has one suggestion with its reason, in this order: a payment, bill or entry of the same amount, several entries that add up to it, a rule, a transfer to another bank account, and a bank fee or interest. A check number decides first: a line with a number suggests the entry that names it, and never one that names another. Entries are then ordered by what fits the line best: the same day first, then the payer’s or payee’s name in the bank’s wording, then the nearest day. Words such as “deposit” or “payment” are no name. A line without a description is compared by amount, date and check number.
 
 A match is **clear** when one entry leads in that order and no other entry has the same amount on its day, unless the check number decides. An entry that leads for two lines is clear for neither, unless it fits one of them better. When as many lines as entries have the same amount on the same day, as with dues, they are paired one to one and can be accepted together: which is which does not matter to the books. With one line or entry more, somebody has to choose. For a check, the number decides: without one, an entry more than 3 days away is a possible match and never a clear one. An entry more than 3 days away shows how far it is. Above the table, the lines are counted by what was found, and each count filters the list.
 
-A suggestion never posts or matches anything. A person accepts it. Accepting twice, or from two browsers, gives one match. Clear matches, and lines of the same amount and day, can be accepted together.
+Accepting twice, or from two browsers, gives one match. Clear matches that are left to a person, and lines of the same amount and day, can be accepted together.
+
+### Automatic matching
+
+**Match clear lines automatically**, under **Bank accounts and feed**, is on unless somebody turns it off, which takes the post and correct grants. It runs right after a file, a feed refresh or an entry arrives, and otherwise within a minute of any payment, deposit or bill. Turned off, every line waits until somebody accepts it.
+
+To act without anybody looking takes more than to suggest. A clear match is made only when all of this is true:
+
+- The next best entry is clearly worse: it lacks the check number or the name, or is more than 3 days further away. The same goes for any other line that the entry could belong to, including pending lines and possible copies.
+- The entry is at most 10 days before the bank’s date and 3 days after it. With the number of the check it can be 120 days before. A check without its number needs an entry within 3 days.
+- The line matches everything that the entry did in this account, and no line of another bank account looks like the other side, unless the entry is a transfer.
+- Several entries are the only set that adds up, and there were few enough ways to try that it is no coincidence, or they are all of one day.
+- Neither date is in a locked or closed period, or before the end of a completed reconciliation.
+- Nobody undid a match of this line or entry before.
+
+A posted line takes the place of its pending one when the amount is the same, the texts fit and no third line could be meant.
+
+**Recorded by itself.** A line becomes a new entry only if the bank itself calls it a fee or interest and names nobody else, or if a rule says so. No unmatched entry near the date may explain it in whole or in part. “Management fee” with a name is a bill and waits. The entry goes to the account of the rule, or to the one used for the same text before, or to the only account whose name fits, such as “Bank fees” or “Interest”. Otherwise it waits once, and later lines follow. A transfer that is not in the books is never recorded by itself. Nothing dated before the day automatic matching was first turned on is recorded, since imported history may hold it already. Such a line is matched if it is clear, and otherwise waits with its suggestion.
+
+**Undo.** The page says how many lines were matched automatically in the last 30 days and leads to **Done**, where each shows the reason. Undo one, or select several. The line waits again as before, an entry that was recorded for it is reversed, and the application leaves that line and its entries to people from then on. The audit log names the system and the reason.
+
+A bank line is compared with the accounting date of the entry that moved the bank account: for a deposit its own date, not the day a payment was received or posted. Undoing an import releases the matches that the application made with its entries. Matches that a person made stop it.
 
 **Several entries for one line.** A deposit can cover several payments, and one withdrawal several bills. When no entry near the date has the amount of a line, the unmatched entries of its side are put together, from its own day back to 5 days before it. That covers the business days a processor takes, with a weekend between. Entries of the line’s day go first, then the fewest entries, then the nearest days. The match is clear when no other set adds up within the same days, no other line could be one of the entries, and no line of another bank account looks like the other side of a transfer. Otherwise the sets are listed to choose from. An entry that is the clear match of another line is in no set. Checks with different numbers are never one withdrawal, and entries that all name the number of the line’s check go with it. The search puts up to 4 entries together, from the 60 nearest counted in whole days, and also tries everything that was recorded on one day, up to 20 register lines. Accepting matches the line to all entries of the set at once, or to none.
+
+When the sets differ only in entries of the same amount, day, accounts and funds, any of them gives the same books. The first ones are taken, and the match is clear as long as there are enough of them for every line.
+
+If nothing adds up for money in, the search also takes off entries of the other direction near the date, one or all of a day. That is a payout whose fee is in the books as an entry of its own. It is clear when it is the only set and at most 10 percent was kept.
 
 **Nothing of this amount, but unmatched entries near the date.** From 5 days before a line to 3 days after it, entries that nobody has matched may explain it in part. The line says how many there are, before any rule or earlier choice, and offers no recording with one click. Opening the line still allows it, with a warning when those entries come to at least the amount of the line. A line that the bank itself calls a fee or interest can be recorded as before.
 
 Opening a line shows every choice in place:
 
-- **Match** it to one or more entries whose signed amounts equal it. If a deposit is less than its entries, because a card or ACH service kept the difference, say so to record the [fee](#processing-fees) with the match.
+- **Match** it to one or more entries whose signed amounts equal it. If a deposit is less than its entries, because a card or ACH service kept the difference, say so to record the [fee](#processing-fees) with the match. If an unmatched entry near the date has exactly this amount, it is the fee, and it is matched instead of recorded again.
 - **Record a new entry** posts a bank fee, interest, a transfer or another income or expense, to one account or split between several. It needs both the post and correct grants. The entry uses the bank’s date, respects locked periods and is matched in the same transaction. A transfer also settles the other account’s line when it has arrived, and uses the earlier of the two dates. When an unmatched entry with the same amount exists, confirm that this is a different event.
 - **Set it aside** when it is a copy, belongs to someone else or is a bank mistake, with a reason. It is not counted and can be restored until its period is reconciled.
 
-**Rules** hold a text, an account and a fund, for one bank account or for all. They are made while recording a line, and only fill in the suggestion. Undoing a recorded entry posts a reversal. **Add a line** enters a line from a paper statement.
+**Rules** hold a text, an account and a fund, for one bank account or for all. They are made while recording a line, with **Do this from now on**. A rule records its lines automatically or only suggests, which can be changed for each under **Rules**. If two rules with texts of the same length disagree, a person decides. Undoing a recorded entry posts a reversal. **Add a line** enters a line from a paper statement.
 
 ### Transfers
 
@@ -158,7 +183,7 @@ An opening balance that was undone in Migration is not counted, and neither is i
 
 ## Reports
 
-**At a glance** counts what needs doing: bank lines, statements to reconcile, missing accounts for automatic posting, overdue balances, undeposited payments, missing evidence, approvals and upcoming bills. Vendor details require vendor and payable view permissions.
+**At a glance** counts what needs doing: bank lines, statements to reconcile, missing accounts for automatic posting, overdue balances, undeposited payments, missing evidence, approvals and upcoming bills. Bank lines are only those that need a person. Above them is when lines were last matched automatically. Vendor details require vendor and payable view permissions.
 
 | Report | About | Shows |
 |---|---|---|
@@ -166,7 +191,7 @@ An opening balance that was undone in Migration is not counted, and neither is i
 | Income and expenses | A period | By account, with the budget where there is one |
 | Cash receipts and payments | A period | What moved through the bank accounts, by what it was for |
 | Reserve fund activity | A period | Balance at the start, what was added and spent, and where the money is |
-| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger |
+| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger. What owners owe has a subtotal for each home, or one line for each. It follows the posted dates, and lists payments received by that day and posted later below the total |
 | Trial balance | A day | Debits and credits, with income and expenses since the start of the fiscal year |
 | General ledger | A period | Every line by account with its balance |
 | Bank reconciliation | A statement | The bank’s side, the books, what cleared and what is outstanding |

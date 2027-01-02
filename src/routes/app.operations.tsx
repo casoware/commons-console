@@ -62,6 +62,7 @@ const jobNames: Record<ApplicationQueue, string> = {
 	"mail.sync": "Shared mail sync",
 	"mail.deliver": "Shared mail delivery",
 	"bank.refresh": "Bank feed",
+	"bank.match": "Matching of bank lines",
 	"fiscal.years": "Fiscal years",
 	"documents.expiry": "Document expiry",
 	"vendors.remind": "Vendor reminders",

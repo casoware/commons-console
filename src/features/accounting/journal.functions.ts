@@ -36,6 +36,7 @@ export const submitJournal = createServerFn({ method: "POST" })
 		const { db } = await import("#/db");
 		const { postManual, repeatEntry } = await import("./journal.server");
 		const { reverseFromJournal } = await import("./corrections.server");
+		const { matchNow } = await import("./matching.server");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
 			const actor = await requireActor(getRequestHeaders());
@@ -45,6 +46,7 @@ export const submitJournal = createServerFn({ method: "POST" })
 				if (data.action === "repeat") return repeatEntry(tx, actor, data.entry);
 				return postManual(tx, actor, data.entry);
 			});
+			await matchNow(db);
 			return { ...result, error: null };
 		} catch (error) {
 			const { refusalText } = await import("#/lib/fault.server");
