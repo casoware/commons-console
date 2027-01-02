@@ -394,6 +394,7 @@ async function preview(
 	const sourceOf = new Map(recorded.map((row) => [row.id, row.sourceId]));
 	const described = result.book.map((line) => ({
 		...line,
+		accountId: bank.accountId,
 		sourceId: sourceOf.get(line.id) ?? "",
 	}));
 	await describeBook(tx, actor, allowed, described);

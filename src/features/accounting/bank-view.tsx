@@ -25,16 +25,21 @@ import {
 	useDialogSave,
 } from "./parts";
 import {
+	type Kind,
+	kindOf,
+	kinds,
 	type Line,
+	pairOf,
 	reviewOf,
 	type States,
 	type Suggestion,
 	states,
+	unnumbered,
 	usualFund,
 } from "./review";
 import { type Col, Opener, Rows } from "./rows";
 import { exceptionReasons, feedStates } from "./simplefin";
-import { checkOf } from "./statements";
+import { checkOf, saidCheck } from "./statements";
 import { button, input, primary } from "./style";
 import type { Figures as Numbers, PageProps } from "./workspace";
 
@@ -154,7 +159,13 @@ export function BankReview(props: PageProps) {
 	// The list it was in when it opened. An answer takes it to another one.
 	const origin = useRef<{ id: string; tab: keyof States }>(undefined);
 	const [ids, setIds] = useState<string[]>([]);
-	const [asking, setAsking] = useState<"line" | "rules" | "aside" | "unread">();
+	const [asking, setAsking] = useState<
+		"line" | "rules" | "aside" | "unread" | "numbers"
+	>();
+	// Only the lines with suggestions of one kind.
+	const [only, setOnly] = useState<Kind>();
+	// Lines whose check number was just kept, to undo it.
+	const [numbered, setNumbered] = useState<string[]>([]);
 	// The account with lines to review, and still the same after the last one.
 	const [first] = useState(
 		() => (figures.banks.find((row) => row.review) ?? figures.banks[0])?.id,
@@ -204,6 +215,8 @@ export function BankReview(props: PageProps) {
 	const setOpened = (id: string) => openRow(id, { bank: bank.code, show: tab });
 	const go = (show: keyof States, code = bank.code) => {
 		setIds([]);
+		setOnly(undefined);
+		if (code !== bank.code) setNumbered([]);
 		open("bank", { show, bank: code });
 	};
 	const save = async (data: AccountingChange, done: string) => {
@@ -215,18 +228,37 @@ export function BankReview(props: PageProps) {
 	const suggestions = new Map(
 		view.review.map(({ line, suggestion }) => [line.id, suggestion]),
 	);
+	const counts = (Object.keys(kinds) as Kind[]).flatMap((kind) => {
+		const count = view.review.filter(
+			({ suggestion }) => kindOf(suggestion) === kind,
+		).length;
+		return count ? [{ kind, count }] : [];
+	});
+	// The last line of a kind takes its filter with it.
+	const filter = counts.find((row) => row.kind === only)?.kind;
+	const wanted = view.review.filter(
+		({ suggestion }) => !filter || kindOf(suggestion) === filter,
+	);
 	const listed: Line[] = (
-		tab === "review" ? view.review.map(({ line }) => line) : view[tab]
+		tab === "review" ? wanted.map(({ line }) => line) : view[tab]
 	).filter((line) =>
 		`${nameOf(line.id) ?? ""} ${line.occurredOn} ${line.checkNumber ?? ""} ${line.reference ?? ""} ${line.description} ${dollars(line.cents)}`
 			.toLowerCase()
 			.includes(words.trim().toLowerCase()),
 	);
-	const exact = view.review.filter(
-		({ suggestion }) => suggestion.kind === "match" && suggestion.exact,
-	);
+	// What several lines at once can be accepted with.
+	const pairs = (rows: typeof view.review) =>
+		rows.flatMap((row) => pairOf(row) ?? []);
+	const choices = (["clear", "group"] as const).flatMap((kind) => {
+		const rows = pairs(
+			wanted.filter(({ suggestion }) => kindOf(suggestion) === kind),
+		);
+		return rows.length > 1 ? [{ kind, rows }] : [];
+	});
 	const chosen = ids.filter((id) => suggestions.has(id));
-	const ready = exact.filter(({ line }) => chosen.includes(line.id));
+	const ready = pairs(view.review).filter((row) =>
+		chosen.includes(row.transactionId),
+	);
 	const name = (accountId?: string) => {
 		const row = setup.accounts.find((one) => one.id === accountId);
 		return row ? `${row.code} · ${row.name}` : "";
@@ -278,13 +310,19 @@ export function BankReview(props: PageProps) {
 				};
 			}
 			case "match": {
-				const { lines, days: n, reasons } = suggestion.candidate;
-				const told = reasons.filter((one) =>
-					["Payout", "Check", "Reference", "Counterparty"].includes(one),
-				);
+				const { lines, days: n, reasons, named } = suggestion.candidate;
+				const told = [
+					reasons.includes("Payout") && "payout",
+					reasons.includes("Check") && "check number",
+					named
+						? "name"
+						: reasons.some((one) =>
+								["Reference", "Counterparty"].includes(one),
+							) && "reference",
+				].filter(Boolean);
 				return {
 					text: `Matches ${lines[0].about ?? lines[0].reference}`,
-					why: `${lines[0].day}, ${apart(n)}${told.length ? `; the bank names the same ${told.map((one) => ({ Counterparty: "name", Check: "check number" })[one] ?? one.toLowerCase()).join(" and ")}` : ""}`,
+					why: `${lines[0].day}, ${apart(n)}${told.length ? `; the bank gives the same ${told.join(" and ")}` : ""}`,
 					action: act(
 						"Accept",
 						{
@@ -296,6 +334,18 @@ export function BankReview(props: PageProps) {
 					),
 				};
 			}
+			case "group": {
+				const { items, candidate } = suggestion;
+				return {
+					text: `${items.length} lines match ${items.length} entries of the same amount on this day`,
+					why: `Which is which does not matter to the books. This one goes with ${candidate.lines[0].about ?? candidate.lines[0].reference}`,
+					action: act(
+						`Accept all ${items.length}`,
+						{ action: "accept", items },
+						`${items.length} matched.`,
+					),
+				};
+			}
 			case "several":
 				return {
 					text: `${suggestion.count} entries have this amount: choose`,
@@ -304,9 +354,9 @@ export function BankReview(props: PageProps) {
 				const other = accountOf(suggestion.bankId);
 				return {
 					text: `Looks like a transfer ${line.cents < 0 ? "to" : "from"} ${other?.name ?? "another account"}`,
-					why: `Its line of ${suggestion.pair.occurredOn} has the same amount`,
+					why: `Its line of ${suggestion.pair.occurredOn} has the same amount${suggestion.recorded ? ". An entry with this amount is in the books: match that, or open the line to record the transfer" : ""}`,
 					action:
-						data.access.post && other
+						data.access.post && other && !suggestion.recorded
 							? act(
 									"Record transfer",
 									{
@@ -567,6 +617,7 @@ export function BankReview(props: PageProps) {
 			fixed: true,
 		},
 	];
+	const loose = unnumbered(own);
 	const unread = data.exceptions.filter((row) => row.bankId === bank.id);
 	return (
 		<>
@@ -636,7 +687,64 @@ export function BankReview(props: PageProps) {
 						: `${unread.length} lines of the bank could not be read.`}
 				</button>
 			)}
-			{tab === "review" && may && (chosen.length > 0 || exact.length > 1) && (
+			{loose.length > 0 && may && (
+				<button
+					type="button"
+					className="text-left text-sm underline"
+					onClick={() => setAsking("numbers")}
+				>
+					{loose.length === 1
+						? "1 line carries a check number only in its description."
+						: `${loose.length} lines carry a check number only in their description.`}
+				</button>
+			)}
+			{numbered.length > 0 && (
+				<p className="text-sm">
+					{numbered.length === 1
+						? "1 check number has its own field now."
+						: `${numbered.length} check numbers have their own field now.`}{" "}
+					<button
+						type="button"
+						className="underline"
+						disabled={change.busy}
+						onClick={async () => {
+							const done = await change.run(() =>
+								saveFinance({
+									data: {
+										action: "numbers",
+										transactionIds: numbered,
+										undo: true,
+									},
+								}),
+							);
+							if (done) setNumbered([]);
+						}}
+					>
+						Undo
+					</button>
+				</p>
+			)}
+			{tab === "review" && counts.length > 1 && (
+				<fieldset className="flex flex-wrap gap-1.5 text-sm">
+					<legend className="sr-only">Show only</legend>
+					{counts.map(({ kind, count }) => (
+						<button
+							key={kind}
+							type="button"
+							aria-pressed={filter === kind}
+							className="min-h-8 rounded-full border px-3 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+							onClick={() => {
+								setIds([]);
+								setOnly(filter === kind ? undefined : kind);
+							}}
+						>
+							{kinds[kind]}
+							<span className="ml-1.5 font-semibold tabular-nums">{count}</span>
+						</button>
+					))}
+				</fieldset>
+			)}
+			{tab === "review" && may && (chosen.length > 0 || choices.length > 0) && (
 				<Toolbar label="Several lines" className="border-0">
 					{chosen.length ? (
 						<>
@@ -644,23 +752,12 @@ export function BankReview(props: PageProps) {
 								type="button"
 								className={primary}
 								disabled={!ready.length || change.busy}
-								title="Lines with one clear match. The others need an answer of their own."
+								title="Lines with one clear match, and lines of an equal group. The others need an answer of their own."
 								onClick={async () => {
 									const done = await save(
 										{
 											action: "accept",
-											items: ready.flatMap(({ line, suggestion }) =>
-												suggestion.kind === "match"
-													? [
-															{
-																transactionId: line.id,
-																lineIds: suggestion.candidate.lines.map(
-																	(row) => row.id,
-																),
-															},
-														]
-													: [],
-											),
+											items: ready,
 										},
 										`${ready.length} matched.`,
 									);
@@ -685,19 +782,29 @@ export function BankReview(props: PageProps) {
 							</button>
 						</>
 					) : (
-						<button
-							type="button"
-							className="min-h-9 underline"
-							title="Lines for which only one entry has the amount, close to the date"
-							onClick={() => setIds(exact.map(({ line }) => line.id))}
-						>
-							Choose the {exact.length} with one clear match
-						</button>
+						choices.map(({ kind, rows }) => (
+							<button
+								key={kind}
+								type="button"
+								className="min-h-9 underline"
+								title={
+									kind === "clear"
+										? "Lines for which one entry leads and no other has the amount on the same day"
+										: "As many lines as entries have the same amount on the same day"
+								}
+								onClick={() => setIds(rows.map((row) => row.transactionId))}
+							>
+								Choose the {rows.length}{" "}
+								{kind === "clear"
+									? "clear matches"
+									: "of the same amount and day"}
+							</button>
+						))
 					)}
 				</Toolbar>
 			)}
 			<Rows
-				key={`${bank.id}/${tab}`}
+				key={`${bank.id}/${tab}/${filter}`}
 				label={states[tab]}
 				rows={listed}
 				id={(line) => line.id}
@@ -837,6 +944,58 @@ export function BankReview(props: PageProps) {
 					banks={figures.banks}
 					close={() => setAsking(undefined)}
 				/>
+			)}
+			{asking === "numbers" && (
+				<FormDialog
+					wide
+					title="Check numbers in descriptions"
+					submit={
+						loose.length === 1
+							? "Keep this number"
+							: `Keep ${loose.length} numbers`
+					}
+					close={() => setAsking(undefined)}
+					save={async () => {
+						const transactionIds = loose.map((line) => line.id);
+						const error = await saveDialog(() =>
+							saveFinance({ data: { action: "numbers", transactionIds } }),
+						);
+						if (!error) setNumbered(transactionIds);
+						return error;
+					}}
+				>
+					<p>
+						Each number gets its own field. The description and everything else
+						stay as they are.
+					</p>
+					<Rows
+						label="Check numbers in descriptions"
+						rows={loose}
+						id={(line) => line.id}
+						empty=""
+						columns={[
+							{ title: "Date", value: (line) => line.occurredOn },
+							{
+								title: "Description",
+								value: (line) => line.description,
+								grows: true,
+							},
+							{
+								title: "Check",
+								value: (line) => Number(saidCheck(line)),
+								show: (line) => saidCheck(line),
+								amount: true,
+							},
+							{
+								title: "Amount",
+								value: (line) => line.cents,
+								show: (line) => dollars(line.cents),
+								amount: true,
+								wide: true,
+							},
+						]}
+					/>
+				</FormDialog>
 			)}
 			{asking === "unread" && (
 				<FormDialog

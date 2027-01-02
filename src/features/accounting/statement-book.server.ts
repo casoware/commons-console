@@ -20,14 +20,20 @@ import type { Actor } from "#/features/access/access-sql.server";
 import type { BookLine } from "#/features/reports/model";
 import { rights } from "#/features/vendors/rights.server";
 import {
+	bankAccounts,
 	bankMatches,
 	bankTransactions,
 	statementImports,
 	statementRows,
 } from "./finance-schema";
 import { origin } from "./journal";
-import { journalEntries as entries, journalLines as lines } from "./schema";
+import {
+	journalEntries as entries,
+	ledgerAccounts,
+	journalLines as lines,
+} from "./schema";
 import type { LedgerTransaction as Tx } from "./setup.server";
+import { findTransfers } from "./transfers.server";
 
 // The source type of entries posted from a bank line.
 export const lineSource = "bank-line";
@@ -64,6 +70,7 @@ export const earlyLine = (startedOn: SQLWrapper) => {
  where c.reopened_at is null and used->>'transactionId'=${t.id}::text))`;
 };
 
+export type RegisterLine = BookLine & { sourceId: string; accountId: string };
 // Register lines of one bank account that no bank line explains. An undone
 // entry and its reversal offset each other and explain nothing. Other reversed
 // pairs stay selectable, in case the bank did show both, but are marked. An
@@ -110,17 +117,20 @@ export async function openBook(
 		),
 	);
 	const listed = rows.filter((row) => !through || row.day <= through);
-	return listed.map((row): BookLine & { sourceId: string } => ({
-		id: row.id,
-		entryId: row.entryId,
-		sourceId: row.sourceId,
-		day: row.day,
-		reference: row.reference,
-		type: row.kind === "source" ? row.source : row.kind,
-		party: "",
-		amount: row.side === "debit" ? row.cents : -row.cents,
-		reversed: reversed.has(row.entryId) || undefined,
-	}));
+	return listed.map(
+		(row): RegisterLine => ({
+			id: row.id,
+			accountId,
+			entryId: row.entryId,
+			sourceId: row.sourceId,
+			day: row.day,
+			reference: row.reference,
+			type: row.kind === "source" ? row.source : row.kind,
+			party: "",
+			amount: row.side === "debit" ? row.cents : -row.cents,
+			reversed: reversed.has(row.entryId) || undefined,
+		}),
+	);
 }
 
 /**
@@ -131,8 +141,21 @@ export async function describeBook(
 	tx: Tx,
 	actor: Actor,
 	allowed: SQL<boolean>,
-	book: (BookLine & { sourceId: string })[],
+	book: RegisterLine[],
 ) {
+	const transfers = await findTransfers(tx, allowed);
+	const names = new Map(
+		(
+			await tx
+				.select({ id: ledgerAccounts.id, name: ledgerAccounts.name })
+				.from(bankAccounts)
+				.innerJoin(
+					ledgerAccounts,
+					eq(ledgerAccounts.id, bankAccounts.accountId),
+				)
+				.where(allowed)
+		).map((row) => [row.id, row.name]),
+	);
 	const ids = book
 		.filter((line) => line.type === "deposit")
 		.map((line) => line.sourceId);
@@ -186,6 +209,12 @@ export async function describeBook(
 			const invoices = [...new Set(payments.flatMap((row) => row.invoices))];
 			line.party = names.join(" ");
 			line.about = `${payments.length === 1 ? "payment" : `deposit of ${payments.length} payments`}${invoices.length ? ` of ${invoices.length === 1 ? "invoice" : "invoices"} ${some(invoices.sort(), 3)}` : ""} by ${some(names, 2)}`;
+		} else if (transfers.has(line.entryId)) {
+			line.between = transfers.get(line.entryId);
+			const other = names.get(
+				line.between?.find((id) => id !== line.accountId) ?? "",
+			);
+			line.about = `${other ? `transfer ${line.amount < 0 ? "to" : "from"} ${other}` : "transfer between funds"} “${line.reference}”`;
 		} else
 			line.about = `${line.type === "manual" ? "entry" : origin(line.type).toLowerCase()} “${line.reference}”`;
 	}

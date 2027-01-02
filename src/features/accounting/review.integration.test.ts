@@ -18,7 +18,7 @@ import { changeFinance, readFinance } from "./finance.server";
 import { currentYears, ensureYears } from "./fiscal.server";
 import { postEntry } from "./journal.server";
 import { readPosting } from "./posting.server";
-import { reviewOf } from "./review";
+import { reviewOf, unnumbered } from "./review";
 import { changeSetup } from "./setup.server";
 import { changeLine } from "./statement-lines.server";
 import { checkStatement, importStatement } from "./statement-store.server";
@@ -255,7 +255,7 @@ it("knows a check by its number, and says what a file would add before it adds i
 			lines,
 			dates: [{ column: "Posted", lines }],
 		});
-		expect(check).toEqual({
+		expect(check).toMatchObject({
 			before: false,
 			outcomes: { 11: "existing", 12: "review", 13: "new" },
 			pairs: [{ column: "Posted", rows: 1 }],
@@ -480,4 +480,315 @@ it("posts to any account of the right type, but never holds what is owed in a ba
 		await expect(choose(f.cash, "receivables")).rejects.toThrow(/bank/);
 		await choose(due.id, "receivables");
 		await choose(f.cash, "cash");
+	}));
+
+it("pairs as many lines as entries of one amount, and accepts them together once", () =>
+	books(async (f, kit) => {
+		const entries: string[] = [];
+		for (const name of ["Harper", "Nair", "Reed"])
+			entries.push(await f.post("2025-02-06", 30000, `Dues ${name}`));
+		await f.db.transaction((tx) =>
+			importStatement(tx as Tx, f.a, authorize(f.a, "correct"), {
+				bankId: f.checking,
+				format: "feed",
+				digest: uid(),
+				byteCount: 1,
+				lines: [1, 2, 3].map((rowNumber) => ({
+					rowNumber,
+					occurredOn: "2025-02-06",
+					cents: 30000,
+					description: "DEPOSIT",
+					externalId: `T-${rowNumber}`,
+					pending: false,
+				})),
+			}),
+		);
+		const { review } = await f.review();
+		const { suggestion } = review[0];
+		if (suggestion.kind !== "group") throw new Error(suggestion.kind);
+		const { items } = suggestion;
+		expect(items.flatMap((row) => row.lineIds).sort()).toEqual(entries.sort());
+		expect(await f.matches()).toEqual([]);
+		const before = await f.entries();
+		const reader = await kit.operator(["accounting.view"]);
+		await expect(f.change({ action: "accept", items }, reader)).rejects.toThrow(
+			/unavailable/,
+		);
+		// The same entry for two lines is refused, and then none is matched.
+		await expect(
+			f.change({
+				action: "accept",
+				items: items.map((row) => ({ ...row, lineIds: items[0].lineIds })),
+			}),
+		).rejects.toThrow();
+		expect(await f.matches()).toEqual([]);
+		await f.change({ action: "accept", items });
+		const matches = await f.matches();
+		expect(matches).toHaveLength(3);
+		expect(new Set(matches.map((row) => row.lineId)).size).toBe(3);
+		expect(await f.entries()).toEqual(before);
+		expect((await f.review()).review).toEqual([]);
+	}));
+
+it("knows a transfer that is in the books as two entries", () =>
+	books(async (f) => {
+		const [moved] = await f.db
+			.insert(s.ledgerAccounts)
+			.values({ code: "3100", name: "Moved", kind: "equity" })
+			.returning();
+		const side = (
+			on: string,
+			accountId: string,
+			fundId: string,
+			cents: number,
+		) =>
+			f.db.transaction((tx) =>
+				postEntry(tx, f.a, {
+					sourceType: "manual",
+					sourceId: uid(),
+					kind: "manual",
+					currency: "USD",
+					accountingDate: on,
+					reference: "Reserve contribution",
+					lines: [
+						[accountId, cents],
+						[moved.id, -cents],
+					].map(([account, amount]) => ({
+						fundId,
+						accountId: String(account),
+						side: Number(amount) > 0 ? "debit" : "credit",
+						cents: Math.abs(Number(amount)),
+					})),
+				}),
+			);
+		const savings = (await f.db.select().from(s.ledgerAccounts)).find(
+			(row) => row.code === "1010",
+		);
+		await side("2025-05-04", f.cash, f.operating, -90000);
+		await side("2025-05-06", savings?.id ?? "", f.reserve, 90000);
+		await f.post("2025-05-04", -90000, "Paving");
+		await f.line("2025-05-04", -90000, "ONLINE TRANSFER TO 8765");
+		await f.line("2025-05-06", 90000, "ONLINE TRANSFER FROM 4321", f.savings);
+		const data = await readFinance(f.a, f.db);
+		for (const [bank, about] of [
+			[f.checking, /^transfer to Savings/],
+			[f.savings, /^transfer from Checking/],
+		] as const)
+			expect(reviewOf(data, bank).review[0].suggestion).toMatchObject({
+				kind: "match",
+				exact: true,
+				candidate: { lines: [{ about: expect.stringMatching(about) }] },
+			});
+	}));
+
+it("fills in what lines lack from a file they are all in, and nothing else", () =>
+	books(async (f, kit) => {
+		const allowed = authorize(f.a, "correct");
+		const row = (
+			rowNumber: number,
+			occurredOn: string,
+			cents: number,
+			description: string,
+			more: { checkNumber?: string; reference?: string } = {},
+		) => ({
+			rowNumber,
+			occurredOn,
+			cents,
+			description,
+			externalId: null,
+			pending: false,
+			...more,
+		});
+		const poor = [
+			row(1, "2025-01-10", 30000, "Deposit"),
+			row(2, "2025-01-12", -4000, "No description"),
+			row(3, "2025-01-15", -900, "Postage"),
+		];
+		const rich = [
+			{ ...poor[0], externalId: "T-1", reference: "70001" },
+			{ ...poor[1], externalId: "T-2", checkNumber: "1041" },
+			{ ...poor[2], externalId: "T-3" },
+		];
+		const mapping = {
+			date: "Date",
+			description: "Description",
+			amount: "Amount",
+			order: "iso" as const,
+		};
+		const digest = uid();
+		const source = {
+			bankId: f.checking,
+			digest,
+			format: "csv" as const,
+			storageKey: uid(),
+			byteCount: 1,
+			mapping,
+		};
+		const bring = (
+			more: Partial<Parameters<typeof importStatement>[3]>,
+			by = f.a,
+		) =>
+			f.db.transaction((tx) =>
+				importStatement(tx as Tx, by, authorize(by, "correct"), {
+					...source,
+					storageKey: uid(),
+					lines: poor,
+					...more,
+				} as Parameters<typeof importStatement>[3]),
+			);
+		await bring({});
+		const held = () =>
+			f.db
+				.select()
+				.from(s.bankTransactions)
+				.orderBy(s.bankTransactions.occurredOn);
+		const before = await held();
+		const entry = await f.post("2025-01-10", 30000, "Deposit 14");
+		await f.change({
+			action: "match",
+			transactionId: before[0].id,
+			lineIds: [entry],
+		});
+		const matches = await f.matches();
+		// The same file again, with columns that were left out the first time.
+		const now = {
+			...mapping,
+			externalId: "ID",
+			checkNumber: "Check",
+			reference: "Reference",
+			balance: "Balance",
+		};
+		const balance = {
+			rows: 3,
+			wrong: 0,
+			monthEnds: [],
+			last: { day: "2025-01-15", cents: 25100 },
+		};
+		const look = (more = {}) =>
+			checkStatement(f.db, allowed, {
+				...source,
+				mapping: now,
+				lines: rich,
+				balance,
+				dates: [],
+				...more,
+			});
+		expect(await look()).toMatchObject({
+			before: true,
+			refusal: undefined,
+			missing: { lines: 3, checkNumber: 1, reference: 1, externalId: 3 },
+			gains: true,
+			outcomes: { 1: "existing", 2: "existing", 3: "existing" },
+		});
+		expect(
+			(await look({ mapping: { ...now, amount: "Other" } })).refusal,
+		).toMatch(/“Amount” as “Signed amount”/);
+		const again = { mapping: now, lines: rich, balance };
+		// Without asking for it nothing is filled, and not everybody may ask.
+		await bring(again);
+		expect(await held()).toEqual(before);
+		const reader = await kit.operator(["accounting.view"]);
+		await expect(bring({ ...again, fill: true }, reader)).rejects.toThrow();
+		await bring({ ...again, fill: true });
+		expect(await held()).toEqual(
+			before.map((line, index) => ({
+				...line,
+				externalId: `T-${index + 1}`,
+				checkNumber: index === 1 ? "1041" : null,
+				reference: index ? null : "70001",
+			})),
+		);
+		expect(await f.matches()).toEqual(matches);
+		const log = async () =>
+			(await f.db.select().from(s.auditEvents)).filter(
+				(event) => event.action === "accounting.transaction.fill",
+			);
+		expect((await log()).map((event) => event.subjectId).sort()).toEqual(
+			before.map((line) => line.id).sort(),
+		);
+		// Another file with the same rows finds them too, as an earlier version
+		// wrote them: with the number behind the wording.
+		await f.db
+			.update(s.bankTransactions)
+			.set({
+				externalId: null,
+				checkNumber: null,
+				description: "Draft · 01041",
+			})
+			.where(eq(s.bankTransactions.id, before[1].id));
+		expect(
+			await look({
+				digest: uid(),
+				lines: rich.map((line) => ({ ...line, description: "Draft" })),
+			}),
+		).toMatchObject({
+			before: false,
+			missing: { lines: 1, checkNumber: 1 },
+			outcomes: { 2: "existing" },
+		});
+		await f.db
+			.update(s.bankTransactions)
+			.set({ externalId: "T-2", checkNumber: "1041", description: "Check" })
+			.where(eq(s.bankTransactions.id, before[1].id));
+		// A second time there is nothing left, and what a line says stays.
+		expect((await look()).missing.lines).toBe(0);
+		await bring({
+			...again,
+			fill: true,
+			lines: rich.map((line) => ({ ...line, reference: "9" })),
+			digest: uid(),
+		});
+		expect((await held())[0].reference).toBe("70001");
+		expect(await held()).toHaveLength(3);
+		expect((await readFinance(f.a, f.db)).balances[f.checking]).toMatchObject({
+			source: "file",
+			day: "2025-01-15",
+			bank: 25100,
+		});
+		// The feed is believed from its own day on.
+		for (const [on, source, bank] of [
+			["2025-01-14", "file", 25100],
+			["2025-01-15", "feed", 99],
+		] as const) {
+			await f.db.insert(s.bankBalances).values({
+				bankId: f.checking,
+				cents: 99,
+				reportedAt: new Date(`${on}T17:00:00Z`),
+			});
+			expect((await readFinance(f.a, f.db)).balances[f.checking]).toMatchObject(
+				{ source, bank },
+			);
+		}
+	}));
+
+it("moves a check number out of the wording, and back", () =>
+	books(async (f, kit) => {
+		// Lines that an earlier version kept have the number only in the wording.
+		const ids = [
+			await f.line("2025-01-10", -4000, "CHECK 1041"),
+			await f.line("2025-01-11", -4000, "Draft"),
+		];
+		await f.db.update(s.bankTransactions).set({ checkNumber: null });
+		const held = () =>
+			f.db
+				.select()
+				.from(s.bankTransactions)
+				.orderBy(s.bankTransactions.occurredOn);
+		const before = await held();
+		const numbers = (transactionIds: string[], undo?: true, by = f.a) =>
+			f.change({ action: "numbers", transactionIds, undo }, by);
+		const { transactions } = await readFinance(f.a, f.db);
+		expect(unnumbered(transactions).map((line) => line.id)).toEqual([ids[0]]);
+		await expect(numbers(ids)).rejects.toThrow(/unavailable/);
+		const reader = await kit.operator(["accounting.view"]);
+		await expect(numbers([ids[0]], undefined, reader)).rejects.toThrow();
+		expect(await held()).toEqual(before);
+		await numbers([ids[0]]);
+		expect(await held()).toEqual([
+			{ ...before[0], checkNumber: "1041" },
+			before[1],
+		]);
+		expect(unnumbered((await readFinance(f.a, f.db)).transactions)).toEqual([]);
+		await numbers([ids[0]], true);
+		expect(await held()).toEqual(before);
 	}));

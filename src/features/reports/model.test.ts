@@ -33,29 +33,38 @@ const statement: Reconciliation = {
 	closing: 350,
 	matches: [{ transactionId: "deposit", lineIds: ["a", "b"] }],
 };
-test("entries of the same amount are offered by the distance of their dates", () => {
-	const bankLine = {
-		id: "bank",
-		day: "2024-02-10",
-		description: "Receipt 100",
-		amount: 300,
-	};
+test("the check, the day and the name order entries of the same amount before the distance does", () => {
 	const entry = (id: string, day: string, reference: string) => ({
 		...line(id, 300),
 		entryId: id,
 		day,
 		reference,
 	});
-	const offers = suggest(bankLine, [
-		entry("wording", "2024-02-06", "Receipt 100"),
-		entry("after", "2024-02-11", "Transfer"),
-		entry("before", "2024-02-09", "Receipt 99"),
-	]);
-	// Shared words decide the order only between equally near entries.
-	expect(offers.map((offer) => [offer.lines[0].id, offer.days])).toEqual([
-		["before", -1],
-		["after", 1],
-		["wording", -4],
+	const offers = suggest(
+		{
+			id: "bank",
+			day: "2024-02-10",
+			description: "CHECK DEPOSIT HARPER FEBRUARY",
+			check: "1044",
+			amount: 300,
+		},
+		[
+			entry("far", "2024-02-14", "Receipt 98"),
+			entry("other check", "2024-02-10", "Check 1050"),
+			// Words that only say what it is, or when, are no name.
+			entry("near", "2024-02-09", "February deposit"),
+			entry("named", "2024-02-04", "Harper, 12 Oak Row"),
+			entry("same day", "2024-02-10", "Receipt 99"),
+			entry("check", "2024-01-20", "Check 1044"),
+		],
+	);
+	expect(offers.map((offer) => offer.lines[0].id)).toEqual([
+		"check",
+		"same day",
+		"named",
+		"near",
+		"far",
+		"other check",
 	]);
 });
 test("combined deposits preserve outstanding checks and require exact opening and closing balances", () => {

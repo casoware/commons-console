@@ -97,6 +97,8 @@ export type BookLine = {
 	/** What the payments of a deposit came to, and what a processor kept. */
 	gross?: number;
 	fee?: number;
+	/** The bank accounts between which the entry only moves our own money. */
+	between?: string[];
 	/** Recorded after the statement ended, for a line the bank already shows. */
 	later?: boolean;
 };
@@ -141,10 +143,34 @@ const words = (s: string) =>
 		.toLowerCase()
 		.split(/[^a-z0-9]+/)
 		.filter((w) => w.length > 2);
+// Words that say what kind of line it is, not whose.
+const generic = new Set(
+	"ach and association bank card charge check checks credit debit deposit deposits dues entry fee fees for from incoming inv invoice invoices line mobile number online outgoing paid payment payments posted receipt ref reference returned savings checking the transaction transfer withdrawal xfer january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec".split(
+		" ",
+	),
+);
+type Likeness = { reasons: string[]; named: boolean; days: number };
+const likeness = ({ reasons, named, days }: Likeness) => [
+	reasons.includes("Check") ? 0 : 1,
+	days ? 1 : 0,
+	named ? 0 : 1,
+	Math.abs(days),
+];
 /**
- * The register entries that equal a bank line, the nearest date first. Shared
- * words only order entries that are equally near. `days` counts from the bank's
- * date, and is negative for an entry recorded before it.
+ * Which of two entries a bank line more likely is: the one with the number of
+ * its check, then one of the same day, then one that names the same payer or
+ * payee, then the nearest day. Zero if nothing of this tells them apart.
+ */
+export function compareLikeness(a: Likeness, b: Likeness) {
+	const other = likeness(b);
+	return likeness(a).reduce(
+		(order, value, index) => order || value - other[index],
+		0,
+	);
+}
+/**
+ * The register entries that equal a bank line, the likeliest first. `days`
+ * counts from the bank's date, and is negative for an entry recorded before it.
  */
 export function suggest(row: BankLine, book: BookLine[]) {
 	const candidates = book.filter(
@@ -170,26 +196,28 @@ export function suggest(row: BankLine, book: BookLine[]) {
 			const number = checkOf({ description: item.reference });
 			const otherCheck = !!row.check && !!number && number !== row.check;
 			if (row.check && number === row.check) reasons.push("Check");
-			if (words(item.reference).some((w) => description.includes(w)))
-				reasons.push("Reference");
-			if (words(item.party).some((w) => description.includes(w)))
-				reasons.push("Counterparty");
+			const shared = (text: string) =>
+				words(text).filter((w) => description.includes(w) && !generic.has(w));
+			const reference = shared(item.reference);
+			const party = shared(item.party);
+			if (reference.length) reasons.push("Reference");
+			if (party.length) reasons.push("Counterparty");
 			if (Math.abs(dayDistance(item.day, row.day)) <= nearDays)
 				reasons.push("Date");
 			if (lines.length > 1) reasons.push("Split");
 			return {
 				lines,
 				reasons,
+				// An imported entry has the name only in its reference.
+				named: [...reference, ...party].some((w) => /^[a-z]+$/.test(w)),
 				otherCheck,
 				days: dayDistance(row.day, item.day),
 			};
 		})
 		.sort(
 			(a, b) =>
-				Number(b.reasons.includes("Check")) -
-					Number(a.reasons.includes("Check")) ||
 				Number(a.otherCheck) - Number(b.otherCheck) ||
-				Math.abs(a.days) - Math.abs(b.days) ||
+				compareLikeness(a, b) ||
 				b.reasons.length - a.reasons.length,
 		);
 }
@@ -294,7 +322,6 @@ export const reportNames = {
 	roll: "Assessment roll",
 	payments: "Payment history",
 	deposits: "Deposits",
-	fees: "Processor clearing and fees",
 	vendors: "Vendor totals",
 	reconciliation: "Reconciliations",
 	exceptions: "Treasurer review",
