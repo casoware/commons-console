@@ -212,7 +212,11 @@ const bill = (target: "invoice" | "receipt", targetId: string, id = uid()) =>
 		{ id, target, targetId, method: "email", reviewed: false },
 		{ database: db },
 	);
-async function announce(email: string, kind: "official" | "news") {
+async function announce(
+	email: string,
+	kind: "official" | "news",
+	from: string = mailboxId,
+) {
 	await home(email);
 	const title = uid();
 	await update(db, admin, {
@@ -226,11 +230,15 @@ async function announce(email: string, kind: "official" | "news") {
 		urgent: false,
 		startsAt: new Date(Date.now() - 60000).toISOString(),
 		expiresAt: new Date(Date.now() + 3600000).toISOString(),
-		mailboxId,
 		meetingId: "",
 	});
 	const row = (await desk(db, admin)).drafts.find((d) => d.title === title);
-	await update(db, admin, { action: "approve", id: row?.id });
+	await update(db, admin, {
+		action: "approve",
+		id: row?.id,
+		channels: ["portal", "email"],
+		mailboxId: from,
+	});
 	await plan(db);
 	return dispatch(db, throughServer);
 }
@@ -429,15 +437,12 @@ beforeAll(async () => {
 		acceptedAt: new Date(),
 		displayName: "Maple Hollow Homeowners Association",
 		remittanceAddress: "1 Maple Hollow",
-		noticeChannels: ["Portal", "Email"],
 	});
 	const work = [
 		...["view", "post", "correct", "approve", "send"].map(
 			(action) => `accounting.${action}`,
 		),
-		...["manage", "policy", "publish", "send"].map(
-			(action) => `announcements.${action}`,
-		),
+		...["manage", "publish", "send"].map((action) => `announcements.${action}`),
 		"properties.view",
 	];
 	const running = ["access.manage", "matters.view", "matters.manage"];
@@ -527,14 +532,6 @@ beforeAll(async () => {
 			.insert(s.postingMappings)
 			.values({ purpose, fundId, accountId: id });
 	}
-	for (const kind of ["official", "news"] as const)
-		await update(db, admin, {
-			action: "rule",
-			kind,
-			description: "Confirmed",
-			email: true,
-			postal: false,
-		});
 });
 beforeEach(async () => {
 	server.envelopes.length = 0;
@@ -684,6 +681,11 @@ const senders: [string, HeldKind, (to: string) => Promise<unknown>][] = [
 	],
 	["official notice", "announcement", (to) => announce(to, "official")],
 	["news", "announcement", (to) => announce(to, "news")],
+	[
+		"notice without a mailbox",
+		"announcement",
+		(to) => announce(to, "official", ""),
+	],
 	["form receipt", "form.receipt", formReceipt],
 	["submission to review", "form.review", formAlert],
 	["new message", "mailbox", (to) => write([to])],
@@ -843,7 +845,6 @@ it("counts who would be held before anything is sent", async () => {
 		urgent: false,
 		startsAt: new Date().toISOString(),
 		expiresAt: new Date(Date.now() + 3600000).toISOString(),
-		mailboxId,
 		meetingId: "",
 	});
 	const view = await desk(db, admin);

@@ -31,6 +31,7 @@ import { Route as ApiFormsRouteImport } from './routes/api/forms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMailAttachmentRouteImport } from './routes/api/mail-attachment'
 import { Route as ApiMailEventsRouteImport } from './routes/api/mail-events'
+import { Route as ApiMailingRouteImport } from './routes/api/mailing'
 import { Route as ApiMeetingRouteImport } from './routes/api/meeting'
 import { Route as ApiMigrationSourceRouteImport } from './routes/api/migration-source'
 import { Route as ApiOwnershipRouteImport } from './routes/api/ownership'
@@ -212,6 +213,11 @@ const ApiMailAttachmentRoute = ApiMailAttachmentRouteImport.update({
 const ApiMailEventsRoute = ApiMailEventsRouteImport.update({
   id: '/api/mail-events',
   path: '/api/mail-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMailingRoute = ApiMailingRouteImport.update({
+  id: '/api/mailing',
+  path: '/api/mailing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeetingRoute = ApiMeetingRouteImport.update({
@@ -598,6 +604,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/mailing': typeof ApiMailingRoute
   '/api/meeting': typeof ApiMeetingRoute
   '/api/migration-source': typeof ApiMigrationSourceRoute
   '/api/ownership': typeof ApiOwnershipRoute
@@ -692,6 +699,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/mailing': typeof ApiMailingRoute
   '/api/meeting': typeof ApiMeetingRoute
   '/api/migration-source': typeof ApiMigrationSourceRoute
   '/api/ownership': typeof ApiOwnershipRoute
@@ -773,6 +781,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/mail-attachment': typeof ApiMailAttachmentRoute
   '/api/mail-events': typeof ApiMailEventsRoute
+  '/api/mailing': typeof ApiMailingRoute
   '/api/meeting': typeof ApiMeetingRoute
   '/api/migration-source': typeof ApiMigrationSourceRoute
   '/api/ownership': typeof ApiOwnershipRoute
@@ -871,6 +880,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/mailing'
     | '/api/meeting'
     | '/api/migration-source'
     | '/api/ownership'
@@ -965,6 +975,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/mailing'
     | '/api/meeting'
     | '/api/migration-source'
     | '/api/ownership'
@@ -1045,6 +1056,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/mail-attachment'
     | '/api/mail-events'
+    | '/api/mailing'
     | '/api/meeting'
     | '/api/migration-source'
     | '/api/ownership'
@@ -1142,6 +1154,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMailAttachmentRoute: typeof ApiMailAttachmentRoute
   ApiMailEventsRoute: typeof ApiMailEventsRoute
+  ApiMailingRoute: typeof ApiMailingRoute
   ApiMeetingRoute: typeof ApiMeetingRoute
   ApiMigrationSourceRoute: typeof ApiMigrationSourceRoute
   ApiOwnershipRoute: typeof ApiOwnershipRoute
@@ -1312,6 +1325,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mail-events'
       fullPath: '/api/mail-events'
       preLoaderRoute: typeof ApiMailEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mailing': {
+      id: '/api/mailing'
+      path: '/api/mailing'
+      fullPath: '/api/mailing'
+      preLoaderRoute: typeof ApiMailingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/meeting': {
@@ -2136,6 +2156,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiMailAttachmentRoute: ApiMailAttachmentRoute,
   ApiMailEventsRoute: ApiMailEventsRoute,
+  ApiMailingRoute: ApiMailingRoute,
   ApiMeetingRoute: ApiMeetingRoute,
   ApiMigrationSourceRoute: ApiMigrationSourceRoute,
   ApiOwnershipRoute: ApiOwnershipRoute,

@@ -13,7 +13,7 @@ import {
 	readSettings,
 	saveSettings,
 } from "#/features/association/association.functions";
-import { channels, logoLimit, settings } from "#/features/association/settings";
+import { logoLimit, settings } from "#/features/association/settings";
 import { MailLimits, SharedAddresses } from "#/features/outbound/settings";
 import { NoticeDefaults } from "#/features/personal/defaults";
 import { communicationLimit } from "#/features/properties/communication";
@@ -122,7 +122,6 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 				...Object.fromEntries(form),
 				logo,
 				revision: data.revision,
-				noticeChannels: form.getAll("noticeChannels"),
 			});
 			if (!result.success) {
 				setMessage(result.error.issues[0].message);
@@ -262,22 +261,6 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 							maxLength={254}
 						/>
 					</label>
-					<fieldset className="space-y-2">
-						<legend className={field}>Notice channels</legend>
-						<div className="flex flex-wrap gap-3">
-							{channels.map((channel) => (
-								<label className="text-sm" key={channel}>
-									<input
-										type="checkbox"
-										name="noticeChannels"
-										value={channel}
-										defaultChecked={data.noticeChannels.includes(channel)}
-									/>{" "}
-									{channel}
-								</label>
-							))}
-						</div>
-					</fieldset>
 					<label className={`${field} sm:col-span-2`}>
 						What people read beside the choice about email
 						<textarea

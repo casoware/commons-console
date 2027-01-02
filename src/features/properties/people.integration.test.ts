@@ -260,7 +260,7 @@ async function signedIn(kit: Kit, personId: string, email: string) {
 	});
 	return actor;
 }
-// A mailbox that answers, a rule for each kind, and every announcement sent.
+// A mailbox, and every announcement sent from it.
 async function newsroom(kit: Kit) {
 	const { db, a } = kit;
 	const mailboxId = uid();
@@ -272,7 +272,7 @@ async function newsroom(kit: Kit) {
 		actorId: a.userId,
 	});
 	await db.insert(s.accessGrants).values([
-		...["manage", "policy", "publish", "send"].map((action) => ({
+		...["manage", "publish", "send"].map((action) => ({
 			userId: a.userId,
 			role: "board" as const,
 			action: `announcements.${action}`,
@@ -297,18 +297,6 @@ async function newsroom(kit: Kit) {
 		smtp: login,
 		sentFolder: "Sent",
 	});
-	await db.update(s.mailboxes).set({ autoSync: true, lastSync: new Date() });
-	await db
-		.update(s.association)
-		.set({ noticeChannels: ["Portal", "Email", "Postal mail"] });
-	for (const kind of ["official", "news"] as const)
-		await publish(db, a, {
-			action: "rule",
-			kind,
-			description: "Confirmed",
-			email: true,
-			postal: kind === "official",
-		});
 	const mails: { to: string; body: string }[] = [];
 	return {
 		mails,
@@ -324,13 +312,17 @@ async function newsroom(kit: Kit) {
 				urgent: false,
 				startsAt: new Date(Date.now() - 60000).toISOString(),
 				expiresAt: new Date(Date.now() + 3600000).toISOString(),
-				mailboxId,
 				meetingId: "",
 			});
 			const view = await desk(db, a);
 			const id = view.drafts.find((row) => row.title === title)?.id;
 			const reach = view.reach.find((row) => row.id === id);
-			await publish(db, a, { action: "approve", id });
+			await publish(db, a, {
+				action: "approve",
+				id,
+				channels: ["portal", "email", ...(kind === "official" ? ["post"] : [])],
+				mailboxId,
+			});
 			await plan(db);
 			for (let i = 0; i < 8; i++)
 				await dispatch(db, async (_, message) => {

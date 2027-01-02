@@ -101,7 +101,7 @@ If an earlier version recorded only a part of it, such as notices by email but n
 
 - The page of a person shows the choice. Press **Record communication choice** only for something they told you in writing. The history keeps every answer with its date and who recorded it.
 - If the email address is removed, the yes ends with it and the person is asked about the new one. A no stays.
-- The post goes out only if the [delivery rule](meetings-voting.md#send-a-notice) allows it and **Postal mail** is on in **Settings**. Otherwise the delivery log lists the person as held, with the reason.
+- The table shows how an official notice and news usually go out. Whoever releases an announcement [picks the channels](meetings-voting.md#send-a-notice) and can send news by post too, or a notice only by email. Nobody gets email without having chosen it.
 - The text they read is under **Settings → Correspondence**.
 
 ## Approve requests

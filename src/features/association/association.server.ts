@@ -97,7 +97,6 @@ export function createAssociation(
 			contactEmail: row.contactEmail ?? "",
 			remittanceAddress: row.remittanceAddress ?? "",
 			officerDirectory: row.officerDirectory ?? "",
-			noticeChannels: row.noticeChannels,
 			communicationText: await communicationWording(database),
 			issueDate: row.issueDate ?? "",
 			dueDate: row.dueDate ?? "",

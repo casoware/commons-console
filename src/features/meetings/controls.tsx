@@ -83,7 +83,7 @@ export function Save(props: Props) {
 						setError(
 							message ??
 								(props.notice
-									? "Check dates, active rule, sending permissions and mailbox sync. Refresh before retrying."
+									? "Check the dates and your right to send. Refresh before retrying."
 									: "Check dates, permissions and record status. Refresh before retrying."),
 						);
 						return;

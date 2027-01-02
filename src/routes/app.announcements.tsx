@@ -5,14 +5,16 @@ import { useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
 import { Filter, PageHeader, Section, Toolbar } from "#/components/section";
+import { type Channel, channels } from "#/features/communications/channels";
 import { Dialog } from "#/features/documents/dialog";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
 import { statusText, willHold } from "#/features/outbound/model";
+import { fileOf } from "#/features/references/names";
 import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Body, button, field, heading } from "#/features/site/published";
 
-const views = ["drafts", "scheduled", "sent", "rules"] as const;
+const views = ["drafts", "scheduled", "sent"] as const;
 export const Route = createFileRoute("/app/announcements")({
 	staticData: { section: true },
 	validateSearch: z.object({ view: z.enum(views).optional().catch(undefined) }),
@@ -37,6 +39,11 @@ const viewOf = (row: Row) =>
 		: status(row) === "Scheduled"
 			? "scheduled"
 			: "sent";
+// The queue that writes the emails and letters is read every minute.
+const waiting = (row: Row) =>
+	status(row) === "Sent" &&
+	!row.plannedAt &&
+	row.channels.some((way) => way !== "portal");
 const outcomes = ["Sent", "Expired", "Withdrawn"] as const;
 type Outcome = "all" | (typeof outcomes)[number];
 const stamp = (value: Date) =>
@@ -71,32 +78,138 @@ const columns: Column<Row>[] = [
 	},
 	{ title: "Status", value: status },
 ];
-/** What approval does, before anybody confirms it. */
-const reached = (
-	row: Row,
-	{ email, rest }: Desk["reach"][number],
-	postal: boolean,
-) =>
-	[
-		`${email} by email.`,
-		rest &&
-			(row.kind !== "official"
-				? `${rest} did not choose email and get nothing.`
-				: postal
-					? `${rest} by post, listed here once it is released.`
-					: `${rest} did not choose email, and the rule does not allow post.`),
-	]
-		.filter(Boolean)
-		.join(" ");
-function Kind() {
+const wayNames: Record<Channel, string> = {
+	portal: "Portal",
+	email: "Email",
+	post: "Post",
+};
+const wayName = (way: Channel, row: Row) =>
+	way === "portal" && row.audience === "public" ? "Public site" : wayNames[way];
+const association = "Association address";
+/** Which ways it went, and who the email came from. */
+const sentBy = (row: Row, mailboxes: Desk["mailboxes"]) =>
+	row.channels
+		.map((way) =>
+			way !== "email"
+				? wayName(way, row)
+				: `Email from ${
+						row.mailboxId
+							? (mailboxes.find((b) => b.id === row.mailboxId)?.title ??
+								"a restricted mailbox")
+							: association
+					}`,
+		)
+		.join(" · ");
+/** Releases a draft the ways the sender picks here. */
+function Release({
+	row,
+	reach,
+	mailboxes,
+	sends,
+}: {
+	row: Row;
+	reach?: Desk["reach"][number];
+	mailboxes: Desk["mailboxes"];
+	sends: boolean;
+}) {
+	// Readers of a meeting are not a list of homes. They get it in the portal.
+	const offered = channels.filter(
+		(way) => way === "portal" || (sends && row.audience !== "meeting"),
+	);
+	const [picked, setPicked] = useState<Channel[]>(
+		offered.filter((way) => way !== "post" || row.kind === "official"),
+	);
+	const has = (way: Channel) => picked.includes(way);
+	const from = mailboxes.filter((box) => box.sends);
+	const { email, rest, held } = reach ?? { email: 0, rest: 0, held: 0 };
+	const people = (count: number) =>
+		count === 1 ? "1 person" : `${count} people`;
+	const result = !(has("email") || has("post"))
+		? []
+		: !reach
+			? ["Nobody on the register is in this audience."]
+			: has("email")
+				? [
+						`${people(email)} by email.`,
+						rest > 0 &&
+							(has("post")
+								? `${people(rest)} by post.`
+								: `${people(rest)} did not choose email and ${rest === 1 ? "gets" : "get"} nothing.`),
+						willHold(held, email),
+					]
+				: [`${people(email + rest)} by post.`];
 	return (
-		<label>
-			Type
-			<select className={field} name="kind">
-				<option value="news">News</option>
-				<option value="official">Official notice</option>
-			</select>
-		</label>
+		<Save
+			label="Approve release"
+			notice={(v) => ({
+				action: "approve",
+				id: row.id,
+				channels: picked,
+				mailboxId: v.mailboxId ?? "",
+			})}
+		>
+			<fieldset className="flex flex-wrap items-center gap-3">
+				<legend className="sr-only">Send by</legend>
+				{offered.map((way) => (
+					<label key={way}>
+						<input
+							type="checkbox"
+							checked={has(way)}
+							required={!picked.length}
+							onChange={(event) =>
+								setPicked(
+									offered.filter((one) =>
+										one === way ? event.target.checked : has(one),
+									),
+								)
+							}
+						/>{" "}
+						{wayName(way, row)}
+					</label>
+				))}
+			</fieldset>
+			{has("email") && (
+				<label>
+					From
+					<select
+						name="mailboxId"
+						className={field}
+						defaultValue={from[0]?.id ?? ""}
+					>
+						{from.map((box) => (
+							<option key={box.id} value={box.id}>
+								{box.title}
+							</option>
+						))}
+						<option value="">{association}</option>
+					</select>
+				</label>
+			)}
+			<p role="status" className="w-full empty:hidden">
+				{result.filter(Boolean).join(" ")}
+			</p>
+		</Save>
+	);
+}
+/** The letters that wait to be posted, all at once. */
+function Mailing({ id, letters }: { id: string; letters: Desk["deliveries"] }) {
+	const count = letters.length;
+	return (
+		<div className="flex flex-wrap items-center gap-2">
+			<span>{count} by post</span>
+			<a
+				target="_blank"
+				rel="noreferrer"
+				href={fileOf("mailing", id)}
+				className={button}
+			>
+				Print {count} {count === 1 ? "letter" : "letters"}
+			</a>
+			<Save
+				label={`Record ${count} as mailed`}
+				notice={() => ({ action: "mailed", ids: letters.map((d) => d.id) })}
+			/>
+		</div>
 	);
 }
 function Announcements() {
@@ -107,7 +220,8 @@ function Announcements() {
 		queryKey: ["desk", user.id, access.officeId],
 		queryFn: () => readDesk(),
 		gcTime: 0,
-		refetchInterval: 60000,
+		refetchInterval: ({ state: { data } }) =>
+			data?.drafts.some(waiting) ? 5000 : 60000,
 	});
 	const view =
 		pageIn(views, Route.useSearch().view, useOpenRecord()) ?? "drafts";
@@ -124,9 +238,8 @@ function Announcements() {
 				drafts: count("drafts"),
 				scheduled: count("scheduled"),
 				sent: count("sent"),
-				rules: data?.policies.filter((p) => !p.retiredAt).length,
 			}}
-			countLabel={view === "rules" ? "rules" : "announcements"}
+			countLabel="announcements"
 		>
 			{desk.isError ? (
 				<p role="alert">Announcements unavailable.</p>
@@ -135,83 +248,20 @@ function Announcements() {
 			) : (
 				<section className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
 					<PageHeader>
-						{(view === "rules" ? has("policy") : has("manage")) &&
-							view !== "sent" && (
-								<button
-									type="button"
-									className={button}
-									onClick={() => setAdding(true)}
-								>
-									<IconPlus size={17} className="inline" aria-hidden />{" "}
-									{view === "rules" ? "New rule" : "New announcement"}
-								</button>
-							)}
-					</PageHeader>
-					{adding && view === "rules" && (
-						<Dialog title="New rule" close={close}>
-							<Save
-								label="Activate rule"
-								notice={(v) => ({
-									action: "rule",
-									kind: v.kind as "official" | "news",
-									description: v.description,
-									email: !!v.email,
-									postal: !!v.postal,
-								})}
-								grid
-								done={close}
+						{has("manage") && view !== "sent" && (
+							<button
+								type="button"
+								className={button}
+								onClick={() => setAdding(true)}
 							>
-								<Kind />
-								<label>
-									Approved rule
-									<textarea
-										className={field}
-										required
-										name="description"
-										maxLength={2000}
-									/>
-								</label>
-								<label>
-									<input type="checkbox" name="email" /> Individual email
-								</label>
-								<label>
-									<input type="checkbox" name="postal" /> Postal fallback
-								</label>
-							</Save>
-						</Dialog>
-					)}
-					{view === "rules" && (
-						<section className="space-y-3">
-							{data.policies
-								.filter((p) => !p.retiredAt)
-								.map((p) => (
-									<div key={p.id} className="space-y-2 border-t pt-2">
-										<strong>
-											{p.kind} {p.email && "· Email"} {p.postal && "· Postal"}
-										</strong>
-										<p>{p.description}</p>
-										{has("policy") && (
-											<Save
-												label="Retire and stop linked releases"
-												notice={() => ({ action: "retire", id: p.id })}
-											/>
-										)}
-									</div>
-								))}
-							<p>
-								Official notices and direct delivery require an active rule.
-								Enable channels in Settings. Postal fallback applies to official
-								notices only.
-							</p>
-						</section>
-					)}
-					{adding && view !== "rules" && (
+								<IconPlus size={17} className="inline" aria-hidden /> New
+								announcement
+							</button>
+						)}
+					</PageHeader>
+					{adding && (
 						<Dialog title="New announcement" wide close={close}>
-							<p>
-								Times in {timezone()}. Email goes to each current person in the
-								audience who chose it. An official notice goes by post to the
-								others.
-							</p>
+							<p>Times in {timezone()}.</p>
 							<Save
 								grid
 								label="Save draft"
@@ -232,11 +282,16 @@ function Announcements() {
 									urgent: !!v.urgent,
 									startsAt: time(v.startsAt),
 									expiresAt: time(v.expiresAt),
-									mailboxId: v.mailboxId,
 									meetingId: v.meetingId,
 								})}
 							>
-								<Kind />
+								<label>
+									Type
+									<select className={field} name="kind">
+										<option value="news">News</option>
+										<option value="official">Official notice</option>
+									</select>
+								</label>
 								<label>
 									Title
 									<input
@@ -281,17 +336,6 @@ function Announcements() {
 									/>
 								</label>
 								<label>
-									Direct delivery
-									<select name="mailboxId" className={field}>
-										<option value="">No individual delivery</option>
-										{data.mailboxes.map((b) => (
-											<option key={b.id} value={b.id}>
-												{b.title}
-											</option>
-										))}
-									</select>
-								</label>
-								<label>
 									Link to meeting
 									<select name="meetingId" className={field}>
 										<option value="">None</option>
@@ -330,124 +374,112 @@ function Announcements() {
 							/>
 						</Toolbar>
 					)}
-					{view !== "rules" && (
-						<Listing
-							key={view}
-							label={view === "sent" ? "Sent announcements" : "Announcements"}
-							rows={data.drafts.filter(
-								(row) =>
-									viewOf(row) === view &&
-									(view !== "sent" ||
-										outcome === "all" ||
-										status(row) === outcome),
-							)}
-							all={data.drafts}
-							columns={columns}
-							id={rowId}
-							empty={
-								view === "drafts"
-									? "No drafts."
-									: view === "scheduled"
-										? "Nothing is scheduled."
-										: outcome === "all"
-											? "Nothing is sent yet."
-											: "No announcements with this status."
-							}
-							detail={(row) => {
-								const deliveries = data.deliveries.filter(
-									(d) => d.noticeId === row.id,
-								);
-								const reach = data.reach.find((r) => r.id === row.id);
-								return (
-									<article className="space-y-3" key={row.id}>
-										<p>
-											{status(row)} · {row.kind} · {row.audience} {row.section}{" "}
-											{row.pinned && "· Pinned"} {row.urgent && "· Urgent"}
-										</p>
-										<h4 className={heading}>{row.title}</h4>
-										<p>
-											{row.startsAt.toLocaleString()} –{" "}
-											{row.expiresAt.toLocaleString()} ·{" "}
-											{row.mailboxId
-												? (data.mailboxes.find((b) => b.id === row.mailboxId)
-														?.title ?? "Restricted mailbox")
-												: "No direct delivery"}
-										</p>
-										<Body text={row.body} />
-										{has("publish") && !row.withdrawnAt && (
-											<div className="flex flex-wrap gap-2">
-												{!row.approvedAt && (
-													<Save
-														label="Approve release"
-														notice={() => ({ action: "approve", id: row.id })}
-													>
-														{reach && (
-															<p>
-																{reached(
-																	row,
-																	reach,
-																	data.policies.some(
-																		(p) =>
-																			p.kind === "official" &&
-																			!p.retiredAt &&
-																			p.postal,
-																	),
-																)}{" "}
-																{willHold(reach.held, reach.email)}
-															</p>
-														)}
-													</Save>
-												)}
-												<Save
-													label="Withdraw"
-													notice={() => ({ action: "withdraw", id: row.id })}
+					<Listing
+						key={view}
+						label={view === "sent" ? "Sent announcements" : "Announcements"}
+						rows={data.drafts.filter(
+							(row) =>
+								viewOf(row) === view &&
+								(view !== "sent" ||
+									outcome === "all" ||
+									status(row) === outcome),
+						)}
+						all={data.drafts}
+						columns={columns}
+						id={rowId}
+						empty={
+							view === "drafts"
+								? "No drafts."
+								: view === "scheduled"
+									? "Nothing is scheduled."
+									: outcome === "all"
+										? "Nothing is sent yet."
+										: "No announcements with this status."
+						}
+						detail={(row) => {
+							const deliveries = data.deliveries.filter(
+								(d) => d.noticeId === row.id,
+							);
+							const letters = deliveries.filter((d) => d.address);
+							return (
+								<article className="space-y-3" key={row.id}>
+									<p>
+										{status(row)} · {row.kind} · {row.audience} {row.section}{" "}
+										{row.pinned && "· Pinned"} {row.urgent && "· Urgent"}
+									</p>
+									<h4 className={heading}>{row.title}</h4>
+									<p>
+										{row.startsAt.toLocaleString()} –{" "}
+										{row.expiresAt.toLocaleString()}
+										{row.channels.length > 0 &&
+											` · ${sentBy(row, data.mailboxes)}`}
+									</p>
+									<Body text={row.body} />
+									{has("publish") && !row.withdrawnAt && (
+										<div className="flex flex-col items-start gap-2">
+											{!row.approvedAt && (
+												<Release
+													row={row}
+													reach={data.reach.find((r) => r.id === row.id)}
+													mailboxes={data.mailboxes}
+													sends={has("send")}
 												/>
-											</div>
-										)}
-										{!!deliveries.length && (
-											<details>
-												<summary className="cursor-pointer">
-													Delivery log · {deliveries.length}
-												</summary>
-												{deliveries.map((d) => (
-													<div key={d.id} className="space-y-1 border-t py-2">
-														<p>
-															<strong>
-																{d.name ?? "Contact"} · {statusText(d.status)}
-															</strong>{" "}
-															· {d.reason} · Attempts {d.attempts} ·{" "}
-															{d.updatedAt.toLocaleString()}
-														</p>
-														{d.address && (
-															<>
-																<p className="whitespace-pre-line">
-																	{d.atHome && "Home address · "}
-																	{d.address}
-																</p>
-																<Save
-																	label="Record mailed"
-																	notice={() => ({
-																		action: "mailed",
-																		id: d.id,
-																	})}
-																/>
-															</>
-														)}
-														{(d.status === "failed" || d.status === "held") && (
+											)}
+											<Save
+												label="Withdraw"
+												notice={() => ({ action: "withdraw", id: row.id })}
+											/>
+										</div>
+									)}
+									{waiting(row) && (
+										<p role="status">Sending starts within a minute.</p>
+									)}
+									{!!letters.length && (
+										<Mailing id={row.id} letters={letters} />
+									)}
+									{!!deliveries.length && (
+										<details>
+											<summary className="cursor-pointer">
+												Delivery log · {deliveries.length}
+											</summary>
+											{deliveries.map((d) => (
+												<div key={d.id} className="space-y-1 border-t py-2">
+													<p>
+														<strong>
+															{d.name ?? "Contact"} · {statusText(d.status)}
+														</strong>{" "}
+														· {d.reason} · Attempts {d.attempts} ·{" "}
+														{d.updatedAt.toLocaleString()}
+													</p>
+													{d.address && (
+														<>
+															<p className="whitespace-pre-line">
+																{d.atHome && "Home address · "}
+																{d.address}
+															</p>
 															<Save
-																label="Recheck and retry"
-																notice={() => ({ action: "retry", id: d.id })}
+																label="Record mailed"
+																notice={() => ({
+																	action: "mailed",
+																	ids: [d.id],
+																})}
 															/>
-														)}
-													</div>
-												))}
-											</details>
-										)}
-									</article>
-								);
-							}}
-						/>
-					)}
+														</>
+													)}
+													{(d.status === "failed" || d.status === "held") && (
+														<Save
+															label="Recheck and retry"
+															notice={() => ({ action: "retry", id: d.id })}
+														/>
+													)}
+												</div>
+											))}
+										</details>
+									)}
+								</article>
+							);
+						}}
+					/>
 				</section>
 			)}
 		</Section>

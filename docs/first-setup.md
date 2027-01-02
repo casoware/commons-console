@@ -42,7 +42,7 @@ Open **Settings**.
 | Part | What to enter |
 |---|---|
 | Association identity | Legal name, display name such as *Maple Hollow Homeowners Association*, and a PNG logo up to 256 KB |
-| Correspondence | Contact and remittance addresses, contact email, notice channels, the text that explains [email or post](guide/properties.md#email-or-post) to new people, and a list of officers. This list gives nobody access. |
+| Correspondence | Contact and remittance addresses, contact email, the text that explains [email or post](guide/properties.md#email-or-post) to new people, and a list of officers. This list gives nobody access. |
 | Calendar and billing defaults | Time zone, fiscal year end, annual assessment, issue date and due date |
 
 Leave amounts and dates blank until the association has confirmed them. Saving sends nothing and charges nobody.

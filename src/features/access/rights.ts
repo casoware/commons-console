@@ -54,7 +54,6 @@ const rights: Record<Action, readonly [Area, string]> = {
 	"announcements.manage": [areas[5], "Write notices"],
 	"announcements.publish": [areas[5], "Publish notices"],
 	"announcements.send": [areas[5], "Send notices"],
-	"announcements.policy": [areas[5], "Set the rules for notices"],
 	"meetings.view": [areas[6], "See members’ meetings"],
 	"meetings.manage": [areas[6], "Prepare meetings and minutes"],
 	"meetings.approve": [areas[6], "Approve meetings and minutes"],
