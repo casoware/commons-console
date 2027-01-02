@@ -295,7 +295,7 @@ export function Summary(props: PageProps) {
 					</section>
 				)}
 			</div>
-			<ResultCharts scope={scope} />
+			<ResultCharts scope={scope} open={open} />
 		</>
 	);
 }

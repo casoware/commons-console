@@ -1483,8 +1483,8 @@ export async function readCharts(
 		async (tx) => {
 			const {
 				rows: [now],
-			} = await tx.execute<{ day: string }>(
-				sql`select ${today}::text as day from association where ${view}`,
+			} = await tx.execute<{ day: string; plans: boolean }>(
+				sql`select ${today}::text as day,${can(actor, "accounting.correct")} as plans from association where ${view}`,
 			);
 			requireBilling(now, needsRight("accounting.view"));
 			const books = await open(tx, view, {
@@ -1523,14 +1523,13 @@ export async function readCharts(
 				});
 			}
 			const planned = fiscalYear(period.to, books.fiscal);
-			const budget = await incomeStatement(
-				of({
-					report: "income",
-					compare: "budget",
-					from: planned.startsOn,
-					to: period.to,
-				}),
-			);
+			const plan = of({
+				report: "income",
+				compare: "budget",
+				from: planned.startsOn,
+				to: period.to,
+			});
+			const budget = await incomeStatement(plan);
 			let section = "";
 			const lines = budget.lines.flatMap(({ kind, label, cells, account }) => {
 				if (kind === "section") section = label;
@@ -1562,6 +1561,11 @@ export async function readCharts(
 							lines,
 						}
 					: null,
+				// The year without a budget, for whoever can enter one.
+				unplanned:
+					now.plans && !(await budgetOf(plan)).rows.length
+						? planned.endsOn
+						: null,
 			};
 		},
 		{ isolationLevel: "repeatable read", accessMode: "read only" },

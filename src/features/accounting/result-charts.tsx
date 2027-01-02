@@ -5,12 +5,16 @@ import { DateSelector } from "#/components/ui/date-selector";
 import type { Range } from "#/features/reports/periods";
 import { getCharts } from "#/features/reports/reports.functions";
 import { books, dollars } from "./parts";
+import type { PageProps } from "./workspace";
 
 type Charts = NonNullable<Awaited<ReturnType<typeof getCharts>>["result"]>;
 const heading = "text-base font-semibold";
 
 /** What came in and went out, against the budget, and what the reserve holds. */
-export function ResultCharts({ scope }: { scope: string }) {
+export function ResultCharts({
+	scope,
+	open,
+}: Pick<PageProps, "scope" | "open">) {
 	const [range, setRange] = useState<Range>();
 	const query = useQuery({
 		queryKey: [books, "charts", scope, range],
@@ -89,6 +93,18 @@ export function ResultCharts({ scope }: { scope: string }) {
 					)}
 				</div>
 				{data.budget && <Budget budget={data.budget} />}
+				{data.unplanned && (
+					<p className="text-sm text-muted-foreground">
+						No budget for {data.unplanned.slice(0, 4)} yet.{" "}
+						<button
+							type="button"
+							className="min-h-8 underline underline-offset-4"
+							onClick={() => open("budgets", { to: data.unplanned ?? "" })}
+						>
+							Budget
+						</button>
+					</p>
+				)}
 			</div>
 		</section>
 	);
