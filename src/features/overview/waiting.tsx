@@ -101,6 +101,9 @@ export function WaitingWork({
 				{inside(
 					w.bank,
 					many(w.bank, "bank line to review", "bank lines to review"),
+					w.bankAt
+						? `The others were matched automatically, last on ${w.bankAt}`
+						: undefined,
 				)}
 			</Link>,
 		]);

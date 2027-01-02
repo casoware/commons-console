@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
+import { plusDays } from "#/features/payments/model";
 import { nameOf } from "#/features/references/names";
 import { idIf, useOpenRecord } from "#/features/references/record";
 import { RecordLink } from "#/features/references/reference";
@@ -9,7 +10,7 @@ import { moment } from "./feed-view";
 import type { AccountingChange, Finance } from "./finance";
 import { getFinance, saveFinance } from "./finance.functions";
 import { parseAmount } from "./journal";
-import { LineWork, plainAccounts, setText } from "./line-view";
+import { LineWork, plainAccounts, RuleMode, setText } from "./line-view";
 import { useOpenRow } from "./open-row";
 import {
 	books,
@@ -26,6 +27,7 @@ import {
 	useDialogSave,
 } from "./parts";
 import {
+	apart,
 	isCheck,
 	type Kind,
 	kindOf,
@@ -41,10 +43,12 @@ import {
 } from "./review";
 import { type Col, Opener, Rows } from "./rows";
 import { exceptionReasons, feedStates } from "./simplefin";
-import { checkOf, nearDays, saidCheck } from "./statements";
+import { checkOf, isJoined, nearDays, saidCheck } from "./statements";
 import { button, input, primary } from "./style";
 import type { Figures as Numbers, PageProps } from "./workspace";
 
+const chip =
+	"min-h-8 rounded-full border px-3 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 type Bank = Numbers["banks"][number];
 /** What the page says about a line, and what one press can do. */
 type Offer = {
@@ -54,10 +58,32 @@ type Offer = {
 	gap?: string;
 	action?: { label: string; run: () => unknown };
 };
-const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-/** "3 days earlier": an entry against the bank's date. */
-export const apart = (n: number) =>
-	n ? `${days(Math.abs(n))} ${n < 0 ? "earlier" : "later"}` : "the same day";
+// How far back the matches of the application are counted on the page.
+const recentDays = 30;
+
+/** When the application last matched what is clear, or that it does not. */
+export function LastMatched({ figures, open }: PageProps) {
+	const { matching, banks } = figures;
+	if (!banks.length) return null;
+	return matching.active ? (
+		matching.ranAt && (
+			<span
+				className="text-sm text-muted-foreground"
+				title="New lines and entries are matched within a minute. Nothing changed since then."
+			>
+				Lines last matched {moment(matching.ranAt, figures.zone)}
+			</span>
+		)
+	) : (
+		<button
+			type="button"
+			className="text-left text-sm text-muted-foreground underline"
+			onClick={() => open("banks")}
+		>
+			Automatic matching is off
+		</button>
+	);
+}
 
 /** Whether the feed works. It opens the setup when something is wrong. */
 export function FeedState({ figures, open }: PageProps) {
@@ -198,6 +224,8 @@ export function BankReview(props: PageProps) {
 	>();
 	// Only the lines with suggestions of one kind.
 	const [only, setOnly] = useState<Kind>();
+	// Under Done, only what the application matched by itself.
+	const [alone, setAlone] = useState(false);
 	// Lines whose check number was just kept, to undo it.
 	const [numbered, setNumbered] = useState<string[]>([]);
 	// The account with lines to review, and still the same after the last one.
@@ -250,8 +278,9 @@ export function BankReview(props: PageProps) {
 		tabs.find((key) => key === at.show) ??
 		"review";
 	const setOpened = (id: string) => openRow(id, { bank: bank.code, show: tab });
-	const go = (show: keyof States, code = bank.code) => {
+	const go = (show: keyof States, code = bank.code, automatic = false) => {
 		setIds([]);
+		setAlone(automatic);
 		setOnly(undefined);
 		if (code !== bank.code) setNumbered([]);
 		open("bank", { show, bank: code });
@@ -266,6 +295,19 @@ export function BankReview(props: PageProps) {
 		view.review.map(({ line, suggestion }) => [line.id, suggestion]),
 	);
 	const near = new Map(view.review.map((row) => [row.line.id, row.near]));
+	const held = new Map(view.review.map((row) => [row.line.id, row.held]));
+	// The day on which the application matched a line by itself.
+	const automatic = new Map(
+		data.matches.flatMap((row) =>
+			row.automatic ? [[row.transactionId, row.on] as const] : [],
+		),
+	);
+	const made = view.done.flatMap((line) => automatic.get(line.id) ?? []);
+	const since = [
+		plusDays(figures.today, -recentDays),
+		[...made, figures.today].sort()[0],
+	].sort()[1];
+	const recent = made.filter((day) => day >= since).length;
 	const counts = (Object.keys(kinds) as Kind[]).flatMap((kind) => {
 		const count = view.review.filter(
 			({ suggestion }) => kindOf(suggestion) === kind,
@@ -278,7 +320,11 @@ export function BankReview(props: PageProps) {
 		({ suggestion }) => !filter || kindOf(suggestion) === filter,
 	);
 	const listed: Line[] = (
-		tab === "review" ? wanted.map(({ line }) => line) : view[tab]
+		tab === "review"
+			? wanted.map(({ line }) => line)
+			: tab === "done" && alone
+				? view.done.filter((line) => automatic.has(line.id))
+				: view[tab]
 	).filter((line) =>
 		`${nameOf(line.id) ?? ""} ${line.occurredOn} ${line.checkNumber ?? ""} ${line.reference ?? ""} ${line.description} ${dollars(line.cents)}`
 			.toLowerCase()
@@ -293,7 +339,17 @@ export function BankReview(props: PageProps) {
 		);
 		return rows.length > 1 ? [{ kind, rows }] : [];
 	});
-	const chosen = ids.filter((id) => suggestions.has(id));
+	const shut = (line: Line) =>
+		!!bank.reconciled && line.occurredOn <= bank.reconciled.through;
+	const matchedIds = new Set(data.matches.map((row) => row.transactionId));
+	/** A match that can still be undone. */
+	const undoable = (line: Line) => matchedIds.has(line.id) && !shut(line);
+	const chosen =
+		tab === "done"
+			? view.done
+					.filter((line) => ids.includes(line.id) && undoable(line))
+					.map((line) => line.id)
+			: ids.filter((id) => suggestions.has(id));
 	const ready = pairs(view.review).filter((row) =>
 		chosen.includes(row.transactionId),
 	);
@@ -531,22 +587,36 @@ export function BankReview(props: PageProps) {
 				{" · "}
 				<span className="whitespace-nowrap">{first.day}</span>
 				{own.length > 1 && ` and ${own.length - 1} more`}
+				{first.automatic && (
+					<span className="block text-xs text-muted-foreground">
+						Automatically: {first.automatic}
+					</span>
+				)}
 			</>
 		);
 	};
-	const shut = (line: Line) =>
-		!!bank.reconciled && line.occurredOn <= bank.reconciled.through;
 	const toggle = (id: string) => setOpened(opened === id ? "" : id);
 	const said = (line: Line) => {
 		if (tab === "done") return matched(line);
 		if (tab === "pending") return "The bank has not posted it yet";
 		if (tab === "aside") {
 			const kept = data.transactions.find((row) => row.id === line.candidateId);
+			if (isJoined(line))
+				return `Automatically: posted by the bank as the line of ${kept?.occurredOn ?? "another day"}`;
 			return line.resolution === "duplicate"
 				? `A copy of the line of ${kept?.occurredOn ?? "another day"}`
 				: line.reason;
 		}
-		const { text: what, why, gap } = offer(line);
+		const { text: what, why: because, gap } = offer(line);
+		const left = held.get(line.id);
+		const why = [
+			because,
+			left === "undone" && "a match of it was undone, so it waits for you",
+			left === "closed" &&
+				"it reaches into a closed or reconciled time, so it waits for you",
+		]
+			.filter(Boolean)
+			.join("; ");
 		return (
 			<span title={why}>
 				{what}
@@ -592,11 +662,7 @@ export function BankReview(props: PageProps) {
 					Reconciled
 				</span>
 			);
-		if (
-			tab === "done" &&
-			!data.matches.some((m) => m.transactionId === line.id)
-		)
-			return null;
+		if (tab === "done" && !matchedIds.has(line.id)) return null;
 		const recorded = data.matches.find(
 			(row) => row.transactionId === line.id,
 		)?.recorded;
@@ -623,7 +689,7 @@ export function BankReview(props: PageProps) {
 			</button>
 		);
 	};
-	const own = data.transactions.filter((row) => row.bankId === bank.id);
+	const lines = data.transactions.filter((row) => row.bankId === bank.id);
 	const columns: Col<Line>[] = [
 		{
 			title: "Date",
@@ -660,7 +726,7 @@ export function BankReview(props: PageProps) {
 				</div>
 			),
 		},
-		...(own.some(checkOf)
+		...(lines.some(checkOf)
 			? [
 					{
 						title: "Check",
@@ -704,7 +770,7 @@ export function BankReview(props: PageProps) {
 			fixed: true,
 		},
 	];
-	const loose = unnumbered(own);
+	const loose = unnumbered(lines);
 	const unread = data.exceptions.filter((row) => row.bankId === bank.id);
 	return (
 		<>
@@ -762,7 +828,75 @@ export function BankReview(props: PageProps) {
 					onChange={(event) => setWords(event.target.value)}
 				/>
 			</div>
+			{tab === "review" && (recent > 0 || !data.matching.active) && (
+				<p className="text-sm text-muted-foreground">
+					{recent > 0 && (
+						<button
+							type="button"
+							className="underline"
+							onClick={() => go("done", bank.code, true)}
+						>
+							{recent} matched automatically since {since}
+						</button>
+					)}
+					{recent > 0 && !data.matching.active && ". "}
+					{!data.matching.active && (
+						<button
+							type="button"
+							className="underline"
+							onClick={() => open("banks")}
+						>
+							Automatic matching is off
+						</button>
+					)}
+				</p>
+			)}
 			<Said change={change} />
+			{tab === "done" && automatic.size > 0 && (
+				<fieldset className="flex flex-wrap gap-1.5 text-sm">
+					<legend className="sr-only">Show only</legend>
+					<button
+						type="button"
+						aria-pressed={alone}
+						className={chip}
+						onClick={() => {
+							setIds([]);
+							setAlone(!alone);
+						}}
+					>
+						Matched automatically
+						<span className="ml-1.5 font-semibold tabular-nums">
+							{made.length}
+						</span>
+					</button>
+				</fieldset>
+			)}
+			{tab === "done" && may && chosen.length > 0 && (
+				<Toolbar label="Several lines" className="border-0">
+					<button
+						type="button"
+						className={primary}
+						disabled={change.busy}
+						title="The lines wait under For review again, and are not matched automatically. Entries that were recorded from them are reversed."
+						onClick={async () => {
+							const done = await save(
+								{ action: "undo", transactionIds: chosen },
+								`${chosen.length} undone. They are back under For review.`,
+							);
+							if (done) setIds([]);
+						}}
+					>
+						Undo {chosen.length}
+					</button>
+					<button
+						type="button"
+						className="min-h-9 underline"
+						onClick={() => setIds([])}
+					>
+						Choose none
+					</button>
+				</Toolbar>
+			)}
 			{unread.length > 0 && tab === "review" && (
 				<button
 					type="button"
@@ -819,7 +953,7 @@ export function BankReview(props: PageProps) {
 							key={kind}
 							type="button"
 							aria-pressed={filter === kind}
-							className="min-h-8 rounded-full border px-3 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+							className={chip}
 							onClick={() => {
 								setIds([]);
 								setOnly(filter === kind ? undefined : kind);
@@ -891,7 +1025,7 @@ export function BankReview(props: PageProps) {
 				</Toolbar>
 			)}
 			<Rows
-				key={`${bank.id}/${tab}/${filter}`}
+				key={`${bank.id}/${tab}/${filter}/${alone}`}
 				label={states[tab]}
 				rows={listed}
 				id={(line) => line.id}
@@ -899,11 +1033,11 @@ export function BankReview(props: PageProps) {
 				open={opened}
 				onOpen={tab === "review" && may ? setOpened : undefined}
 				chosen={
-					tab === "review" && may
+					(tab === "review" || tab === "done") && may
 						? {
 								ids: chosen,
 								change: setIds,
-								can: () => true,
+								can: tab === "done" ? undoable : () => true,
 								name: (line) => `${line.occurredOn} ${line.description}`,
 							}
 						: undefined
@@ -934,7 +1068,9 @@ export function BankReview(props: PageProps) {
 									: "No lines yet. Connect the feed or import a file under Bank accounts and feed.",
 								pending: "Nothing is pending at the bank.",
 								aside: "Nothing is set aside.",
-								done: "Nothing is matched yet.",
+								done: alone
+									? "Nothing was matched automatically."
+									: "Nothing is matched yet.",
 							}[tab]
 				}
 			/>
@@ -1137,6 +1273,7 @@ function Rules({
 	close: () => void;
 }) {
 	const save = useDialogSave();
+	const change = useChange();
 	const [gone, setGone] = useState<string[]>([]);
 	return (
 		<FormDialog
@@ -1154,9 +1291,10 @@ function Rules({
 			}}
 		>
 			<p className="text-muted-foreground">
-				A rule fills in the suggestion for new lines. It posts nothing. Make one
-				from a line, with “Suggest this from now on”.
+				A rule says what lines with a text are. Make one from a line, with “Do
+				this from now on”.
 			</p>
+			<Said change={change} />
 			<Rows
 				label="Rules"
 				rows={data.rules}
@@ -1182,6 +1320,29 @@ function Rules({
 						),
 					},
 					{ title: "Go to", value: (rule) => name(rule.accountId) },
+					{
+						title: "How",
+						value: (rule) => Number(rule.automatic),
+						show: (rule) => (
+							<RuleMode
+								className="field min-h-8"
+								aria-label={`What the rule “${rule.wording}” does`}
+								disabled={change.busy || !data.access.post}
+								value={rule.automatic ? "automatic" : "suggest"}
+								onChange={(event) =>
+									void change.run(() =>
+										saveFinance({
+											data: {
+												action: "let-rule",
+												ruleId: rule.id,
+												automatic: event.target.value === "automatic",
+											},
+										}),
+									)
+								}
+							/>
+						),
+					},
 					{
 						title: "Fund",
 						value: (rule) =>

@@ -4,18 +4,12 @@ import {
 	desc,
 	eq,
 	getTableColumns,
-	isNotNull,
 	isNull,
 	type SQL,
 	sql,
 } from "drizzle-orm";
 import { db } from "#/db";
-import {
-	association,
-	documentVersions,
-	reconciliations,
-	stripePayouts,
-} from "#/db/schema";
+import { association, documentVersions } from "#/db/schema";
 import {
 	type Actor,
 	can,
@@ -31,11 +25,12 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { compareBalances } from "./bank-balance.server";
+import { readBooks } from "./books.server";
 import { type FinanceChange, priorYear } from "./finance";
 import {
 	bankAccounts,
 	bankFeed,
-	bankMatches,
+	bankMatching,
 	bankRules,
 	bankTransactions,
 	budgetRevisions,
@@ -45,21 +40,11 @@ import {
 	statementRows,
 } from "./finance-schema";
 import { ensureYears } from "./fiscal.server";
-import {
-	fiscalPeriods,
-	funds,
-	journalEntries,
-	journalLines,
-	ledgerAccounts,
-} from "./schema";
+import type { System } from "./poster.server";
+import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
-import {
-	appendedCheck,
-	describeBook,
-	earlyLine,
-	openBook,
-} from "./statement-book.server";
-import { plainAccount } from "./statement-lines.server";
+import { earlyLine } from "./statement-book.server";
+import { plainAccount, requirePosting } from "./statement-lines.server";
 
 export const modify = (actor: Actor) =>
 	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
@@ -68,24 +53,27 @@ export const unavailable =
 /** One event for each of several records that change together. */
 export async function logChanges(
 	tx: Tx,
-	actor: JobActor,
+	actor: JobActor | System,
 	entity: string,
 	operation: string,
 	changed: { id: string; metadata?: Record<string, unknown> }[],
 ) {
+	const by = "system" in actor ? undefined : actor;
 	await appendAuditEvents(
 		tx,
 		changed.map(({ id, metadata }) => ({
-			actor: createAuditActor("user", actor.userId),
+			actor: by
+				? createAuditActor("user", by.userId)
+				: createAuditActor("system"),
 			subject: createAuditSubject(entity, id),
 			action: `accounting.${entity}.${operation}`,
-			metadata: { officeId: actor.officeId ?? null, ...metadata },
+			metadata: { officeId: by?.officeId ?? null, ...metadata },
 		})),
 	);
 }
 export const logChange = (
 	tx: Tx,
-	actor: JobActor,
+	actor: JobActor | System,
 	entity: string,
 	id: string,
 	operation: string,
@@ -113,69 +101,12 @@ export async function readFinance(
 				digest: _digest,
 				...receipt
 			} = getTableColumns(statementImports);
-			const banks = await tx
-				.select()
-				.from(bankAccounts)
-				.where(view)
-				.orderBy(asc(bankAccounts.createdAt));
-			// Register lines still waiting for a bank line, by account.
-			const book: Record<string, Awaited<ReturnType<typeof openBook>>> = {};
-			for (const bank of banks)
-				book[bank.id] = await openBook(tx, view, bank.accountId);
-			await describeBook(tx, actor, view, Object.values(book).flat());
+			const known = await readBooks(tx, actor, view);
 			return {
 				access,
-				book,
-				balances: (await compareBalances(tx, view, banks, book)).compared,
-				// What explains each line, with the other side of its entry.
-				matches: await tx
-					.select({
-						transactionId: bankMatches.transactionId,
-						lineId: bankMatches.lineId,
-						recorded: bankMatches.recorded,
-						entryId: journalEntries.id,
-						reference: journalEntries.reference,
-						day: journalEntries.accountingDate,
-						source: journalEntries.sourceType,
-						other: sql<
-							{ accountId: string; fundId: string }[]
-						>`coalesce((select jsonb_agg(distinct jsonb_build_object('accountId',o.account_id,'fundId',o.fund_id)) from journal_line o where o.entry_id=${journalEntries.id} and o.account_id<>${journalLines.accountId}),'[]')`,
-					})
-					.from(bankMatches)
-					.innerJoin(journalLines, eq(journalLines.id, bankMatches.lineId))
-					.innerJoin(
-						journalEntries,
-						eq(journalEntries.id, journalLines.entryId),
-					)
-					.where(and(view, isNull(bankMatches.releasedAt))),
-				rules: await tx
-					.select({
-						id: bankRules.id,
-						bankId: bankRules.bankId,
-						wording: bankRules.wording,
-						direction: bankRules.direction,
-						accountId: bankRules.accountId,
-						fundId: bankRules.fundId,
-					})
-					.from(bankRules)
-					.where(and(view, isNull(bankRules.retiredAt)))
-					.orderBy(asc(bankRules.wording)),
-				payouts: await tx
-					.select({
-						transactionId: sql<string>`${stripePayouts.bankLineId}`,
-						entryId: sql<string>`${stripePayouts.entryId}`,
-					})
-					.from(stripePayouts)
-					.where(and(view, isNotNull(stripePayouts.bankLineId))),
-				reconciled: await tx
-					.select({
-						bankId: reconciliations.bankId,
-						through: sql<string>`max(${reconciliations.endsOn})::text`,
-					})
-					.from(reconciliations)
-					.where(and(view, isNull(reconciliations.reopenedAt)))
-					.groupBy(reconciliations.bankId),
-				banks,
+				...known,
+				balances: (await compareBalances(tx, view, known.banks, known.book))
+					.compared,
 				// What a reconciliation may keep as the bank's own statement.
 				evidence: access.correct
 					? await tx
@@ -206,18 +137,6 @@ export async function readFinance(
 					.from(statementImports)
 					.where(view)
 					.orderBy(desc(statementImports.createdAt)),
-				transactions: await tx
-					.select({
-						...getTableColumns(bankTransactions),
-						// A file can know the number of a check that the feed left out.
-						checkNumber: sql<
-							string | null
-						>`coalesce(${bankTransactions.checkNumber},(select max(r.check_number) from statement_row r where r.transaction_id=bank_transaction.id))`,
-						appended: appendedCheck,
-					})
-					.from(bankTransactions)
-					.where(view)
-					.orderBy(desc(bankTransactions.occurredOn)),
 				// Lines that could not be imported and nobody has looked at yet.
 				exceptions: await tx
 					.select({
@@ -363,7 +282,9 @@ export async function changeFinance(
 			});
 		}
 		case "rule": {
-			const { bankId, wording, direction, accountId, fundId } = input;
+			const { bankId, wording, direction, accountId, fundId, automatic } =
+				input;
+			if (automatic) await requirePosting(tx, actor, allowed);
 			const [fund] = await tx
 				.select({ id: funds.id })
 				.from(funds)
@@ -375,15 +296,39 @@ export async function changeFinance(
 			const {
 				rows: [rule],
 			} = await tx.execute<{ id: string }>(sql`
- insert into ${bankRules} (bank_id,wording,direction,account_id,fund_id,actor_id,office_id)
- select ${bankId}::uuid,${wording},${direction},${accountId}::uuid,${fundId}::uuid,${actor.userId},${actor.officeId ?? null}::uuid
+ insert into ${bankRules} (bank_id,wording,direction,account_id,fund_id,automatic,actor_id,office_id)
+ select ${bankId}::uuid,${wording},${direction},${accountId}::uuid,${fundId}::uuid,${automatic},${actor.userId},${actor.officeId ?? null}::uuid
  where ${allowed} and (${bankId}::uuid is null or exists(select 1 from ${bankAccounts} where id=${bankId}::uuid)) returning id`);
 			if (!rule) throw new AccountingError(unavailable);
 			return logChange(tx, actor, "bank-rule", rule.id, "create", {
 				direction,
 				accountId,
 				fundId,
+				automatic,
 			});
+		}
+		case "let-rule": {
+			const { ruleId, automatic } = input;
+			if (automatic) await requirePosting(tx, actor, allowed);
+			const [rule] = await tx
+				.update(bankRules)
+				.set({ automatic })
+				.where(
+					and(allowed, eq(bankRules.id, ruleId), isNull(bankRules.retiredAt)),
+				)
+				.returning({ id: bankRules.id });
+			if (!rule) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "bank-rule", rule.id, "edit", { automatic });
+		}
+		case "matching": {
+			// It can record a fee, so it takes the right to post as well.
+			await requirePosting(tx, actor, allowed);
+			const { active } = input;
+			const { rowCount } = await tx.execute(sql`
+ insert into ${bankMatching} (active) select ${active} where ${allowed}
+ on conflict (singleton) do update set active=excluded.active,seen=null`);
+			if (!rowCount) throw new AccountingError(unavailable);
+			return logChange(tx, actor, "bank-matching", "all", "edit", { active });
 		}
 		case "unrule": {
 			const [rule] = await tx

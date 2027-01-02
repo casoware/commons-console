@@ -49,6 +49,11 @@ export const lineChange = z.discriminatedUnion("action", [
 		feeCents: z.int().positive().optional(),
 	}),
 	z.strictObject({ action: z.literal("unmatch"), transactionId: id }),
+	// The same for several lines. All or none.
+	z.strictObject({
+		action: z.literal("undo"),
+		transactionIds: z.array(id).min(1).max(1000),
+	}),
 	// Keep the check number that only the wording of these lines says.
 	z.strictObject({
 		action: z.literal("numbers"),
@@ -147,7 +152,7 @@ export const financeChange = z.discriminatedUnion("action", [
 		reason: z.string().trim().min(1).max(300),
 	}),
 	z.strictObject({ action: z.literal("copy"), ...budget }),
-	// What to suggest for lines of a wording. It never posts.
+	// What lines of a wording are: to suggest it, or to record it right away.
 	z.strictObject({
 		action: z.literal("rule"),
 		bankId: id.nullable(),
@@ -155,8 +160,16 @@ export const financeChange = z.discriminatedUnion("action", [
 		direction: z.enum(["in", "out"]),
 		accountId: id,
 		fundId: id,
+		automatic: z.boolean(),
+	}),
+	z.strictObject({
+		action: z.literal("let-rule"),
+		ruleId: id,
+		automatic: z.boolean(),
 	}),
 	z.strictObject({ action: z.literal("unrule"), ruleId: id }),
+	// Whether the application matches what is clear by itself.
+	z.strictObject({ action: z.literal("matching"), active: z.boolean() }),
 ]);
 export type FinanceChange = z.infer<typeof financeChange>;
 export const accountingChange = z.union([financeChange, lineChange]);

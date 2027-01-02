@@ -17,8 +17,8 @@ import {
 	stripePayouts,
 } from "#/db/schema";
 import type { Actor } from "#/features/access/access-sql.server";
-import type { BookLine } from "#/features/reports/model";
 import { rights } from "#/features/vendors/rights.server";
+import type { Register } from "./entry-sets";
 import {
 	bankAccounts,
 	bankMatches,
@@ -27,6 +27,7 @@ import {
 	statementRows,
 } from "./finance-schema";
 import { origin } from "./journal";
+import { matchingOn, type System } from "./poster.server";
 import {
 	journalEntries as entries,
 	ledgerAccounts,
@@ -36,7 +37,7 @@ import type { LedgerTransaction as Tx } from "./setup.server";
 import { findTransfers } from "./transfers.server";
 
 // The source type of entries posted from a bank line.
-export const lineSource = "bank-line";
+export const lineSource = "bank-line" as const;
 
 // A posted line that counts toward its statement and nothing explains yet.
 export const openBankLine = sql<boolean>`(not ${bankTransactions.pending}
@@ -70,7 +71,7 @@ export const earlyLine = (startedOn: SQLWrapper) => {
  where c.reopened_at is null and used->>'transactionId'=${t.id}::text))`;
 };
 
-export type RegisterLine = BookLine & { sourceId: string; accountId: string };
+export type RegisterLine = Register & { sourceId: string; accountId: string };
 // Register lines of one bank account that no bank line explains. An undone
 // entry and its reversal offset each other and explain nothing. Other reversed
 // pairs stay selectable, in case the bank did show both, but are marked. An
@@ -93,6 +94,8 @@ export async function openBook(
 			source: entries.sourceType,
 			sourceId: entries.sourceId,
 			reversalOf: entries.reversalOf,
+			// The whole entry without its words.
+			kin: sql<string>`(select md5(string_agg(concat_ws(':',o.account_id,o.fund_id,o.side,o.cents),',' order by o.account_id,o.fund_id,o.side,o.cents)) from journal_line o where o.entry_id=${entries.id})`,
 		})
 		.from(lines)
 		.innerJoin(entries, eq(entries.id, lines.entryId))
@@ -129,6 +132,7 @@ export async function openBook(
 			party: "",
 			amount: row.side === "debit" ? row.cents : -row.cents,
 			reversed: reversed.has(row.entryId) || undefined,
+			kin: row.kin,
 		}),
 	);
 }
@@ -139,7 +143,7 @@ export async function openBook(
  */
 export async function describeBook(
 	tx: Tx,
-	actor: Actor,
+	actor: Actor | System,
 	allowed: SQL<boolean>,
 	book: RegisterLine[],
 ) {
@@ -189,7 +193,7 @@ export async function describeBook(
 				.where(
 					and(
 						allowed,
-						rights(actor).bills,
+						"system" in actor ? matchingOn : rights(actor).bills,
 						inArray(payablePayments.entryId, entryIds),
 					),
 				)

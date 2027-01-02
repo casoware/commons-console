@@ -1,13 +1,19 @@
-import { type FormEvent, type ReactNode, useState } from "react";
+import {
+	type ComponentProps,
+	type FormEvent,
+	type ReactNode,
+	useState,
+} from "react";
 import { total } from "#/features/billing/model";
 import { dayDistance } from "#/features/payments/model";
 import { RecordLink, Reference } from "#/features/references/reference";
 import type { BookLine } from "#/features/reports/model";
-import type { EntrySet } from "./entry-sets";
+import { type EntrySet, feeEntry, opposite, unitsOf } from "./entry-sets";
 import type { AccountingChange, Finance } from "./finance";
 import { parseAmount } from "./journal";
 import { dollars, Hint, text } from "./parts";
 import {
+	apart,
 	candidates,
 	type Line,
 	type Nearby,
@@ -231,6 +237,10 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 			lines.length === 1 ? lines.map((row) => row.id) : [],
 		),
 	]);
+	const units = unitsOf(book);
+	const beside = new Set(
+		opposite(line, units).map((unit) => unit.lines[0].entryId),
+	);
 	const asked = words.trim().toLowerCase();
 	const near = (row: BookLine) =>
 		Math.abs(dayDistance(row.day, line.occurredOn));
@@ -242,8 +252,8 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 					? `${row.day} ${row.reference} ${row.about} ${row.party} ${dollars(row.amount)}`
 							.toLowerCase()
 							.includes(asked)
-					: // Money in does not explain money out.
-						row.amount > 0 === line.cents > 0),
+					: // Only one close by can take something off the others.
+						row.amount > 0 === line.cents > 0 || beside.has(row.entryId)),
 		)
 		.sort(
 			(a, b) =>
@@ -256,6 +266,11 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 		line.cents > 0 && over > 0 && chosen.every((row) => row.amount > 0)
 			? over
 			: 0;
+	// The books can have the fee already. It then goes with the payments.
+	const known = feeEntry(line, units, fee);
+	const taken = known
+		? [...selected, ...known.lines.map((row) => row.id)]
+		: selected;
 	return (
 		<Block title="Match an entry in the books">
 			{book.length ? (
@@ -290,7 +305,7 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 											{setText(one)}
 											<span className="block text-xs text-muted-foreground">
 												{one.days
-													? `up to ${when(one.days)}`
+													? `up to ${apart(one.days)}`
 													: "all on the same day"}
 											</span>
 										</button>
@@ -329,7 +344,7 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 										>
 											{row.day}
 										</RecordLink>
-										{`, ${when(dayDistance(line.occurredOn, row.day))}`}
+										{`, ${apart(dayDistance(line.occurredOn, row.day))}`}
 										{row.reversed && ", reversed"}
 									</span>
 								</span>
@@ -342,7 +357,13 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 							<li className="py-2 text-muted-foreground">Nothing matches.</li>
 						)}
 					</ul>
-					{fee > 0 && (
+					{known && (
+						<p>
+							The fee of {dollars(fee)} that the payment processor kept is in
+							the books already, on {known.lines[0].day}. It is matched as well.
+						</p>
+					)}
+					{fee > 0 && !known && (
 						<label className="flex items-start gap-2">
 							<input
 								type="checkbox"
@@ -358,21 +379,21 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 					<button
 						type="button"
 						className={chosen.length ? primary : button}
-						disabled={!chosen.length || (!!over && !(fee && kept))}
+						disabled={!chosen.length || (!!over && !known && !(fee && kept))}
 						onClick={() =>
 							save(
 								{
 									action: "match",
 									transactionId: line.id,
-									lineIds: selected,
-									...(fee && kept ? { feeCents: fee } : {}),
+									lineIds: taken,
+									...(fee && kept && !known ? { feeCents: fee } : {}),
 								},
 								"Matched.",
 							)
 						}
 					>
 						{chosen.length
-							? `Match ${dollars(sum(chosen))} of ${dollars(line.cents)}`
+							? `Match ${dollars(known ? line.cents : sum(chosen))} of ${dollars(line.cents)}`
 							: "Match the chosen"}
 					</button>
 				</>
@@ -384,10 +405,13 @@ function Entries({ line, data, bank, suggestion, save }: Props) {
 		</Block>
 	);
 }
-const when = (n: number) =>
-	n
-		? `${Math.abs(n)} ${Math.abs(n) === 1 ? "day" : "days"} ${n < 0 ? "earlier" : "later"}`
-		: "the same day";
+/** What a rule does with its lines. */
+export const RuleMode = (props: ComponentProps<"select">) => (
+	<select aria-label="What the rule does" className={input} {...props}>
+		<option value="automatic">Record it automatically</option>
+		<option value="suggest">Only suggest</option>
+	</select>
+);
 
 type Part = { id: number; accountId: string; fundId: string; amount: string };
 /** A new entry for the line: one account, several, or another bank account. */
@@ -464,6 +488,7 @@ function Record({
 			separate: fields.has("separate") || undefined,
 		};
 		const wording = text(fields, "wording");
+		const automatic = text(fields, "mode") === "automatic";
 		const account = accounts.find((row) => row.id === target);
 		const done = await save(
 			parts
@@ -514,8 +539,11 @@ function Record({
 					direction: out ? "out" : "in",
 					accountId: target,
 					fundId: own,
+					automatic,
 				},
-				"Recorded. New lines with this text get the same suggestion.",
+				automatic
+					? "Recorded. Lines with this text are recorded by themselves from now on."
+					: "Recorded. New lines with this text get the same suggestion.",
 			);
 	}
 	return (
@@ -694,14 +722,17 @@ function Record({
 								checked={rule}
 								onChange={(event) => setRule(event.target.checked)}
 							/>
-							Suggest this from now on
+							Do this from now on
 							<Hint>
-								New lines with this text get the same account and fund as their
-								suggestion. Nothing is posted until somebody accepts it.
+								Lines with this text are recorded to the same account and fund
+								when they arrive, unless an unmatched entry could explain them.
+								Each can be undone. Choose “Only suggest” to press Record
+								yourself.
 							</Hint>
 						</label>
 						{rule && (
 							<>
+								<RuleMode name="mode" defaultValue="automatic" />
 								<label className="block">
 									Lines with this text
 									<input

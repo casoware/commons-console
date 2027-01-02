@@ -12,11 +12,13 @@ The books by fund: bank review, reconciliation, financial statements, budgets an
 
 ![Bank review: each line shows its amount and a suggestion with the reason, and one line is open to choose an entry, record a new one or set it aside](../images/bank-review.png)
 
-**Bank** shows the lines of a bank account that still need an answer, each with a suggestion. The counts above the table show how many have a clear match, several candidates or nothing. Press one to see only those. A framed note such as **8 days earlier** marks an entry that is not close to the bank’s date. For a check without its number, compare it before you accept.
+Lines that are clear are matched by themselves, and the bank’s own fees and interest are recorded. Press **… matched automatically** to see them with their reasons. **Undo** takes one back, or several if you select them, and they are not matched by themselves again.
+
+**Bank** shows the lines of a bank account that need you, each with a suggestion. The counts above the table show how many have a clear match, several candidates or nothing. Press one to see only those. A framed note such as **8 days earlier** marks an entry that is not close to the bank’s date. For a check without its number, compare it before you accept.
 
 | The suggestion says | Do this |
 |---|---|
-| Matches a payment, bill or entry | **Accept**. To take all clear matches at once, press **Choose the … clear matches**, then accept them. Shift and click chooses a range. |
+| Matches a payment, bill or entry | **Accept**, if it is the one. The reason says why it waited for you. To take all clear matches at once, press **Choose the … clear matches**, then accept them. Shift and click chooses a range. |
 | Matches several entries that add up | **Accept**, if the line is one deposit or payment for all of them. The row is then matched to each. |
 | Several sets add up | **Choose**, then press the set that was deposited or paid together, and **Match**. |
 | Several lines match as many entries of the same amount on this day | **Accept all**. Which is which does not matter to the books. |
@@ -26,7 +28,7 @@ The books by fund: bank review, reconciliation, financial statements, budgets an
 | Several entries have this amount, or nothing found | **Choose**. The row opens in place. Pick the entry, record a new one to an account and fund, split it, or set it aside with a reason. |
 | Looks like the pending line of another day | **Same line**, or open it if they are two |
 
-Tick **Suggest this from now on** while you record a line to make a rule. Later lines with the same text get the same suggestion. A rule never records anything by itself.
+Tick **Do this from now on** while you record a line to make a rule. Later lines with the same text are then recorded by themselves, unless an unmatched entry could be the same money. Choose **Only suggest** to press **Record** yourself. **Rules** lists them, and there you can change what each one does.
 
 **Pending** lines wait until the bank posts them. **Done** shows what each line was matched to, with **Undo**.
 
@@ -53,7 +55,7 @@ Under **Close and archive**, press **Close a period**. Closing keeps the stateme
 ## Set up once
 
 1. **Chart of accounts** and **Funds**: add what you use, for example an operating and a reserve fund.
-2. **Bank accounts and feed**: add each bank account. Connect the read-only feed if your bank supports it. It refreshes by itself every morning.
+2. **Bank accounts and feed**: add each bank account. Connect the read-only feed if your bank supports it. It refreshes by itself every morning. **Match clear lines automatically** is on. Turn it off to accept every line yourself.
 3. **Automatic posting**: choose the accounts for invoices, payments, deposits and bills. What a fund lacks is marked. The rest can wait until you need it.
 4. **Transactions → New entry**: enter verified opening balances, with the type **Opening balances**.
 
@@ -68,7 +70,7 @@ Without a feed, use **Import lines from a file** in the row of the bank account.
 | Look, without posting | `accounting · view` |
 | New entries | `accounting · post` |
 | Bank review, reconciliation, accounts, funds, budgets and reversals | `accounting · correct` |
-| Record a new entry from a bank line | `accounting · post` and `accounting · correct` |
+| Record a new entry from a bank line, make a rule automatic, or turn automatic matching on or off | `accounting · post` and `accounting · correct` |
 | Print, PDF and CSV | `accounting · export` |
 | Close a period | `accounting · correct` and `accounting · approve` |
 | Disconnect the bank feed | `accounting · correct` and `access · manage` |

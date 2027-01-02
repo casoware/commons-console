@@ -35,7 +35,7 @@ import { reviewer } from "../forms/visibility.server";
 import { glance } from "../mail/inbox.server";
 import { right } from "../mail/rights.server";
 import { readable, staff, works } from "../meetings/meetings.server";
-import { type Database, today, zone } from "../properties/access.server";
+import { type Database, dayOf, today, zone } from "../properties/access.server";
 import { requestCounts } from "../properties/requests.server";
 import { approvalProblem } from "../vendors/approval";
 import { standing } from "../vendors/approval.server";
@@ -94,7 +94,13 @@ export async function waiting(db: Database, a: Actor) {
 			.from(submissions)
 			.where(and(reviewer(a), inArray(submissions.status, [...inReview])));
 		const [bank] = await tx
-			.select({ n: count() })
+			.select({
+				n: count(),
+				// When the application last matched what is clear, at the association.
+				at: sql<
+					string | null
+				>`(select ${dayOf(sql`ran_at`)} from bank_matching where active and ${can(a, "accounting.view")})::text`,
+			})
 			.from(bankTransactions)
 			.where(and(can(a, "accounting.view"), reviewBankLine));
 		const bills = await decidable(tx, a);
@@ -142,6 +148,7 @@ export async function waiting(db: Database, a: Actor) {
 			ownRequests: requests.own,
 			forms: forms.n,
 			bank: bank.n,
+			bankAt: bank.at,
 			bills: bills.open.length,
 			otherBills: bills.blocked,
 			tasks: tasks.n,

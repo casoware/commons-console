@@ -7,7 +7,7 @@ import { RecordLink } from "#/features/references/reference";
 import { monthEnd } from "#/features/reports/periods";
 import { getFindings } from "#/features/reports/reports.functions";
 import { bankLabel } from "./bank-balance";
-import { FeedState } from "./bank-view";
+import { FeedState, LastMatched } from "./bank-view";
 import { books, dollars, Figures } from "./parts";
 import { postingGaps } from "./posting";
 import { Opener, Rows } from "./rows";
@@ -100,7 +100,14 @@ export function Summary(props: PageProps) {
 	];
 	return (
 		<>
-			<PageHeader detail={<FeedState {...props} />} />
+			<PageHeader
+				detail={
+					<span className="flex flex-wrap gap-x-4">
+						<FeedState {...props} />
+						<LastMatched {...props} />
+					</span>
+				}
+			/>
 			<Figures
 				items={[
 					...figures.banks.map((bank) => ({

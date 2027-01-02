@@ -26,6 +26,7 @@ export const saveFinance = createServerFn({ method: "POST" })
 		const { requireActor } = await import("#/features/access/access.server");
 		const { changeFinance } = await import("./finance.server");
 		const { changeLine } = await import("./statement-lines.server");
+		const { matchNow } = await import("./matching.server");
 		const { db } = await import("#/db");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
@@ -36,6 +37,7 @@ export const saveFinance = createServerFn({ method: "POST" })
 					? changeLine(tx, actor, line.data)
 					: changeFinance(tx, actor, financeChange.parse(data)),
 			);
+			await matchNow(db);
 			return { error: null };
 		} catch (error) {
 			const { refusalText } = await import("#/lib/fault.server");
