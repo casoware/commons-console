@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { importedLate } from "../billing/model";
 import type { TransferKind } from "../ownership/model";
 import { dates, from, note } from "./input";
 import { publicPlan, titlePlan } from "./public-model";
@@ -21,7 +22,7 @@ export const categories = {
 export type Category = keyof typeof categories;
 export const charges = {
 	assessment: "Assessment",
-	late: "Late fees",
+	late: importedLate,
 	legal: "Legal cost",
 	other: "Other charge",
 };

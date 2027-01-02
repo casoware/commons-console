@@ -24,17 +24,19 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 Missed a home? Press **Bill missed properties** on the issued run. Homes already billed for that year are left out.
 
-For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. **Show voided invoices** brings voided ones back into the list.
+For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. **Show voided and removed invoices** brings them back into the list.
 
 ## Take money
 
-- **Payments**: record the payer, date, method, reference and the invoices it pays. Anything left over stays as unapplied credit.
-- **Deposits**: group checks and cash into the deposit you take to the bank. If a card or ACH service paid out less than the payments, enter what it kept as the processing fee. The payments stay whole and the register gets what reached the bank.
+- **Payments**: record a check as soon as you get it, with the payer, the day it was received, the method, the reference and the invoices it pays. If you enter it late, use the day it came: that day decides whether it was on time. The posted date is for the books and fills itself in. Anything left over stays as unapplied credit.
+- **Deposits**: see which checks still wait for the bank and for how long, and group checks and cash into the deposit you take to the bank. If a card or ACH service paid out less than the payments, enter what it kept as the processing fee. The payments stay whole and the register gets what reached the bank.
 - **Processor**: set up and monitor online payments through Stripe, if you use them.
 
 ## Follow up
 
-**Collections** shows what is overdue by installment. You can set a policy for reminders and penalties, record waivers, payment plans and disputes, and schedule recurring invoices. Each penalty invoice is proposed for your review first. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
+**Collections** shows what is overdue by installment. You can set a rule for reminders and late charges, record exceptions, payment plans and disputes, and schedule recurring invoices. Once the rule is set, late charges are added by themselves, one for each late installment, or one each month if you choose that. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
+
+A payment that came in time takes its late charge away when you record it. If the board made a mistake or waives a charge, press **Remove this late charge** on it. [How late charges work](../BILLING.md#late-charges).
 
 ## Limits
 

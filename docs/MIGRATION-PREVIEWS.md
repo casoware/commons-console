@@ -67,7 +67,7 @@ A charge can be older than the ownership of the person it would bill. The rehear
 
 To attach a supporting file, map the column with its name. A batch can attach up to 256 MiB.
 
-Under opening balances the ledger uses the cutover date and the invoice keeps its original dates. Under full history the original date is the posting date. Imported invoices can be paid in Billing. They get no reminders, penalties, recurrence or automatic payment. Imported credits cannot be deposited again.
+Under opening balances the ledger uses the cutover date and the invoice keeps its original dates. Under full history the original date is the posting date. Imported invoices can be paid in Billing. They get no reminders, recurrence or automatic payment, and no late charges unless the rule includes them. Imported credits cannot be deposited again.
 
 Imported payments appear in **Billing**, under **Payments**, and on the home in **Properties**, marked as imported. The list can show only the payments that are not matched to the ledger, or those without a payer. With `accounting.correct`, record the payer later: a present or past owner of the home. This posts nothing and is kept in the audit trail. Residents with approved access see their own payments and those of their home that name nobody. They do not see a payment that names someone else.
 

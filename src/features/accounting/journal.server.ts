@@ -22,7 +22,6 @@ import {
 } from "#/features/documents/publications.server";
 import {
 	appendAuditEvents,
-	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import {
@@ -35,7 +34,7 @@ import {
 	repeatSchema,
 	reverseSchema,
 } from "./journal";
-import { type Poster, permittedFor } from "./poster.server";
+import { auditedBy, type Poster, permittedFor } from "./poster.server";
 import {
 	journalEntries as entries,
 	fiscalPeriods,
@@ -274,17 +273,15 @@ async function writeEntries(
 			await appendAuditEvents(
 				tx,
 				written.map(({ key, input, period, snapshots, reversalOf }) => ({
-					actor: createAuditActor("user", actor.userId),
-					action: "accounting.journal.post",
-					subject: createAuditSubject("entry", posted.get(key) ?? ""),
-					outcome: "success",
-					metadata: {
-						officeId: actor.officeId ?? null,
+					...auditedBy(actor, {
 						kind: input.kind,
 						periodId: period ?? null,
 						lineCount: snapshots.length,
 						reversalOf: reversalOf ?? null,
-					},
+					}),
+					action: "accounting.journal.post",
+					subject: createAuditSubject("entry", posted.get(key) ?? ""),
+					outcome: "success",
 				})),
 			);
 		}

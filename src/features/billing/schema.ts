@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	type AnyPgColumn,
 	bigint,
 	boolean,
 	check,
@@ -152,8 +153,9 @@ export const receipts = pgTable(
 		...actor(),
 		...dimensions(),
 		imported: boolean("imported").notNull().default(false),
-		kind: text("kind").$type<PaymentInput["kind"]>().notNull(),
+		kind: text("kind").$type<PaymentInput["kind"] | "freed">().notNull(),
 		reference: text("reference").notNull(),
+		// When the association got it. The accounting date is that of the entry.
 		receivedOn: date("received_on").notNull(),
 		amount: money("amount"),
 		creditDelta: money("credit_delta"),
@@ -164,12 +166,20 @@ export const receipts = pgTable(
 		returnId: entry("return_id"),
 		reason: text("reason"),
 		depositId: uuid("deposit_id").references(() => deposits.id),
+		// The payment whose money this credit is, after the charge it paid was
+		// removed. Its one allocation takes the amount off that charge.
+		freedFrom: uuid("freed_from").references((): AnyPgColumn => receipts.id),
 	},
 	(t) => [
 		index("receipt_credit").on(t.payerId, t.fundId, t.propertyId),
 		index("receipt_property").on(t.propertyId),
 		index("receipt_fund").on(t.fundId),
 		index("receipt_deposit").on(t.depositId),
+		index("receipt_freed").on(t.freedFrom),
+		check(
+			"receipt_source",
+			sql`(${t.kind}='freed')=(${t.freedFrom} is not null)`,
+		),
 		check("receipt_amount", sql`${t.amount} between 1 and 9007199254740991`),
 		uniqueIndex("check_reference")
 			.on(t.payerId, t.reference, t.receivedOn)
@@ -191,7 +201,7 @@ export const allocations = pgTable(
 	(t) => [
 		uniqueIndex("receipt_installment").on(t.receiptId, t.invoiceId, t.position),
 		index("allocation_invoice").on(t.invoiceId, t.position),
-		check("allocation_positive", sql`${t.cents}>0 and ${t.position}>=0`),
+		check("allocation_amount", sql`${t.cents}<>0 and ${t.position}>=0`),
 	],
 );
 

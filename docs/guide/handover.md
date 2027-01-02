@@ -53,6 +53,6 @@ With `operations · view`, **Operations** shows background work, integrations an
 
 - [Documents](documents.md) belong to the whole board, so nothing has to be handed over. Evidence stays with its record.
 - An export covers the scope you chose. It is not a backup of the installation.
-- Imported invoices get no automatic reminders, penalties or payments.
+- Imported invoices get no automatic reminders or payments, and no late charges unless your rule includes them.
 
 More detail: [Migration and export](../MIGRATION-PREVIEWS.md) and [account recovery](../ACCOUNT-RECOVERY.md).

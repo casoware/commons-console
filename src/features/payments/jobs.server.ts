@@ -25,16 +25,16 @@ export const billingSchedule = defineJob({
 	payload: z.strictObject({}),
 	queue,
 	async handler() {
-		try {
-			const { retryEvents } = await import("./webhook.server");
-			const { runMandates } = await import("./mandate.server");
-			const { runCollections } = await import("./collections.server");
-			await retryEvents();
-			await runMandates();
-			await runCollections();
-			return {};
-		} catch {
-			throw new Error("Billing schedule unavailable");
-		}
+		const { retryEvents } = await import("./webhook.server");
+		const { runMandates } = await import("./mandate.server");
+		const { runCollections } = await import("./collections.server");
+		// A payment provider that does not answer holds up no late charge.
+		let failed = false;
+		for (const step of [retryEvents, runMandates, runCollections])
+			await step().catch(() => {
+				failed = true;
+			});
+		if (failed) throw new Error("Billing schedule unavailable");
+		return {};
 	},
 });

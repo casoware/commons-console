@@ -1,7 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNull,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import { db } from "#/db";
-import { people } from "#/db/schema";
+import { journalEntries, people } from "#/db/schema";
 import { env } from "#/env";
 import { under } from "#/features/access/access-sql.server";
 import { formatAmount } from "#/features/accounting/journal";
@@ -113,15 +122,19 @@ async function receiptContent(
 	id: string,
 ): Promise<Content> {
 	const [row] = await tx
-		.select()
+		.select({
+			...getTableColumns(receipts),
+			postedOn: journalEntries.accountingDate,
+		})
 		.from(receipts)
+		.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 		.where(and(allowed, eq(receipts.id, id), isNull(receipts.reversalId)));
 	requireBilling(row);
 	return {
 		person: row.payer,
 		propertyId: row.propertyId,
 		subject: "Payment receipt",
-		body: `Receipt ${await referenceFor(tx, row.id)}\nReceived ${row.receivedOn} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
+		body: `Receipt ${await referenceFor(tx, row.id)}\nReceived ${row.receivedOn}${row.postedOn === row.receivedOn ? "" : `, posted ${row.postedOn}`} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
 	};
 }
 

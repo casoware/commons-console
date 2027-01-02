@@ -25,7 +25,7 @@ import { fullName } from "../site/name.server";
 import { lacksForBills } from "../vendors/rights.server";
 import type { Report, Row } from "./model";
 import { compared } from "./periods";
-import { buildReport } from "./reports.server";
+import { buildReport, postedLater, unapplied } from "./reports.server";
 import { reconciliations } from "./schema";
 import {
 	type Cell,
@@ -940,8 +940,11 @@ async function agingReport(books: Books, report: Report) {
 	const { request, tx, view } = books;
 	const owners = request.report === "receivable";
 	const rows = report.reports[owners ? "receivable" : "payable"];
-	const open = rows.filter((row) => row.label !== "Unapplied");
-	const ahead = rows.filter((row) => row.label === "Unapplied");
+	const aside = [unapplied, postedLater];
+	const open = rows.filter((row) => !aside.includes(row.label));
+	const ahead = rows.filter((row) => row.label === unapplied);
+	const later = rows.filter((row) => row.label === postedLater);
+	const perHome = owners && request.per === "home";
 	// Bills can come without a day they are due.
 	const columns = open.some((row) => row.label === "No due date")
 		? ["No due date", ...ages]
@@ -950,31 +953,81 @@ async function agingReport(books: Books, report: Report) {
 		total(
 			list.filter((row) => !age || row.label === age).map((row) => row.amount),
 		);
-	const lines: Line[] = open
-		.sort((a, b) =>
-			(a.who ?? a.detail).localeCompare(b.who ?? b.detail, "en", {
-				numeric: true,
-			}),
-		)
-		.map((row) => ({
-			kind: "line",
-			label: row.who ?? row.detail,
-			invoice: row.invoice,
-			payable: row.payable,
-			entry: row.entry,
-			cells: [
-				row.number ?? "",
-				row.date ?? "",
-				...columns.map((age) => (row.label === age ? row.amount : null)),
-				row.amount,
-			],
-		}));
+	// A home has no invoice and no day it is due.
+	const named = perHome ? [] : ["", ""];
+	const nameOf = (row: Row) => row.who ?? row.detail;
+	open.sort(
+		(a, b) =>
+			nameOf(a).localeCompare(nameOf(b), "en", { numeric: true }) ||
+			(a.home ?? "").localeCompare(b.home ?? ""),
+	);
+	const homes = new Map<string, Row[]>();
+	for (const row of open) {
+		const key = (owners && row.home) || nameOf(row);
+		homes.set(key, [...(homes.get(key) ?? []), row]);
+	}
+	const lines: Line[] = [...homes.values()].flatMap((mine): Line[] => {
+		const label = nameOf(mine[0]);
+		const sums = [
+			...named,
+			...columns.map((age) =>
+				mine.some((row) => row.label === age) ? sum(mine, age) : null,
+			),
+			sum(mine),
+		];
+		if (perHome) return [{ kind: "line", label, cells: sums }];
+		return [
+			...mine.map(
+				(row): Line => ({
+					kind: "line",
+					label,
+					invoice: row.invoice,
+					payable: row.payable,
+					entry: row.entry,
+					cells: [
+						row.number ?? "",
+						row.date ?? "",
+						...columns.map((age) => (row.label === age ? row.amount : null)),
+						row.amount,
+					],
+				}),
+			),
+			// One invoice is the sum of its home already.
+			...(owners && mine.length > 1
+				? [{ kind: "subtotal" as const, label: `Total ${label}`, cells: sums }]
+				: []),
+		];
+	});
 	lines.push({
 		kind: "total",
 		label: owners ? "Owed by owners" : "Owed to vendors",
-		cells: ["", "", ...columns.map((age) => sum(open, age)), sum(open)],
+		cells: [...named, ...columns.map((age) => sum(open, age)), sum(open)],
 	});
 	const blank = columns.map(() => null);
+	if (later.length) {
+		lines.push({
+			kind: "section",
+			label: `Received by ${dayTitle(request.to)}, posted later`,
+		});
+		for (const row of later)
+			lines.push({
+				kind: "line",
+				level: 1,
+				label: `${nameOf(row)} · ${row.detail}`,
+				entry: row.entry,
+				invoice: row.invoice,
+				cells: [
+					...(perHome ? [] : [row.number ?? "", ""]),
+					...blank,
+					row.amount,
+				],
+			});
+		lines.push({
+			kind: "subtotal",
+			label: "Owed after these payments",
+			cells: [...named, ...blank, sum([...open, ...later])],
+		});
+	}
 	if (ahead.length) {
 		lines.push({ kind: "section", label: "Paid ahead" });
 		for (const row of ahead)
@@ -983,12 +1036,12 @@ async function agingReport(books: Books, report: Report) {
 				level: 1,
 				label: row.detail,
 				entry: row.entry,
-				cells: ["", "", ...blank, row.amount],
+				cells: [...named, ...blank, row.amount],
 			});
 		lines.push({
 			kind: "subtotal",
 			label: "Paid ahead by owners",
-			cells: ["", "", ...blank, sum(ahead)],
+			cells: [...named, ...blank, sum(ahead)],
 		});
 	}
 	// The books keep the same amount in one account of each fund.
@@ -1014,14 +1067,23 @@ async function agingReport(books: Books, report: Report) {
 	return head(
 		books,
 		[
-			{ title: owners ? "Invoice" : "Bill", kind: "text" },
-			{ title: "Due", kind: "text" },
+			...(perHome
+				? []
+				: [
+						{
+							title: owners ? "Invoice" : "Bill",
+							kind: "text",
+						} satisfies Column,
+						{ title: "Due", kind: "text" } satisfies Column,
+					]),
 			...columns.map((title): Column => ({ title, kind: "amount" })),
 			{ title: "Total", kind: "amount" },
 		],
 		{
 			about: owners ? "Home" : "Vendor",
-			basis: "Days past the due date, in US dollars",
+			basis: owners
+				? "Days past the due date, by the day payments posted, in US dollars"
+				: "Days past the due date, in US dollars",
 			lines,
 			notes: [
 				gap

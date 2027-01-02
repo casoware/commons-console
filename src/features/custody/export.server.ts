@@ -281,8 +281,12 @@ export async function bundle(tx: Tx, a: Actor, input: Input, root?: string) {
 		table(
 			"receipts",
 			await tx
-				.select()
+				.select({
+					...getTableColumns(receipts),
+					postedOn: journalEntries.accountingDate,
+				})
 				.from(receipts)
+				.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 				.where(day(receipts.receivedOn))
 				.limit(limit),
 		);

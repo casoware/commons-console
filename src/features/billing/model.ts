@@ -32,21 +32,32 @@ export const chargeKinds = {
 	transfer: "Transfer fee",
 	form: "Form fee",
 	other: "Miscellaneous",
-	penalty: "Approved penalty",
+	penalty: "Penalty",
 	discount: "Discount",
 	credit: "Credit",
 } as const;
-export const itemSchema = z
-	.strictObject({
-		kind: z.enum(Object.keys(chargeKinds) as (keyof typeof chargeKinds)[]),
-		description: short,
-		quantity: z.int().positive().max(1000000000),
-		unitCents: cents,
-		accountId: id,
-		authority: short.optional(),
-	})
-	.refine((item) => item.kind !== "penalty" || !!item.authority);
+export const itemSchema = z.strictObject({
+	kind: z.enum(Object.keys(chargeKinds) as (keyof typeof chargeKinds)[]),
+	description: short,
+	quantity: z.int().positive().max(1000000000),
+	unitCents: cents,
+	accountId: id,
+	note: z.string().trim().max(300).optional(),
+});
 export type Item = z.infer<typeof itemSchema>;
+/** How an imported late fee is described, which has no kind of its own. */
+export const importedLate = "Late fees";
+/** An invoice for nothing but late charges. Another penalty is not one. */
+export const isLateCharge = (invoice: {
+	imported: boolean;
+	items: Pick<Item, "kind" | "description">[];
+}) =>
+	invoice.items.every(
+		(item) =>
+			(item.kind === "penalty" &&
+				/^late (charge|fee)/i.test(item.description)) ||
+			(invoice.imported && item.description.startsWith(importedLate)),
+	);
 export type Installment = { dueOn: string; cents: number };
 export type Recipient = {
 	id: string;
@@ -138,6 +149,13 @@ export const receiptKinds = {
 	credit: "Credit memo",
 	adjustment: "Adjustment",
 } as const;
+/** What a payment or credit is called, also the ones that nobody enters. */
+export const kindLabel = (kind: PaymentInput["kind"] | "freed") =>
+	kind === "provider"
+		? "Online payment"
+		: kind === "freed"
+			? "Credit from a removed late charge"
+			: receiptKinds[kind];
 const payment = {
 	id,
 	invoiceIds: z
@@ -148,7 +166,10 @@ const payment = {
 	propertyId: id.optional(),
 	fundId: id,
 	amount: cents,
+	// When the association got it. This decides whether it came on time.
 	receivedOn: date,
+	// The accounting date. The first open day from then on, if left out.
+	postedOn: date.optional(),
 	reference: short,
 	accountId: id.optional(),
 };
@@ -204,6 +225,12 @@ export const issueAction = z.discriminatedUnion("action", [
 	}),
 	z.strictObject({ action: z.literal("receipt"), payment: receiptSchema }),
 	z.strictObject({ action: z.literal("reverse"), ...correction }),
+	z.strictObject({
+		action: z.literal("redate"),
+		id,
+		receivedOn: date,
+		reason: short,
+	}),
 	z.strictObject({ action: z.literal("returned"), ...correction }),
 	z.strictObject({ action: z.literal("undeposit"), ...correction }),
 	// Names the payer of imported payments. Without a person, each goes to the

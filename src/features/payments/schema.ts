@@ -238,12 +238,27 @@ export const collectionEvents = pgTable(
 			.unique()
 			.references(() => invoices.id),
 		revision: integer("revision").references(() => collectionRules.revision),
+		// Which installment a late charge is for, and the how-many-th of it, from 0.
+		installment: integer("installment"),
+		cycle: integer("cycle"),
+		// Done by the application under the rule, not by a person.
+		automatic: boolean("automatic").default(false).notNull(),
+		// Of a late charge: when it was taken back.
+		removedAt: time("removed_at"),
 	},
 	(t) => [
 		index("collection_invoice").on(t.invoiceId, t.createdAt),
 		uniqueIndex("collection_once")
 			.on(t.invoiceId, t.day, t.kind)
-			.where(sql`${t.chargeId} is not null`),
+			.where(sql`${t.chargeId} is not null and ${t.kind}<>'penalty'`),
+		// One charge stands for each cycle of an installment.
+		uniqueIndex("collection_cycle")
+			.on(t.invoiceId, t.installment, t.cycle)
+			.where(sql`${t.kind}='penalty' and ${t.removedAt} is null`),
+		// A late charge is removed once.
+		uniqueIndex("collection_removal")
+			.on(t.invoiceId)
+			.where(sql`${t.kind}='removal'`),
 	],
 );
 export const invoiceRecurrences = pgTable(

@@ -6,7 +6,7 @@ import { button } from "../accounting/style";
 import { getMethods } from "../payments/payments.functions";
 import { OnlinePayment } from "../payments/resident";
 import { getHomeBilling, getInstructions } from "./billing.functions";
-import { card, Pdf } from "./controls";
+import { card, daysOf, link, Pdf } from "./controls";
 import { total } from "./model";
 export function HomeBilling({
 	userId,
@@ -132,6 +132,22 @@ export function HomeBilling({
 								<strong>{row.number}</strong> · {row.issueDate} ·{" "}
 								{row.remaining ? formatAmount(row.remaining) : "Paid"}
 							</p>
+							{bills
+								.filter((bill) => bill.id === row.lateFor)
+								.map((bill) => (
+									<p key={bill.id}>Late charge on {bill.number}</p>
+								))}
+							{open
+								.filter((charge) => charge.lateFor === row.id)
+								.map((charge) => (
+									<p key={charge.id}>
+										Also due ·{" "}
+										<a className={link} href={`#${nameOf(charge.id)}`}>
+											late charge {charge.number}
+										</a>{" "}
+										· {formatAmount(charge.remaining)}
+									</p>
+								))}
 							{row.installments
 								.filter((item) => item.remaining)
 								.map((item) => (
@@ -209,7 +225,7 @@ export function HomeBilling({
 							<Pdf
 								type="receipt"
 								id={row.id}
-								title={`Receipt · ${row.date} · ${formatAmount(row.amount)}`}
+								title={`Receipt · ${daysOf(row.date, row.postedOn)} · ${formatAmount(row.amount)}`}
 							/>
 						</p>
 					))

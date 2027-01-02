@@ -3,10 +3,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
+import { LateCharge } from "../payments/remove-charge";
 import { getPropertyMoney, saveBilling } from "./billing.functions";
-import { card, link } from "./controls";
+import { card, daysOf, link } from "./controls";
 import { ImportedPayment } from "./imported";
-import { issueAction, receiptKinds } from "./model";
+import { issueAction, kindLabel } from "./model";
 
 const few = 5;
 // What a home owes and has paid, on its page in Properties. The server answers
@@ -65,7 +66,10 @@ export function PropertyMoney({ id }: { id: string }) {
 					<h3 className="font-medium">{all ? "Invoices" : "Open invoices"}</h3>
 					<ul className="divide-y">
 						{shown.map((row) => (
-							<li key={row.id} className="flex flex-wrap gap-x-2 py-2">
+							<li
+								key={row.id}
+								className="flex flex-wrap items-baseline gap-x-2 py-2"
+							>
 								<RecordLink className={link} id={row.id}>
 									{row.number}
 								</RecordLink>
@@ -77,6 +81,15 @@ export function PropertyMoney({ id }: { id: string }) {
 										? `${formatAmount(row.remaining)} of ${formatAmount(row.total)}`
 										: `${formatAmount(row.total)} · Paid`}
 								</span>
+								{data.lateCharges
+									.filter((charge) => charge.id === row.id)
+									.map((charge) => (
+										<LateCharge
+											key={charge.id}
+											charge={charge}
+											allowed={data.access.correct && data.access.approve}
+										/>
+									))}
 							</li>
 						))}
 					</ul>
@@ -89,13 +102,10 @@ export function PropertyMoney({ id }: { id: string }) {
 					{receipts.slice(0, cut).map((row) => (
 						<li key={row.id} className="py-2">
 							<span className="tabular-nums">
-								{row.date} · <strong>{formatAmount(row.amount)}</strong>
+								{daysOf(row.date, row.postedOn)} ·{" "}
+								<strong>{formatAmount(row.amount)}</strong>
 							</span>{" "}
-							· {row.payer} ·{" "}
-							{row.kind === "provider"
-								? "Online payment"
-								: receiptKinds[row.kind]}{" "}
-							· {row.reference}
+							· {row.payer} · {kindLabel(row.kind)} · {row.reference}
 						</li>
 					))}
 					{imported.slice(0, cut).map((row) => (

@@ -34,7 +34,21 @@ export const endBefore = (start: number): FiscalEnd => {
 	return { month, day: lastDay(2001, month) };
 };
 
-type Range = { startsOn: string; endsOn: string };
+export type Range = { startsOn: string; endsOn: string };
+/** The first day from this one on that no closed range holds, up to `last`. */
+export function firstOpenDay(
+	day: string,
+	closed: readonly Range[],
+	last: string,
+) {
+	let open = day;
+	for (const range of [...closed].sort((a, b) =>
+		a.startsOn.localeCompare(b.startsOn),
+	))
+		if (range.startsOn <= open && range.endsOn >= open)
+			open = plusDays(range.endsOn, 1);
+	return open <= last ? open : undefined;
+}
 /**
  * The days a new year covers, so that it holds the date and touches none of the
  * ranges that exist. Nothing when one of them holds the date already.

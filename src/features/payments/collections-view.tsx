@@ -4,22 +4,34 @@ import { type Column, Listing } from "#/components/listing";
 import { HeldNotice } from "#/features/outbound/limited";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
-import { amount, card, grid, type Screen, value } from "../billing/controls";
+import { card, grid, link, type Screen, value } from "../billing/controls";
 import {
-	chargeKinds,
 	type Delivery,
 	deliveryMethods,
 	deliveryStates,
 	reminderChoices,
 	total,
 } from "../billing/model";
-import { collectionAction } from "./model";
+import { RecordLink } from "../references/reference";
+import { collectionAction, type Hold, holds } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
+import { LateCharge } from "./remove-charge";
+import { LateRules } from "./rule-form";
+
+const eventText = (kind: string) =>
+	kind === "penalty"
+		? "Late charge"
+		: kind === "recurring"
+			? "Recurring invoice"
+			: kind === "removal"
+				? "Late charge removed"
+				: excludedText(kind);
 
 type Receivable = NonNullable<
 	Awaited<ReturnType<typeof getCollections>>["result"]
 >["list"][number];
+const excludedText = (why: string) => holds[why as Hold] ?? why;
 const receivableId = (row: Receivable) => row.id;
 const nextDue = (row: Receivable) => row.parts.find((p) => p.remaining);
 const columns: Column<Receivable>[] = [
@@ -36,11 +48,11 @@ const columns: Column<Receivable>[] = [
 		title: "Follow-up",
 		value: (r) =>
 			r.excluded
-				? `Excluded · ${r.excluded}`
+				? `Excluded · ${excludedText(r.excluded)}`
 				: r.escalate
 					? "Escalation review due"
-					: r.fee > 0
-						? "Late charge proposed"
+					: r.next
+						? `Late charge on ${r.next.day}`
 						: "",
 		wide: true,
 	},
@@ -52,11 +64,14 @@ const columns: Column<Receivable>[] = [
 	},
 ];
 export function Collections({ books }: Screen) {
+	const { today } = books.access;
+	const [asOf, setAsOf] = useState(today);
 	const query = useQuery({
-		queryKey: ["collections"],
-		queryFn: () => getCollections(),
+		queryKey: ["collections", asOf],
+		queryFn: () => getCollections({ data: asOf }),
 		gcTime: 0,
 		retry: false,
+		placeholderData: (previous) => previous,
 	});
 	const { busy, message, run } = useAction();
 	const [from, setFrom] = useState(""),
@@ -70,15 +85,13 @@ export function Collections({ books }: Screen) {
 				{query.isPending ? "Loading aging…" : "Aging unavailable."}
 			</p>
 		);
-	const scopeName = (scope: string) =>
-		scope === "association"
-			? "Association default"
-			: (chargeKinds[scope as keyof typeof chargeKinds] ??
-				data.list.find((i) => i.id === scope)?.number ??
-				"An earlier invoice");
 	const change = (input: unknown) =>
 		run(() => saveCollections({ data: collectionAction.parse(input) }));
-	const allowed = books.access.correct && books.access.approve;
+	// A day that is over can be looked at. What to do counts from today.
+	const present = data.day === today;
+	const allowed = present && books.access.correct && books.access.approve;
+	const send = present && books.access.send;
+	const charges = new Map(books.lateCharges.map((row) => [row.id, row]));
 	const filtered = data.list.filter(
 		(r) =>
 			(!property || property === r.propertyId) &&
@@ -102,10 +115,20 @@ export function Collections({ books }: Screen) {
 			>
 				{busy ? "Working…" : message}
 			</p>
-			<h2 className="font-semibold">
-				Aging by installment · {books.access.today}
-			</h2>
+			<h2 className="font-semibold">Aging by installment</h2>
 			<div className={grid}>
+				<label>
+					As of
+					<input
+						className={input}
+						type="date"
+						required
+						max={today}
+						value={asOf}
+						title="What was open at the end of this day, by the day payments were received"
+						onChange={(e) => e.target.value && setAsOf(e.target.value)}
+					/>
+				</label>
 				<label>
 					Issued from
 					<input
@@ -166,7 +189,7 @@ export function Collections({ books }: Screen) {
 					),
 				)}
 			</div>
-			{books.access.send && (
+			{send && (
 				<div className="flex flex-wrap items-end gap-3">
 					<button
 						className={button}
@@ -232,7 +255,7 @@ export function Collections({ books }: Screen) {
 				id={receivableId}
 				empty="No invoices in this range."
 				pick={
-					books.access.send && due.length
+					send && due.length
 						? {
 								ids: chosen,
 								change: setSelected,
@@ -254,29 +277,25 @@ export function Collections({ books }: Screen) {
 								</p>
 							))}
 						<p>{reminderChoices[row.reminderMode]}</p>
-						{row.excluded && <p>Excluded · {row.excluded}</p>}
-						{row.escalate && <p>Escalation review due</p>}
-						{row.fee > 0 && (
+						{row.excluded && <p>Excluded · {excludedText(row.excluded)}</p>}
+						{books.lateCharges
+							.filter((charge) => charge.id === row.id)
+							.map((charge) => (
+								<LateCharge key={charge.id} charge={charge} allowed={allowed} />
+							))}
+						{row.spared && (
 							<p>
-								Proposed late charge {formatAmount(row.fee)} ·{" "}
-								{row.selected?.rule?.authority}{" "}
-								{allowed && books.access.post && (
-									<button
-										className={button}
-										type="button"
-										onClick={() =>
-											change({
-												action: "assess",
-												id: row.id,
-												preview: row.preview,
-											})
-										}
-									>
-										Approve and issue
-									</button>
-								)}
+								A late charge was removed. What was late then gets no other one.
 							</p>
 						)}
+						{row.escalate && <p>Escalation review due</p>}
+						{row.next && (
+							<p>
+								Late charge of {formatAmount(row.next.cents)} on {row.next.day},
+								if this stays open
+							</p>
+						)}
+						{row.former && <p>Former owner · no late charges</p>}
 						<details>
 							<summary>Exceptions and deliveries</summary>
 							{allowed && (
@@ -295,11 +314,16 @@ export function Collections({ books }: Screen) {
 								>
 									<label>
 										Exception
-										<select className={input} name="kind">
-											<option value="waiver">Waiver</option>
-											<option value="plan">Payment plan</option>
-											<option value="dispute">Dispute</option>
-											<option value="release">Release exception</option>
+										<select
+											className={input}
+											name="kind"
+											title="The first three also stop reminders. A late charge that was issued stays until it is removed."
+										>
+											{Object.entries(holds).map(([id, label]) => (
+												<option key={id} value={id}>
+													{label}
+												</option>
+											))}
 										</select>
 									</label>
 									<label>
@@ -312,12 +336,38 @@ export function Collections({ books }: Screen) {
 								</form>
 							)}
 							{row.log.map((e) => (
-								<p key={e.id}>
-									{e.day} ·{" "}
-									{e.kind === "reminder"
-										? `reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
-										: `${e.kind} · ${e.reason}`}
-								</p>
+								<div
+									key={e.id}
+									className="flex flex-wrap items-baseline gap-x-2"
+								>
+									<p>
+										{e.day} ·{" "}
+										{e.kind === "reminder"
+											? `Reminder · ${(deliveryMethods[e.reason as Delivery["method"]] ?? e.reason).toLowerCase()} · ${e.delivery ? deliveryStates[e.delivery] : "Not sent"}`
+											: `${eventText(e.kind)}${e.automatic ? " by the rule" : ""} · ${e.reason}`}
+										{e.charge && (
+											<>
+												{" "}
+												·{" "}
+												<RecordLink className={link} id={e.charge.id}>
+													{e.charge.number}
+												</RecordLink>
+											</>
+										)}
+										{e.removed &&
+											` · removed on ${e.removed.day} · ${e.removed.reason}`}
+									</p>
+									{[charges.get(e.charge?.id ?? "")].map(
+										(charge) =>
+											charge && (
+												<LateCharge
+													key={charge.id}
+													charge={charge}
+													allowed={allowed}
+												/>
+											),
+									)}
+								</div>
 							))}
 							{books.deliveries
 								.filter((d) => d.invoiceId === row.id)
@@ -331,134 +381,7 @@ export function Collections({ books }: Screen) {
 					</article>
 				)}
 			/>
-			{allowed && (
-				<details className={card}>
-					<summary className="cursor-pointer">
-						Collection policy and exceptions
-					</summary>
-					<form
-						className={grid}
-						onSubmit={(event) => {
-							event.preventDefault();
-							const f = new FormData(event.currentTarget);
-							const n = (key: string) =>
-								value(f, key) ? Number(value(f, key)) : null;
-							const money = (key: string) =>
-								value(f, key) ? amount(f, key) : null;
-							void change({
-								action: "rule",
-								scope: value(f, "scope"),
-								reason: value(f, "reason"),
-								rule: f.has("disable")
-									? null
-									: {
-											authority: value(f, "authority"),
-											dueDays: n("due"),
-											grace: n("grace"),
-											flat: money("flat"),
-											bps: n("bps"),
-											base: value(f, "base"),
-											repeatDays: n("repeat"),
-											cap: money("cap"),
-											accountId: value(f, "account") || null,
-											reminder: n("reminder"),
-											escalate: n("escalate"),
-										},
-							});
-						}}
-					>
-						<label>
-							Apply to
-							<select name="scope" className={input}>
-								<option value="association">Association default</option>
-								{Object.entries(chargeKinds)
-									.filter(([k]) => !["discount", "credit"].includes(k))
-									.map(([k, label]) => (
-										<option key={k} value={k}>
-											{label}
-										</option>
-									))}
-								{data.list.map((row) => (
-									<option key={row.id} value={row.id}>
-										{row.number} · {row.property}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Reason
-							<input className={input} name="reason" required />
-						</label>
-						<label>
-							Authority reference
-							<input className={input} name="authority" />
-						</label>
-						<label>
-							<input type="checkbox" name="disable" /> Disable collection rules
-							for this scope
-						</label>
-						<p className="sm:col-span-2">
-							Invoice exceptions take priority over charge type and association
-							rules. Use one fee and a maximum. Blank fee fields leave penalties
-							off. Aging, reminders and late charges count from the due date on
-							the invoice. Grace days are added to that date for late charges.
-						</p>
-						{Object.entries({
-							due: "Days until a late charge invoice is due",
-							grace: "Grace days",
-							bps: "Rate in basis points",
-							repeat: "Repeat charge after days",
-							reminder: "Email reminder interval in days",
-							escalate: "Escalate after days",
-						}).map(([name, label]) => (
-							<label key={name}>
-								{label}
-								<input className={input} type="number" min="0" name={name} />
-							</label>
-						))}
-						<label>
-							Flat fee (USD)
-							<input name="flat" className={input} inputMode="decimal" />
-						</label>
-						<label>
-							Maximum per invoice (USD)
-							<input name="cap" className={input} inputMode="decimal" />
-						</label>
-						<label>
-							Calculation base
-							<select className={input} name="base">
-								<option value="outstanding">Past due outstanding</option>
-								<option value="original">Original overdue installments</option>
-							</select>
-						</label>
-						<label>
-							Penalty income
-							<select className={input} name="account">
-								<option value="">None</option>
-								{books.accounts
-									.filter((a) => a.active && a.kind === "income")
-									.map((a) => (
-										<option key={a.id} value={a.id}>
-											{a.code} · {a.name}
-										</option>
-									))}
-							</select>
-						</label>
-						<button type="submit" className={primary}>
-							Save rule
-						</button>
-					</form>
-					{data.allRules.map((rule) => (
-						<p key={rule.revision}>
-							Revision {rule.revision} · {scopeName(rule.scope)} · {rule.reason}{" "}
-							·{" "}
-							{rule.rule
-								? `${rule.rule.authority} · ${rule.rule.grace} grace days · ${rule.rule.flat ? formatAmount(rule.rule.flat) : rule.rule.bps ? `${rule.rule.bps} bp` : "No fees"}`
-								: "Disabled"}
-						</p>
-					))}
-				</details>
-			)}
+			<LateRules books={books} data={data} allowed={allowed} />
 			{allowed && (
 				<details className={card}>
 					<summary className="cursor-pointer">Recurring invoices</summary>

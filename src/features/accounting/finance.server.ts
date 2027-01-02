@@ -27,7 +27,6 @@ import { attachable } from "#/features/documents/publications.server";
 import { dayOf } from "#/features/properties/access.server";
 import {
 	appendAuditEvents,
-	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { compareBalances } from "./bank-balance.server";
@@ -45,6 +44,7 @@ import {
 	statementRows,
 } from "./finance-schema";
 import { ensureYears } from "./fiscal.server";
+import { auditedBy } from "./poster.server";
 import {
 	fiscalPeriods,
 	funds,
@@ -76,10 +76,9 @@ export async function logChanges(
 	await appendAuditEvents(
 		tx,
 		changed.map(({ id, metadata }) => ({
-			actor: createAuditActor("user", actor.userId),
+			...auditedBy(actor, metadata),
 			subject: createAuditSubject(entity, id),
 			action: `accounting.${entity}.${operation}`,
-			metadata: { officeId: actor.officeId ?? null, ...metadata },
 		})),
 	);
 }

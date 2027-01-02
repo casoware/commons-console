@@ -166,7 +166,7 @@ An opening balance that was undone in Migration is not counted, and neither is i
 | Income and expenses | A period | By account, with the budget where there is one |
 | Cash receipts and payments | A period | What moved through the bank accounts, by what it was for |
 | Reserve fund activity | A period | Balance at the start, what was added and spent, and where the money is |
-| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger |
+| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger. What owners owe has a subtotal for each home, or one line for each. It follows the posted dates, and lists payments received by that day and posted later below the total |
 | Trial balance | A day | Debits and credits, with income and expenses since the start of the fiscal year |
 | General ledger | A period | Every line by account with its balance |
 | Bank reconciliation | A statement | The bank’s side, the books, what cleared and what is outstanding |

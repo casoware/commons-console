@@ -38,6 +38,11 @@ import {
 } from "./model";
 import { reconciliations } from "./schema";
 
+/** Rows of the receivables that no age holds. */
+export const unapplied = "Unapplied";
+export const postedLater = "Received, posted later";
+export const undeposited = "Undeposited receipts";
+
 export async function buildReport(
 	tx: Tx,
 	actor: Actor,
@@ -477,6 +482,14 @@ export async function buildReport(
 		.orderBy(asc(receipts.id));
 	const valid = paid.filter((r) => known(r.entryId) && !known(r.reversalId));
 	const active = new Set(valid.map((r) => r.id));
+	const late = paid.filter(
+		(r) =>
+			r.receivedOn <= to &&
+			!r.reversalId &&
+			!r.imported &&
+			!known(r.entryId) &&
+			(!fundId || r.fundId === fundId),
+	);
 	const applied = await tx.select().from(allocations).where(view);
 	const bills = await tx
 		.select()
@@ -484,7 +497,15 @@ export async function buildReport(
 		.where(view)
 		.orderBy(asc(invoices.number));
 	for (const bill of bills) {
-		if (!known(bill.entryId) || known(bill.voidEntryId)) continue;
+		if (!bill.entryId || known(bill.voidEntryId)) continue;
+		// A payment can post before its invoice does. The ledger holds it against
+		// what owners owe from that day on.
+		const ahead = !known(bill.entryId);
+		if (
+			ahead &&
+			!applied.some((a) => a.invoiceId === bill.id && active.has(a.receiptId))
+		)
+			continue;
 		const ref =
 			bill.snapshot.policy.prefix + String(bill.number).padStart(5, "0");
 		const detail = bill.snapshot.property
@@ -493,7 +514,7 @@ export async function buildReport(
 		const links = { invoice: bill.id, entry: bill.entryId ?? undefined };
 		const charges = bill.installments.map((part, position) => {
 			const amount = total([
-				part.cents,
+				ahead ? 0 : part.cents,
 				...applied
 					.filter(
 						(a) =>
@@ -508,17 +529,38 @@ export async function buildReport(
 				const item = {
 					...links,
 					who: detail,
+					home: bill.propertyId ?? bill.payerId,
 					number: ref,
 					detail: ref + " · " + detail,
 					date: part.dueOn,
 					amount,
 				};
 				reports.receivable.push({ ...item, label: bucket(age) });
-				if (age > 0)
+				if (age > 0 && !ahead)
 					exception("Overdue balances", { ...item, action: "billing" });
 			}
 			return amount;
 		});
+		if (ahead) continue;
+		// The association had this money by then, and the books show it later.
+		for (const payment of late) {
+			const amount = total(
+				applied
+					.filter((a) => a.invoiceId === bill.id && a.receiptId === payment.id)
+					.map((a) => a.cents),
+			);
+			if (amount)
+				reports.receivable.push({
+					...links,
+					label: postedLater,
+					who: detail,
+					home: bill.propertyId ?? bill.payerId,
+					number: ref,
+					detail: payment.payer.name + " · " + payment.reference,
+					date: payment.receivedOn,
+					amount: -amount,
+				});
+		}
 		if (bill.runId && selected(bill.issueDate))
 			reports.roll.push({
 				...links,
@@ -530,7 +572,8 @@ export async function buildReport(
 	}
 	for (const payment of paid) {
 		const day = dates.get(payment.entryId);
-		if (!day) continue;
+		// Credit from a removed charge is money that was counted already.
+		if (!day || payment.kind === "freed") continue;
 		const detail = payment.payer.name + " · " + payment.reference;
 		if (selected(day))
 			reports.payments.push({
@@ -569,7 +612,7 @@ export async function buildReport(
 			);
 			if (r)
 				reports.receivable.push({
-					label: "Unapplied",
+					label: unapplied,
 					detail: r.payer.name,
 					entry: r.entryId,
 					amount: -amount,
@@ -621,8 +664,8 @@ export async function buildReport(
 					(b.id === r.depositId || (held(b, r) && !known(b.reversalId))),
 			),
 	))
-		exception("Undeposited receipts", {
-			detail: r.reference,
+		exception(undeposited, {
+			detail: r.payer.name + " · " + r.reference,
 			entry: r.entryId,
 			date: r.receivedOn,
 			amount: r.amount,

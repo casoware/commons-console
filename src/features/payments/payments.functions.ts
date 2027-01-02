@@ -37,13 +37,13 @@ export const saveProcessor = createServerFn({ method: "POST" })
 		const { paymentChange } = await import("./operations.server");
 		return action((actor) => paymentChange(actor, data));
 	});
-export const getCollections = createServerFn({ method: "POST" }).handler(
-	async () => {
+export const getCollections = createServerFn({ method: "POST" })
+	.validator(z.iso.date().optional())
+	.handler(async ({ data }) => {
 		const { action } = await import("../billing/actions.server");
 		const { readCollections } = await import("./collections.server");
-		return action(readCollections);
-	},
-);
+		return action((actor) => readCollections(actor, undefined, data));
+	});
 export const saveCollections = createServerFn({ method: "POST" })
 	.validator(collectionAction)
 	.handler(async ({ data }) => {

@@ -4,9 +4,9 @@ import { type Actor, can } from "../access/access-sql.server";
 import { fiscalYear } from "../accounting/fiscal";
 import type { Tx } from "../billing/context.server";
 import { requireBilling } from "../billing/model";
-import { plusDays } from "../payments/model";
+import { dayDistance, plusDays } from "../payments/model";
 import { today } from "../properties/access.server";
-import { buildReport } from "./reports.server";
+import { buildReport, undeposited } from "./reports.server";
 
 // Counted beside the bank accounts already, line by line.
 const elsewhere = [
@@ -49,12 +49,24 @@ export async function findingsOf(tx: Tx, actor: Actor) {
  from generate_series(date_trunc('month',${now.day}::date)-interval '11 months',date_trunc('month',${now.day}::date),interval '1 month') m
  where ${view} order by m`);
 	const since = plusDays(now.day, -slow);
+	// The label of what waits for the bank says who waits longest.
+	const waiting = reports.exceptions
+		.filter((row) => row.label === undeposited)
+		.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+	const [oldest] = waiting;
+	const days = oldest?.date ? dayDistance(oldest.date, now.day) : 0;
 	return {
 		year,
 		income: totals.income,
 		expenses: totals.expenses,
 		cash: cash.map((row) => ({ label: row.label, cents: Number(row.cents) })),
-		rows: reports.exceptions
+		rows: [
+			...waiting.map((row) => ({
+				...row,
+				label: `Payments to deposit, the oldest ${oldest.detail}, received ${days === 1 ? "1 day" : `${days} days`} ago`,
+			})),
+			...reports.exceptions.filter((row) => row.label !== undeposited),
+		]
 			.filter((row) => !elsewhere.includes(row.label))
 			.filter(
 				(row) => !moving.includes(row.label) || (row.date ?? now.day) < since,

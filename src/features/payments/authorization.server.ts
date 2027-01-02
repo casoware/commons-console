@@ -25,6 +25,17 @@ export const actorOf = (row: { actorId: string; officeId: string | null }) => ({
 	userId: row.actorId,
 	officeId: row.officeId ?? undefined,
 });
+/** The application, acting under a late charge rule. */
+export const policyActor = (rule: {
+	actorId: string;
+	officeId: string | null;
+	revision: number;
+}) => ({
+	via: "policy" as const,
+	revision: rule.revision,
+	userId: rule.actorId,
+	officeId: rule.officeId ?? undefined,
+});
 export async function officer(tx: Tx, merchant: string) {
 	const [row] = await tx
 		.select()
