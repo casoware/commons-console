@@ -34,18 +34,24 @@ export function TreeItem<T>({
 	// Whether something is inside. A folder without children has no arrow.
 	expandable: boolean;
 }) {
+	// The library would open the folder with each click and name the entry after
+	// the folder alone.
+	const { ref, onClick, "aria-label": _, ...own } = item.getProps();
 	return useRender({
 		defaultTagName: "button",
 		render,
+		ref,
 		props: mergeProps<"button">(
 			{
-				...item.getProps(),
+				...own,
 				"aria-expanded": expandable ? item.isExpanded() : undefined,
 				className: cn("section-link gap-1.5 pr-1.5", className),
 				style: {
-					...style,
 					paddingLeft: `${item.getItemMeta().level * 0.875 + 0.125}rem`,
+					...style,
 				},
+				// Also when a screen reader or a script puts the focus here.
+				onFocus: () => item.setFocused(),
 			},
 			props,
 		),

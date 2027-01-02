@@ -12,6 +12,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Section, Toolbar } from "#/components/section";
 import { Pane } from "#/components/split-view";
+import {
+	FileUploadDropzone,
+	FileUploadTrigger,
+} from "#/components/ui/file-upload";
 import { limitText } from "../protection/model";
 import { at, type LibrarySearch } from "./address";
 import { type Audience, audiences, audienceWords, widens } from "./audience";
@@ -187,23 +191,14 @@ function Heading({ title, folder }: { title: string; folder?: Place }) {
 					</button>
 				)}
 				{plainFolder && rights.add && (
-					<label
-						className={`${primary} cursor-pointer focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-2`}
+					<FileUploadTrigger
+						className={primary}
 						title="Or drop files on the list or on a folder. 16 MiB for each file."
+						onFiles={(files) => uploads.add(files, folder?.id ?? null)}
 					>
 						<IconUpload size={16} aria-hidden />
 						Add files
-						<input
-							type="file"
-							multiple
-							className="sr-only"
-							onChange={(event) => {
-								if (event.target.files?.length)
-									uploads.add(event.target.files, folder?.id ?? null);
-								event.target.value = "";
-							}}
-						/>
-					</label>
+					</FileUploadTrigger>
 				)}
 				{folder && rights.folders && <FolderMenu folder={folder} />}
 			</header>
@@ -357,7 +352,7 @@ function FolderMenu({ folder }: { folder: Place }) {
 }
 
 function Body({ folder }: { folder?: Place }) {
-	const { data, search, open } = useDesk();
+	const { data, search, open, uploads } = useDesk();
 	const { view, q } = search;
 	if (view === "checklist" && !q) return <Checklist />;
 	if (view === "evidence" && !q) return <Evidence />;
@@ -416,6 +411,14 @@ function Body({ folder }: { folder?: Place }) {
 							: undefined
 					}
 				/>
+			) : !q && !view && data.rights.add ? (
+				// The list around it takes the files, so it only says so.
+				<div className="p-4">
+					<FileUploadDropzone
+						label="This folder is empty. Drop files here or choose them."
+						onFiles={(files) => uploads.add(files, folder?.id ?? null)}
+					/>
+				</div>
 			) : (
 				<p className="p-4 text-sm text-muted-foreground">
 					{q
@@ -424,9 +427,7 @@ function Body({ folder }: { folder?: Place }) {
 							? "No reminder is due."
 							: view
 								? "No documents here."
-								: data.rights.add
-									? "This folder is empty. Drop files here to add them."
-									: "No documents here yet."}
+								: "No documents here yet."}
 				</p>
 			)}
 			{q && data.total > data.rows.length && (
