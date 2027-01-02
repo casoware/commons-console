@@ -135,6 +135,8 @@ export const statementImports = pgTable(
 		totalCents: bigint("total_cents", { mode: "number" }).notNull(),
 		// What the running balance of a file says at the end of each month.
 		monthEnds: jsonb("month_ends").$type<MonthEnd[]>(),
+		// And behind its newest row.
+		lastBalance: jsonb("last_balance").$type<MonthEnd>(),
 	},
 	(t) => [
 		uniqueIndex("statement_source").on(t.bankId, t.digest),

@@ -6,7 +6,7 @@ import { suggest } from "#/features/reports/model";
 import { shareFee } from "./fees";
 import { linkFees } from "./fees.server";
 import type { LineChange } from "./finance";
-import { logChange, modify, unavailable } from "./finance.server";
+import { logChange, logChanges, modify, unavailable } from "./finance.server";
 import {
 	bankAccounts,
 	bankMatches,
@@ -22,7 +22,7 @@ import {
 	postingMappings,
 } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
-import { lineSource, openBook } from "./statement-book.server";
+import { appendedCheck, lineSource, openBook } from "./statement-book.server";
 import { classify, heldLines } from "./statement-store.server";
 import {
 	checkOf,
@@ -34,6 +34,7 @@ import {
 	nearDays,
 	pairDays,
 	type RecordKind,
+	saidCheck,
 } from "./statements";
 
 type Row = typeof bankTransactions.$inferSelect;
@@ -761,6 +762,47 @@ async function enter(
 	await logChange(tx, actor, "transaction", id, "enter", { bankId: bank.id });
 }
 
+// A check number that only the wording of a line says moves to its own field,
+// and back. Nothing else about the line changes.
+async function keepNumbers(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	input: Extract<LineChange, { action: "numbers" }>,
+) {
+	const ids = [...new Set(input.transactionIds)];
+	const rows = await tx
+		.select({
+			id: bankTransactions.id,
+			description: bankTransactions.description,
+			checkNumber: bankTransactions.checkNumber,
+			appended: appendedCheck,
+			stated: sql<boolean>`exists(select 1 from statement_row r where r.transaction_id=bank_transaction.id and r.check_number is not null)`,
+		})
+		.from(bankTransactions)
+		.where(and(allowed, inArray(bankTransactions.id, ids)))
+		.for("update");
+	const changed = rows.flatMap((row) => {
+		const number = saidCheck(row);
+		const now = input.undo ? number : null;
+		return number && !row.stated && row.checkNumber === now
+			? [{ id: row.id, number }]
+			: [];
+	});
+	if (changed.length !== ids.length) refuse(unavailable);
+	const { rowCount } = await tx.execute(sql`
+ update ${bankTransactions} t set check_number=${input.undo ? sql`null` : sql`r.number`}
+ from jsonb_to_recordset(${JSON.stringify(changed)}::jsonb) as r(id uuid,number text) where t.id=r.id and ${allowed}`);
+	if (rowCount !== changed.length) refuse(unavailable);
+	await logChanges(
+		tx,
+		actor,
+		"transaction",
+		input.undo ? "unnumber" : "number",
+		changed.map(({ id, number }) => ({ id, metadata: { number } })),
+	);
+}
+
 // The association row serializes every change here with postings,
 // reconciliations and period close.
 export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
@@ -792,6 +834,8 @@ export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
 				await match(tx, actor, allowed, { action: "match", ...item }, read);
 			return;
 		}
+		case "numbers":
+			return keepNumbers(tx, actor, allowed, input);
 		case "unmatch":
 			return unmatch(tx, actor, allowed, input.transactionId);
 		case "record":

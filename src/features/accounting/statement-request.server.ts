@@ -145,7 +145,9 @@ export async function handleStatement({ request }: { request: Request }) {
 				bankId: input.bankId,
 				digest,
 				format: input.format,
+				mapping,
 				lines: parsed.lines,
+				balance: parsed.balance,
 				// The same rows by every column with dates, to see which one fits.
 				dates: mapping
 					? readColumns(bytes).dates.flatMap((column) => {
@@ -180,7 +182,8 @@ export async function handleStatement({ request }: { request: Request }) {
 				storageKey,
 				byteCount: bytes.length,
 				lines: parsed.lines,
-				monthEnds: parsed.balance?.monthEnds,
+				balance: parsed.balance,
+				fill: input.fill,
 				digest,
 			});
 			await saveExceptions(tx, allowed, input.bankId, [], parsed.aside);

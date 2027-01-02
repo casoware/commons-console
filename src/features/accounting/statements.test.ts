@@ -2,7 +2,13 @@ import { expect, test } from "vitest";
 import { parseStatement, readColumns } from "./parse-statement.server";
 import { suggestMapping } from "./simplefin";
 import { observations } from "./simplefin-client.server";
-import { mappingSchema } from "./statements";
+import {
+	mappingSchema,
+	otherColumns,
+	rememberedMapping,
+	saidCheck,
+	usedTwice,
+} from "./statements";
 
 const bytes = (source: string) => new TextEncoder().encode(source);
 test("signed amounts and pending statuses survive reordered statement columns and a preamble", () => {
@@ -180,6 +186,7 @@ test("a file keeps the check and reference numbers apart and its balance is adde
 		rows: 3,
 		wrong: 0,
 		monthEnds: [{ day: "2026-01-31", cents: 105000 }],
+		last: { day: "2026-02-03", cents: 103000 },
 	});
 	const missing = new TextDecoder()
 		.decode(source)
@@ -191,4 +198,63 @@ test("a file keeps the check and reference numbers apart and its balance is adde
 		wrong: 1,
 		monthEnds: [],
 	});
+});
+
+test("no column of a file is read as two things, and remembered columns fill up", () => {
+	const source = bytes(
+		[
+			"Transaction ID,Posting Date,Amount,Check Number,Reference Number,Description,Balance",
+			"1,1/5/2026,100.00,,70000,Deposit,100.00",
+		].join("\n"),
+	);
+	const columns = readColumns(source);
+	const before = mappingSchema.parse({
+		date: "Posting Date",
+		description: "Description",
+		amount: "Amount",
+		checkNumber: "Check Number",
+		order: "mdy",
+	});
+	expect(rememberedMapping(before, columns)).toEqual({
+		...before,
+		externalId: "Transaction ID",
+		reference: "Reference Number",
+		balance: "Balance",
+	});
+	// The same column as another field: the suggestion leaves it alone.
+	const { checkNumber: _check, ...rest } = before;
+	const taken = { ...rest, reference: "check number" };
+	expect(rememberedMapping(taken, columns)).toMatchObject(taken);
+	expect(rememberedMapping(taken, columns)).not.toHaveProperty("checkNumber");
+	// A profile that reads one twice, or lacks a column here, is no start.
+	const twice = { ...before, reference: "CHECK NUMBER" };
+	expect(rememberedMapping(twice, columns)).toBeUndefined();
+	expect(
+		rememberedMapping({ ...before, status: "State" }, columns),
+	).toBeUndefined();
+	expect(usedTwice(before)).toBeUndefined();
+	expect(() => parseStatement(source, "checking", twice)).toThrow(
+		/“CHECK NUMBER” is chosen twice, as “Check number” and as “Reference number”/,
+	);
+	expect(otherColumns(before, { ...before, externalId: "Id" })).toBeUndefined();
+	expect(otherColumns(before, { ...before, date: "Effective Date" })).toMatch(
+		/“Posting Date” as “Date”/,
+	);
+});
+
+test("reads a check number out of the wording, and nothing that looks like one", () => {
+	expect(
+		[
+			"CHECK 001042",
+			"Chk #1043 paid",
+			"Ck. No. 1044",
+			"CHECK CARD 4411",
+			"Check 12/05 deposit",
+			"RECHECK 88",
+		].map((description) => saidCheck({ description })),
+	).toEqual(["1042", "1043", "1044", undefined, undefined, undefined]);
+	// An earlier version wrote it behind the description.
+	expect(saidCheck({ description: "Draft · 1045", appended: "1045" })).toBe(
+		"1045",
+	);
 });

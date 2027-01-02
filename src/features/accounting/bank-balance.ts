@@ -3,7 +3,8 @@ type Part = { count: number; cents: number };
 export type Comparison = {
 	/** The day, in the association's time zone, of the bank's balance. */
 	day: string;
-	reportedAt: Date;
+	/** Who says so: the bank feed, or the running balance in a file. */
+	source: "feed" | "file";
 	bank: number;
 	/** Null until the register has an opening balance. */
 	register: number | null;
@@ -17,6 +18,14 @@ export type Comparison = {
 	/** Possible copies. They count for nothing until somebody decides. */
 	undecided: number;
 };
+
+/** How a screen names the bank's balance: its day, and its source if unusual. */
+export const bankLabel = ({ day, source }: Comparison) =>
+	`At the bank, ${day}${source === "file" ? ", from a file" : ""}`;
+export const bankSource = ({ source }: Comparison) =>
+	source === "file"
+		? "The running balance at the end of a file. The feed has reported nothing newer."
+		: "What the bank feed reported last";
 
 /**
  * What the bank reports against what the register says, in cents. Known lines

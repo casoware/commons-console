@@ -20,6 +20,7 @@ import {
 	type StatementLine,
 	type StatementMapping,
 	type StatementPreview,
+	usedTwice,
 } from "./statements";
 
 const invalid = "Check the statement format and column names.";
@@ -171,6 +172,8 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 
 const states = ["pending", "posted", "cleared", "complete", "completed"];
 function csvRows(source: string, mapping: StatementMapping) {
+	const twice = usedTwice(mapping);
+	if (twice) fail(twice);
 	const grid = readGrid(source);
 	const { order, ...chosen } = mapping;
 	const mapped = Object.fromEntries(
@@ -260,7 +263,8 @@ type Running = { day: string; cents: number; balance: number };
 /**
  * Adds the amounts of a file up against its running balance. A file can list
  * the newest row first. Without a disagreement, the balance at the end of each
- * month that is over in the file is what a statement would say.
+ * month that is over in the file is what a statement would say, and the last
+ * one is what the bank held that day.
  */
 export function checkBalance(rows: Running[]) {
 	const wrongIn = (list: Running[]) =>
@@ -297,7 +301,15 @@ export function checkBalance(rows: Running[]) {
 				day = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10);
 			}
 		}
-	return { rows: ordered.length, wrong, monthEnds };
+	const end = ordered[ordered.length - 1];
+	return {
+		rows: ordered.length,
+		wrong,
+		monthEnds,
+		...(!wrong && inOrder
+			? { last: { day: end.day, cents: end.balance } }
+			: {}),
+	};
 }
 
 function array<T>(value: T | T[] | undefined) {

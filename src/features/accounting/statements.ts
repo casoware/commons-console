@@ -32,6 +32,65 @@ export const mappingColumns = {
 	status: "Status",
 	balance: "Running balance",
 } satisfies Record<Exclude<keyof StatementMapping, "order">, string>;
+type Draft = Partial<StatementMapping>;
+const fields = Object.keys(mappingColumns) as (keyof typeof mappingColumns)[];
+/** Says which column of the file a choice of columns reads twice. */
+export function usedTwice(mapping: Draft) {
+	const seen = new Map<string, string>();
+	for (const key of fields) {
+		const name = mapping[key];
+		if (!name) continue;
+		const other = seen.get(plainText(name));
+		if (other)
+			return `The column “${name}” is chosen twice, as “${other}” and as “${mappingColumns[key]}”. Each column can be one thing. Choose another one, or leave one of them out.`;
+		seen.set(plainText(name), mappingColumns[key]);
+	}
+}
+/**
+ * The columns an earlier file was read with, for a file that has all of them.
+ * What that file was read without comes from the suggestion, if its column is
+ * still free.
+ */
+export function rememberedMapping(
+	before: StatementMapping,
+	{ columns, guess }: Pick<StatementColumns, "columns" | "guess">,
+): Draft | undefined {
+	const names = new Set(columns.map(plainText));
+	if (
+		usedTwice(before) ||
+		fields.some((key) => before[key] && !names.has(plainText(before[key])))
+	)
+		return;
+	const draft: Draft = { ...before };
+	for (const key of [
+		"externalId",
+		"checkNumber",
+		"reference",
+		"balance",
+	] as const)
+		if (
+			!draft[key] &&
+			guess[key] &&
+			!usedTwice({ ...draft, [key]: guess[key] })
+		)
+			draft[key] = guess[key];
+	return draft;
+}
+/** The first choice that decides what the lines are and differs, in words. */
+export function otherColumns(
+	before: StatementMapping | null,
+	now: StatementMapping | undefined,
+) {
+	if (!before || !now) return;
+	const key = (
+		["date", "description", "amount", "debit", "credit", "status"] as const
+	).find((one) => plainText(before[one] ?? "") !== plainText(now[one] ?? ""));
+	const again = "Choose the same again, or close this.";
+	if (key)
+		return `This file was added before with ${before[key] ? `“${before[key]}”` : "no column"} as “${mappingColumns[key]}”. ${again}`;
+	if (before.order !== now.order)
+		return `This file was added before with its dates read in another order. ${again}`;
+}
 // Inspecting reads the columns of a CSV before a mapping exists.
 export const statementRequest = z
 	.strictObject({
@@ -43,6 +102,8 @@ export const statementRequest = z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
 			.optional(),
+		// Also fill in what lines that are here already lack.
+		fill: z.literal(true).optional(),
 	})
 	.refine((input) =>
 		input.inspect
@@ -89,13 +150,32 @@ export type StatementPreview = {
 	totalCents: number;
 	bankSuffix?: string;
 	// What the running balance says, when the file has one.
-	balance?: { rows: number; wrong: number; monthEnds: MonthEnd[] };
+	balance?: {
+		rows: number;
+		wrong: number;
+		monthEnds: MonthEnd[];
+		// The last one in the file, if all of them agree.
+		last?: MonthEnd;
+	};
 };
+/** What a file can add to lines that are here already, where it is empty. */
+export const fillable = {
+	checkNumber: "check number",
+	reference: "reference number",
+	externalId: "transaction ID",
+} as const;
+export type Fillable = keyof typeof fillable;
 /** What an import would do with each row, by its number in the file. */
 export type StatementCheck = {
 	outcomes: Record<number, "existing" | "advanced" | "review" | "new">;
 	// The whole file was added before.
 	before: boolean;
+	// Why a file that was added before cannot be added this way.
+	refusal?: string;
+	// Lines that are here already and lack something the file has.
+	missing: { lines: number } & Record<Fillable, number>;
+	// The file was added before without its running balance.
+	gains: boolean;
 	// For each column with dates, how many rows are on the same day as a line of
 	// the same amount that is here.
 	pairs: { column: string; rows: number }[];
@@ -144,15 +224,24 @@ const words = (value: string) =>
 		.replace(plainText(noText), "")
 		.split(/[^a-z0-9]+/)
 		.filter((word) => word.length > 2);
-type Numbered = { description: string; checkNumber?: string | null };
-/** The number of the check, from its own field or as the text says it. */
-export const checkOf = ({ description, checkNumber }: Numbered) =>
+type Numbered = {
+	description: string;
+	checkNumber?: string | null;
+	// An earlier version wrote the number of a file behind the description.
+	appended?: string | null;
+};
+/** The number of a check that only the description says. */
+export const saidCheck = ({ description, appended }: Numbered) =>
 	(
-		checkNumber ||
-		/\b(?:check|chk|ck)\b[\s:.#]*(?:(?:no|number)\b[\s:.#]*)?(\d{2,})\b/i.exec(
+		/\b(?:check|chk|ck)\b[\s:.#·]*(?:(?:no|number)\b[\s:.#·]*)?(\d{2,})\b(?![/.,-]\d)/i.exec(
 			description,
-		)?.[1]
+		)?.[1] ??
+		appended ??
+		undefined
 	)?.replace(/^0+(?=\d)/, "");
+/** The number of the check, from its own field or as the text says it. */
+export const checkOf = (line: Numbered) =>
+	line.checkNumber?.replace(/^0+(?=\d)/, "") || saidCheck(line);
 /** Everything a line says, in one text to compare with. */
 export const fullText = (line: Numbered) =>
 	line.checkNumber

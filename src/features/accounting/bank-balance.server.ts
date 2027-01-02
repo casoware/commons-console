@@ -8,6 +8,7 @@ import {
 	bankBalances,
 	bankMatches,
 	bankTransactions,
+	statementImports,
 } from "./finance-schema";
 import { journalEntries, journalLines } from "./schema";
 import type { LedgerTransaction as Tx } from "./setup.server";
@@ -18,7 +19,8 @@ const unposted = sql`(${bankTransactions.pending} and ${bankTransactions.resolut
 const amount = sql`(case when l.side='debit' then l.cents else -l.cents end)`;
 
 /**
- * The latest balance the bank reported for each account, with the register on
+ * The latest balance known from the bank for each account, which the feed
+ * reported or a file ended with, with the register on
  * the same day and the lines only one side knows. It reads and never posts.
  */
 export async function compareBalances(
@@ -31,17 +33,20 @@ export async function compareBalances(
 	const { rows: reported } = await tx.execute<{
 		bank_id: string;
 		cents: string;
-		reported_at: string;
+		source: Comparison["source"];
 		day: string;
 		first: string | null;
 		settled: boolean;
 	}>(sql`
- select b.bank_id,b.cents,b.reported_at,
- ${dayOf(sql`b.reported_at`)} as day,
+ select b.bank_id,b.cents,b.source,b.day,
  (select min(t.occurred_on)::text from ${bankTransactions} t where t.bank_id=b.bank_id) as first,
  exists(select 1 from ${reconciliations} r where r.bank_id=b.bank_id and r.reopened_at is null) as settled
  from ${bankAccounts} cross join lateral (
- select * from ${bankBalances} one where one.bank_id=${bankAccounts.id} order by one.reported_at desc limit 1) b
+ (select one.bank_id,one.cents,'feed' as source,${dayOf(sql`one.reported_at`)} as day from ${bankBalances} one
+  where one.bank_id=${bankAccounts.id} order by one.reported_at desc limit 1)
+ union all (select file.bank_id,(file.last_balance->>'cents')::bigint,'file',file.last_balance->>'day' from ${statementImports} file
+  where file.bank_id=${bankAccounts.id} and file.last_balance is not null order by file.last_balance->>'day' desc,file.created_at desc limit 1)
+ order by day desc,source limit 1) b
  where ${view} and ${inArray(
 		bankAccounts.id,
 		banks.map((bank) => bank.id),
@@ -94,7 +99,7 @@ export async function compareBalances(
 			rows.reduce((n, row) => n + Number(row.cents), 0);
 		result[bank.id] = {
 			day,
-			reportedAt: new Date(latest.reported_at),
+			source: latest.source,
 			bank: Number(latest.cents),
 			register: register.opened === null ? null : Number(register.cents),
 			since,

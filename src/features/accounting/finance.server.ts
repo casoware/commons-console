@@ -26,7 +26,7 @@ import { needsRight } from "#/features/access/rights";
 import { attachable } from "#/features/documents/publications.server";
 import { dayOf } from "#/features/properties/access.server";
 import {
-	appendAuditEvent,
+	appendAuditEvents,
 	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
@@ -53,28 +53,44 @@ import {
 	ledgerAccounts,
 } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
-import { describeBook, earlyLine, openBook } from "./statement-book.server";
+import {
+	appendedCheck,
+	describeBook,
+	earlyLine,
+	openBook,
+} from "./statement-book.server";
 import { plainAccount } from "./statement-lines.server";
 
 export const modify = (actor: Actor) =>
 	sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
 export const unavailable =
 	"Access unavailable or record changed. Refresh to check.";
-export async function logChange(
+/** One event for each of several records that change together. */
+export async function logChanges(
+	tx: Tx,
+	actor: JobActor,
+	entity: string,
+	operation: string,
+	changed: { id: string; metadata?: Record<string, unknown> }[],
+) {
+	await appendAuditEvents(
+		tx,
+		changed.map(({ id, metadata }) => ({
+			actor: createAuditActor("user", actor.userId),
+			subject: createAuditSubject(entity, id),
+			action: `accounting.${entity}.${operation}`,
+			metadata: { officeId: actor.officeId ?? null, ...metadata },
+		})),
+	);
+}
+export const logChange = (
 	tx: Tx,
 	actor: JobActor,
 	entity: string,
 	id: string,
 	operation: string,
 	metadata: Record<string, unknown> = {},
-) {
-	await appendAuditEvent(tx, {
-		actor: createAuditActor("user", actor.userId),
-		subject: createAuditSubject(entity, id),
-		action: `accounting.${entity}.${operation}`,
-		metadata: { officeId: actor.officeId ?? null, ...metadata },
-	});
-}
+) => logChanges(tx, actor, entity, operation, [{ id, metadata }]);
 
 export async function readFinance(
 	actor: Actor,
@@ -196,7 +212,8 @@ export async function readFinance(
 						// A file can know the number of a check that the feed left out.
 						checkNumber: sql<
 							string | null
-						>`coalesce(${bankTransactions.checkNumber},(select max(r.check_number) from statement_row r where r.transaction_id=${bankTransactions.id}))`,
+						>`coalesce(${bankTransactions.checkNumber},(select max(r.check_number) from statement_row r where r.transaction_id=bank_transaction.id))`,
+						appended: appendedCheck,
 					})
 					.from(bankTransactions)
 					.where(view)

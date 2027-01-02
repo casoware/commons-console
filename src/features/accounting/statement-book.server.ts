@@ -42,6 +42,13 @@ export const openBankLine = sql<boolean>`(not ${bankTransactions.pending}
 export const reviewBankLine = sql<boolean>`(${openBankLine} or (not ${bankTransactions.pending}
  and ${bankTransactions.candidateId} is not null and ${bankTransactions.resolution} is null))`;
 
+// The number that an earlier version wrote behind the description of a line,
+// because its file had a column for check numbers.
+export const appendedCheck = sql<
+	string | null
+>`(select max(substring(r.description from ' · 0*([1-9][0-9]+)$')) from statement_row r join statement_import i on i.id=r.import_id
+ where r.transaction_id=bank_transaction.id and r.check_number is null and i.mapping ? 'checkNumber')`;
+
 // Lines from before the first day that only the feed brought and nobody has
 // decided or used: no match, payout, recorded entry, reconciliation or file, and no other
 // line that was merged into it or waits to be compared with it.

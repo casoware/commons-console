@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm";
 import type { JobActor } from "#/features/access/access-sql.server";
 import { dayDistance } from "#/features/payments/model";
-import { logChange, unavailable } from "./finance.server";
+import { logChange, logChanges, unavailable } from "./finance.server";
 import {
 	bankAccounts,
 	bankTransactions,
@@ -22,8 +22,11 @@ import {
 import { controlTotal } from "./parse-statement.server";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import {
+	checkOf,
 	compatibleText,
 	differentChecks,
+	type Fillable,
+	fillable,
 	fullText,
 	isOpen,
 	isUndecided,
@@ -31,19 +34,23 @@ import {
 	lineSchema,
 	type MonthEnd,
 	nearDays,
+	otherColumns,
 	pairDays,
 	plainText,
 	type SetAside,
 	type StatementCheck,
 	type StatementLine,
 	type StatementMapping,
+	type StatementPreview,
 } from "./statements";
 
 type RecordRow = typeof bankTransactions.$inferSelect;
 type Source = {
 	bankId: string;
 	digest: string;
-	monthEnds?: MonthEnd[];
+	balance?: StatementPreview["balance"];
+	// Also fill in what lines that are here already lack.
+	fill?: boolean;
 	lines: StatementLine[];
 	byteCount: number;
 } & (
@@ -69,7 +76,12 @@ type Seen = Pick<
 	| "description"
 	| "externalId"
 	| "pending"
-> & { format: Source["format"] };
+> & {
+	format: Source["format"];
+	// The row of the file, when the line comes from one.
+	importId?: string;
+	rowNumber?: number;
+};
 
 // Transaction IDs are only comparable within one kind of source.
 type Origin = Source["format"] | "manual";
@@ -87,6 +99,17 @@ const signature = (
 		line.externalId,
 		line.pending,
 	]);
+// A file can be read with more columns than one before it. Then the ID is new,
+// and an earlier version wrote the number of a line behind its description.
+const wordings = ({ description, checkNumber, reference }: StatementLine) => {
+	const numbers = [checkNumber, reference].filter((one) => !!one);
+	return [
+		description,
+		...numbers.map((number) => `${description} · ${number}`),
+	].map(bare);
+};
+const bare = (text: string) =>
+	plainText(text).replace(/(?<= )0+(?=[1-9]\d*$)/, "");
 const gap = (a: string, b: string) => Math.abs(dayDistance(a, b));
 const dropped = "The bank no longer lists this pending line.";
 // Set aside by an import, not by a person. It counts again if it comes back.
@@ -163,6 +186,10 @@ export function classify(
 		Object.assign(
 			row,
 			values,
+			{
+				checkNumber: checkOf(line) ?? row.checkNumber,
+				reference: line.reference ?? row.reference,
+			},
 			back ? { resolution: null, reason: null, decidedAt: null } : {},
 		);
 		updated.set(row.id, row);
@@ -178,6 +205,27 @@ export function classify(
 		absorbed.add(match.row.id);
 		take(match.row);
 		if (wasDropped(match.row)) settle(match.row, line);
+		observe(line, match.row.id, "existing");
+	}
+	// The same row of a file that one of the two was read from without its IDs.
+	for (const line of lines) {
+		if (observations.has(line) || line.pending || originOf(format) === "feed")
+			continue;
+		const said = wordings(line);
+		const match = [...held.values()].find(
+			({ row, ids, origins }) =>
+				!absorbed.has(row.id) &&
+				!row.pending &&
+				origins.has("file") &&
+				!ids.size &&
+				row.cents === line.cents &&
+				row.occurredOn === line.occurredOn &&
+				(!line.externalId || !row.externalId) &&
+				said.includes(bare(row.description)),
+		);
+		if (!match) continue;
+		absorbed.add(match.row.id);
+		take(match.row);
 		observe(line, match.row.id, "existing");
 	}
 	for (const line of lines) {
@@ -369,7 +417,8 @@ export function classify(
 		const candidateId = candidates.get(line) ?? null;
 		const row: RecordRow = {
 			...values,
-			checkNumber: line.checkNumber ?? null,
+			// A number that only the wording says is a number too.
+			checkNumber: checkOf(line) ?? null,
 			reference: line.reference ?? null,
 			id: randomUUID(),
 			bankId,
@@ -387,6 +436,87 @@ export function classify(
 		updated: [...updated.values()],
 		observations: [...observations.values()],
 	};
+}
+
+// The rows of a file that was added before are the lines they became then.
+const readAgain = (
+	rows: RecordRow[],
+	history: Seen[],
+	importId: string,
+	lines: StatementLine[],
+): ReturnType<typeof classify>["observations"] =>
+	lines.flatMap((line) => {
+		const before = history.find(
+			(row) => row.importId === importId && row.rowNumber === line.rowNumber,
+		);
+		return before &&
+			before.cents === line.cents &&
+			before.occurredOn === line.occurredOn &&
+			rows.some((row) => row.id === before.transactionId)
+			? [
+					{
+						...line,
+						transactionId: before.transactionId,
+						outcome: "existing" as const,
+					},
+				]
+			: [];
+	});
+const empty = Object.keys(fillable) as Fillable[];
+type Fill = { id: string } & Record<Fillable, string | null>;
+/**
+ * What posted lines that are here lack and the rows of a file say. An ID that
+ * another line has already stays with that line.
+ */
+export function missingFrom(
+	rows: RecordRow[],
+	observations: ReturnType<typeof classify>["observations"],
+) {
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	const ids = new Set(rows.map((row) => row.externalId));
+	const fills = new Map<string, Fill>();
+	for (const seen of observations) {
+		const row = byId.get(seen.transactionId);
+		if (seen.outcome !== "existing" || !row) continue;
+		const kept = keptLine(byId, row);
+		if (kept.pending || fills.has(kept.id)) continue;
+		const fill: Fill = {
+			id: kept.id,
+			checkNumber: kept.checkNumber ? null : (seen.checkNumber ?? null),
+			reference: kept.reference ? null : (seen.reference ?? null),
+			externalId:
+				kept.externalId || ids.has(seen.externalId) ? null : seen.externalId,
+		};
+		if (fill.externalId) ids.add(fill.externalId);
+		if (empty.some((key) => fill[key])) fills.set(kept.id, fill);
+	}
+	return [...fills.values()];
+}
+async function fillIn(
+	tx: Tx,
+	actor: JobActor,
+	allowed: SQL<boolean>,
+	importId: string,
+	bankId: string,
+	fills: Fill[],
+) {
+	if (!fills.length) return;
+	const { rowCount } = await tx.execute(sql`
+ update ${bankTransactions} t set check_number=coalesce(t.check_number,r."checkNumber"),
+ reference=coalesce(t.reference,r.reference),external_id=coalesce(t.external_id,r."externalId")
+ from jsonb_to_recordset(${JSON.stringify(fills)}::jsonb) as r(id uuid,"checkNumber" text,reference text,"externalId" text)
+ where t.id=r.id and not t.pending and t.bank_id=${bankId} and ${allowed}`);
+	if (rowCount !== fills.length) throw new AccountingError(unavailable);
+	await logChanges(
+		tx,
+		actor,
+		"transaction",
+		"fill",
+		fills.map((fill) => ({
+			id: fill.id,
+			metadata: { importId, filled: empty.filter((key) => fill[key]) },
+		})),
+	);
 }
 
 // Every row a bank account already holds, with each source that listed it.
@@ -411,6 +541,8 @@ export async function heldLines(
 			externalId: statementRows.externalId,
 			pending: statementRows.pending,
 			format: statementImports.format,
+			importId: statementRows.importId,
+			rowNumber: statementRows.rowNumber,
 		})
 		.from(statementRows)
 		.innerJoin(
@@ -421,6 +553,16 @@ export async function heldLines(
 	return { rows, history };
 }
 
+const later = (one?: MonthEnd | null, other?: MonthEnd | null) =>
+	!!one && one.day > (other?.day ?? "");
+// The same file means the same lines. Columns that only add to them may differ.
+const refusalOf = (
+	before: { format: string; mapping: StatementMapping | null },
+	now: { format: string; mapping?: StatementMapping },
+) =>
+	before.format !== now.format
+		? "This file was added before in another format."
+		: otherColumns(before.mapping, now.mapping);
 /**
  * What an import of a file would do with each row, without doing it. `dates`
  * holds the days of the rows by each column that has dates.
@@ -432,13 +574,20 @@ export async function checkStatement(
 		bankId: string;
 		digest: string;
 		format: "csv" | "ofx";
+		mapping?: StatementMapping;
 		lines: StatementLine[];
+		balance?: StatementPreview["balance"];
 		dates: { column: string; lines: StatementLine[] }[];
 	},
 ): Promise<StatementCheck> {
 	const { bankId, digest, format, lines } = source;
 	const [before] = await tx
-		.select({ id: statementImports.id })
+		.select({
+			id: statementImports.id,
+			format: statementImports.format,
+			mapping: statementImports.mapping,
+			lastBalance: statementImports.lastBalance,
+		})
 		.from(statementImports)
 		.where(
 			and(
@@ -466,9 +615,21 @@ export async function checkStatement(
 		return { column, rows: count };
 	});
 	// This changes the rows it is given, which nobody saves.
-	const { observations } = classify(rows, history, bankId, format, lines);
+	const observations = before
+		? readAgain(rows, history, before.id, lines)
+		: classify(rows, history, bankId, format, lines).observations;
+	const missing = missingFrom(rows, observations);
+	const having = (key: Fillable) => missing.filter((row) => row[key]).length;
 	return {
 		before: !!before,
+		refusal: before && refusalOf(before, source),
+		missing: {
+			lines: missing.length,
+			checkNumber: having("checkNumber"),
+			reference: having("reference"),
+			externalId: having("externalId"),
+		},
+		gains: !!before && later(source.balance?.last, before.lastBalance),
 		pairs,
 		outcomes: Object.fromEntries(
 			observations.map((row) => [row.rowNumber, row.outcome]),
@@ -503,18 +664,33 @@ export async function importStatement(
 			),
 		);
 	if (existing && source.format !== "feed") {
-		if (
-			existing.format !== source.format ||
-			JSON.stringify(
-				existing.mapping,
-				Object.keys(existing.mapping ?? {}).sort(),
-			) !==
-				JSON.stringify(
-					source.mapping ?? null,
-					Object.keys(source.mapping ?? {}).sort(),
-				)
-		)
-			throw new AccountingError("Already imported with different columns.");
+		const refusal = refusalOf(existing, source);
+		if (refusal) throw new AccountingError(refusal);
+		if (source.fill) {
+			const { rows, history } = await heldLines(tx, allowed, source.bankId);
+			await fillIn(
+				tx,
+				actor,
+				allowed,
+				existing.id,
+				source.bankId,
+				missingFrom(rows, readAgain(rows, history, existing.id, lines)),
+			);
+		}
+		// What an earlier version did not read in the same file.
+		const { balance, mapping } = source;
+		const newer = later(balance?.last, existing.lastBalance);
+		if (source.fill || newer)
+			await tx
+				.update(statementImports)
+				.set({
+					mapping: mapping ?? existing.mapping,
+					monthEnds:
+						existing.monthEnds ??
+						(balance?.monthEnds.length ? balance.monthEnds : null),
+					lastBalance: newer ? balance?.last : existing.lastBalance,
+				})
+				.where(and(allowed, eq(statementImports.id, existing.id)));
 		return { id: existing.id, replayed: true };
 	}
 	let { digest } = source;
@@ -547,9 +723,10 @@ export async function importStatement(
 	const {
 		rows: [receipt],
 	} = await tx.execute<{ id: string }>(sql`
- insert into ${statementImports} (bank_id,format,mapping,digest,storage_key,byte_count,row_count,total_cents,month_ends,actor_id,office_id)
+ insert into ${statementImports} (bank_id,format,mapping,digest,storage_key,byte_count,row_count,total_cents,month_ends,last_balance,actor_id,office_id)
  select ${source.bankId},${source.format},${source.mapping ? JSON.stringify(source.mapping) : null}::jsonb,${digest},${source.storageKey ?? null},
- ${source.byteCount},${lines.length},${total},${source.monthEnds?.length ? JSON.stringify(source.monthEnds) : null}::jsonb,${actor.userId},${actor.officeId ?? null} where ${allowed} returning id`);
+ ${source.byteCount},${lines.length},${total},${source.balance?.monthEnds.length ? JSON.stringify(source.balance.monthEnds) : null}::jsonb,
+ ${source.balance?.last ? JSON.stringify(source.balance.last) : null}::jsonb,${actor.userId},${actor.officeId ?? null} where ${allowed} returning id`);
 	if (!receipt) throw new AccountingError(unavailable);
 	const { rows, history } = await heldLines(tx, allowed, source.bankId);
 	const batch = classify(
@@ -593,6 +770,15 @@ export async function importStatement(
 		bankId: source.bankId,
 		count: lines.length,
 	});
+	if (source.fill)
+		await fillIn(
+			tx,
+			actor,
+			allowed,
+			receipt.id,
+			source.bankId,
+			missingFrom(rows, batch.observations),
+		);
 	return { id: receipt.id, replayed: false };
 }
 

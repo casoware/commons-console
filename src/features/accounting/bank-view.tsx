@@ -4,7 +4,7 @@ import { PageHeader, Toolbar } from "#/components/section";
 import { nameOf } from "#/features/references/names";
 import { idIf, useOpenRecord } from "#/features/references/record";
 import { RecordLink } from "#/features/references/reference";
-import { explain } from "./bank-balance";
+import { bankLabel, bankSource, explain } from "./bank-balance";
 import { moment } from "./feed-view";
 import type { AccountingChange, Finance } from "./finance";
 import { getFinance, saveFinance } from "./finance.functions";
@@ -115,9 +115,9 @@ export function bankFigures(bank: Bank) {
 			: undefined;
 	return [
 		compared && {
-			label: `At the bank, ${compared.day}`,
+			label: bankLabel(compared),
 			value: dollars(compared.bank),
-			hint: "What the bank reported last",
+			hint: bankSource(compared),
 		},
 		compared && compared.register !== null
 			? { label: "In the books then", value: dollars(compared.register) }

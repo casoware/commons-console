@@ -49,6 +49,12 @@ export const lineChange = z.discriminatedUnion("action", [
 		feeCents: z.int().positive().optional(),
 	}),
 	z.strictObject({ action: z.literal("unmatch"), transactionId: id }),
+	// Keep the check number that only the wording of these lines says.
+	z.strictObject({
+		action: z.literal("numbers"),
+		transactionIds: z.array(id).min(1).max(2000),
+		undo: z.literal(true).optional(),
+	}),
 	// The same for several lines, each with the one entry that fits. All or none.
 	z.strictObject({
 		action: z.literal("accept"),

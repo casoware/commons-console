@@ -6,6 +6,7 @@ import { total } from "#/features/billing/model";
 import { RecordLink } from "#/features/references/reference";
 import { monthEnd } from "#/features/reports/periods";
 import { getFindings } from "#/features/reports/reports.functions";
+import { bankLabel } from "./bank-balance";
 import { FeedState } from "./bank-view";
 import { books, dollars, Figures } from "./parts";
 import { postingGaps } from "./posting";
@@ -106,7 +107,7 @@ export function Summary(props: PageProps) {
 						label: bank.name,
 						value: dollars(bank.balance),
 						hint: bank.compared
-							? `The bank reported ${dollars(bank.compared.bank)} on ${bank.compared.day}`
+							? `${bankLabel(bank.compared)}: ${dollars(bank.compared.bank)}`
 							: "In the books",
 					})),
 					!!found && {

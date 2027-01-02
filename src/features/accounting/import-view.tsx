@@ -4,13 +4,17 @@ import { formatAmount } from "./journal";
 import { Figures, Hint, useReread } from "./parts";
 import { sendStatement } from "./statement-file";
 import {
+	type Fillable,
+	fillable,
 	mappingColumns,
 	mappingSchema,
 	maxBytes,
 	plainText,
+	rememberedMapping,
 	type StatementColumns,
 	type StatementMapping,
 	type StatementPreview,
+	usedTwice,
 } from "./statements";
 import { button, input, list, primary } from "./style";
 
@@ -37,6 +41,7 @@ export function ImportLines({
 	const [found, setFound] = useState<StatementColumns>();
 	const [mapping, setMapping] = useState<Draft>({});
 	const [preview, setPreview] = useState<StatementPreview>();
+	const [fill, setFill] = useState(true);
 	const [error, setError] = useState("");
 	const [status, setStatus] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -46,14 +51,12 @@ export function ImportLines({
 	const profiles = imports.filter(
 		(row) => row.bankId === bankId && row.mapping,
 	);
-	const usable = (columns: string[]) => {
-		const names = columns.map(plainText);
-		return profiles.filter((row) =>
-			Object.entries(row.mapping ?? {}).every(
-				([key, name]) => key === "order" || names.includes(plainText(name)),
-			),
-		);
-	};
+	// The columns of earlier files that this one has too, the latest first.
+	const remembered = (columns: StatementColumns) =>
+		profiles.flatMap(({ id, importedOn, mapping }) => {
+			const draft = mapping && rememberedMapping(mapping, columns);
+			return draft ? [{ id, importedOn, draft }] : [];
+		});
 	const clear = () => {
 		latest.current += 1;
 		setPreview(undefined);
@@ -82,7 +85,7 @@ export function ImportLines({
 		current: () => boolean,
 	) {
 		const parsed = mappingSchema.safeParse(draft);
-		if (kind === "csv" && !parsed.success) return;
+		if (kind === "csv" && (!parsed.success || usedTwice(draft))) return;
 		const result = await sendStatement<StatementPreview>(source, {
 			bankId: bankId,
 			format: kind,
@@ -105,12 +108,7 @@ export function ImportLines({
 				inspect: true,
 			});
 			if (!current()) return;
-			const before = usable(columns.columns)[0]?.mapping;
-			const { checkNumber, reference, balance } = columns.guess;
-			// Columns that an earlier file was read without.
-			const draft = before
-				? { checkNumber, balance, reference, ...before }
-				: columns.guess;
+			const draft = remembered(columns)[0]?.draft ?? columns.guess;
 			setFound(columns);
 			setMapping(draft);
 			await read(source, kind, draft, current);
@@ -120,6 +118,10 @@ export function ImportLines({
 		setMapping(draft);
 		if (file) void work((current) => read(file, format, draft, current));
 	};
+	const check = preview?.check;
+	const missing = check?.missing.lines ?? 0;
+	const fills = fill && missing > 0;
+	const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 	async function confirm() {
 		if (!file || !preview) return;
 		const parsed = mappingSchema.safeParse(mapping);
@@ -131,6 +133,7 @@ export function ImportLines({
 				format,
 				mapping: format === "csv" ? parsed.data : undefined,
 				confirmation,
+				fill: fills || undefined,
 			});
 			form.current?.reset();
 			setFile(undefined);
@@ -138,8 +141,8 @@ export function ImportLines({
 			setMapping({});
 			setStatus(
 				result.replayed
-					? "The lines of this file are here already."
-					: "Added. The lines are under Bank.",
+					? `The lines of this file are here already.${fills ? ` Filled in ${lines(missing)}.` : ""}`
+					: `Added. The lines are under Bank.${fills ? ` Filled in ${lines(missing)} that ${missing === 1 ? "was" : "were"} here.` : ""}`,
 			);
 			await reread();
 		});
@@ -157,6 +160,7 @@ export function ImportLines({
 			(one) => one === outcome,
 		).length;
 	const ready = mappingSchema.safeParse(mapping).success;
+	const twice = usedTwice(mapping);
 	return (
 		<form
 			ref={form}
@@ -196,19 +200,20 @@ export function ImportLines({
 				</div>
 				{format === "csv" && found && (
 					<>
-						{usable(found.columns).length > 0 && (
+						{remembered(found).length > 0 && (
 							<label className="block max-w-sm">
 								Start from
 								<select
 									className={input}
 									onChange={(event) =>
 										change(
-											profiles.find((row) => row.id === event.target.value)
-												?.mapping ?? found.guess,
+											remembered(found).find(
+												(row) => row.id === event.target.value,
+											)?.draft ?? found.guess,
 										)
 									}
 								>
-									{usable(found.columns).map((row) => (
+									{remembered(found).map((row) => (
 										<option key={row.id} value={row.id}>
 											Columns used on {row.importedOn}
 										</option>
@@ -372,7 +377,11 @@ export function ImportLines({
 								</select>
 							</label>
 						</div>
-						{!ready && <p>Choose the date, description and amount columns.</p>}
+						{twice ? (
+							<p role="alert">{twice}</p>
+						) : (
+							!ready && <p>Choose the date, description and amount columns.</p>
+						)}
 					</>
 				)}
 				{preview && (
@@ -402,7 +411,43 @@ export function ImportLines({
 								},
 							]}
 						/>
-						{preview.check.before && <p>This file was added before.</p>}
+						{preview.check.refusal ? (
+							<p role="alert">{preview.check.refusal}</p>
+						) : (
+							preview.check.before && (
+								<p>
+									This file was added before.
+									{!missing && !check?.gains && " There is nothing to add."}
+								</p>
+							)
+						)}
+						{missing > 0 && !preview.check.refusal && (
+							<label className="flex items-start gap-2">
+								<input
+									type="checkbox"
+									className="mt-1"
+									checked={fill}
+									onChange={(event) => setFill(event.target.checked)}
+								/>
+								<span>
+									Fill in what {lines(missing)} here already{" "}
+									{missing === 1 ? "lacks" : "lack"}:{" "}
+									{(Object.keys(fillable) as Fillable[])
+										.flatMap((key) => {
+											const n = preview.check.missing[key];
+											return n
+												? `${n} ${fillable[key]}${n === 1 ? "" : "s"}`
+												: [];
+										})
+										.join(", ")}
+									.
+									<Hint>
+										Only empty fields are filled. The amount, the day, the
+										wording and what a line is matched to stay as they are.
+									</Hint>
+								</span>
+							</label>
+						)}
 						{preview.balance && (
 							<p>
 								{preview.balance.wrong
@@ -461,8 +506,20 @@ export function ImportLines({
 					<button type="button" className={button} onClick={close}>
 						Close
 					</button>
-					<button type="submit" className={primary} disabled={!preview}>
-						Add to review
+					<button
+						type="submit"
+						className={primary}
+						disabled={
+							!check ||
+							!!check.refusal ||
+							(check.before && !fills && !check.gains)
+						}
+					>
+						{!check?.before
+							? "Add to review"
+							: fills || !check.gains
+								? `Fill in ${lines(missing)}`
+								: "Keep its balances"}
 					</button>
 				</div>
 			</fieldset>

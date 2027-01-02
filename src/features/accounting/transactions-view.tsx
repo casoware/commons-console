@@ -6,6 +6,7 @@ import { idIf, useOpenRecord } from "#/features/references/record";
 import { Reference } from "#/features/references/reference";
 import { PeriodPicker } from "#/features/reports/period-view";
 import { periodChoices } from "#/features/reports/periods";
+import { bankLabel, bankSource } from "./bank-balance";
 import { EntryDetail, EntryDialog } from "./entry-view";
 import { getFinance } from "./finance.functions";
 import { entryKinds, origin } from "./journal";
@@ -215,7 +216,8 @@ export function Transactions(props: PageProps) {
 					value: dollars(closing),
 				},
 				!!bank?.compared && {
-					label: `At the bank, ${bank.compared.day}`,
+					label: bankLabel(bank.compared),
+					hint: bankSource(bank.compared),
 					value: dollars(bank.compared.bank),
 				},
 				!!bank && {
