@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { button } from "#/features/account/security";
+import { SaveBar } from "#/components/settings";
 import type { Choice, NoticeKey } from "../notifications/catalog";
 import { NoticeGrid } from "./fields";
 import { readNoticeDefaults, saveNoticeDefaults } from "./personal.functions";
@@ -25,7 +24,7 @@ export function NoticeDefaults() {
 	return (
 		<form
 			id="notice-defaults"
-			className="surface grid min-w-0 gap-4 text-sm"
+			className="grid min-w-0 max-w-4xl gap-3 text-sm"
 			onSubmit={async (event) => {
 				event.preventDefault();
 				if (busy) return;
@@ -48,14 +47,6 @@ export function NoticeDefaults() {
 				}
 			}}
 		>
-			<p className="text-muted-foreground">
-				People who are here already keep what they have. To change them, choose
-				them under{" "}
-				<Link to="/app/accounts" className="underline">
-					Accounts
-				</Link>{" "}
-				and apply these defaults.
-			</p>
 			<NoticeGrid
 				label="Notices of a new account"
 				rows={rows}
@@ -65,16 +56,12 @@ export function NoticeDefaults() {
 					setChanged({ ...changed, [notice]: choice });
 				}}
 			/>
-			<div className="flex flex-wrap items-center gap-4">
-				<output aria-live="polite">{message}</output>
-				<button
-					type="submit"
-					className={`${button} ml-auto`}
-					disabled={busy || !Object.keys(changed).length}
-				>
-					{busy ? "Saving…" : "Save defaults"}
-				</button>
-			</div>
+			<SaveBar
+				label="Save defaults"
+				busy={busy}
+				disabled={!Object.keys(changed).length}
+				message={message}
+			/>
 		</form>
 	);
 }

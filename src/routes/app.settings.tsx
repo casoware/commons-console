@@ -7,7 +7,8 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { PageHeader, Section } from "#/components/section";
-import { button, input } from "#/features/account/security";
+import { SaveBar, Setting } from "#/components/settings";
+import { button } from "#/features/account/security";
 import {
 	acceptAdministration,
 	readSettings,
@@ -32,9 +33,16 @@ export const Route = createFileRoute("/app/settings")({
 	gcTime: 0,
 	preload: false,
 });
-const group = "grid min-w-0 gap-4 sm:grid-cols-2 [&[hidden]]:hidden";
-const field = "block min-w-0 text-sm font-medium";
-const hint = "text-sm text-muted-foreground sm:col-span-2";
+const group = "min-w-0 max-w-4xl";
+const hints: Partial<Record<(typeof views)[number], string>> = {
+	notices:
+		"What a new account starts with. People who are here already keep what they have. To change them, choose them under Accounts and apply these defaults.",
+	mail: "Applies to all mail from this installation, including scheduled mail and sign-in messages. Other messages are held under Operations. A superuser always receives mail.",
+	shared:
+		"Addresses that more than one person reads, for example a group or a role mailbox. Inviting one asks for a confirmation first.",
+	requests:
+		"These slow down robots and password guessing. A network is one internet address. Everybody in a building can share it.",
+};
 
 async function encodeLogo(file: File) {
 	if (file.size > logoLimit || file.type !== "image/png") return null;
@@ -166,11 +174,11 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 			<p>Settings unavailable.</p>
 		);
 	return (
-		<section className="space-y-5">
-			<PageHeader />
+		<section className="space-y-3">
+			<PageHeader hint={hints[view]} />
 			<form
 				key={data.revision}
-				className="min-w-0 space-y-5"
+				className="min-w-0"
 				hidden={!together.some((name) => name === view)}
 				noValidate
 				onSubmit={save}
@@ -181,49 +189,53 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 					data-part="identity"
 					hidden={view !== "identity"}
 				>
-					<label className={field}>
-						Legal name
+					<Setting label="Legal name">
 						<input
-							className={input}
+							className="field w-full"
 							defaultValue={data.legalName}
 							name="legalName"
 							required
 							maxLength={240}
 						/>
-					</label>
-					<label className={field}>
-						Display name
+					</Setting>
+					<Setting label="Display name">
 						<input
-							className={input}
+							className="field w-full"
 							defaultValue={data.displayName}
 							name="displayName"
 							required
 							maxLength={120}
 						/>
-					</label>
-					<label className={field}>
-						Logo · PNG up to 256 KB
-						<input
-							className={`${input} truncate text-xs`}
-							type="file"
-							accept="image/png"
-							name="image"
-						/>
-					</label>
-					{data.hasLogo && (
-						<div className="flex flex-wrap items-center gap-3">
-							<img
-								src={`/api/association-logo?v=${data.revision}`}
-								width="64"
-								height="64"
-								alt="Association logo"
-								className="size-16 rounded-md border object-contain"
+					</Setting>
+					<Setting
+						label="Logo"
+						note="PNG up to 256 KB and 2048 pixels per side"
+						group
+					>
+						<span className="flex flex-wrap items-center gap-3">
+							{data.hasLogo && (
+								<>
+									<img
+										src={`/api/association-logo?v=${data.revision}`}
+										width="40"
+										height="40"
+										alt="Association logo"
+										className="size-10 object-contain"
+									/>
+									<label>
+										<input type="checkbox" name="remove" /> Remove logo
+									</label>
+								</>
+							)}
+							<input
+								className="field min-w-0 flex-1 truncate text-xs"
+								type="file"
+								accept="image/png"
+								name="image"
+								aria-label="Logo"
 							/>
-							<label className={field}>
-								<input type="checkbox" name="remove" /> Remove logo
-							</label>
-						</div>
-					)}
+						</span>
+					</Setting>
 				</fieldset>
 				<fieldset
 					disabled={busy || !ready}
@@ -231,64 +243,58 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 					data-part="correspondence"
 					hidden={view !== "correspondence"}
 				>
-					<label className={field}>
-						Contact address
+					<Setting label="Contact address">
 						<textarea
 							rows={3}
-							className={input}
+							className="field w-full"
 							defaultValue={data.contactAddress}
 							name="contactAddress"
 							maxLength={500}
 						/>
-					</label>
-					<label className={field}>
-						Remittance address
+					</Setting>
+					<Setting label="Remittance address">
 						<textarea
 							rows={3}
-							className={input}
+							className="field w-full"
 							defaultValue={data.remittanceAddress}
 							name="remittanceAddress"
 							maxLength={500}
 						/>
-					</label>
-					<label className={field}>
-						Contact email
+					</Setting>
+					<Setting label="Contact email">
 						<input
 							type="email"
-							className={input}
+							className="field w-full"
 							defaultValue={data.contactEmail}
 							name="contactEmail"
 							maxLength={254}
 						/>
-					</label>
-					<label className={`${field} sm:col-span-2`}>
-						What people read beside the choice about email
+					</Setting>
+					<Setting
+						label="What people read beside the choice about email"
+						hint="Shown at the first sign-in and in the account. Clear it to go back to the usual wording."
+					>
 						<textarea
-							className={input}
+							className="field w-full"
 							name="communicationText"
 							maxLength={communicationLimit}
 							rows={6}
 							defaultValue={data.communicationText}
 						/>
-						<span className="font-normal text-muted-foreground">
-							Shown at the first sign-in and in the account. Clear it to go back
-							to the usual wording.
-						</span>
-					</label>
-					<label className={`${field} sm:col-span-2`}>
-						Officers for correspondence
+					</Setting>
+					<Setting
+						label="Officers for correspondence"
+						note="Each title and name on a separate line"
+						hint="This list grants no access."
+					>
 						<textarea
-							className={input}
+							className="field w-full"
 							name="officerDirectory"
 							maxLength={2000}
 							rows={3}
 							defaultValue={data.officerDirectory}
 						/>
-						<span className="font-normal text-muted-foreground">
-							List each title and name on a separate line. This list grants no
-							access.
-						</span>
-					</label>
+					</Setting>
 				</fieldset>
 				<fieldset
 					disabled={busy || !ready}
@@ -296,59 +302,50 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 					data-part="defaults"
 					hidden={view !== "defaults"}
 				>
-					<label className={field}>
-						Time zone
+					<Setting label="Time zone">
 						<input
 							required
-							className={input}
+							className="field w-full"
 							name="timezone"
 							defaultValue={data.timezone}
 							maxLength={80}
 						/>
-					</label>
-					<label className={`${field} sm:col-span-2`}>
-						Annual assessment per home (USD)
+					</Setting>
+					<Setting
+						label="Annual assessment per home (USD)"
+						hint="Leave unconfirmed terms blank. Saving does not issue invoices, send notices or charge anyone."
+					>
 						<input
 							inputMode="decimal"
-							className={input}
+							className="field w-full"
 							placeholder="Unconfirmed"
 							name="assessment"
 							defaultValue={data.assessment}
 						/>
-					</label>
-					<label className={field}>
-						Issue date
+					</Setting>
+					<Setting label="Issue date">
 						<input
-							className={`${input} min-w-0`}
+							className="field w-full"
 							type="date"
 							name="issueDate"
 							defaultValue={data.issueDate}
 						/>
-					</label>
-					<label className={field}>
-						Due date
+					</Setting>
+					<Setting label="Due date">
 						<input
-							className={`${input} min-w-0`}
+							className="field w-full"
 							type="date"
 							name="dueDate"
 							defaultValue={data.dueDate}
 						/>
-					</label>
-					<p className={hint}>
-						Leave unconfirmed terms blank. Saving does not issue invoices, send
-						notices or charge anyone.
-					</p>
+					</Setting>
 				</fieldset>
-				<div className="flex flex-wrap items-center gap-4">
-					{status}
-					<button
-						type="submit"
-						disabled={busy || !ready}
-						className={`${button} ml-auto`}
-					>
-						{busy ? "Saving…" : "Save settings"}
-					</button>
-				</div>
+				<SaveBar
+					label="Save settings"
+					busy={busy}
+					disabled={!ready}
+					message={message}
+				/>
 			</form>
 			{view === "notices" && <NoticeDefaults />}
 			{view === "mail" && <MailLimits />}

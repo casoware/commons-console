@@ -60,7 +60,7 @@ export function MailboxPeople({ box }: { box: { id: string; title: string } }) {
 				mailbox={{ id: box.id, people: data }}
 				done={refetch}
 			/>
-			<ul className="divide-y rounded-lg border">
+			<ul className="divide-y border-t">
 				{data.map((person, index) => (
 					<li key={person.id} className="flex min-w-0 items-start gap-2 p-3">
 						<input

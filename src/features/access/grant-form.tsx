@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { button, input } from "#/features/account/security";
+import { DialogForm } from "#/components/dialog";
+import { input } from "#/features/account/security";
 import { holdings, type Register, until } from "./holdings";
 import {
 	type Action,
@@ -29,15 +30,13 @@ export function GrantForm({
 	data,
 	zone,
 	dates,
-	busy,
 	save,
 	refuse,
 }: {
 	data: Register;
 	zone: string;
 	dates: Intl.DateTimeFormat;
-	busy: boolean;
-	save: (change: Change) => void;
+	save: (change: Change) => Promise<unknown>;
 	refuse: (reason: string) => void;
 }) {
 	const [role, setRole] = useState<Role>("officer");
@@ -74,12 +73,11 @@ export function GrantForm({
 				.filter((a) => !a.closed)
 				.map((a) => ({ id: a.id, name: `${a.name} · ${a.email}` }));
 	return (
-		<form
-			className="surface grid min-w-0 gap-3 sm:grid-cols-2"
-			onSubmit={(event) => {
-				event.preventDefault();
-				const form = new FormData(event.currentTarget);
-				if (!chosen.length) return refuse("Choose at least one right.");
+		<DialogForm
+			className="grid min-w-0 gap-3 sm:grid-cols-2"
+			disabled={!chosen.length}
+			label={`Grant ${chosen.length || ""} ${chosen.length === 1 ? "right" : "rights"}`}
+			save={async (form) => {
 				const change = {
 					kind: "grant" as const,
 					role,
@@ -89,12 +87,13 @@ export function GrantForm({
 					propertyId: String(form.get("propertyId") ?? "") || undefined,
 					...readPeriod(form, zone),
 				};
-				const issue = grantError(change);
+				const issue = chosen.length
+					? grantError(change)
+					: "Choose at least one right.";
 				if (issue) return refuse(issue);
-				save(change);
+				return save(change);
 			}}
 		>
-			<h2 className="font-semibold sm:col-span-2">Grant rights</h2>
 			<label className={label}>
 				Role
 				<select
@@ -198,13 +197,6 @@ export function GrantForm({
 					administration after accepting responsibility.
 				</p>
 			)}
-			<button
-				type="submit"
-				className={`${button} self-end justify-self-start`}
-				disabled={busy || !chosen.length}
-			>
-				Grant {chosen.length || ""} {chosen.length === 1 ? "right" : "rights"}
-			</button>
-		</form>
+		</DialogForm>
 	);
 }

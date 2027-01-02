@@ -85,7 +85,7 @@ export function PersonalSettings({
 		<div className="min-w-0 space-y-6 text-sm">
 			<form
 				className="min-w-0 space-y-6"
-				hidden={!settingKeys.some(offers)}
+				hidden={!settingKeys.some((key) => offers(key) && shown(key, data))}
 				onSubmit={save}
 			>
 				{settingKeys

@@ -1,6 +1,12 @@
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
-import { button, input, secondary } from "#/features/account/security";
+import { useState } from "react";
+import {
+	Actions,
+	DialogButton,
+	DialogForm,
+	useClose,
+} from "#/components/dialog";
+import { Hint } from "#/components/hint";
+import { button, input } from "#/features/account/security";
 import { grantPreset, reviewPreset, savePreset } from "./access.functions";
 import { type Register, scopeName, until, usualNote } from "./holdings";
 import { administratorRights, levelNames } from "./levels";
@@ -8,7 +14,6 @@ import {
 	type Action,
 	actions,
 	allowed,
-	type PresetChange,
 	type PresetUse,
 	preset as rules,
 } from "./permissions";
@@ -46,7 +51,7 @@ function Rights({
 	if (!rows.length) return null;
 	const usual = usualNote(rows.map((row) => row.note));
 	return (
-		<details open={open} className="rounded-lg border p-3">
+		<details open={open} className="border-t pt-2">
 			<summary className="cursor-pointer font-medium">
 				{title} · {rows.length}
 				{usual && ` · ${usual.text}`}
@@ -87,15 +92,14 @@ export function ApplyPreset({
 	zone,
 	dates,
 	done,
-	close,
 }: {
 	data: Register;
 	office: Office;
 	zone: string;
 	dates: Intl.DateTimeFormat;
 	done: (message: string) => Promise<void>;
-	close: () => void;
 }) {
+	const close = useClose();
 	const fitting = data.presets.filter((p) => p.kind === office.kind);
 	const [presetId, setPreset] = useState("");
 	const [review, setReview] = useState<{ use: PresetUse; result: Review }>();
@@ -134,14 +138,14 @@ export function ApplyPreset({
 	const changes = added.length + (replace ? others.length : 0);
 	if (!fitting.length)
 		return (
-			<p className="mt-3 text-sm">
+			<p className="text-sm">
 				There is no preset for{" "}
 				{office.kind === "committee" ? "a committee" : "an officer"} yet. Add
 				one under Presets.
 			</p>
 		);
 	return (
-		<div className="mt-3 space-y-3 rounded-lg border p-3 text-sm">
+		<div className="space-y-3 text-sm">
 			<form
 				className="grid gap-3 sm:grid-cols-2"
 				onChange={() => setReview(undefined)}
@@ -213,8 +217,8 @@ export function ApplyPreset({
 					<input type="checkbox" name="replace" />
 					Also end the rights that are not in the preset
 				</label>
-				<div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-					{!review && (
+				{!review && (
+					<Actions>
 						<button
 							type="submit"
 							className={button}
@@ -222,11 +226,8 @@ export function ApplyPreset({
 						>
 							Review changes
 						</button>
-					)}
-					<button type="button" className={secondary} onClick={close}>
-						Close
-					</button>
-				</div>
+					</Actions>
+				)}
 			</form>
 			<output aria-live="polite" className="block empty:hidden">
 				{message}
@@ -265,62 +266,108 @@ export function ApplyPreset({
 							{review.result.unplaced.map(rightName).join(", ")}.
 						</p>
 					)}
-					{changes > 0 && (
-						<button
-							type="button"
-							className={button}
-							disabled={busy}
-							onClick={() =>
-								void run(async () => {
-									const reply = await grantPreset({
-										data: { ...review.use, digest: review.result.digest },
-									});
-									if (!reply.ok || !reply.done) {
-										setReview(undefined);
-										return reply.message ?? broken;
-									}
-									await done(
-										`${review.result.office}: ${reply.done.added} added, ${reply.done.ended} ended.`,
-									);
-								})
-							}
-						>
-							Apply to {review.result.office}
-						</button>
-					)}
+					<Actions>
+						{changes > 0 && (
+							<button
+								type="button"
+								className={button}
+								disabled={busy}
+								onClick={() =>
+									void run(async () => {
+										const reply = await grantPreset({
+											data: { ...review.use, digest: review.result.digest },
+										});
+										if (!reply.ok || !reply.done) {
+											setReview(undefined);
+											return reply.message ?? broken;
+										}
+										await done(
+											`${review.result.office}: ${reply.done.added} added, ${reply.done.ended} ended.`,
+										);
+										close();
+									})
+								}
+							>
+								Apply to {review.result.office}
+							</button>
+						)}
+					</Actions>
 				</div>
 			)}
 		</div>
 	);
 }
 
+/** Writes a new preset, or a new version of the one it is given with `of`. */
+export function EditPreset({
+	label: text,
+	preset,
+	of,
+	done,
+	className = small,
+}: {
+	label: string;
+	preset?: Omit<Preset, "id" | "revision">;
+	of?: Pick<Preset, "id" | "revision">;
+	done: () => Promise<void>;
+	className?: string;
+}) {
+	return (
+		<DialogButton
+			label={text}
+			title={preset && of ? `Edit ${preset.name}` : "New preset"}
+			className={className}
+			wide
+		>
+			<PresetForm preset={preset} of={of} done={done} />
+		</DialogButton>
+	);
+}
 function PresetForm({
 	preset,
-	save,
-	busy,
-	cancel,
+	of,
+	done,
 }: {
 	preset?: Omit<Preset, "id" | "revision">;
-	save: (value: Extract<PresetChange, { kind: "add" }>["preset"]) => void;
-	busy: boolean;
-	cancel: () => void;
+	of?: Pick<Preset, "id" | "revision">;
+	done: () => Promise<void>;
 }) {
 	const [kind, setKind] = useState(preset?.kind ?? "officer");
 	const [chosen, setChosen] = useState<Action[]>(
 		actions.filter((action) => preset?.actions.includes(action)),
 	);
+	const [message, setMessage] = useState("");
 	const options = actions.filter((action) => allowed(kind, action));
 	return (
-		<form
-			className="mt-3 grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
-			onSubmit={(event) => {
-				event.preventDefault();
+		<DialogForm
+			className="grid gap-3 sm:grid-cols-2"
+			label="Save preset"
+			disabled={!chosen.length}
+			save={async (form) => {
+				setMessage("");
 				const parsed = rules.safeParse({
-					name: new FormData(event.currentTarget).get("name"),
+					name: form.get("name"),
 					kind,
 					actions: chosen,
 				});
-				if (parsed.success) save(parsed.data);
+				if (!parsed.success) return false;
+				try {
+					const reply = await savePreset({
+						data: of
+							? {
+									kind: "edit",
+									id: of.id,
+									revision: of.revision,
+									preset: parsed.data,
+								}
+							: { kind: "add", preset: parsed.data },
+					});
+					if (reply.ok) await done();
+					else setMessage(reply.message ?? broken);
+					return reply.ok;
+				} catch {
+					setMessage(broken);
+				}
 			}}
 		>
 			<label className={label}>
@@ -349,19 +396,12 @@ function PresetForm({
 				</select>
 			</label>
 			<RightsField options={options} chosen={chosen} change={setChosen} />
-			<div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-				<button
-					type="submit"
-					className={button}
-					disabled={busy || !chosen.length}
-				>
-					Save preset
-				</button>
-				<button type="button" className={secondary} onClick={cancel}>
-					Cancel
-				</button>
-			</div>
-		</form>
+			{message && (
+				<p role="alert" className="text-destructive sm:col-span-2">
+					{message}
+				</p>
+			)}
+		</DialogForm>
 	);
 }
 
@@ -372,17 +412,17 @@ export function Presets({
 	data: Register;
 	done: () => Promise<void>;
 }) {
-	const [open, setOpen] = useState<{ id?: string; copy?: Preset }>();
 	const [confirm, setConfirm] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
-	async function save(change: PresetChange) {
+	async function remove({ id, revision }: Preset) {
 		setBusy(true);
 		setMessage("");
 		try {
-			const reply = await savePreset({ data: change });
+			const reply = await savePreset({
+				data: { kind: "remove", id, revision },
+			});
 			if (!reply.ok) return setMessage(reply.message ?? broken);
-			setOpen(undefined);
 			setConfirm("");
 			await done();
 		} catch {
@@ -391,108 +431,59 @@ export function Presets({
 			setBusy(false);
 		}
 	}
-	const form = (
-		preset: Preset | undefined,
-		of: Pick<Preset, "id" | "revision"> | undefined,
-	): ReactNode => (
-		<PresetForm
-			preset={preset}
-			busy={busy}
-			cancel={() => setOpen(undefined)}
-			save={(value) =>
-				void save(
-					of
-						? { kind: "edit", id: of.id, revision: of.revision, preset: value }
-						: { kind: "add", preset: value },
-				)
-			}
-		/>
-	);
 	return (
 		<section className="text-sm">
-			<p className="text-muted-foreground">
-				Sets of rights to start from. Change them to fit your association. A
-				preset grants nothing until you apply it to an office, and a later
-				change leaves the rights of the offices as they are.
-			</p>
 			<output aria-live="polite" className="block empty:hidden">
 				{message}
 			</output>
-			<ul className="mt-2 divide-y">
+			<ul className="divide-y">
 				<li className="py-3">
 					<p className="min-w-0 break-words">
 						<span className="font-medium">{levelNames.administrator}</span> · A
-						person · {administratorRights.length} rights
-					</p>
-					<p className="mt-1 text-muted-foreground">
-						Help with accounts, and no right in mail, money or access. It always
-						stays as it is. Give it to a person under{" "}
-						<Link to="/app/accounts" className="underline">
-							Accounts
-						</Link>
-						: {administratorRights.map(rightName).join(", ").toLowerCase()}.
+						person · {administratorRights.length} rights{" "}
+						<Hint>
+							{`Help with accounts, and no right in mail, money or access: ${administratorRights.map(rightName).join(", ").toLowerCase()}. It always stays as it is. Give it to a person under Accounts.`}
+						</Hint>
 					</p>
 				</li>
 				{data.presets.map((preset) => (
-					<li key={preset.id} className="py-3">
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<p className="min-w-0 break-words">
-								<span className="font-medium">{preset.name}</span> ·{" "}
-								{preset.kind === "committee" ? "Committee" : "Officer"} ·{" "}
-								{preset.actions.length} rights
-							</p>
-							<div className="flex flex-wrap gap-2">
-								<button
-									type="button"
-									className={small}
-									onClick={() => setOpen({ id: preset.id })}
-								>
-									Edit
-								</button>
-								<button
-									type="button"
-									className={small}
-									onClick={() =>
-										setOpen({
-											copy: { ...preset, name: `${preset.name} copy` },
-										})
-									}
-								>
-									Copy
-								</button>
-								<button
-									type="button"
-									className={small}
-									disabled={busy}
-									onClick={() =>
-										confirm === preset.id
-											? void save({
-													kind: "remove",
-													id: preset.id,
-													revision: preset.revision,
-												})
-											: setConfirm(preset.id)
-									}
-								>
-									{confirm === preset.id ? "Confirm deletion" : "Delete"}
-								</button>
-							</div>
+					<li
+						key={preset.id}
+						className="flex flex-wrap items-center justify-between gap-2 py-2"
+					>
+						<p className="min-w-0 break-words">
+							<span className="font-medium">{preset.name}</span> ·{" "}
+							{preset.kind === "committee" ? "Committee" : "Officer"} ·{" "}
+							{preset.actions.length} rights
+						</p>
+						<div className="flex flex-wrap gap-2">
+							<EditPreset
+								label="Edit"
+								preset={preset}
+								of={preset}
+								done={done}
+							/>
+							<EditPreset
+								label="Copy"
+								preset={{ ...preset, name: `${preset.name} copy` }}
+								done={done}
+							/>
+							<button
+								type="button"
+								className={small}
+								disabled={busy}
+								onClick={() =>
+									confirm === preset.id
+										? void remove(preset)
+										: setConfirm(preset.id)
+								}
+							>
+								{confirm === preset.id ? "Confirm deletion" : "Delete"}
+							</button>
 						</div>
-						{open?.id === preset.id && form(preset, preset)}
 					</li>
 				))}
 			</ul>
-			{open && !open.id ? (
-				<div key={open.copy?.id ?? "new"}>{form(open.copy, undefined)}</div>
-			) : (
-				<button
-					type="button"
-					className={`${small} mt-2`}
-					onClick={() => setOpen({})}
-				>
-					New preset
-				</button>
-			)}
 		</section>
 	);
 }

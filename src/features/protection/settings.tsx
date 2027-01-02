@@ -1,10 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { button, input } from "#/features/account/security";
+import { Hint } from "#/components/hint";
+import { SaveBar, Setting } from "#/components/settings";
 import { type Limits, period, ruleNames, rules } from "./model";
 import { readProtection, saveProtection } from "./protection.functions";
-
-const hint = "text-sm text-muted-foreground sm:col-span-2";
 
 export function RequestLimits() {
 	const cache = useQueryClient();
@@ -46,16 +45,9 @@ export function RequestLimits() {
 	}
 	return (
 		<form key={data.revision} id="request-limits" onSubmit={save}>
-			<fieldset
-				disabled={busy}
-				className="surface grid min-w-0 gap-4 sm:grid-cols-2"
-			>
-				<p className={hint}>
-					These slow down robots and password guessing. A network is one
-					internet address. Everybody in a building can share it.
-				</p>
+			<fieldset disabled={busy} className="min-w-0 max-w-4xl">
 				<div
-					className={`rounded-lg border p-3 text-sm sm:col-span-2 ${data.ignored ? "border-destructive" : ""}`}
+					className={`mb-2 border-l-4 pl-3 text-sm ${data.ignored ? "border-destructive" : "border-border"}`}
 				>
 					<p>
 						Your requests arrive from{" "}
@@ -64,26 +56,38 @@ export function RequestLimits() {
 						{data.hops
 							? `The server trusts ${data.hops === 1 ? "one proxy" : `${data.hops} proxies`} in front of it.`
 							: "The server trusts no proxy in front of it."}
+						{!data.ignored && (
+							<Hint>
+								If this is not your own internet address, the operator has to
+								correct TRUSTED_PROXY_HOPS.
+							</Hint>
+						)}
 					</p>
-					<p className="mt-1 text-muted-foreground">
-						{data.ignored
-							? "A proxy forwards your requests, but the server was not told to trust it. All visitors count as one network until the operator sets TRUSTED_PROXY_HOPS."
-							: "If this is not your own internet address, the operator has to correct TRUSTED_PROXY_HOPS."}
-					</p>
+					{data.ignored && (
+						<p>
+							A proxy forwards your requests, but the server was not told to
+							trust it. All visitors count as one network until the operator
+							sets TRUSTED_PROXY_HOPS.
+						</p>
+					)}
 				</div>
 				{ruleNames.map((rule) => {
 					const { label, hint: text, min, max, start } = rules[rule];
 					const reached = data.reached[rule];
 					return (
-						<div key={rule} className="min-w-0">
-							<label className="block text-sm font-medium" htmlFor={rule}>
-								{label}
-							</label>
-							<div className="flex items-center gap-2">
+						<Setting
+							key={rule}
+							label={label}
+							hint={`${text ? `${text}. ` : ""}${min} to ${max.toLocaleString("en-US")}, starts at ${start}.`}
+							note={
+								!!reached &&
+								`Reached from ${reached} ${reached === 1 ? "network" : "networks"} in the last 24 hours`
+							}
+						>
+							<span className="flex items-center gap-2">
 								<input
-									id={rule}
 									name={rule}
-									className={`${input} max-w-28`}
+									className="field w-24"
 									type="number"
 									inputMode="numeric"
 									min={min}
@@ -91,31 +95,13 @@ export function RequestLimits() {
 									step={1}
 									required
 									defaultValue={data.limits[rule]}
-									aria-describedby={`${rule}-hint`}
 								/>
-								<span className="text-sm">{period(rule)}</span>
-							</div>
-							<p
-								id={`${rule}-hint`}
-								className="mt-1 text-xs text-muted-foreground"
-							>
-								{text && `${text}. `}
-								{min} to {max.toLocaleString("en-US")}, starts at {start}.
-								{reached
-									? ` Reached from ${reached} ${reached === 1 ? "network" : "networks"} in the last 24 hours.`
-									: ""}
-							</p>
-						</div>
+								{period(rule)}
+							</span>
+						</Setting>
 					);
 				})}
-				<div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-					<button type="submit" className={button}>
-						Save request limits
-					</button>
-					<output aria-live="polite" className="text-sm">
-						{message}
-					</output>
-				</div>
+				<SaveBar label="Save request limits" busy={busy} message={message} />
 			</fieldset>
 		</form>
 	);

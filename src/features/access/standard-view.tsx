@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { button, secondary } from "#/features/account/security";
+import { Actions } from "#/components/dialog";
+import { button } from "#/features/account/security";
 import { applyStandardRights, previewStandardRights } from "./access.functions";
 
 type Preview = NonNullable<Awaited<ReturnType<typeof previewStandardRights>>>;
@@ -39,8 +40,7 @@ export function StandardRights({ done }: { done: () => Promise<void> }) {
 			if (result.ok) await done();
 		});
 	return (
-		<section className="surface min-w-0 space-y-3 text-sm">
-			<h2 className="text-base font-semibold">Standard resident rights</h2>
+		<div className="min-w-0 space-y-3 text-sm">
 			<p className="text-muted-foreground">
 				Approving a claim adds these rights for that home. Use this to bring
 				earlier approvals up to the same set.
@@ -76,8 +76,8 @@ export function StandardRights({ done }: { done: () => Promise<void> }) {
 					)}
 				</div>
 			)}
-			{preview && preview.total > 0 ? (
-				<div className="flex flex-wrap items-center gap-4">
+			<Actions>
+				{preview && preview.total > 0 ? (
 					<button
 						type="button"
 						className={button}
@@ -86,25 +86,17 @@ export function StandardRights({ done }: { done: () => Promise<void> }) {
 					>
 						Apply standard resident rights
 					</button>
+				) : (
 					<button
 						type="button"
-						className={secondary}
+						className={button}
 						disabled={busy}
-						onClick={() => setPreview(undefined)}
+						onClick={() => void check()}
 					>
-						Cancel
+						Check approvals
 					</button>
-				</div>
-			) : (
-				<button
-					type="button"
-					className={button}
-					disabled={busy}
-					onClick={() => void check()}
-				>
-					Check approvals
-				</button>
-			)}
-		</section>
+				)}
+			</Actions>
+		</div>
 	);
 }

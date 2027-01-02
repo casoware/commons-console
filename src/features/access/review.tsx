@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { Frame } from "#/components/frame";
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { input } from "#/features/account/security";
 import { type Grant, type Register, scopeName } from "./holdings";
 import type { Change } from "./permissions";
@@ -11,10 +11,10 @@ const small =
 	"min-h-9 rounded-md border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60";
 export const badge =
 	"inline-block rounded-full border border-current px-2 text-xs font-medium";
-type Perform = (change: Change) => void;
+type Perform = (change: Change) => Promise<unknown>;
 
 // A button that opens one date and sends it.
-export function WithDate({
+function WithDate({
 	open,
 	send,
 	zone,
@@ -26,39 +26,15 @@ export function WithDate({
 	send: string;
 	zone: string;
 	busy: boolean;
-	save: (at: { endsAt?: string; expectedEnd?: string }) => void;
+	save: (at: { endsAt?: string; expectedEnd?: string }) => Promise<unknown>;
 	children: ReactNode;
 }) {
-	const [asked, setAsked] = useState(false);
-	if (!asked)
-		return (
-			<button
-				type="button"
-				className={small}
-				disabled={busy}
-				onClick={() => setAsked(true)}
-			>
-				{open}
-			</button>
-		);
 	return (
-		<form
-			className="grid w-full gap-2 rounded-lg border p-3 sm:max-w-md"
-			onSubmit={(event) => {
-				event.preventDefault();
-				save(readPeriod(new FormData(event.currentTarget), zone));
-			}}
-		>
-			{children}
-			<div className="flex flex-wrap gap-2">
-				<button type="submit" className={small} disabled={busy}>
-					{send}
-				</button>
-				<button type="button" className={small} onClick={() => setAsked(false)}>
-					Cancel
-				</button>
-			</div>
-		</form>
+		<DialogButton label={open} className={small} disabled={busy}>
+			<DialogForm label={send} save={(form) => save(readPeriod(form, zone))}>
+				{children}
+			</DialogForm>
+		</DialogButton>
 	);
 }
 function Confirm({
@@ -68,7 +44,7 @@ function Confirm({
 }: {
 	label: string;
 	busy: boolean;
-	act: () => void;
+	act: () => unknown;
 }) {
 	const [asked, setAsked] = useState(false);
 	return (
@@ -98,7 +74,7 @@ export const Extend = ({
 		send="Set the expected end"
 		zone={zone}
 		busy={busy}
-		save={({ expectedEnd }) =>
+		save={async ({ expectedEnd }) =>
 			expectedEnd && perform({ kind: "extend", termId, expectedEnd })
 		}
 	>
@@ -246,11 +222,8 @@ export function Decisions(props: {
 	const { seats, groups } = decisionsDue(data);
 	if (!seats.length && !groups.size) return <p>Nothing waits for you.</p>;
 	return (
-		<Frame className="text-sm">
-			<p className="text-muted-foreground">
-				Nobody has lost access. It lasts until you decide.
-			</p>
-			<ul className="mt-2">
+		<section className="text-sm">
+			<ul>
 				{seats.map((t) => (
 					<li key={t.id} className="grid gap-2 border-t py-3">
 						<p>
@@ -293,7 +266,7 @@ export function Decisions(props: {
 					/>
 				))}
 			</ul>
-		</Frame>
+		</section>
 	);
 }
 

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { button, input } from "#/features/account/security";
+import { SaveBar, Setting } from "#/components/settings";
 import { confirmation } from "./model";
 import {
 	readLimits,
@@ -14,8 +14,6 @@ const lines = (form: FormData, key: string) =>
 	String(form.get(key) ?? "")
 		.split(/[\s,;]+/)
 		.filter(Boolean);
-const label = "block min-w-0 text-sm font-medium";
-const hint = "text-sm text-muted-foreground sm:col-span-2";
 
 export function MailLimits() {
 	const cache = useQueryClient();
@@ -62,73 +60,62 @@ export function MailLimits() {
 	}
 	return (
 		<form key={data.revision} id="mail-limits" onSubmit={save}>
-			<fieldset
-				disabled={busy}
-				className="surface grid min-w-0 gap-4 sm:grid-cols-2"
-			>
-				<h2 className="text-base font-semibold sm:col-span-2">
-					{data.limited ? "Preview: mail is limited" : "Mail limits"}
-				</h2>
-				<label className="text-sm font-medium sm:col-span-2">
+			<fieldset disabled={busy} className="min-w-0 max-w-4xl">
+				<Setting
+					label="Send mail only to the addresses allowed below"
+					note={
+						data.limited &&
+						`Preview: mail is limited. As saved, the list allows ${data.reach.allowed} of ${data.reach.known} addresses on file.`
+					}
+				>
 					<input
 						type="checkbox"
 						checked={on}
 						onChange={(event) => setLimited(event.target.checked)}
-					/>{" "}
-					Send mail only to the addresses allowed below
-				</label>
-				<p className={hint}>
-					Applies to all mail from this installation, including scheduled mail
-					and sign-in messages. Other messages are held under Operations. A
-					superuser always receives mail.
-				</p>
-				<label className={label}>
-					Allowed addresses
+					/>
+				</Setting>
+				<Setting label="Allowed addresses">
 					<textarea
-						className={input}
+						className="field w-full"
 						name="addresses"
-						rows={5}
+						rows={4}
 						autoCapitalize="none"
 						spellCheck={false}
 						defaultValue={data.addresses.join("\n")}
 					/>
-				</label>
-				<label className={label}>
-					Allowed domains
+				</Setting>
+				<Setting label="Allowed domains">
 					<textarea
-						className={input}
+						className="field w-full"
 						name="domains"
-						rows={5}
+						rows={3}
 						autoCapitalize="none"
 						spellCheck={false}
 						defaultValue={data.domains.join("\n")}
 					/>
-				</label>
-				<label className="text-sm font-medium sm:col-span-2">
+				</Setting>
+				<Setting
+					label="Also allow everyone who currently holds an office"
+					note="Except at a shared address"
+				>
 					<input
 						type="checkbox"
 						name="officeHolders"
 						defaultChecked={data.officeHolders}
-					/>{" "}
-					Also allow everyone who currently holds an office, except at a shared
-					address
-				</label>
-				<p className={hint}>
-					As saved, the list allows {data.reach.allowed} of {data.reach.known}{" "}
-					addresses on file.
-				</p>
+					/>
+				</Setting>
 				{data.limited && !on && (
-					<div className="space-y-3 rounded-lg border border-destructive p-3 sm:col-span-2">
-						<p className="text-sm">
+					<div className="my-3 space-y-3 border-l-4 border-destructive pl-3 text-sm">
+						<p>
 							New mail will go to everyone.{" "}
 							{data.held
 								? `${data.held} held ${data.held === 1 ? "message stays" : "messages stay"} under Operations until you release or discard ${data.held === 1 ? "it" : "them"}.`
 								: "No messages are held."}
 						</p>
-						<label className={label}>
+						<label className="block">
 							Type “{confirmation}” to confirm
 							<input
-								className={input}
+								className="field mt-1 block"
 								name="confirmation"
 								autoComplete="off"
 								autoCapitalize="none"
@@ -137,14 +124,7 @@ export function MailLimits() {
 						</label>
 					</div>
 				)}
-				<div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-					<output aria-live="polite" className="text-sm">
-						{message}
-					</output>
-					<button type="submit" className={`${button} ml-auto`}>
-						{busy ? "Saving…" : "Save mail limits"}
-					</button>
-				</div>
+				<SaveBar label="Save mail limits" busy={busy} message={message} />
 			</fieldset>
 		</form>
 	);
@@ -185,24 +165,19 @@ export function SharedAddresses() {
 	}
 	return (
 		<form key={before.join()} id="shared-addresses" onSubmit={save}>
-			<fieldset disabled={busy} className="surface grid min-w-0 gap-4">
-				<label className={label}>
-					Addresses that more than one person reads
+			<fieldset disabled={busy} className="min-w-0 max-w-4xl">
+				<Setting label="Shared addresses" note="One on each line">
 					<textarea
-						className={input}
+						className="field w-full"
 						name="shared"
 						rows={4}
 						autoCapitalize="none"
 						spellCheck={false}
 						defaultValue={before.join("\n")}
 					/>
-				</label>
-				<p className="text-sm text-muted-foreground">
-					For example a group or a role mailbox. Inviting one asks for a
-					confirmation first.
-				</p>
+				</Setting>
 				{used.length > 0 && (
-					<div className="border-l-4 border-l-primary pl-3 text-sm">
+					<div className="mb-3 border-l-4 border-primary pl-3 text-sm">
 						<strong>Used to sign in</strong>
 						<ul>
 							{used.map((row) => (
@@ -216,14 +191,7 @@ export function SharedAddresses() {
 						</Link>
 					</div>
 				)}
-				<div className="flex flex-wrap items-center gap-4">
-					<output aria-live="polite" className="text-sm">
-						{message}
-					</output>
-					<button type="submit" className={`${button} ml-auto`}>
-						{busy ? "Saving…" : "Save shared addresses"}
-					</button>
-				</div>
+				<SaveBar label="Save shared addresses" busy={busy} message={message} />
 			</fieldset>
 		</form>
 	);

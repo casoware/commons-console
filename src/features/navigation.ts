@@ -168,7 +168,6 @@ const inside: Record<string, ScreenPart[]> = {
 	"/app/matters": parts({ active: "Open and waiting", closed: "Closed" }),
 	"/app/export": [
 		...parts({ packages: "Packages" }),
-		...parts({ prepare: "Prepare a package" }).map(asks),
 		...needing([["custody.manage"]], { retention: "Retention and holds" }),
 	],
 	"/app/website": parts({
