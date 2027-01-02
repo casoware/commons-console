@@ -12,7 +12,7 @@ import {
 	user,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
-import { needsRights } from "../access/rights";
+import { needsRight, needsRights } from "../access/rights";
 import { feesBetween } from "../accounting/fees.server";
 import { type FiscalEnd, fiscalYear } from "../accounting/fiscal";
 import { origin } from "../accounting/journal";
@@ -20,11 +20,12 @@ import { normalSide } from "../accounting/setup";
 import { findTransfers } from "../accounting/transfers.server";
 import type { Tx } from "../billing/context.server";
 import { requireBilling, total } from "../billing/model";
-import { plusDays } from "../payments/model";
+import { buckets, plusDays } from "../payments/model";
+import { today } from "../properties/access.server";
 import { fullName } from "../site/name.server";
 import { lacksForBills } from "../vendors/rights.server";
 import type { Report, Row } from "./model";
-import { compared } from "./periods";
+import { compared, monthEnd, type Range, stretches } from "./periods";
 import { buildReport, postedLater, unapplied } from "./reports.server";
 import { reconciliations } from "./schema";
 import {
@@ -932,7 +933,6 @@ async function ledgerReport(books: Books) {
 }
 
 // The names of the ages come from the collection steps.
-const ages = ["Current", "1–29", "30–59", "60–89", "90–119", "120+"];
 async function agingReport(books: Books, report: Report) {
 	const { request, tx, view } = books;
 	const owners = request.report === "receivable";
@@ -944,8 +944,8 @@ async function agingReport(books: Books, report: Report) {
 	const perHome = owners && request.per === "home";
 	// Bills can come without a day they are due.
 	const columns = open.some((row) => row.label === "No due date")
-		? ["No due date", ...ages]
-		: ages;
+		? ["No due date", ...buckets]
+		: buckets;
 	const sum = (list: Row[], age?: string) =>
 		total(
 			list.filter((row) => !age || row.label === age).map((row) => row.amount),
@@ -1464,6 +1464,108 @@ export async function readStatement(actor: Actor, request: StatementRequest) {
 		isolationLevel: "repeatable read",
 		accessMode: "read only",
 	});
+}
+
+const amountOf = (statement: Statement, label: string) =>
+	Number(statement.lines.find((line) => line.label === label)?.cells?.[0] ?? 0);
+/**
+ * The charts of the books: the income statement and the reserve fund report of
+ * every month of a period, and the budget of the fiscal year it ends in. They
+ * are read from the statements themselves, so a chart never says something else.
+ */
+export async function readCharts(
+	actor: Actor,
+	asked: Partial<Range> = {},
+	database: Pick<typeof db, "transaction"> = db,
+) {
+	const view = can(actor, "accounting.view");
+	return database.transaction(
+		async (tx) => {
+			const {
+				rows: [now],
+			} = await tx.execute<{ day: string }>(
+				sql`select ${today}::text as day from association where ${view}`,
+			);
+			requireBilling(now, needsRight("accounting.view"));
+			const books = await open(tx, view, {
+				report: "income",
+				from: now.day,
+				to: now.day,
+			});
+			const year = fiscalYear(now.day, books.fiscal);
+			// In its first month a year has nothing to show yet.
+			const fresh =
+				now.day <= monthEnd(year.startsOn) && books.first < year.startsOn;
+			const last = fiscalYear(plusDays(year.startsOn, -1), books.fiscal);
+			const period =
+				asked.from && asked.to && asked.from <= asked.to
+					? { from: asked.from, to: asked.to }
+					: fresh
+						? { from: last.startsOn, to: last.endsOn }
+						: { from: year.startsOn, to: now.day };
+			const of = (request: StatementRequest) => ({ ...books, request });
+			const reserve = books.funds.some((fund) => fund.kind === "reserve");
+			const months = [];
+			for (const range of stretches(period)) {
+				const income = await incomeStatement(
+					of({ report: "income", ...range }),
+				);
+				months.push({
+					...range,
+					income: amountOf(income, "Total income"),
+					expenses: amountOf(income, "Total expenses"),
+					reserve: reserve
+						? amountOf(
+								await reserveReport(of({ report: "reserve", ...range })),
+								"Balance at the end",
+							)
+						: null,
+				});
+			}
+			const planned = fiscalYear(period.to, books.fiscal);
+			const budget = await incomeStatement(
+				of({
+					report: "income",
+					compare: "budget",
+					from: planned.startsOn,
+					to: period.to,
+				}),
+			);
+			let section = "";
+			const lines = budget.lines.flatMap(({ kind, label, cells, account }) => {
+				if (kind === "section") section = label;
+				return kind === "line" || kind === "subtotal"
+					? [
+							{
+								section,
+								label,
+								account,
+								sum: kind === "subtotal",
+								actual: Number(cells?.[0] ?? 0),
+								budget: Number(cells?.[1] ?? 0),
+							},
+						]
+					: [];
+			});
+			return {
+				today: now.day,
+				fiscal: books.fiscal,
+				first: books.first,
+				period,
+				asked: !!asked.from,
+				months,
+				budget: lines.some((line) => line.budget)
+					? {
+							from: planned.startsOn,
+							to: period.to,
+							year: planned.endsOn,
+							lines,
+						}
+					: null,
+			};
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
 }
 
 /** What a board keeps of a month or a year: its statements and the ledger. */

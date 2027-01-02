@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { type ReactNode, useState } from "react";
+import { MoneyChart } from "#/components/money-chart";
 import { PageHeader } from "#/components/section";
 import { total } from "#/features/billing/model";
 import { RecordLink } from "#/features/references/reference";
@@ -10,12 +11,10 @@ import { bankLabel } from "./bank-balance";
 import { FeedState, LastMatched } from "./bank-view";
 import { books, dollars, Figures } from "./parts";
 import { postingGaps } from "./posting";
+import { ResultCharts } from "./result-charts";
 import { Opener, Rows } from "./rows";
 import type { PageProps } from "./workspace";
 
-const Chart = lazy(() =>
-	import("#/integrations/charts/Chart").then((m) => ({ default: m.Chart })),
-);
 type Task = { id: string; what: string; count: number; go: () => void };
 
 /** What needs doing, and where the money is. */
@@ -214,17 +213,15 @@ export function Summary(props: PageProps) {
 						<h2 className="text-base font-semibold">
 							At the bank, last twelve months
 						</h2>
-						<Suspense fallback={<div className="h-60" />}>
-							<Chart
-								kind="bar"
-								title="Money at the bank at the end of each month, in dollars"
-								className="text-primary [&_text]:fill-muted-foreground [&_text]:text-xs"
-								data={found.cash.map((row) => ({
-									label: row.label.slice(0, 3),
-									value: row.cents / 100,
-								}))}
-							/>
-						</Suspense>
+						<MoneyChart
+							kind="bar"
+							title="Money at the bank at the end of each month"
+							className="text-chart-3"
+							data={found.cash.map((row) => ({
+								label: row.label.slice(0, 3),
+								value: row.cents,
+							}))}
+						/>
 					</section>
 				)}
 				{setup.funds.length > 0 && (
@@ -298,6 +295,7 @@ export function Summary(props: PageProps) {
 					</section>
 				)}
 			</div>
+			<ResultCharts scope={scope} />
 		</>
 	);
 }

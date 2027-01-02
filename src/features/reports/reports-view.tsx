@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader, Toolbar } from "#/components/section";
+import { DateSelector } from "#/components/ui/date-selector";
 import { books, Failed, loading } from "../accounting/parts";
 import type { PageProps } from "../accounting/workspace";
-import { PeriodPicker } from "./period-view";
 import { periodChoices } from "./periods";
 import { getOverview, getReport } from "./reports.functions";
 import {
@@ -149,10 +149,12 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 					</>
 				) : (
 					<>
-						<PeriodPicker
-							choices={choices}
+						<DateSelector
 							value={range}
 							asOf={oneDay}
+							today={figures.today}
+							fiscal={setup.settings}
+							first={first}
 							onChange={(next) => next && go(next)}
 						/>
 						{setup.funds.length > 1 && (

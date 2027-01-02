@@ -24,6 +24,18 @@ export const getFindings = createServerFn({ method: "POST" }).handler(
 		return action(readFindings);
 	},
 );
+export const getCharts = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			from: z.iso.date().optional(),
+			to: z.iso.date().optional(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const { action } = await import("../billing/actions.server");
+		const { readCharts } = await import("./statements.server");
+		return action((actor) => readCharts(actor, data));
+	});
 export const getReport = createServerFn({ method: "POST" })
 	.validator(statementRequest)
 	.handler(async ({ data }) => {

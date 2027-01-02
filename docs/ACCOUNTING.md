@@ -185,6 +185,8 @@ An opening balance that was undone in Migration is not counted, and neither is i
 
 **At a glance** counts what needs doing: bank lines, statements to reconcile, missing accounts for automatic posting, overdue balances, undeposited payments, missing evidence, approvals and upcoming bills. Bank lines are only those that need a person. Above them is when lines were last matched automatically. Vendor details require vendor and payable view permissions.
 
+The charts under it show income and expenses by month, each account against its budget, and the balance of the reserve funds at the end of each month. They take their amounts from **Income and expenses** and **Reserve fund activity**, so they show what the reports show. The budget is for the fiscal year in which the period ends, and is compared with that year up to the end of the period.
+
 | Report | About | Shows |
 |---|---|---|
 | Balance sheet | A day | Assets, liabilities and fund balances, with the results of earlier years and of this one |

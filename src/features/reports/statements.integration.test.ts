@@ -15,7 +15,7 @@ import {
 	sheetOf,
 } from "./statement";
 import { statementPdf } from "./statement-pdf.server";
-import { buildStatement, packetOf } from "./statements.server";
+import { buildStatement, packetOf, readCharts } from "./statements.server";
 
 const file = associations();
 type Kit = Parameters<Parameters<typeof file>[0]>[0];
@@ -728,4 +728,61 @@ it("opens the books only to somebody who may see them", () =>
 				report,
 			);
 		}
+	}));
+
+it("draws the charts from the statements, and for nobody without the books", () =>
+	file(async (kit) => {
+		const { db, a, operator } = kit;
+		await books(kit);
+		const reader = await operator(["accounting.view"]);
+		const cell = async (request: StatementRequest, label: string) =>
+			(
+				await db.transaction((tx) =>
+					buildStatement(tx as unknown as Tx, reader, request),
+				)
+			).lines.find((line) => line.label === label)?.cells?.[0];
+		const range = { from: "2026-01-10", to: "2026-04-20" };
+		const accounts = await db.select().from(s.ledgerAccounts);
+		const [fund] = await db.select().from(s.funds);
+		await db.insert(s.budgetRevisions).values({
+			yearEnd: "2026-12-31",
+			fundId: fund.id,
+			accountId: accounts.find((row) => row.code === "5000")?.id ?? "",
+			cents: 90000,
+			revision: 1,
+			reason: "Adopted",
+			actorId: a.userId,
+		});
+		const charts = await readCharts(reader, range, db);
+		expect(charts.months).toHaveLength(4);
+		const sum = (of: "income" | "expenses") =>
+			charts.months.reduce((n, month) => n + month[of], 0);
+		expect(sum("income")).toBe(
+			await cell({ report: "income", ...range }, "Total income"),
+		);
+		expect(sum("expenses")).toBe(
+			await cell({ report: "income", ...range }, "Total expenses"),
+		);
+		expect(sum("income")).not.toBe(0);
+		expect(sum("expenses")).not.toBe(0);
+		for (const month of charts.months)
+			expect(month.reserve).toBe(
+				await cell(
+					{ report: "reserve", from: month.from, to: month.to },
+					"Balance at the end",
+				),
+			);
+		// The budget is for the year, and so is what it is compared with.
+		expect(
+			charts.budget?.lines.find((line) => line.label.includes("5000")),
+		).toMatchObject({
+			budget: 90000,
+			actual: await cell(
+				{ report: "income", from: "2026-01-01", to: range.to },
+				"5000 · Repairs",
+			),
+		});
+		await expect(
+			readCharts(await operator(["accounting.post"]), range, db),
+		).rejects.toThrow(/needs the right/);
 	}));

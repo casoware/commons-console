@@ -4,7 +4,7 @@ The books by fund: bank review, reconciliation, financial statements, budgets an
 
 ![The start page of accounting: balances of the bank accounts, what needs doing with counts, and the money in each fund](../images/accounting-start.png)
 
-**At a glance** lists what needs doing. Each row opens the right list.
+**At a glance** lists what needs doing. Each row opens the right list. Below are charts of income and expenses, the budget and the reserve fund, for any period.
 
 ## The monthly routine
 

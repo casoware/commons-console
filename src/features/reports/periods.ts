@@ -112,3 +112,20 @@ export function compared(range: Range, how: "prior" | "year"): Range {
 	const days = (Date.parse(range.to) - Date.parse(range.from)) / 86400000;
 	return { from: plusDays(to, -days), to };
 }
+
+/** Every month of a period, or every year of a long one. */
+export function stretches({ from, to }: Range) {
+	const found: Range[] = [];
+	for (let at = from; at <= to; ) {
+		const end = monthEnd(at);
+		found.push({ from: at, to: end < to ? end : to });
+		at = plusDays(end, 1);
+	}
+	if (found.length <= 36) return found;
+	const years = new Map<string, Range>();
+	for (const one of found) {
+		const year = one.from.slice(0, 4);
+		years.set(year, { from: years.get(year)?.from ?? one.from, to: one.to });
+	}
+	return [...years.values()];
+}

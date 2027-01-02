@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader, Toolbar } from "#/components/section";
+import { DateSelector } from "#/components/ui/date-selector";
 import { nameOf } from "#/features/references/names";
 import { idIf, useOpenRecord } from "#/features/references/record";
 import { Reference } from "#/features/references/reference";
-import { PeriodPicker } from "#/features/reports/period-view";
-import { periodChoices } from "#/features/reports/periods";
 import { bankLabel, bankSource } from "./bank-balance";
 import { EntryDetail, EntryDialog } from "./entry-view";
 import { getFinance } from "./finance.functions";
@@ -92,7 +91,6 @@ export function Transactions(props: PageProps) {
 	if (query.isPending) return loading;
 	const data = query.data;
 	const first = data.entries.at(-1)?.accountingDate;
-	const choices = periodChoices(figures.today, setup.settings, first);
 	const range = at.from && at.to ? { from: at.from, to: at.to } : undefined;
 	const go = (next: Partial<typeof at>) => {
 		open("transactions", {
@@ -389,8 +387,10 @@ export function Transactions(props: PageProps) {
 						))}
 					</select>
 				)}
-				<PeriodPicker
-					choices={choices}
+				<DateSelector
+					today={figures.today}
+					fiscal={setup.settings}
+					first={first}
 					value={range}
 					any="All dates"
 					onChange={(next) => go({ from: next?.from, to: next?.to })}
