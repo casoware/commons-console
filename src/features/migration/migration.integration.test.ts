@@ -4,15 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { strToU8, zipSync } from "fflate";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { grids, sourceStore } from "./files.server";
 import { type Edit, edit } from "./input";
 import { loadMigration, updateMigration } from "./preview.server";
+
+const template = schemaTemplate();
 
 it("scopes immutable sources, rejects unresolved totals and never changes the roster during preview or replay", async () => {
 	const scratch = scratchDatabase("preview");
@@ -20,8 +21,7 @@ it("scopes immutable sources, rejects unresolved totals and never changes the ro
 	const root = await mkdtemp(join(tmpdir(), "preview-"));
 	const files = sourceStore(root);
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		const a = { userId: randomUUID(), sessionId: randomUUID() };
 		await db.insert(schema.user).values({
 			id: a.userId,

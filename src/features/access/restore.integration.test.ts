@@ -1,17 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import type { AccountMail } from "../account/mail.server";
 import { can, signedIn } from "./access-sql.server";
 import { change } from "./permissions";
 import { createRegister } from "./register.server";
 import { restoreAdministrator } from "./restore.server";
 
-const scratch = scratchDatabase("restore");
+const scratch = migratedDatabase("restore");
 const db = drizzle(scratch.pool, { schema: s });
 const old = new Date(Date.now() - 72 * 3600_000);
 async function create(factor = true) {
@@ -33,10 +32,6 @@ async function create(factor = true) {
 	return actor;
 }
 describe("administrator restore and invitations", () => {
-	beforeAll(async () => {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
-	});
 	afterAll(async () => {
 		await scratch.drop();
 	});

@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { simpleParser } from "mailparser";
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db as shared } from "#/db";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { notificationValues } from "#/integrations/notifications/notifications.server";
 import { closeApplicationEmail, getApplicationEmail } from "#/lib/email.server";
@@ -69,7 +68,7 @@ import {
 } from "./limits.server";
 import type { HeldKind } from "./model";
 
-const scratch = scratchDatabase("outbound");
+const scratch = migratedDatabase("outbound");
 const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const person = () => ({ userId: uid(), sessionId: uid() });
@@ -409,8 +408,6 @@ beforeAll(async () => {
 	vi.stubEnv("EMAIL_FROM_ADDRESS", "office@example.test");
 	closeApplicationEmail();
 	[original] = await shared.select().from(s.mailRestriction);
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [admin, treasurer, owner]) {
 		await db.insert(s.user).values({
 			id: userId,
@@ -538,7 +535,7 @@ beforeAll(async () => {
 			email: true,
 			postal: false,
 		});
-}, 60000);
+});
 beforeEach(async () => {
 	server.envelopes.length = 0;
 	for (const each of [db, shared])

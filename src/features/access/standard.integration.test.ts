@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { visibleVersion } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
 import { today } from "../properties/access.server";
@@ -17,7 +16,7 @@ import { proxyRight } from "../voting/rights.server";
 import { type Actor, can } from "./access.server";
 import { createRegister } from "./register.server";
 
-const scratch = scratchDatabase("rights");
+const scratch = migratedDatabase("rights");
 const db = drizzle(scratch.pool, { schema: s });
 const register = createRegister(db);
 const roster = createRoster(db);
@@ -81,8 +80,6 @@ async function held(who: Actor, propertyId: string) {
 describe("standard resident rights", () => {
 	let manager: Actor;
 	beforeAll(async () => {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
 		manager = await account();
 		await db.insert(s.association).values({ administratorId: manager.userId });
 		await db.insert(s.accessGrants).values(

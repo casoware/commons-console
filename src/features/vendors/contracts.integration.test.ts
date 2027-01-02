@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import type { Actor } from "../access/access.server";
 import { evidenceStore } from "./evidence.server";
 import { type Command, command } from "./input";
@@ -15,14 +14,15 @@ import { changeVendor } from "./payables.server";
 import { readVendors } from "./read.server";
 import { remindVendors } from "./reminders.server";
 
+const template = schemaTemplate();
+
 it("protects private files, approved bids and current officer reminders", async () => {
 	const scratch = scratchDatabase("payables");
 	const db = drizzle(scratch.pool, { schema: s });
 	const directory = await mkdtemp(join(tmpdir(), "vendor-test-"));
 	const store = evidenceStore(directory);
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		async function person(actions: string[]) {
 			const actor = { userId: randomUUID(), sessionId: randomUUID() };
 			await db.insert(s.user).values({

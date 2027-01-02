@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import type { Actor } from "../access/access.server";
 import { changeFinance } from "../accounting/finance.server";
 import { changeLine } from "../accounting/statement-lines.server";
@@ -23,7 +22,7 @@ import { type Command, command } from "./input";
 import { changeVendor } from "./payables.server";
 import { readVendors } from "./read.server";
 
-const scratch = scratchDatabase("corrections");
+const scratch = migratedDatabase("corrections");
 const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 let directory = "";
@@ -271,8 +270,6 @@ const bankLine = async (entryId: string) => {
 };
 
 beforeAll(async () => {
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	directory = await mkdtemp(join(tmpdir(), "corrections-"));
 	store = evidenceStore(directory);
 	clerk = await person([
@@ -340,7 +337,7 @@ beforeAll(async () => {
 			},
 			treasurer,
 		);
-}, 60000);
+});
 afterAll(async () => {
 	await scratch.drop();
 	await rm(directory, { recursive: true, force: true });

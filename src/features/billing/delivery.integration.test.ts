@@ -1,10 +1,9 @@
 import { randomUUID as uid } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import {
 	type EmailMessage,
 	emailError,
@@ -30,7 +29,7 @@ import type { Draft, Run } from "./model";
 import { originals } from "./paper.server";
 import { allocateReceipt } from "./settlement.server";
 
-const scratch = scratchDatabase("billing");
+const scratch = migratedDatabase("billing");
 const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const actor = { userId: uid(), sessionId: uid() };
@@ -181,8 +180,6 @@ const deliveries = (id: string) =>
 		.where(eq(s.billingDeliveries.invoiceId, id));
 
 beforeAll(async () => {
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [actor, reader]) {
 		await db.insert(s.user).values({
 			id: userId,
@@ -256,7 +253,7 @@ beforeAll(async () => {
 			.insert(s.postingMappings)
 			.values({ purpose, fundId, accountId: id });
 	}
-}, 60000);
+});
 afterAll(async () => {
 	const files = await db
 		.select({ key: s.invoices.pdfKey })

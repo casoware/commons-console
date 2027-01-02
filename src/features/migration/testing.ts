@@ -1,6 +1,6 @@
 // A disposable database and one operator for the migration tests.
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
@@ -8,9 +8,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type pg from "pg";
-import { afterAll, beforeAll } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { sourceStore } from "./files.server";
@@ -42,63 +41,28 @@ export async function borrowColumns(pool: pg.Pool, table: PgTable) {
 			await pool.query(`alter table "${name}" drop column "${column.name}"`);
 	};
 }
-// The schema as it was before the migration with this ending.
-async function migrateUntil(pool: pg.Pool, before: string) {
-	const folder = await mkdtemp(join(tmpdir(), "migrations-"));
-	try {
-		await cp("drizzle", folder, { recursive: true });
-		const path = join(folder, "meta/_journal.json");
-		const journal = JSON.parse(await readFile(path, "utf8"));
-		const target = journal.entries.findIndex((entry: { tag: string }) =>
-			entry.tag.endsWith(before),
-		);
-		if (target < 1) throw new Error(`No migration ${before}`);
-		journal.entries = journal.entries.slice(0, target);
-		await writeFile(path, JSON.stringify(journal));
-		await migrate(drizzle(pool), { migrationsFolder: folder });
-	} finally {
-		await rm(folder, { recursive: true, force: true });
-	}
-}
-// Running every migration takes longer than most tests, so a file does it once
-// and each test gets a copy of the result. Call this at the top of the file: the
-// hooks belong to the file that calls it. An upgrade test names the ending of a
-// migration, and its copies stand before that one. The operator of the kit is not
-// the superuser. A file whose tests add homes asks for that with `more`.
+// Each test gets a copy of a database that the file makes once. Call this at the
+// top of the file: the hooks belong to the file that calls it. An upgrade test
+// names the ending of a migration, and its copies stand before that one. The
+// operator of the kit is not the superuser. A file whose tests add homes asks for
+// that with `more`.
 export function associations(before?: string, more: string[] = []) {
-	const template = scratchDatabase("sources");
-	beforeAll(async () => {
-		await template.create();
-		try {
-			if (before) await migrateUntil(template.pool, before);
-			else
-				await migrate(drizzle(template.pool), { migrationsFolder: "drizzle" });
-		} finally {
-			await template.close();
-		}
-		// Dropping a database waits until the server has written everything to disk,
-		// here the tables of all migrations. Without this the first test of the file
-		// would wait for it when it drops its copy.
-		const spare = scratchDatabase("sources_spare");
-		await spare.create();
-		await spare.drop();
-	}, 30000);
-	afterAll(template.drop);
-	return (work: Work) => association(work, before, template.name, more);
+	const template = schemaTemplate(before);
+	return (work: Work) => association(work, template, before, more);
 }
 
 type Work = (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>;
 async function association(
 	work: Work,
-	before?: string,
-	template?: string,
-	more: string[] = [],
+	template: string,
+	before: string | undefined,
+	more: string[],
 ) {
 	const scratch = scratchDatabase("sources");
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
 		await scratch.create(template);
-		await work(await prepare(scratch.pool, root, before, template, more));
+		await work(await prepare(scratch.pool, root, before, more));
 	} finally {
 		try {
 			await scratch.drop();
@@ -111,9 +75,8 @@ async function association(
 async function prepare(
 	pool: pg.Pool,
 	root: string,
-	before?: string,
-	template?: string,
-	more: string[] = [],
+	before: string | undefined,
+	more: string[],
 ) {
 	const db = drizzle(pool, { schema });
 	let giveBack = async () => {};
@@ -122,7 +85,6 @@ async function prepare(
 		await migrate(db, { migrationsFolder: "drizzle" });
 	};
 	if (before) {
-		if (!template) await migrateUntil(pool, before);
 		const borrowed = [
 			await borrowAccountColumns(pool),
 			await borrowColumns(pool, schema.session),
@@ -135,7 +97,7 @@ async function prepare(
 		giveBack = async () => {
 			for (const back of borrowed) await back();
 		};
-	} else if (!template) await upgrade();
+	}
 	const files = sourceStore(root);
 	const books = createPrivateFiles(["invoices"], root);
 	async function operator(actions: string[]) {
@@ -356,11 +318,16 @@ async function prepare(
 		const { rows } = await pool.query<{ name: string }>(
 			"select table_name as name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1",
 		);
+		const counted = await pool.query<{ name: string; n: string }>(
+			rows
+				.map(
+					({ name }) =>
+						`select '${name}' as name, count(*)::text as n from "${name}"`,
+				)
+				.join(" union all "),
+		);
 		const counts: Record<string, string> = {};
-		for (const { name } of rows)
-			counts[name] = (
-				await pool.query(`select count(*)::text as n from "${name}"`)
-			).rows[0].n;
+		for (const { name, n } of counted.rows) counts[name] = n;
 		for (const row of (
 			await pool.query(
 				"select sequencename, last_value::text from pg_sequences where schemaname='public'",

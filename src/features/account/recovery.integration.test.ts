@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { auth } from "#/lib/auth";
 import { verified } from "../access/access-sql.server";
 import {
@@ -14,12 +13,13 @@ import {
 	recoveryOptions,
 } from "./recovery.server";
 
+const template = schemaTemplate();
+
 it("binds one recovery to the original factor, approved evidence, current named custodian and verified address", async () => {
 	const scratch = scratchDatabase("recover");
 	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		async function create() {
 			const a = { userId: randomUUID(), sessionId: randomUUID() };
 			await db.insert(s.user).values({

@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { can } from "./access-sql.server";
 import {
 	actions,
@@ -17,7 +16,7 @@ import { applyPreset, changePreset, previewPreset } from "./presets.server";
 import { createRegister } from "./register.server";
 import { actForOffice } from "./testing";
 
-const scratch = scratchDatabase("presets");
+const scratch = migratedDatabase("presets");
 const db = drizzle(scratch.pool, { schema: s });
 const register = createRegister(db);
 type Person = { userId: string; sessionId: string; officeId?: string };
@@ -84,8 +83,6 @@ const day = (n: number) =>
 
 describe("office presets", () => {
 	beforeAll(async () => {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
 		chief = await person();
 		await db.insert(s.accessGrants).values({
 			userId: chief.userId,

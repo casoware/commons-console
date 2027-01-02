@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { createAssociation } from "./association.server";
 import { provision } from "./provision.server";
 import { settings } from "./settings";
+
+const template = schemaTemplate();
 
 it("allows one verified handover and rejects stale writes without disclosing contact details", async () => {
 	const scratch = scratchDatabase("assoc");
 	const database = drizzle(scratch.pool, { schema });
 	try {
-		await scratch.create();
-		await migrate(database, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		const service = createAssociation(database);
 		const nominate = () =>
 			provision(database, {

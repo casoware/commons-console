@@ -1,19 +1,19 @@
 import { randomUUID as uid } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import type { Anchor } from "./input";
 import { change, panel } from "./links.server";
+
+const template = schemaTemplate();
 
 it("requires current grants at both ends of correspondence and opens evidence with the record", async () => {
 	const scratch = scratchDatabase("links");
 	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		async function account() {
 			const id = uid(),
 				sessionId = uid(),

@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { simpleParser } from "mailparser";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { dispatch, plan } from "../communications/delivery.server";
 import { attachmentStore } from "./attachments.server";
 import { noticeMessageId } from "./bounces.server";
@@ -179,7 +178,7 @@ const report = (
 		"",
 	].join("\r\n");
 
-const scratch = scratchDatabase("mail_sync");
+const scratch = migratedDatabase("mail_sync");
 const db = drizzle(scratch.pool, { schema });
 let directory: string;
 let files: ReturnType<typeof attachmentStore>;
@@ -282,11 +281,9 @@ const view = (actor: Actor, threadId?: string) =>
 	inbox(db, actor, { view: "all", page: 0, q: "", mailboxId: box, threadId });
 
 beforeAll(async () => {
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	directory = await mkdtemp(join(tmpdir(), "mail-sync-"));
 	files = attachmentStore(directory);
-}, 60000);
+});
 afterAll(async () => {
 	await scratch.drop();
 	await rm(directory, { recursive: true, force: true });

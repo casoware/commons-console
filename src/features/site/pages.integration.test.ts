@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { lockBilling } from "../billing/context.server";
 import * as notices from "../communications/notices.server";
@@ -27,14 +26,10 @@ import {
 } from "./pages.server";
 import { update } from "./site.server";
 
-const name = `site_pages_${randomUUID().replaceAll("-", "")}`;
-const server = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({
-	connectionString: url.href,
-	options: "-c jit=off",
-});
+// Before the migration that adds the pages.
+const template = schemaTemplate("_community_site");
+const scratch = scratchDatabase("site_pages", { options: "-c jit=off" });
+const { pool } = scratch;
 const db = drizzle(pool, { schema: s });
 const editor = { userId: randomUUID(), sessionId: randomUUID() };
 const owner = { userId: randomUUID(), sessionId: randomUUID() };
@@ -97,18 +92,7 @@ describe("public pages", () => {
 				join(folder, "files"),
 			),
 		);
-		await server.query(`CREATE DATABASE "${name}"`);
-		// Stop before the migration that adds the pages.
-		await cp("drizzle", join(folder, "drizzle"), { recursive: true });
-		const path = join(folder, "drizzle/meta/_journal.json");
-		const journal = JSON.parse(await readFile(path, "utf8"));
-		const target = journal.entries.findIndex((entry: { tag: string }) =>
-			entry.tag.endsWith("_community_site"),
-		);
-		expect(target).toBeGreaterThan(0);
-		journal.entries = journal.entries.slice(0, target);
-		await writeFile(path, JSON.stringify(journal));
-		await migrate(drizzle(pool), { migrationsFolder: join(folder, "drizzle") });
+		await scratch.create(template);
 		const back = [
 			await borrowAccountColumns(pool),
 			await borrowColumns(pool, s.session),
@@ -165,10 +149,8 @@ describe("public pages", () => {
 	afterAll(async () => {
 		try {
 			await rm(folder, { recursive: true, force: true });
-			await pool.end();
-			await server.query(`DROP DATABASE IF EXISTS "${name}"`);
 		} finally {
-			await server.end();
+			await scratch.drop();
 		}
 	});
 

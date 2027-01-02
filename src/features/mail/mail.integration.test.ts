@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { createRegister } from "../access/register.server";
 import { attachmentStore } from "./attachments.server";
 import { configureMail, transportFor } from "./credentials.server";
@@ -15,14 +14,15 @@ import { importMail, syncBox } from "./inbound.server";
 import { act, inbox } from "./inbox.server";
 import { processDelivery, saveDraft, sendDraft } from "./outbound.server";
 
+const template = schemaTemplate();
+
 it("separates copies, attachments, delegated actions and uncertain delivery across mailbox queues", async () => {
 	const scratch = scratchDatabase("mail");
 	const db = drizzle(scratch.pool, { schema });
 	const directory = await mkdtemp(join(tmpdir(), "mail-test-"));
 	const files = attachmentStore(directory);
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		const make = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 		const manager = make(),
 			volunteer = make(),

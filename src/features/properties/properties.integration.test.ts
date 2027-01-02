@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { recipient } from "../billing/context.server";
 import { resident } from "./households.server";
 import { createRegister } from "./register.server";
 import { updateHousehold } from "./residents.server";
 
-const scratch = scratchDatabase("roster");
+const scratch = migratedDatabase("roster");
 const { pool } = scratch;
 const db = drizzle(pool, { schema });
 const actor = () => ({ userId: randomUUID(), sessionId: randomUUID() });
@@ -85,8 +84,6 @@ const link = (
 
 describe("home access", () => {
 	beforeAll(async () => {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
 		for (const a of [superuser, manager, reader, owner, other]) {
 			await db.insert(schema.user).values({
 				id: a.userId,

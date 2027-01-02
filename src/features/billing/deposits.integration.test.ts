@@ -1,10 +1,9 @@
 import { randomUUID as uid } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { changeLine } from "../accounting/statement-lines.server";
 import { plusDays } from "../payments/model";
 import { buildReport } from "../reports/reports.server";
@@ -19,7 +18,7 @@ import {
 	reverseReceipt,
 } from "./settlement.server";
 
-const scratch = scratchDatabase("deposits");
+const scratch = migratedDatabase("deposits");
 const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const treasurer = { userId: uid(), sessionId: uid() };
@@ -40,8 +39,6 @@ let bankId = "",
 const write = <T>(work: (tx: Tx) => Promise<T>) => db.transaction(work);
 
 beforeAll(async () => {
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [treasurer, clerk]) {
 		await db.insert(s.user).values({
 			id: userId,
@@ -139,7 +136,7 @@ beforeAll(async () => {
 		streetAddress: "1 Maple Hollow",
 		status: "active",
 	});
-}, 60000);
+});
 afterAll(async () => {
 	const files = await db
 		.select({ key: s.invoices.pdfKey })

@@ -1,13 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import type { Actor } from "../access/access-sql.server";
 import { attach } from "./evidence.fixture";
 import { openEvidence, visibleVersion } from "./publications.server";
@@ -16,28 +13,11 @@ import { openEvidence, visibleVersion } from "./publications.server";
 const scratch = scratchDatabase("document_upgrade", { options: "-c jit=off" });
 const { pool } = scratch;
 const db = drizzle(pool, { schema: s });
-let folder: string;
-beforeAll(async () => {
-	await scratch.create();
-	folder = await mkdtemp(join(tmpdir(), "document-upgrade-"));
-});
-afterAll(async () => {
-	await rm(folder, { recursive: true, force: true });
-	await scratch.drop();
-});
+const template = schemaTemplate("_document_custody");
+beforeAll(() => scratch.create(template));
+afterAll(scratch.drop);
 
 it("opens no earlier file for anyone but the board, and no evidence", async () => {
-	await cp("drizzle", folder, { recursive: true });
-	const path = join(folder, "meta/_journal.json");
-	const journal = JSON.parse(await readFile(path, "utf8"));
-	const target = journal.entries.findIndex((e: { tag: string }) =>
-		e.tag.endsWith("_document_custody"),
-	);
-	expect(target).toBeGreaterThan(0);
-	journal.entries = journal.entries.slice(0, target);
-	await writeFile(path, JSON.stringify(journal));
-	await migrate(drizzle(pool), { migrationsFolder: folder });
-
 	const people = [
 		"secretary",
 		"treasurer",
@@ -219,10 +199,14 @@ it("opens no earlier file for anyone but the board, and no evidence", async () =
 	// Every account, as itself and in every office it could try to act in.
 	const now = async () => {
 		const all = new Map([...files.keys()].map((f) => [f, new Set<string>()]));
-		for (const id of people)
-			for (const office of [undefined, ...Object.keys(offices)])
-				for (const file of await seen(await as(id, office)))
-					all.get(file)?.add(id);
+		// Each has a session of its own, so they can all look at the same time.
+		await Promise.all(
+			people.map(async (id) => {
+				for (const office of [undefined, ...Object.keys(offices)])
+					for (const file of await seen(await as(id, office)))
+						all.get(file)?.add(id);
+			}),
+		);
 		return all;
 	};
 	const after = await reach(now());

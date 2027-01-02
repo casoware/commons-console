@@ -1,36 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { rules } from "./model";
 
 const scratch = scratchDatabase("voting_upgrade");
 const { pool } = scratch;
-let folder: string;
-beforeAll(async () => {
-	await scratch.create();
-	folder = await mkdtemp(join(tmpdir(), "voting-upgrade-"));
-});
-afterAll(async () => {
-	await rm(folder, { recursive: true, force: true });
-	await scratch.drop();
-});
+const template = schemaTemplate("_vote_safety");
+beforeAll(() => scratch.create(template));
+afterAll(scratch.drop);
 it("keeps the meaning of saved thresholds, proxies and schedules", async () => {
-	await cp("drizzle", folder, { recursive: true });
-	const path = join(folder, "meta/_journal.json");
-	const journal = JSON.parse(await readFile(path, "utf8"));
-	const target = journal.entries.findIndex(
-		(e: { tag: string }) => e.tag === "0044_vote_safety",
-	);
-	expect(target).toBeGreaterThan(0);
-	journal.entries = journal.entries.slice(0, target);
-	await writeFile(path, JSON.stringify(journal));
 	const db = drizzle(pool);
-	await migrate(db, { migrationsFolder: folder });
 	const [meeting, contest, lot, seat, authority, delegate, proxy] = Array.from(
 		{ length: 7 },
 		() => randomUUID(),

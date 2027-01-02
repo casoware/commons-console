@@ -1,36 +1,16 @@
 import { randomUUID as uid } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 
 const scratch = scratchDatabase("reconcile_upgrade");
 const { pool } = scratch;
-let folder: string;
-beforeAll(async () => {
-	await scratch.create();
-	folder = await mkdtemp(join(tmpdir(), "reconcile-upgrade-"));
-});
-afterAll(async () => {
-	await rm(folder, { recursive: true, force: true });
-	await scratch.drop();
-});
+const template = schemaTemplate("_bank_lines");
+beforeAll(() => scratch.create(template));
+afterAll(scratch.drop);
 
 it("keeps the matches of completed reconciliations through the upgrade", async () => {
-	await cp("drizzle", folder, { recursive: true });
-	const path = join(folder, "meta/_journal.json");
-	const journal = JSON.parse(await readFile(path, "utf8"));
-	const target = journal.entries.findIndex((entry: { tag: string }) =>
-		entry.tag.endsWith("_bank_lines"),
-	);
-	expect(target).toBeGreaterThan(0);
-	journal.entries = journal.entries.slice(0, target);
-	await writeFile(path, JSON.stringify(journal));
-	await migrate(drizzle(pool), { migrationsFolder: folder });
-
 	// The rows a reconciliation needs, without the full history behind them.
 	const active = [uid(), uid(), uid()],
 		reopened = [uid(), uid()];

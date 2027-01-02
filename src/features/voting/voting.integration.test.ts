@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { confirmFirst } from "../account/step-up";
 import { feed, update as send } from "../communications/notices.server";
 import {
@@ -15,7 +14,7 @@ import { change } from "./ballot.server";
 import { dashboard, signals, summary } from "./dashboard.server";
 import { results } from "./export.server";
 
-const scratch = scratchDatabase("voting");
+const scratch = migratedDatabase("voting");
 const db = drizzle(scratch.pool, { schema: s });
 const account = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const board = account(),
@@ -27,8 +26,6 @@ const future = (minutes: number) =>
 	new Date(Date.now() + minutes * 60000).toISOString();
 describe("single exercise across recorded channels", () => {
 	beforeAll(async () => {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
 		for (const { userId, sessionId } of [board, first, second, former]) {
 			await db.insert(s.user).values({
 				id: userId,

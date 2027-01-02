@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { unzipSync } from "fflate";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { command } from "../matters/input";
 import { changeMatter } from "../matters/matters.server";
@@ -21,13 +20,14 @@ import type { Change } from "./model";
 
 const association = associations();
 
+const template = schemaTemplate();
+
 it("checks version and mailbox access on every delivery and holds packages until an adopted term expires", async () => {
 	const scratch = scratchDatabase("preview");
 	const db = drizzle(scratch.pool, { schema });
 	const root = await mkdtemp(join(tmpdir(), "preview-"));
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		const a = { userId: randomUUID(), sessionId: randomUUID() };
 		await db.insert(schema.user).values({
 			id: a.userId,

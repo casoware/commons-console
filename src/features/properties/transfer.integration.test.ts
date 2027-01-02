@@ -1,21 +1,21 @@
 import { randomUUID as uid } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { homeBilling } from "../billing/read.server";
 import { resident } from "./households.server";
 import { updateHousehold } from "./residents.server";
 import { confirmSale, previewSale } from "./transfer.server";
 
+const template = schemaTemplate();
+
 it("expires only the affected title, mandate, notice and financial access when a second home is retained", async () => {
 	const scratch = scratchDatabase("sale");
 	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		async function account() {
 			const id = uid(),
 				sessionId = uid(),

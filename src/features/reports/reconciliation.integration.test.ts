@@ -1,10 +1,9 @@
 import { randomUUID as uid } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { reverseFromJournal } from "../accounting/corrections.server";
 import type { LineChange } from "../accounting/finance";
 import { readFinance } from "../accounting/finance.server";
@@ -22,7 +21,7 @@ import {
 } from "./reconciliation.server";
 import { buildReport } from "./reports.server";
 
-const scratch = scratchDatabase("reconcile");
+const scratch = migratedDatabase("reconcile");
 const { pool } = scratch;
 const db = drizzle({ client: pool, schema: s });
 const actor = { userId: uid(), sessionId: uid() };
@@ -183,8 +182,6 @@ const entriesFor = async (transactionId: string) =>
 	);
 
 beforeAll(async () => {
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	for (const { userId, sessionId } of [actor, reader]) {
 		await db.insert(s.user).values({
 			id: userId,
@@ -239,7 +236,7 @@ beforeAll(async () => {
 		{ startsOn: "2024-01-01", endsOn: "2024-12-31", yearEnd: "2024-12-31" },
 		{ startsOn: "2025-01-01", endsOn: "2025-12-31", yearEnd: "2025-12-31" },
 	]);
-}, 60000);
+});
 afterAll(async () => {
 	await scratch.drop();
 });

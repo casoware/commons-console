@@ -3,11 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { unzipSync } from "fflate";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { env } from "#/env";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { allocateReceipt } from "../billing/settlement.server";
@@ -17,6 +16,8 @@ import { archiveData, migrateHistory } from "./history.server";
 import type { Options } from "./history-model";
 import { loadMigration, updateMigration } from "./preview.server";
 
+const template = schemaTemplate();
+
 for (const strategy of ["opening", "full"] as const)
 	it(`protects ${strategy} balances and source identities across interrupted and repeated imports`, async () => {
 		const scratch = scratchDatabase("preview");
@@ -24,8 +25,7 @@ for (const strategy of ["opening", "full"] as const)
 		const root = await mkdtemp(join(tmpdir(), "preview-"));
 		const files = sourceStore(root);
 		try {
-			await scratch.create();
-			await migrate(db, { migrationsFolder: "drizzle" });
+			await scratch.create(template);
 			const a = { userId: randomUUID(), sessionId: randomUUID() };
 			await db.insert(schema.user).values({
 				id: a.userId,

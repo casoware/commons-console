@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { postEntry } from "../accounting/journal.server";
 import { createAssociation } from "../association/association.server";
@@ -48,13 +47,14 @@ function png() {
 	]);
 }
 
+const template = schemaTemplate();
+
 it("requires reviewed partial fee splits, preserves old receipt totals and retains the authorized invoice logo", async () => {
 	const root = await mkdtemp(join(tmpdir(), "billing-"));
 	const scratch = scratchDatabase("adjustment");
 	const db = drizzle(scratch.pool, { schema: s });
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		async function account() {
 			const id = uid(),
 				sessionId = uid(),

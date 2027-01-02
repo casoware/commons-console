@@ -1,21 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import type { EntryInput } from "./journal";
 import { postEntry, reverseEntry } from "./journal.server";
 import type { SetupChange } from "./setup";
 import { changeSetup } from "./setup.server";
 
+const template = schemaTemplate();
+
 it("guards chart changes and posts each balanced source once with an immutable history", async () => {
 	const scratch = scratchDatabase("journal");
 	const db = drizzle(scratch.pool, { schema });
 	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		const actor = { userId: randomUUID(), sessionId: randomUUID() };
 		await db.insert(schema.user).values({
 			id: actor.userId,

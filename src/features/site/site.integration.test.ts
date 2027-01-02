@@ -4,11 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { env } from "#/env";
+import { migratedDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createIntake } from "../forms/intake.server";
 import {
@@ -22,12 +20,8 @@ import { notifiable } from "../forms/routing.server";
 import type { Field } from "./input";
 import { published, update, workspace } from "./site.server";
 
-const name = `site_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: env.DATABASE_URL });
-const url = new URL(env.DATABASE_URL);
-url.pathname = `/${name}`;
-const pool = new pg.Pool({ connectionString: url.toString() });
-const db = drizzle(pool, { schema });
+const scratch = migratedDatabase("site");
+const db = drizzle(scratch.pool, { schema });
 const actor = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const board = actor(),
 	member = actor();
@@ -83,8 +77,6 @@ describe("reviewed publication and bounded form intake", () => {
 			// Everybody takes five seconds to fill in a form.
 			() => (clock += 5000),
 		);
-		await admin.query(`CREATE DATABASE "${name}"`);
-		await migrate(db, { migrationsFolder: "drizzle" });
 		for (const { userId, sessionId } of [board, member]) {
 			await db.insert(schema.user).values({
 				id: userId,
@@ -111,10 +103,8 @@ describe("reviewed publication and bounded form intake", () => {
 	});
 	afterAll(async () => {
 		try {
-			await pool.end();
-			await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+			await scratch.drop();
 		} finally {
-			await admin.end();
 			await rm(root, { recursive: true, force: true });
 		}
 	});

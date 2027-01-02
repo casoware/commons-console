@@ -4,15 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { recordDue } from "./expiry.server";
 
-const scratch = scratchDatabase("documents");
+const scratch = migratedDatabase("documents");
 const database = drizzle(scratch.pool, { schema });
 const actor = () => ({ userId: randomUUID(), sessionId: randomUUID() });
 const owner = actor();
@@ -68,8 +67,6 @@ let editor: string;
 describe("private document access", () => {
 	beforeAll(async () => {
 		directory = await mkdtemp(join(tmpdir(), "document-test-"));
-		await scratch.create();
-		await migrate(database, { migrationsFolder: "drizzle" });
 		library = createDocuments(
 			database,
 			createPrivateFiles(["documents"], directory),

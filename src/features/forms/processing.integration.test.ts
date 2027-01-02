@@ -1,11 +1,9 @@
 import { randomUUID as uid } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { env } from "#/env";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 import { originals } from "../billing/paper.server";
 import { allocateReceipt, reverseReceipt } from "../billing/settlement.server";
 import { quote } from "./fee";
@@ -13,13 +11,11 @@ import { digest } from "./notice.server";
 import { desk, downloadStatement, processRequest } from "./processing.server";
 import { createReview } from "./review.server";
 
+const template = schemaTemplate();
+
 it("keeps closing authority, disclosure, payment and approval independent across reissue and reversal", async () => {
-	const name = `closings_${uid().replaceAll("-", "")}`;
-	const admin = new pg.Pool({ connectionString: env.DATABASE_URL }),
-		url = new URL(env.DATABASE_URL);
-	url.pathname = `/${name}`;
-	const pool = new pg.Pool({ connectionString: url.href }),
-		db = drizzle(pool, { schema: s });
+	const scratch = scratchDatabase("closings");
+	const db = drizzle(scratch.pool, { schema: s });
 	const a = { userId: uid(), sessionId: uid() },
 		createdBy = a.userId;
 	const queue = async () => {};
@@ -33,8 +29,7 @@ it("keeps closing authority, disclosure, payment and approval independent across
 		accountId = uid();
 	const clean: string[] = [];
 	try {
-		await admin.query(`CREATE DATABASE "${name}"`);
-		await migrate(db, { migrationsFolder: "drizzle" });
+		await scratch.create(template);
 		await db.insert(s.user).values({
 			id: createdBy,
 			name: "Reviewer",
@@ -295,9 +290,7 @@ it("keeps closing authority, disclosure, payment and approval independent across
 			.where(eq(s.accessGrants.action, "forms.review"));
 		await expect(desk(db, a, id)).rejects.toThrow();
 	} finally {
-		await pool.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		await admin.end();
+		await scratch.drop();
 		for (const key of clean) await originals.deleteObject(key);
 	}
 }, 30000);

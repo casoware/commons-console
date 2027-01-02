@@ -4,15 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { visibleVersion } from "./publications.server";
 
-const scratch = scratchDatabase("document_offices");
+const scratch = migratedDatabase("document_offices");
 const db = drizzle(scratch.pool, { schema: s });
 const soon = () => new Date(Date.now() + 300000);
 let directory: string;
@@ -149,8 +148,6 @@ async function trace(actor: DocumentActor | null, file: string) {
 describe("documents kept by offices", () => {
 	beforeAll(async () => {
 		directory = await mkdtemp(join(tmpdir(), "document-offices-"));
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
 		library = createDocuments(db, createPrivateFiles(["documents"], directory));
 	});
 	afterAll(async () => {

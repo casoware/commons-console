@@ -6,8 +6,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { expect, it } from "vitest";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 
-it("migrates clean and existing Projects while retaining applied history and records", async () => {
+const template = schemaTemplate();
+
+it("migrates existing Projects while retaining applied history and records", async () => {
 	const url = process.env.DATABASE_URL;
 	if (!url) throw new Error("Disposable PostgreSQL admin URL required");
 	const admin = new pg.Pool({ connectionString: url });
@@ -62,10 +65,19 @@ it("migrates clean and existing Projects while retaining applied history and rec
 				)
 			).rows,
 		).toEqual(after.rows);
-		await client.query(
-			"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public",
-		);
-		await migrate(drizzle(client), { migrationsFolder: "drizzle" });
+	} finally {
+		await client.end();
+		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+		await admin.end();
+		await rm(folder, { recursive: true, force: true });
+	}
+}, 30000);
+
+it("gives a clean database the generated column and its index", async () => {
+	const scratch = scratchDatabase("search_clean");
+	const client = scratch.pool;
+	try {
+		await scratch.create(template);
 		expect(
 			(
 				await client.query(
@@ -81,9 +93,6 @@ it("migrates clean and existing Projects while retaining applied history and rec
 			).rows[0].indexdef,
 		).toContain("USING gin (search_vector)");
 	} finally {
-		await client.end();
-		await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-		await admin.end();
-		await rm(folder, { recursive: true, force: true });
+		await scratch.drop();
 	}
-}, 30000);
+});

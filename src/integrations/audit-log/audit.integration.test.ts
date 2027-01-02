@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { pgTable, text } from "drizzle-orm/pg-core";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { migratedDatabase } from "#/db/testing";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -13,14 +11,8 @@ import {
 } from "./audit.server";
 import { auditEvents } from "./schema";
 
-const sourceUrl =
-	process.env.DATABASE_URL ??
-	"postgresql://starter:starter@localhost:5432/starter";
-const databaseName = `audit_test_${randomUUID().replaceAll("-", "")}`;
-const admin = new pg.Pool({ connectionString: sourceUrl });
-const url = new URL(sourceUrl);
-url.pathname = `/${databaseName}`;
-const pool = new pg.Pool({ connectionString: url.toString() });
+const scratch = migratedDatabase("audit_test");
+const { pool } = scratch;
 const db = drizzle(pool);
 const domain = pgTable("audit_test_domain", { id: text("id").primaryKey() });
 const event = {
@@ -33,19 +25,9 @@ const event = {
 
 describe("real PostgreSQL audit primitive", () => {
 	beforeAll(async () => {
-		await admin.query(`CREATE DATABASE "${databaseName}"`);
-		await migrate(db, { migrationsFolder: "drizzle" });
 		await db.execute(sql`CREATE TABLE audit_test_domain (id text PRIMARY KEY)`);
-	}, 30000);
-	afterAll(async () => {
-		try {
-			await pool.end();
-			// Let PostgreSQL finish closing the pool's sessions before dropping the fixture.
-			await admin.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
-		} finally {
-			await admin.end();
-		}
 	});
+	afterAll(scratch.drop);
 	it("migrates a clean database with exactly the intended table, timestamp, UUID, JSONB, and indexes", async () => {
 		const columns = await db.execute(
 			sql`SELECT column_name, data_type, datetime_precision FROM information_schema.columns WHERE table_name = 'audit_event'`,

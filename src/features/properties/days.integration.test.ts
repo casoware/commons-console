@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { dayOf } from "./access.server";
 import { createRegister } from "./register.server";
 
 // One connection that is never given up, because the clock is set in it.
-const { pool, ...scratch } = scratchDatabase("days", {
+const { pool, ...scratch } = migratedDatabase("days", {
 	max: 1,
 	idleTimeoutMillis: 0,
 });
@@ -18,8 +17,6 @@ const roster = createRegister(db);
 const actor = { userId: randomUUID(), sessionId: randomUUID() };
 
 beforeAll(async () => {
-	await scratch.create();
-	await migrate(db, { migrationsFolder: "drizzle" });
 	// A clock that this file sets stands in front of the one of the database.
 	await pool.query(`create schema clock;
 create table clock.stands(at timestamptz not null);

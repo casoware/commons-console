@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { scratchDatabase } from "#/db/testing";
+import { schemaTemplate, scratchDatabase } from "#/db/testing";
 
+const today = schemaTemplate();
 const template = scratchDatabase("outbound_upgrade");
 let folder: string;
 let installed: string;
@@ -174,12 +175,11 @@ it.each([
 it("starts limited on a new installation", async () => {
 	const scratch = scratchDatabase("outbound_new");
 	const { pool } = scratch;
-	await scratch.create();
+	await scratch.create(today);
 	try {
-		await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
 		const { rows } = await pool.query("SELECT limited FROM mail_restriction");
 		expect(rows).toEqual([{ limited: true }]);
 	} finally {
 		await scratch.drop();
 	}
-}, 30000);
+});
