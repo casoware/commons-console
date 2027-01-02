@@ -43,7 +43,7 @@ test("the menu keeps what somebody opened and works with the keyboard", async ({
 		menu(page).getByRole("button", { name: "Pages of Billing" }),
 	).toHaveAttribute("aria-expanded", "true");
 	await page.keyboard.press("ArrowRight");
-	await expect(line(page, "Invoices")).toBeFocused();
+	await expect(line(page, "Receivables")).toBeFocused();
 	await page.keyboard.press("End");
 	await expect(line(page, "Account")).toBeFocused();
 	await page.keyboard.press("Home");

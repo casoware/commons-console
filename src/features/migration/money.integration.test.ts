@@ -6,7 +6,8 @@ import { can } from "../access/access-sql.server";
 import { matchWaiting } from "../accounting/matching.server";
 import { changeLine } from "../accounting/statement-lines.server";
 import { lockBilling } from "../billing/context.server";
-import { assignPayments, propertyMoney } from "../billing/imported.server";
+import { assignPayments } from "../billing/imported.server";
+import { propertyMoney } from "../billing/property-money.server";
 import {
 	homeInvoice,
 	importedPayments,
@@ -373,7 +374,7 @@ it("loads full history so that cash, receivables and funds equal the earlier sys
 		const person = (name: string) =>
 			people.find((p) => p.name === name)?.id ?? "";
 		const panel = await propertyMoney(a, home("18 Oak Drive"), db);
-		expect(panel).toMatchObject({ owed: 20000, credit: 0, receipts: [] });
+		expect(panel).toMatchObject({ owed: 20000, credit: 0, payments: [] });
 		expect(panel?.imported).toHaveLength(2);
 		const outsider = await kit.operator(["properties.view"]);
 		expect(await propertyMoney(outsider, home("18 Oak Drive"), db)).toBeNull();

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { formatAmount } from "../accounting/journal";
 import { FormDialog, text } from "../accounting/parts";
-import { button, input } from "../accounting/style";
+import { input } from "../accounting/style";
 import { useRereadMoney } from "../billing/controls";
 import { total } from "../billing/model";
 import type { LateCharge as Charge } from "./late.server";
@@ -27,10 +27,13 @@ export function LateLines({
 	lines,
 	standing = [],
 	allowed = false,
+	column = false,
 }: {
 	lines: Line[];
 	standing?: Charge[];
 	allowed?: boolean;
+	// The amounts stand in a column of their own, at the end.
+	column?: boolean;
 }) {
 	return lines.map((line) => {
 		const charge = standing.find((one) => one.id === line.id);
@@ -38,7 +41,7 @@ export function LateLines({
 			`Late charge ${line.day}`,
 			line.month && `for ${line.month}`,
 			line.carriedFrom && "carried over",
-			formatAmount(line.cents),
+			!column && formatAmount(line.cents),
 		]
 			.filter(Boolean)
 			.join(" · ");
@@ -58,10 +61,20 @@ export function LateLines({
 					<p>
 						{text}
 						{line.remaining !== undefined &&
+							!(column && line.remaining === line.cents) &&
 							` · ${line.remaining ? `${formatAmount(line.remaining)} open` : "Paid"}`}
 					</p>
 				)}
 				{charge && <LateCharge charge={charge} allowed={allowed} />}
+				{column && (
+					<span className="ml-auto">
+						{line.removedOn ? (
+							<s>{formatAmount(line.cents)}</s>
+						) : (
+							formatAmount(line.cents)
+						)}
+					</span>
+				)}
 			</div>
 		);
 	});
@@ -87,7 +100,11 @@ export function LateCharge({
 				</span>
 			)}
 			{allowed && (
-				<button type="button" className={button} onClick={() => setOpen(true)}>
+				<button
+					type="button"
+					className="py-0.5 underline underline-offset-4"
+					onClick={() => setOpen(true)}
+				>
 					Remove this late charge
 				</button>
 			)}

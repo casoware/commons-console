@@ -66,11 +66,7 @@ export function Figures({
 						))}
 			{books && (
 				<li>
-					<Link
-						to="/app/billing"
-						search={{ view: "invoices" }}
-						className={statLink}
-					>
+					<Link to="/app/billing" className={statLink}>
 						<Stat
 							label="Owed by owners"
 							value={

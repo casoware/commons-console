@@ -301,7 +301,16 @@ export function penalty(
 		);
 	return rule.cap === null ? fee : Math.max(0, Math.min(fee, rule.cap - prior));
 }
-export function bucket(daysLate: number) {
+/** How long something is late, in the order of every aging report. */
+export const buckets = [
+	"Current",
+	"1–29",
+	"30–59",
+	"60–89",
+	"90–119",
+	"120+",
+] as const;
+export function bucket(daysLate: number): (typeof buckets)[number] {
 	return daysLate >= 120
 		? "120+"
 		: daysLate >= 90

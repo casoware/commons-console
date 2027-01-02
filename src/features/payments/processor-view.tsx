@@ -27,7 +27,7 @@ export function useAction() {
 			const reply = await work();
 			setMessage(reply.error ?? reply.result ?? "Saved.");
 			await Promise.all(
-				["billing", "collections", "processor"].map((name) =>
+				["billing", "receivables", "collections", "processor"].map((name) =>
 					cache.invalidateQueries({ queryKey: [name] }),
 				),
 			);

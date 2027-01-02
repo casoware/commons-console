@@ -1,19 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { toast } from "sonner";
+import { type ReactNode, useState } from "react";
+import { Spark } from "#/components/ui/spark";
 import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
+import { button } from "../accounting/style";
 import { LateLines } from "../payments/remove-charge";
-import { getPropertyMoney, saveBilling } from "./billing.functions";
-import { card, daysOf, link } from "./controls";
+import { fileOf, nameOf } from "../references/names";
+import { getPropertyMoney } from "./billing.functions";
+import { card, daysOf, link, useToastSave } from "./controls";
+import { cycleKinds, itemStates } from "./cycle";
 import { ImportedPayment } from "./imported";
-import { issueAction, kindLabel } from "./model";
+import { kindLabel } from "./model";
+import { OpenInvoice, PaymentLink } from "./open-invoice";
+import { PaymentDialog } from "./record-payment";
 
 const few = 5;
-// What a home owes and has paid, on its page in Properties. The server answers
-// only people with access to the books. Everyone else sees no panel.
+/**
+ * The place to work one home: what it owes, what it paid and what it was sent.
+ * The server answers only people with access to the books. Everyone else sees
+ * no panel.
+ */
 export function PropertyMoney({ id }: { id: string }) {
 	const [all, setAll] = useState(false);
+	const [paying, setPaying] = useState(false);
+	const save = useToastSave();
 	const query = useQuery({
 		queryKey: ["property-money", id],
 		queryFn: () => getPropertyMoney({ data: id }),
@@ -29,85 +39,103 @@ export function PropertyMoney({ id }: { id: string }) {
 		);
 	const data = query.data.result;
 	if (!data) return null;
-	const save = async (input: unknown) => {
-		const parsed = issueAction.safeParse(input);
-		if (!parsed.success) return false;
-		const { result, error } = await saveBilling({ data: parsed.data });
-		if (error) toast.error(error);
-		else toast.success(result);
-		await query.refetch();
-		return !error;
-	};
-	const { bills, receipts, imported } = data;
-	const open = bills.filter((row) => row.remaining);
-	const shown = all ? bills : open;
-	// Both lists are sorted by date, newest first.
+	const { access, open, paid, payments, credits, imported, statements } = data;
+	// The newest come first in every list.
 	const cut = all ? undefined : few;
 	const rest =
-		bills.length -
-		open.length +
-		Math.max(0, receipts.length - few) +
-		Math.max(0, imported.length - few);
+		paid.length +
+		[payments, credits, imported, statements].reduce(
+			(n, rows) => n + Math.max(0, rows.length - few),
+			0,
+		);
+	const receipt = (row: (typeof payments)[number]) => (
+		<li key={row.id} className="flex items-baseline gap-3 py-1">
+			<span className="min-w-0 flex-1">
+				<span className="tabular-nums">{daysOf(row.on, row.postedOn)}</span> ·{" "}
+				<PaymentLink {...row} label={kindLabel(row.kind)} /> · {row.payer}
+			</span>
+			<span className="shrink-0 tabular-nums">{formatAmount(row.cents)}</span>
+		</li>
+	);
 	return (
 		<section className={`${card} text-sm`} aria-label="Balance and payments">
-			<div className="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 className="font-semibold">Balance and payments</h2>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				<h2 className="mr-auto font-semibold">Balance and payments</h2>
+				<Spark
+					values={data.history.map((at) => at.cents)}
+					label={`What was open at the end of each month since ${data.history[0]?.day.slice(0, 7)}`}
+				/>
 				<p className="text-lg font-semibold tabular-nums">
 					{data.owed ? `${formatAmount(data.owed)} owed` : "Nothing due"}
 				</p>
+				{(access.post || access.correct) && (
+					<button
+						type="button"
+						className={button}
+						onClick={() => setPaying(true)}
+					>
+						Record payment
+					</button>
+				)}
 			</div>
-			{data.credit > 0 && (
-				<p className="tabular-nums">
-					Credit held · {formatAmount(data.credit)}
+			{(data.pastDue > 0 || data.credit > 0) && (
+				<p className="flex flex-wrap gap-x-5 tabular-nums">
+					{data.pastDue > 0 && (
+						<span className="text-destructive">
+							{formatAmount(data.pastDue)} past due
+						</span>
+					)}
+					{data.credit > 0 && (
+						<span>{formatAmount(data.credit)} credit held</span>
+					)}
 				</p>
 			)}
-			{shown.length > 0 && (
-				<div>
-					<h3 className="font-medium">{all ? "Invoices" : "Open invoices"}</h3>
-					<ul className="divide-y">
-						{shown.map((row) => (
-							<li
+			{open.length > 0 && (
+				<Group title="Open invoices">
+					<div className="space-y-4 pt-1">
+						{open.map((row) => (
+							<OpenInvoice
 								key={row.id}
-								className="flex flex-wrap items-baseline gap-x-2 py-2"
-							>
-								<RecordLink className={link} id={row.id}>
-									{row.number}
-								</RecordLink>
-								<span className="min-w-0 grow">
-									{row.date} · {row.payer}
-								</span>
-								<span className="tabular-nums">
-									{row.remaining
-										? `${formatAmount(row.remaining)} of ${formatAmount(row.total)}`
-										: `${formatAmount(row.total)} · Paid`}
-								</span>
-								{row.charges.length > 0 && (
-									<div className="basis-full">
-										<LateLines
-											lines={row.charges}
-											standing={data.lateCharges}
-											allowed={data.access.correct && data.access.approve}
-										/>
-									</div>
-								)}
+								row={row}
+								access={access}
+								standing={data.lateCharges}
+								payer={row.payer}
+							/>
+						))}
+					</div>
+				</Group>
+			)}
+			{all && paid.length > 0 && (
+				<Group title="Paid invoices">
+					<ul className="divide-y">
+						{paid.map((row) => (
+							<li key={row.id} className="py-1">
+								<div className="flex items-baseline gap-3">
+									<span className="min-w-0 flex-1">
+										{row.date} ·{" "}
+										<RecordLink className="underline" id={row.id}>
+											{row.number}
+										</RecordLink>{" "}
+										{row.what} · {row.payer}
+									</span>
+									<span className="shrink-0 tabular-nums">
+										{formatAmount(row.total)}
+									</span>
+								</div>
+								<LateLines
+									lines={row.charges}
+									standing={data.lateCharges}
+									allowed={access.correct && access.approve}
+								/>
 							</li>
 						))}
 					</ul>
-				</div>
+				</Group>
 			)}
-			<div>
-				<h3 className="font-medium">Payments</h3>
-				{!receipts.length && !imported.length && <p>No payments recorded.</p>}
+			<Group title="Payments">
+				{!payments.length && !imported.length && <p>No payments recorded.</p>}
 				<ul className="divide-y">
-					{receipts.slice(0, cut).map((row) => (
-						<li key={row.id} className="py-2">
-							<span className="tabular-nums">
-								{daysOf(row.date, row.postedOn)} ·{" "}
-								<strong>{formatAmount(row.amount)}</strong>
-							</span>{" "}
-							· {row.payer} · {kindLabel(row.kind)} · {row.reference}
-						</li>
-					))}
+					{payments.slice(0, cut).map(receipt)}
 					{imported.slice(0, cut).map((row) => (
 						<ImportedPayment
 							key={row.id}
@@ -117,12 +145,64 @@ export function PropertyMoney({ id }: { id: string }) {
 						/>
 					))}
 				</ul>
-			</div>
+			</Group>
+			{credits.length > 0 && (
+				<Group title="Credits and corrections">
+					<ul className="divide-y">{credits.slice(0, cut).map(receipt)}</ul>
+				</Group>
+			)}
+			{statements.length > 0 && (
+				<Group title="Statements and reminders">
+					<ul className="divide-y">
+						{statements.slice(0, cut).map((row) => (
+							<li key={row.id} className="flex items-baseline gap-3 py-1">
+								<span className="min-w-0 flex-1">
+									{row.day} ·{" "}
+									{access.send || access.export ? (
+										<a
+											target="_blank"
+											rel="noreferrer"
+											className="underline"
+											href={fileOf("billing", row.id, {
+												type: "cycle",
+												home: nameOf(id) ?? "",
+											})}
+										>
+											{cycleKinds[row.kind].slice(0, -1)}
+										</a>
+									) : (
+										cycleKinds[row.kind].slice(0, -1)
+									)}{" "}
+									· {itemStates[row.state]}
+									{row.sentOn && row.sentOn !== row.day && ` ${row.sentOn}`}
+								</span>
+								<span className="shrink-0 tabular-nums">
+									{formatAmount(row.due)}
+								</span>
+							</li>
+						))}
+					</ul>
+				</Group>
+			)}
 			{(all || rest > 0) && (
 				<button type="button" className={link} onClick={() => setAll(!all)}>
-					{all ? "Show less" : "Show all invoices and payments"}
+					{all ? "Show less" : "Show everything"}
 				</button>
 			)}
+			{paying && (
+				<PaymentDialog
+					from={{ propertyId: id, payerId: open[0]?.payerId }}
+					close={() => setPaying(false)}
+				/>
+			)}
 		</section>
+	);
+}
+function Group({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<div>
+			<h3 className="font-medium">{title}</h3>
+			{children}
+		</div>
 	);
 }

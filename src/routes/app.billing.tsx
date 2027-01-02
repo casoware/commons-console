@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	useNavigate,
+	useRouter,
+} from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader, Section } from "#/components/section";
 import {
@@ -10,13 +15,18 @@ import {
 import type { Screen } from "#/features/billing/controls";
 import { Cycles } from "#/features/billing/cycles-view";
 import {
+	Drafts,
 	Invoices,
-	NewDraft,
 	Policies,
 	Runs,
 } from "#/features/billing/invoice-view";
 import { issueAction } from "#/features/billing/model";
 import { Deposits, Payments } from "#/features/billing/payment-view";
+import {
+	type At,
+	Receivables,
+	readAt,
+} from "#/features/billing/receivables-view";
 import { heldText } from "#/features/outbound/model";
 import { Collections } from "#/features/payments/collections-view";
 import { Processor } from "#/features/payments/processor-view";
@@ -25,13 +35,17 @@ import { pageIn, useOpenRecord } from "#/features/references/record";
 export const Route = createFileRoute("/app/billing")({
 	component: Billing,
 	staticData: { section: true },
-	validateSearch: (params: Record<string, unknown>): { view?: View } => ({
-		view: names.find((name) => name === params.view),
+	validateSearch: (
+		params: Record<string, unknown>,
+	): { view?: View | "receivables" } & At => ({
+		view: pages.find((name) => name === params.view),
+		...readAt(params),
 	}),
 });
+// The pages that show records from the books. What is owed reads its own.
 const views = {
 	invoices: Invoices,
-	draft: NewDraft,
+	draft: Drafts,
 	assessments: Runs,
 	payments: Payments,
 	deposits: Deposits,
@@ -41,19 +55,23 @@ const views = {
 	settings: Policies,
 };
 type View = keyof typeof views;
-const names = Object.keys(views) as View[];
+const pages = ["receivables", ...(Object.keys(views) as View[])] as const;
+type Page = (typeof pages)[number];
 function Billing() {
 	const view =
-		pageIn(names, Route.useSearch().view, useOpenRecord()) ?? "invoices";
+		pageIn(pages, Route.useSearch().view, useOpenRecord()) ?? "receivables";
 	return (
-		<Section at={view}>
+		// Every invoice there is stands behind what is owed, not in the menu.
+		<Section at={view === "invoices" ? "receivables" : view}>
 			<Books view={view} />
 		</Section>
 	);
 }
-function Books({ view }: { view: View }) {
+function Books({ view }: { view: Page }) {
 	const { user, access } = Route.useRouteContext();
 	const navigate = useNavigate();
+	const router = useRouter();
+	const { view: _view, ...at } = Route.useSearch();
 	const query = useQuery({
 		queryKey: ["billing", user.id, access.officeId],
 		queryFn: () => getBilling(),
@@ -74,6 +92,25 @@ function Books({ view }: { view: View }) {
 		moved.current = false;
 	}, [view]);
 	const books = query.data?.result;
+	const scope = `${user.id} ${access.officeId}`;
+	if (view === "receivables")
+		return (
+			<div className="min-w-0 space-y-4 text-sm">
+				{message && <p role="status">{message}</p>}
+				<Receivables
+					books={books ?? undefined}
+					scope={scope}
+					at={at}
+					go={(next) =>
+						void navigate({
+							to: "/app/billing",
+							search: next,
+							resetScroll: false,
+						})
+					}
+				/>
+			</div>
+		);
 	if (query.isPending) return <p role="status">Loading billing…</p>;
 	if (query.isError || !books)
 		return (
@@ -120,12 +157,19 @@ function Books({ view }: { view: View }) {
 			return false;
 		}
 		const ok = await submit(() => saveBilling({ data: parsed.data }));
-		if (
-			ok &&
-			(parsed.data.action === "draft" || parsed.data.action === "issueRun")
-		) {
+		const { action } = parsed.data;
+		if (ok && (action === "draft" || action === "issueRun")) {
 			moved.current = true;
-			await navigate({ to: "/app/billing", search: { view: "invoices" } });
+			// What was issued counts as owed. A draft waits with the others.
+			await navigate({
+				to: "/app/billing",
+				search: action === "draft" ? { view: "draft" } : {},
+			});
+		}
+		// An issued draft is on the page of the invoices from now on.
+		if (ok && action === "issue") {
+			moved.current = true;
+			await router.invalidate();
 		}
 		return ok;
 	};
@@ -140,7 +184,15 @@ function Books({ view }: { view: View }) {
 	const Page = views[view];
 	return (
 		<div className="min-w-0 space-y-4 text-sm">
-			<PageHeader />
+			{view === "invoices" ? (
+				<PageHeader title="All invoices">
+					<Link to="/app/billing" className="underline">
+						Receivables
+					</Link>
+				</PageHeader>
+			) : (
+				<PageHeader />
+			)}
 			<fieldset disabled={busy} className="min-w-0 space-y-4">
 				<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
 					{error && (

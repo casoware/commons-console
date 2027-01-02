@@ -1,25 +1,18 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { db } from "#/db";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
 	archiveRecords as archive,
-	association,
-	journalEntries,
 	propertyRelationships as links,
-	people,
 } from "#/db/schema";
-import { type Actor, can, under } from "#/features/access/access.server";
-import { shownCharges } from "../payments/late.server";
+import { type Actor, under } from "#/features/access/access.server";
 import {
 	authorize,
-	balances,
 	lockBilling,
 	logChange,
 	recipient,
 	type Tx,
 } from "./context.server";
-import { type Change, requireBilling, total } from "./model";
-import { homePayers, importedPayments, ownReceipt } from "./read.server";
-import { invoices, receipts } from "./schema";
+import { type Change, requireBilling } from "./model";
+import { receipts } from "./schema";
 
 // Says who made imported payments. Nothing posts: the journal keeps the home
 // and the person billed, which do not change with the payer.
@@ -132,77 +125,3 @@ export async function assignPayments(
 
 // What one home owes and has paid, for people who may see the books. Null for
 // everyone else, so that the property page shows nothing.
-export async function propertyMoney(
-	actor: Actor,
-	propertyId: string,
-	database: Pick<typeof db, "transaction"> = db,
-) {
-	const view = can(actor, "accounting.view");
-	return database.transaction(
-		async (tx) => {
-			const [access] = await tx
-				.select({
-					correct: can(actor, "accounting.correct"),
-					approve: can(actor, "accounting.approve"),
-				})
-				.from(association)
-				.where(view);
-			if (!access) return null;
-			const standing = await balances(
-				tx,
-				sql<boolean>`${view} and ${invoices.propertyId}=${propertyId} and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`,
-			);
-			const bills = [...standing]
-				.sort((a, b) => b.issueDate.localeCompare(a.issueDate))
-				.map((row) => ({
-					id: row.id,
-					number: row.displayNumber,
-					date: row.issueDate,
-					payer: row.snapshot.recipient.name,
-					total: row.billedCents,
-					remaining: row.remaining,
-					charges: row.charges,
-				}));
-			const held = await tx
-				.select({
-					id: receipts.id,
-					date: receipts.receivedOn,
-					amount: receipts.amount,
-					credit: receipts.creditDelta,
-					kind: receipts.kind,
-					payer: people.name,
-					reference: receipts.reference,
-					own: ownReceipt,
-					postedOn: journalEntries.accountingDate,
-				})
-				.from(receipts)
-				.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
-				.innerJoin(people, eq(people.id, receipts.payerId))
-				.where(
-					and(
-						view,
-						eq(receipts.propertyId, propertyId),
-						isNull(receipts.reversalId),
-					),
-				)
-				.orderBy(desc(receipts.receivedOn), receipts.id);
-			return {
-				access,
-				bills,
-				lateCharges: await shownCharges(tx, view, standing),
-				owed: total(bills.map((row) => row.remaining)),
-				credit: total(held.map((row) => row.credit)),
-				receipts: held.filter((row) => row.own),
-				imported: await importedPayments(
-					tx,
-					and(view, eq(archive.propertyId, propertyId)),
-				),
-				payers: await homePayers(
-					tx,
-					sql<boolean>`${view} and ${can(actor, "accounting.correct")} and ${links.propertyId}=${propertyId}`,
-				),
-			};
-		},
-		{ isolationLevel: "repeatable read", accessMode: "read only" },
-	);
-}

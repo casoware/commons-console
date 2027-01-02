@@ -47,10 +47,10 @@ it("gives each kind of person the screens that they can open", () => {
 	);
 	for (const hidden of ["Inbox", "Properties", "Settings", "Accounts"])
 		expect(screens(treasurer)).not.toContain(hidden);
-	expect(pages(treasurer, "/app/billing")).toContain("New draft");
+	expect(pages(treasurer, "/app/billing")).toContain("Drafts");
 	expect(pages(treasurer, "/app/billing")).not.toContain("Settings");
 	expect(pages(menu("board", ["accounting.view"]), "/app/billing")).toEqual([
-		"Invoices",
+		"Receivables",
 		"Payments",
 		"Deposits",
 		"Cycles",

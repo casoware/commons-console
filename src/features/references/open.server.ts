@@ -139,7 +139,12 @@ function rule(a: Actor, kind: Kind): Rule {
 		case "VOTE":
 			return { table: votes, id: votes.id, may: shownContest(a) };
 		case "INV":
-			return { table: invoices, id: invoices.id, may: books };
+			return {
+				table: invoices,
+				id: invoices.id,
+				may: books,
+				page: sql`case when ${invoices.entryId} is null then 'draft' else 'invoices' end`,
+			};
 		case "PAY":
 			return { table: receipts, id: receipts.id, may: books };
 		case "DEP":

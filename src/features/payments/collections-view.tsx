@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
+import { DateSelector } from "#/components/ui/date-selector";
 import { HeldNotice } from "#/features/outbound/limited";
 import { formatAmount, roundCents } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -13,7 +14,9 @@ import {
 	total,
 } from "../billing/model";
 import { RecordLink } from "../references/reference";
-import { collectionAction, type Hold, holds } from "./model";
+import type { Range } from "../reports/periods";
+import { excludedText, HoldButton } from "./hold";
+import { buckets, collectionAction, holds } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction } from "./processor-view";
 import { LateLines } from "./remove-charge";
@@ -25,7 +28,6 @@ const eventText = (kind: string) =>
 type Receivable = NonNullable<
 	Awaited<ReturnType<typeof getCollections>>["result"]
 >["list"][number];
-const excludedText = (why: string) => holds[why as Hold] ?? why;
 const receivableId = (row: Receivable) => row.id;
 const nextDue = (row: Receivable) => row.parts.find((p) => p.remaining);
 const columns: Column<Receivable>[] = [
@@ -68,9 +70,8 @@ export function Collections({ books }: Screen) {
 		placeholderData: (previous) => previous,
 	});
 	const { busy, message, run } = useAction();
-	const [from, setFrom] = useState(""),
-		[to, setTo] = useState(""),
-		[property, setProperty] = useState("");
+	const [issued, setIssued] = useState<Range>();
+	const [property, setProperty] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const data = query.data?.result;
 	if (!data)
@@ -88,9 +89,9 @@ export function Collections({ books }: Screen) {
 	const filtered = data.list.filter(
 		(r) =>
 			(!property || property === r.propertyId) &&
-			(!from || r.issued >= from) &&
-			(!to || r.issued <= to),
+			(!issued || (r.issued >= issued.from && r.issued <= issued.to)),
 	);
+	const first = data.list.map((r) => r.issued).sort()[0];
 	const billed = total(filtered.map((r) => r.total));
 	const open = total(filtered.map((r) => r.remaining));
 	const due = filtered
@@ -110,36 +111,32 @@ export function Collections({ books }: Screen) {
 			</p>
 			<h2 className="font-semibold">Aging by installment</h2>
 			<div className={grid}>
-				<label>
+				<div title="What was open at the end of this day, by the day payments were received">
 					As of
-					<input
-						className={input}
-						type="date"
-						required
-						max={today}
-						value={asOf}
-						title="What was open at the end of this day, by the day payments were received"
-						onChange={(e) => e.target.value && setAsOf(e.target.value)}
+					<DateSelector
+						asOf
+						className="flex w-full"
+						value={{ from: asOf, to: asOf }}
+						last={today}
+						onChange={(range) => range && setAsOf(range.to)}
+						today={today}
+						fiscal={data.fiscal}
+						first={first}
 					/>
-				</label>
-				<label>
-					Issued from
-					<input
-						className={input}
-						type="date"
-						value={from}
-						onChange={(e) => setFrom(e.target.value)}
+				</div>
+				<div>
+					Issued
+					<DateSelector
+						label="Issued"
+						any="At any time"
+						className="flex w-full"
+						value={issued}
+						onChange={setIssued}
+						today={today}
+						fiscal={data.fiscal}
+						first={first}
 					/>
-				</label>
-				<label>
-					Issued through
-					<input
-						className={input}
-						type="date"
-						value={to}
-						onChange={(e) => setTo(e.target.value)}
-					/>
-				</label>
+				</div>
 				<label>
 					Property
 					<select
@@ -165,22 +162,20 @@ export function Collections({ books }: Screen) {
 				%
 			</p>
 			<div className="flex flex-wrap gap-x-8 gap-y-2">
-				{["Current", "1–29", "30–59", "60–89", "90–119", "120+"].map(
-					(bucket) => (
-						<p key={bucket} className="tabular-nums">
-							<span className="text-muted-foreground">{bucket}</span>{" "}
-							{formatAmount(
-								total(
-									filtered.flatMap((r) =>
-										r.parts
-											.filter((p) => p.bucket === bucket)
-											.map((p) => p.remaining),
-									),
+				{buckets.map((bucket) => (
+					<p key={bucket} className="tabular-nums">
+						<span className="text-muted-foreground">{bucket}</span>{" "}
+						{formatAmount(
+							total(
+								filtered.flatMap((r) =>
+									r.parts
+										.filter((p) => p.bucket === bucket)
+										.map((p) => p.remaining),
 								),
-							)}
-						</p>
-					),
-				)}
+							),
+						)}
+					</p>
+				))}
 			</div>
 			{send && (
 				<div className="flex flex-wrap items-end gap-3">
@@ -293,41 +288,13 @@ export function Collections({ books }: Screen) {
 						<details>
 							<summary>Exceptions and deliveries</summary>
 							{allowed && (
-								<form
-									className={grid}
-									onSubmit={(event) => {
-										event.preventDefault();
-										const fields = new FormData(event.currentTarget);
-										void change({
-											action: "hold",
-											id: row.id,
-											kind: value(fields, "kind"),
-											reason: value(fields, "reason"),
-										});
-									}}
-								>
-									<label>
-										Exception
-										<select
-											className={input}
-											name="kind"
-											title="The first three also stop reminders. A late charge that was issued stays until it is removed."
-										>
-											{Object.entries(holds).map(([id, label]) => (
-												<option key={id} value={id}>
-													{label}
-												</option>
-											))}
-										</select>
-									</label>
-									<label>
-										Reason or agreement
-										<input className={input} name="reason" required />
-									</label>
-									<button type="submit" className={button}>
-										Record exception
-									</button>
-								</form>
+								<p>
+									<HoldButton
+										id={row.id}
+										number={row.number}
+										held={!!row.excluded && row.excluded in holds}
+									/>
+								</p>
 							)}
 							{row.log.map((e) => (
 								<div

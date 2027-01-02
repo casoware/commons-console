@@ -10,6 +10,18 @@ export const getBilling = createServerFn({ method: "POST" }).handler(
 		return action(readBilling);
 	},
 );
+export const getReceivables = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			from: z.iso.date().optional(),
+			to: z.iso.date().optional(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const { action } = await import("./actions.server");
+		const { receivables } = await import("./receivables.server");
+		return action((actor) => receivables(actor, data));
+	});
 export const getHomeBilling = createServerFn({ method: "POST" }).handler(
 	async () => {
 		const { action } = await import("./actions.server");
@@ -41,7 +53,7 @@ export const getPropertyMoney = createServerFn({ method: "POST" })
 	.validator(z.uuid())
 	.handler(async ({ data }) => {
 		const { action } = await import("./actions.server");
-		const { propertyMoney } = await import("./imported.server");
+		const { propertyMoney } = await import("./property-money.server");
 		return action((actor) => propertyMoney(actor, data));
 	});
 export const getCycles = createServerFn({ method: "POST" }).handler(

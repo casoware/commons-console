@@ -37,7 +37,7 @@ Homes are named and sorted by street address everywhere. Search ignores case, pu
 
 **Ownership and public records** on a property shows its deeds and parcel once you [import them](ownership.md).
 
-With `accounting · view`, a property also shows **Balance and payments**: what the home owes, its invoices and its payments.
+With `accounting · view`, a property also shows **Balance and payments**: what the home owes and how that went, its open invoices with their late charges, its payments and credits, and the statements it was sent. Record a payment, put an invoice on hold or remove a late charge there.
 
 ## Current and former people
 

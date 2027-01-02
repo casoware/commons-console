@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, inArray, sql } from "drizzle-orm";
 import { type Actor, can } from "../access/access-sql.server";
 import { fiscalYear } from "../accounting/fiscal";
+import { billedOn, collectedOf } from "../billing/collected.server";
 import { balances } from "../billing/context.server";
-import { allocations, invoices, receipts } from "../billing/schema";
+import { invoices, receipts } from "../billing/schema";
 import { type Database, today } from "../properties/access.server";
 import { monthEnd, type Range } from "../reports/periods";
 
@@ -124,32 +125,11 @@ export async function money(db: Database, a: Actor) {
 			fiscal,
 		);
 		const shown = inYear(year).length ? year : before;
-		const bills = inYear(shown);
-		const open = bills.flatMap((bill) => bill.parts);
-		const billed = open.reduce((n, part) => n + part.cents, 0);
-		const pastDue = sum(open.filter(late));
-		const notDue = sum(open.filter((part) => !late(part)));
-		// What was given up is not owed any more, and nobody paid it.
-		const [given] = bills.length
-			? await tx
-					.select({
-						cents: sql<string>`coalesce(sum(${allocations.cents}),0)::text`,
-					})
-					.from(allocations)
-					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
-					.where(
-						and(
-							can(a, "accounting.view"),
-							isNull(receipts.reversalId),
-							inArray(receipts.kind, ["writeoff", "credit", "adjustment"]),
-							inArray(
-								allocations.invoiceId,
-								bills.map((bill) => bill.id),
-							),
-						),
-					)
-			: [];
-		const waived = Number(given?.cents ?? 0);
+		const collected = collectedOf(
+			await billedOn(tx, can(a, "accounting.view"), issued),
+			{ from: shown.startsOn, to: shown.endsOn },
+			now.day,
+		);
 		return {
 			today: now.day,
 			fiscal,
@@ -163,12 +143,8 @@ export async function money(db: Database, a: Actor) {
 			},
 			year: {
 				...shown,
-				bills: bills.length,
-				billed,
-				collected: billed - pastDue - notDue - waived,
-				waived,
-				pastDue,
-				notDue,
+				bills: inYear(shown).length,
+				...collected,
 			},
 		};
 	}, snapshot);

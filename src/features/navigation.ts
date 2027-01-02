@@ -119,9 +119,9 @@ const inside: Record<string, ScreenPart[]> = {
 		),
 	],
 	"/app/billing": [
-		...parts({ invoices: "Invoices" }),
+		...parts({ receivables: "Receivables" }),
 		...needing([["accounting.post"]], {
-			draft: "New draft",
+			draft: "Drafts",
 			assessments: "Assessments",
 		}),
 		...parts({

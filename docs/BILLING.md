@@ -4,13 +4,28 @@ Use association settings to confirm the display name and remittance address. In 
 
 An accounting view grant opens the billing workspace. Posting, correcting, sending, approving penalty lines and exporting records require separate grants. A bill-to record in Properties can represent an individual, trust or entity without a login. Billing a contact does not grant access to a home.
 
+## Receivables
+
+**Billing** opens on **Receivables**: what owners owe, and the homes behind each figure. It needs `accounting · view`. Everything on the page is read at the same moment and added up from the same invoice lines. **Owed now** equals the receivable account in the journal. If somebody posted to that account without an invoice, the page says by how much the two differ.
+
+- The figures are what is owed and past due, what was collected of the amounts billed in the period, open late charges, payments waiting for deposit with the age of the oldest, and credits held. Pressing one shows its homes, or the deposits.
+- The period, a fiscal year unless you choose otherwise, is for what was billed and collected and for the two charts. All other figures are as of today. Until the first invoice of a fiscal year, the page shows the year before.
+- **Needs attention** lists invoices not sent yet, drafts, the oldest balances, payments waiting longest for deposit, credit that could pay something, and invoices on hold. An invoice on hold is disputed, or has an exception from late charges.
+- **Aging** counts each installment and late charge from its own due date, like **Collections**. Press an age to see its homes.
+- The list has one row for each home. Open a row for its invoices with the installments, late charges, payments and the next late charge. An invoice to somebody without a home has a row under their name. **Due soon** is an installment in the next 30 days with nothing past due.
+- Choose several homes, a range with shift, to email a reminder, to record reminders on paper or to print their open invoices as of today. Reminders leave out invoices that are not past due, are on hold or had reminders turned off, and the window says how many.
+
+**All invoices**, on the same page, looks up any invoice by number, home or recipient, paid and void ones too.
+
+On the page of a home, **Balance and payments** has the same invoices with what can be done about them, its payments, its credits, the statements and reminders it was sent, and **Record payment** with the home filled in.
+
 ## Invoices and assessments
 
-- In **New draft**, select a recipient and optionally a property. Enter positive rates. Credits and discounts subtract. Quantities accept three decimal places. Each line rounds to cents, with exact ties away from zero. A line can carry a note, which stays in the records and does not print. Attachments refer to specific document versions and retain their own access controls.
-- Save the numbered draft. Review the PDF, then issue it from **Invoices**. **Edit draft** keeps the number and applies the current settings and recipient details. **Discard draft** removes it and leaves a gap in the numbering. The audit log keeps the number. Neither is available after issue. Issuing posts the receivable once and preserves the original PDF with its recipient, branding, terms and remittance instructions. A void creates a linked reversal. Reverse existing allocations first.
+- In **Drafts**, select a recipient and optionally a property. Enter positive rates. Credits and discounts subtract. Quantities accept three decimal places. Each line rounds to cents, with exact ties away from zero. A line can carry a note, which stays in the records and does not print. Attachments refer to specific document versions and retain their own access controls.
+- Save the numbered draft. Review the PDF, then issue it there. **Edit draft** keeps the number and applies the current settings and recipient details. **Discard draft** removes it and leaves a gap in the numbering. The audit log keeps the number. Neither is available after issue. Issuing posts the receivable once and preserves the original PDF with its recipient, branding, terms and remittance instructions. A void creates a linked reversal. Reverse existing allocations first.
 - In **Assessments**, enter the approved charge and expected active property count. Review every exception, supply a reason for skipped homes, and resolve missing recipients. Multiple installment dates must be ascending. Any remaining cents go to the earliest installments. Each included property receives one invoice per run regardless of co-owner count. An annual assessment cannot be issued twice for the same property and year. A later preview for that year marks the homes already billed and includes only the rest. Use **Bill missed properties** on the issued run to start one with the same details.
 - Saving a preview sends nothing. Issuing requires reviewing the count, exceptions and total. Changed roster or billing details require a fresh preview. Choose **No follow-up reminders** to exclude the run from collection reminders, **Manual reminders only** for individual officer follow-up or **Manual and adopted collection reminders** to also permit automatic notices when the applicable collections rule provides an interval. A prior free-text reminder note conveys no authority. Initial delivery and explicit resends remain separate.
-- After issue, **Send all unsent** on the run shows how many invoices go by email and how many need paper. Confirm to queue the emails, which the background worker sends. In **Invoices**, select individual unsent invoices to send them the same way. Invoices already sent, waiting, paid or void are left out, so repeating the action sends nothing twice. An attempt the mail server refused counts as not sent. Print the remaining paper invoices from the run and record their mailing date together.
+- After issue, **Send all unsent** on the run shows how many invoices go by email and how many need paper. Confirm to queue the emails, which the background worker sends. **Receivables** says how many invoices of any kind were not sent yet. Press that to choose some and send them the same way. Invoices already sent, waiting, paid or void are left out, so repeating the action sends nothing twice. An attempt the mail server refused counts as not sent. Print the remaining paper invoices from the run and record their mailing date together.
 
 ## Payments and delivery
 
@@ -101,11 +116,11 @@ Under **Late charges and reminders**, set a fixed amount or a percentage, the gr
 
 When you record a payment that was received in time, or correct its date, the charge it rules out is removed in the same step and you are told. If only part of the money came in time, a charge for the rest takes its place.
 
-To take back any other late charge, press **Remove this late charge** in Collections, on the invoice or on the home, and choose the reason. The window shows what will happen first. The entry of the line is reversed, and what was paid on the charge becomes unapplied credit of the same payer, home and fund. A write-off on it is reversed. The line stays on the invoice, struck through, with the day and the reason, which the home can read. That installment gets no other late charge until you record **Charge late fees and remind again** on its invoice. This needs the correction and approval grants.
+To take back any other late charge, press **Remove this late charge** in Receivables, in Collections, on the invoice or on the home, and choose the reason. The window shows what will happen first. The entry of the line is reversed, and what was paid on the charge becomes unapplied credit of the same payer, home and fund. A write-off on it is reversed. The line stays on the invoice, struck through, with the day and the reason, which the home can read. That installment gets no other late charge until you record **Charge late fees and remind again** on its invoice. This needs the correction and approval grants.
 
 **Do not charge late fees on this invoice** is for the time before a charge. It does not remove one. Voiding an unpaid invoice takes its late charges with it.
 
-**Original PDF** is the invoice as it was issued. **Current PDF** lists the items, each late charge, payments and credits, and the balance now.
+**Original PDF** is the invoice as it was issued. **Invoice as of today**, which residents have too, lists the items, each late charge, payments and credits, and the balance now.
 
 Recurring invoices copy an individual invoice on the selected schedule, without authorizing payment. Separately, enabling autopay requires an authority reference. Owners can authorize remaining installments of a specific invoice when paying the first unpaid installment, with the late charges on it. A debit takes all that is due on the invoice on that day. They choose a limit, notice period and end date and can cancel from the same screen. Autopay requires a fee-free checkout, current ownership, an unchanged authorization, an accepted advance email and the same open amount on the due date. Missed or changed installments require review.
 

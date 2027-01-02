@@ -11,9 +11,17 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 1. In **Accounting**, set up funds, income accounts and automatic posting.
 2. In **Billing → Settings**, set the invoice title, number prefix, terms, payment instructions, the partial installment rule and the allocation order.
 
+## See who owes what
+
+![Receivables of a sample association: what is owed, past due and collected, charts by month, what needs attention, the ages and a list of homes](../images/receivables.png)
+
+**Billing** opens on **Receivables**. Press a figure or an age to see its homes. Open a home in the list for its invoices, late charges and payments, and record a payment right there. Choose several homes to send a reminder or print what they owe.
+
+To look up one invoice by its number, press **All invoices**. [What the figures count](../BILLING.md#receivables).
+
 ## Issue an assessment
 
-![A saved assessment preview: 22 homes included, 2 skipped or unresolved, the total, and each recipient with delivery method or reason for exclusion](../images/assessment-preview.png)
+![A saved assessment preview: 23 homes included, 1 skipped or unresolved, the total, and each recipient with delivery method or reason for exclusion](../images/assessment-preview.png)
 
 1. Open **Assessments**. Choose annual or special, the amount per property, the delivery method and the reminder policy.
 2. Enter how many active properties you expect.
@@ -24,7 +32,7 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 Missed a home? Press **Bill missed properties** on the issued run. Homes already billed for that year are left out.
 
-For one invoice, use **New draft**, save it, review the PDF and issue it from **Invoices**. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. **Show voided and removed invoices** brings them back into the list.
+For one invoice, use **Drafts**, save it, review the PDF and issue it. You can edit or discard a draft until you issue it. To undo an issued invoice, reverse its payments first, then void it. The original PDF is kept. Under **All invoices**, **Show voided and removed invoices** brings them back into the list.
 
 ## Take money
 
@@ -49,7 +57,7 @@ Residents follow the link in the statement to **My homes** and pay everything th
 
 ## Follow up
 
-**Collections** shows what is overdue by installment. You can set a rule for reminders and late charges, record exceptions, payment plans and disputes, and schedule recurring invoices. Once the rule is set, late charges are added by themselves, one for each late installment, or one each month if you choose that. Each is a dated line on the late invoice, and no other invoice is made. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
+**Receivables** shows which homes are behind and by how long. **Collections** has every invoice by installment. You can set a rule for reminders and late charges, record exceptions, payment plans and disputes, and schedule recurring invoices. Once the rule is set, late charges are added by themselves, one for each late installment, or one each month if you choose that. Each is a dated line on the late invoice, and no other invoice is made. Aging and late charges count from the due date on the invoice, plus any grace days for late charges. Reminders state the balance still open.
 
 A payment that came in time takes its late charge away when you record it. If the board made a mistake or waives a charge, press **Remove this late charge** on it. The line stays on the invoice, struck through, with the reason. [How late charges work](../BILLING.md#late-charges).
 

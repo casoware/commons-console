@@ -70,8 +70,9 @@ export function useBackToList() {
 	return (at?: Record<string, string | undefined>) => {
 		const place = open && placeOfReference(open.reference);
 		if (!place) return;
-		const page: Record<string, string> =
-			place.page ?? (open.page ? { view: open.page } : {});
+		// The server knows better than the kind, such as for a draft.
+		const [key = "view"] = Object.keys(place.page ?? {});
+		const page: Record<string, string> = open.page ? { [key]: open.page } : {};
 		void navigate({
 			to: place.to,
 			search: ((search: Record<string, unknown>) => ({

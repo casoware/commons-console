@@ -24,13 +24,7 @@ import {
 	value,
 } from "./controls";
 import { CycleRules } from "./cycles-view";
-import {
-	chargeKinds,
-	itemCents,
-	lateOrders,
-	reminderChoices,
-	total,
-} from "./model";
+import { chargeKinds, itemCents, lateOrders, reminderChoices } from "./model";
 import { DeliveryProgress, SendInvoices } from "./send-view";
 
 type Invoice = Screen["books"]["invoices"][number];
@@ -40,13 +34,33 @@ const dueOn = (row: Invoice) =>
 	row.installments.at(-1)?.dueOn ??
 	"";
 
-export function Invoices({ books, save, deliver }: Screen) {
+/** Every invoice that was issued, to look one up. */
+export function Invoices(props: Screen) {
+	return <InvoiceList {...props} />;
+}
+/** What is not issued yet, and the form for another one. */
+export function Drafts(props: Screen) {
+	const some = props.books.invoices.some((row) => !row.entryId);
+	return (
+		<>
+			{some && <InvoiceList {...props} drafts />}
+			<DraftForm books={props.books} save={props.save} />
+		</>
+	);
+}
+function InvoiceList({
+	books,
+	save,
+	deliver,
+	drafts = false,
+}: Screen & { drafts?: boolean }) {
 	const [filter, setFilter] = useState("");
 	const found = finder(filter);
 	const [voided, setVoided] = useState(false);
 	const hidden = books.invoices.filter((row) => row.voidEntryId).length;
 	const matches = books.invoices.filter(
 		(row) =>
+			!row.entryId === drafts &&
 			(voided || !row.voidEntryId) &&
 			(found(row.snapshot.recipient.name, row.snapshot.property) ||
 				[
@@ -59,7 +73,6 @@ export function Invoices({ books, save, deliver }: Screen) {
 					.toLowerCase()
 					.includes(filter.trim().toLowerCase())),
 	);
-	const [picked, setPicked] = useState<string[]>([]);
 	const [editing, setEditing] = useState("");
 	const { today } = books.access;
 	const merged = new Set(
@@ -101,22 +114,21 @@ export function Invoices({ books, save, deliver }: Screen) {
 			amount: true,
 		},
 	]);
-	const unsent = books.undelivered.filter((row) =>
-		matches.some((match) => match.id === row.id),
-	);
-	const chosen = unsent.filter((row) => picked.includes(row.id));
+	const unsent = new Set(books.undelivered.map((row) => row.id));
 	return (
 		<>
-			<label className="block max-w-md">
-				Find by number, property or recipient
-				<input
-					type="search"
-					className={input}
-					value={filter}
-					onChange={(event) => setFilter(event.target.value)}
-				/>
-			</label>
-			{hidden > 0 && (
+			{!drafts && (
+				<label className="block max-w-md">
+					Find by number, property or recipient
+					<input
+						type="search"
+						className={input}
+						value={filter}
+						onChange={(event) => setFilter(event.target.value)}
+					/>
+				</label>
+			)}
+			{!drafts && hidden > 0 && (
 				<label className="block">
 					<input
 						type="checkbox"
@@ -126,46 +138,13 @@ export function Invoices({ books, save, deliver }: Screen) {
 					Show voided invoices · {hidden}
 				</label>
 			)}
-			<p>
-				Outstanding ·{" "}
-				{formatAmount(
-					total(matches.filter((r) => r.entryId).map((r) => r.remaining)),
-				)}
-			</p>
-			<DeliveryProgress books={books} />
-			{books.access.send && !!unsent.length && (
-				<div className="space-y-3">
-					<button
-						type="button"
-						className={button}
-						onClick={() =>
-							setPicked(chosen.length ? [] : unsent.map((row) => row.id))
-						}
-					>
-						{chosen.length
-							? "Clear selection"
-							: `Select ${unsent.length} unsent`}
-					</button>
-					<SendInvoices books={books} save={save} rows={chosen} />
-				</div>
-			)}
 			<Listing
-				label="Invoices"
+				label={drafts ? "Drafts" : "Invoices"}
 				rows={matches}
 				all={books.invoices}
 				columns={columns}
 				id={invoiceId}
 				empty="No matching invoices."
-				pick={
-					books.access.send && unsent.length
-						? {
-								ids: picked,
-								change: setPicked,
-								can: (row) => unsent.some((item) => item.id === row.id),
-								name: (row) => row.displayNumber,
-							}
-						: undefined
-				}
 				detail={(row) => {
 					const snapshot = row.snapshot;
 					const undone = voids.get(row.id);
@@ -205,7 +184,7 @@ export function Invoices({ books, save, deliver }: Screen) {
 								standing={row.voidEntryId ? [] : books.lateCharges}
 								allowed={books.access.correct && books.access.approve}
 							/>
-							{unsent.some((item) => item.id === row.id) && <p>Not sent yet</p>}
+							{unsent.has(row.id) && <p>Not sent yet</p>}
 							<Correspondence kind="invoice" id={row.id} />
 							<details>
 								<summary className="cursor-pointer">
@@ -239,7 +218,7 @@ export function Invoices({ books, save, deliver }: Screen) {
 									/>
 								)}
 								{row.entryId && !row.voidEntryId && books.access.export && (
-									<Pdf type="current" id={row.id} title="Current PDF" />
+									<Pdf type="current" id={row.id} title="Invoice as of today" />
 								)}
 								{row.propertyId &&
 									row.entryId &&
@@ -350,10 +329,6 @@ export function Invoices({ books, save, deliver }: Screen) {
 	);
 }
 
-export function NewDraft({ books, save }: Screen) {
-	return <DraftForm books={books} save={save} />;
-}
-
 function DraftForm({
 	books,
 	save,
@@ -419,7 +394,7 @@ function DraftForm({
 	return (
 		<form className={card} onSubmit={submit}>
 			<h2 className="font-semibold">
-				{current ? `Edit ${current.displayNumber}` : "Numbered draft"}
+				{current ? `Edit ${current.displayNumber}` : "New draft"}
 			</h2>
 			<div className={grid}>
 				<label>

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { fileOf } from "#/features/references/names";
@@ -25,7 +26,7 @@ export function useRereadMoney() {
 	const cache = useQueryClient();
 	return () =>
 		Promise.all(
-			["billing", "collections", "property-money"].map((key) =>
+			["billing", "receivables", "collections", "property-money"].map((key) =>
 				cache.invalidateQueries({ queryKey: [key] }),
 			),
 		);
@@ -41,6 +42,19 @@ export function useBillingChange(saved: (message: string) => void) {
 		if (error !== null) return error;
 		saved(result);
 		await reread();
+	};
+}
+/** Saves from a page that has no line of its own for what was done. */
+export function useToastSave() {
+	const reread = useRereadMoney();
+	return async (input: unknown) => {
+		const parsed = issueAction.safeParse(input);
+		if (!parsed.success) return false;
+		const { result, error } = await saveBilling({ data: parsed.data });
+		if (error) toast.error(error);
+		else toast.success(result);
+		await reread();
+		return !error;
 	};
 }
 /** The day money came, and the day it is in the books when that is another. */

@@ -334,7 +334,11 @@ export async function readCollections(
 	return database.transaction(async (tx) => {
 		const allowed = authorize(actor, "view");
 		const [row] = await tx
-			.select({ today: sql<string>`${today}::text` })
+			.select({
+				today: sql<string>`${today}::text`,
+				month: association.fiscalEndMonth,
+				day: association.fiscalEndDay,
+			})
 			.from(association)
 			.where(allowed)
 			.limit(1);
@@ -346,7 +350,7 @@ export async function readCollections(
 			asOf ?? row.today,
 			row.today,
 		);
-		return shown;
+		return { ...shown, fiscal: { month: row.month, day: row.day } };
 	});
 }
 async function currentOwner(

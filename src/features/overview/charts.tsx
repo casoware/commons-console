@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
+import { MoneyChart, monthName } from "#/components/money-chart";
 import { DateSelector } from "#/components/ui/date-selector";
 import { SegmentBar } from "#/components/ui/progress";
 import { formatAmount } from "../accounting/journal";
@@ -8,23 +9,6 @@ import type { Range } from "../reports/periods";
 import type { Money } from "./money.server";
 import { cashFor } from "./overview.functions";
 import { none, Part } from "./parts";
-
-// A chart is not worth waiting for. The page shows without it.
-const Chart = lazy(() =>
-	import("#/integrations/charts/Chart").then((m) => ({ default: m.Chart })),
-);
-const height = 220;
-const short = new Intl.NumberFormat("en-US", {
-	style: "currency",
-	currency: "USD",
-	notation: "compact",
-	maximumFractionDigits: 1,
-});
-const month = (day: string, years: boolean) =>
-	new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
-		timeZone: "UTC",
-		month: "short",
-	}) + (years ? ` ’${day.slice(2, 4)}` : "");
 
 /** What each fund held at the bank at the end of every month. */
 export function CashByFund({ books, scope }: { books: Money; scope: string }) {
@@ -67,24 +51,19 @@ export function CashByFund({ books, scope }: { books: Money; scope: string }) {
 					className={`pt-3 ${other.isFetching ? "opacity-60" : ""}`}
 					aria-busy={other.isFetching}
 				>
-					<Suspense fallback={<div style={{ height }} />}>
-						<Chart
-							kind={stacked ? "area" : "line"}
-							stacked={stacked}
-							title="Cash at the bank by fund at the end of each month"
-							height={height}
-							series={shown.funds.map((fund) => ({
-								key: fund.code,
-								label: fund.name,
-							}))}
-							data={shown.points.map((point) => ({
-								label: month(point.at, shown.points.length > 12),
-								values: point.funds,
-							}))}
-							format={(cents) => formatAmount(cents)}
-							tick={(cents) => short.format(cents / 100)}
-						/>
-					</Suspense>
+					<MoneyChart
+						kind={stacked ? "area" : "line"}
+						stacked={stacked}
+						title="Cash at the bank by fund at the end of each month"
+						series={shown.funds.map((fund) => ({
+							key: fund.code,
+							label: fund.name,
+						}))}
+						data={shown.points.map((point) => ({
+							label: monthName(point.at, shown.points.length > 12),
+							values: point.funds,
+						}))}
+					/>
 				</div>
 			) : (
 				<p className={none}>No money was moved at a bank yet.</p>
@@ -93,6 +72,23 @@ export function CashByFund({ books, scope }: { books: Money; scope: string }) {
 	);
 }
 
+/** What became of the amounts that were billed in a period. */
+export const collectedSegments = (
+	of: Pick<Money["year"], "collected" | "waived" | "notDue" | "pastDue">,
+) => [
+	{ label: "Collected", value: of.collected, fill: "bg-chart-2" },
+	...(of.waived
+		? [
+				{
+					label: "Written off or credited",
+					value: of.waived,
+					fill: "bg-chart-3",
+				},
+			]
+		: []),
+	{ label: "Not due yet", value: of.notDue, fill: "bg-input" },
+	{ label: "Past due", value: of.pastDue, fill: "bg-chart-1" },
+];
 /** How much of what was billed in the fiscal year has come in. */
 export function Collected({ books: { year } }: { books: Money }) {
 	if (!year.bills) return null;
@@ -105,12 +101,8 @@ export function Collected({ books: { year } }: { books: Money }) {
 		: 0;
 	return (
 		<Part
-			title={`Collected of ${named} invoices`}
-			all={
-				<Link to="/app/billing" search={{ view: "invoices" }}>
-					Invoices
-				</Link>
-			}
+			title={`Collected of what was billed in ${named}`}
+			all={<Link to="/app/billing">Receivables</Link>}
 		>
 			<div className="space-y-2 pt-3">
 				<p className="text-sm">
@@ -123,22 +115,9 @@ export function Collected({ books: { year } }: { books: Money }) {
 					</span>
 				</p>
 				<SegmentBar
-					label={`Invoices of ${named}`}
+					label={`Billed in ${named}`}
 					format={(cents) => formatAmount(cents)}
-					segments={[
-						{ label: "Collected", value: year.collected, fill: "bg-chart-2" },
-						...(year.waived
-							? [
-									{
-										label: "Written off or credited",
-										value: year.waived,
-										fill: "bg-chart-3",
-									},
-								]
-							: []),
-						{ label: "Not due yet", value: year.notDue, fill: "bg-input" },
-						{ label: "Past due", value: year.pastDue, fill: "bg-chart-1" },
-					]}
+					segments={collectedSegments(year)}
 				/>
 			</div>
 		</Part>

@@ -55,13 +55,20 @@ const about = {
 	pack: "RUN",
 	paper: "RUN",
 	cycle: "CYC",
+	// The open invoices of several homes, as they stand today.
+	open: "HOME",
 } as const;
 type Type = keyof typeof about;
 const access = (actor: Actor) => authorize(actor, "export");
 
 export async function billingPdf(
 	actor: Actor,
-	{ type, id, home }: { type: Type; id: string; home?: string },
+	{
+		type,
+		id,
+		home,
+		homes = [],
+	}: { type: Type; id: string; home?: string; homes?: string[] },
 ) {
 	if (type === "cycle") return cyclePdf(actor, id, home);
 	const staff = access(actor);
@@ -205,12 +212,19 @@ export async function billingPdf(
 					zone,
 				);
 			}
-			if (type === "current") {
+			if (type === "current" || type === "open") {
 				const visible = sql<boolean>`(${staff} or ${homeInvoice(actor)}) and ${invoices.entryId} is not null and ${invoices.voidEntryId} is null`;
-				const [row] = await balances(tx, visible, [id]);
-				requireBilling(row);
+				const these =
+					type === "current"
+						? eq(invoices.id, id)
+						: and(staff, inArray(invoices.propertyId, homes));
+				const rows = (
+					await balances(tx, sql<boolean>`${visible} and ${these}`)
+				).filter((row) => type === "current" || row.remaining > 0);
+				requireBilling(rows.length);
 				const settled = await tx
 					.select({
+						invoiceId: allocations.invoiceId,
 						on: receipts.receivedOn,
 						kind: receipts.kind,
 						cents: sql<number>`-sum(${allocations.cents})`.mapWith(Number),
@@ -218,26 +232,42 @@ export async function billingPdf(
 					.from(allocations)
 					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
 					.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
-					.where(and(visible, eq(invoices.id, id), isNull(receipts.reversalId)))
-					.groupBy(receipts.id)
+					.where(and(visible, these, isNull(receipts.reversalId)))
+					.groupBy(allocations.invoiceId, receipts.id)
 					.orderBy(receipts.receivedOn, receipts.createdAt);
 				const [now] = await tx
 					.select({ today: sql<string>`${today}::text` })
 					.from(association);
-				return renderPdf(
-					currentPaper(
-						row,
-						settled.map(({ kind, ...one }) => ({
-							...one,
-							label: ownLabel(kind),
-						})),
-						now.today,
+				const logos = new Map<string | undefined, Buffer | undefined>();
+				for (const digest of new Set(rows.map((r) => r.snapshot.logoDigest)))
+					logos.set(
+						digest,
 						await savedLogo(
 							tx,
-							sql<boolean>`(${staff} or exists(select 1 from ${invoices} where ${invoices.id}=${id} and ${homeInvoice(actor)}))`,
-							row.snapshot.logoDigest,
+							sql<boolean>`(${staff} or exists(select 1 from ${invoices} where ${these} and ${homeInvoice(actor)}))`,
+							digest,
 						),
-					),
+					);
+				// By home, and the oldest invoice of a home first.
+				const order = (row: (typeof rows)[number]) =>
+					homes.indexOf(row.propertyId ?? "");
+				return renderPdfPack(
+					rows
+						.sort((a, b) => order(a) - order(b) || a.number - b.number)
+						.map((row) =>
+							currentPaper(
+								row,
+								settled
+									.filter((one) => one.invoiceId === row.id)
+									.map(({ on, kind, cents }) => ({
+										on,
+										cents,
+										label: ownLabel(kind),
+									})),
+								now.today,
+								logos.get(row.snapshot.logoDigest),
+							),
+						),
 					zone,
 				);
 			}
@@ -316,11 +346,20 @@ export async function downloadBilling({ request }: { request: Request }) {
 		const type = z
 			.enum(Object.keys(about) as [Type, ...Type[]])
 			.parse(new URL(request.url).searchParams.get("type"));
-		const id = await askedFor(db, request, about[type]);
-		const home = new URL(request.url).searchParams.get("home");
+		const query = new URL(request.url).searchParams;
+		// Several homes stand in the address one after the other.
+		const named = type === "open" ? (query.get("ref") ?? "").split(",") : [];
+		const homes = await Promise.all(
+			named.slice(0, 500).map((one) => recordOf(db, one, "HOME")),
+		);
+		const id = named.length
+			? homes[0]
+			: await askedFor(db, request, about[type]);
+		const home = query.get("home");
 		const bytes = await billingPdf(actor, {
 			type,
 			id,
+			homes,
 			home: home ? await recordOf(db, home, "HOME") : undefined,
 		});
 		return new Response(Buffer.from(bytes), {
@@ -328,7 +367,10 @@ export async function downloadBilling({ request }: { request: Request }) {
 				...headers,
 				...fileDelivery({
 					contentType: "application/pdf",
-					filename: `${type}-${await referenceFor(db, id)}.pdf`,
+					filename:
+						type === "open"
+							? "open-invoices.pdf"
+							: `${type}-${await referenceFor(db, id)}.pdf`,
 				}).headers,
 			},
 		});
