@@ -28,6 +28,8 @@ import {
 	endAccess,
 	ensure,
 	homeAddress,
+	mayRegister,
+	registerRefused,
 	today,
 } from "./access.server";
 import { sortHomes } from "./address";
@@ -143,6 +145,7 @@ export function createRegister(db: Database) {
 				today: sql<string>`to_char(${today},'YYYY-MM-DD')`,
 				correct: can(actor, "properties.correct"),
 				merge: mayMerge(actor),
+				register: mayRegister(actor),
 			})
 			.from(sql`(values(1)) as scope`);
 		const lots = await db
@@ -253,6 +256,7 @@ export function createRegister(db: Database) {
 			evidence,
 			manageAll: grants.all && grants.correct,
 			canMerge: grants.merge,
+			canRegister: grants.register,
 			today: grants.today,
 		};
 	}
@@ -271,7 +275,10 @@ export function createRegister(db: Database) {
 				const acting = under(actor, "properties.correct", { propertyId });
 				if (propertyId) {
 					const [lot] = await tx
-						.select({ id: properties.id })
+						.select({
+							status: properties.status,
+							register: mayRegister(actor),
+						})
 						.from(properties)
 						.where(
 							and(
@@ -282,13 +289,25 @@ export function createRegister(db: Database) {
 						)
 						.for("update");
 					ensure(lot);
+					ensure(
+						input.action !== "editProperty" ||
+							input.status === lot.status ||
+							lot.register,
+						registerRefused,
+					);
 				} else {
 					const [rights] = await tx
 						.select({
-							allowed: sql<boolean>`${can(actor, "properties.view")} and ${can(actor, "properties.correct")}`,
+							allowed:
+								input.action === "addProperty"
+									? mayRegister(actor)
+									: sql<boolean>`${can(actor, "properties.view")} and ${can(actor, "properties.correct")}`,
 						})
 						.from(sql`(values(1)) as scope`);
-					ensure(rights.allowed);
+					ensure(
+						rights.allowed,
+						input.action === "addProperty" ? registerRefused : undefined,
+					);
 				}
 				async function audit(
 					subject: string,

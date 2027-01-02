@@ -36,7 +36,8 @@ What Commons Console does not do, and the sizes it accepts.
 
 - No SMS.
 - No postal mailing service. You print the packs, mail them yourself and record the date.
-- Official email needs the contact's consent.
+- Communication from the association is all by email or not at all. A person cannot choose by topic.
+- Email from the association needs the person's consent. Messages about the account do not.
 - The app never retries a delivery whose outcome is uncertain. Check the mail account first.
 
 ## Sizes

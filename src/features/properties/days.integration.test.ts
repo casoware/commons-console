@@ -45,12 +45,15 @@ set search_path to clock, pg_catalog, public`);
 		timezone: "America/New_York",
 	});
 	await db.insert(s.accessGrants).values(
-		["view", "correct"].map((act) => ({
-			role: "administrator",
-			userId: actor.userId,
-			action: `properties.${act}`,
-			startsAt: new Date(0),
-		})),
+		// Only the superuser adds homes.
+		["properties.view", "properties.correct", "access.manage"].map(
+			(action) => ({
+				role: "administrator",
+				userId: actor.userId,
+				action,
+				startsAt: new Date(0),
+			}),
+		),
 	);
 });
 afterAll(scratch.drop);

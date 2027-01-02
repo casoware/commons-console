@@ -84,6 +84,10 @@ A superuser and every [Administrator](offices.md#superuser-and-administrator) se
 
 Under **Show**, choose **Address to check** to find accounts whose address several people may read: a [shared address](#shared-addresses), a shared mailbox, the association's contact address, the address the application sends from, or an address that the roster gives for more than one person or only for a trust or organization. The roster does not record whose an address is, so an address that a household shares and only one person gave looks like their own. Mail to such an address can sign in to the account.
 
+Choose **No current home** to find accounts of people that were opened for a home and whose person has none any more. A line above the list says how many there are. Look at each and close it, or keep it if the person still needs it, for example as an officer. Nothing closes by itself. The invitation is not sent again, except for somebody who holds an office.
+
+**Invite people** in the menu [invites several people at once](properties.md#invite-people).
+
 | To | Press |
 |---|---|
 | Send a sign-in message, a message to choose a password, or the invitation again | **Help to sign in** |
@@ -129,7 +133,7 @@ Use this for a board member who would rather not do it. Open the person under **
 
 The person gets one notice in the application that you changed something, at most once an hour. Their **Account history** lists every change with your name and the date, and they can change it back. Your own account is not among these. Change it under **Account security**.
 
-Some things only the person can do, and the screen lists them: the password, the authenticator and its recovery codes, Google and Facebook, votes, proxies, consents and payments. If somebody cannot sign in, the same screen says what helps.
+Some things only the person can do, and the screen lists them: the password, the authenticator and its recovery codes, Google and Facebook, votes, proxies, the choice of [email or post](properties.md#email-or-post) and payments. If somebody cannot sign in, the same screen says what helps.
 
 ### Several accounts at once
 

@@ -7,8 +7,10 @@ The register of homes and of the people and organizations connected to them, wit
 | Task | Grant |
 |---|---|
 | See the register | `properties · view`, for all properties or one |
-| Add and change records | `properties · correct` |
-| Invite residents | `properties · invite` |
+| Add and change people and relationships | `properties · correct` |
+| Add a home, or take one out of use | Superuser: `access · manage`, with `properties · view` and `correct` |
+| Invite residents of a home | `properties · invite` |
+| Invite several people at once | Superuser or [Administrator](offices.md#superuser-and-administrator) |
 | Merge two records of one person | `properties · view`, and `properties · correct` or `access · manage` |
 | Decide who gets access to a home, or revoke access | `properties · view` and `approve` |
 | Decide about a change of contact details | `properties · view` and `correct`, for all properties |
@@ -18,10 +20,12 @@ The register of homes and of the people and organizations connected to them, wit
 
 ![The property list: address, phase and lot ID, current owners and whether each home is occupied or vacant, with search and an as-of date](../images/properties.png)
 
-1. Open **Properties**. Press **New property** and enter the lot ID and street address.
-2. Press **New person or entity** for an individual, trust or company. Nobody needs a login to be on the roster.
+1. As superuser, open **Properties**, press **New property** and enter the lot ID and street address.
+2. Open **People** and press **New person or entity** for an individual, trust or company. Nobody needs a login to be on the roster.
 3. Open a property and press **Record relationship or vacancy**: owner, tenant, occupant, representative or vacant, with a start date.
 4. When something has ended, press **End relationship** and enter the day, today or earlier. The person’s access to the home ends, and the history stays.
+
+The homes of an association rarely change, so only the superuser adds one or sets its status to **Inactive**. For everybody else the button is not there and the server refuses. A roster file that adds homes needs the superuser too.
 
 A lease with a last day still to come has an **expected end**. Enter it as the end date when you record the relationship, or press **Expected end** later. It ends nothing. When the day passes, the property and the overview say so, and the people who manage properties are reminded until somebody ends the relationship or sets a new day.
 
@@ -35,15 +39,29 @@ Homes are named and sorted by street address everywhere. Search ignores case, pu
 
 With `accounting · view`, a property also shows **Balance and payments**: what the home owes, its invoices and its payments.
 
+## Current and former people
+
+**People** lists everybody who owns, lives in or represents a home today. Under **Show**, choose:
+
+| Show | Lists |
+|---|---|
+| **Current** | People with a relationship to an active home today. The number in the menu counts the same people |
+| **Former** | People whose last relationship has ended, with the home and the years |
+| **Everyone** | Both, and records without any home, marked **No home recorded** |
+
+A former person is a historical record. The application does not invite them, write to them or put them on a delivery list, and it refuses if somebody tries. What they owned, signed and paid stays on the record. With **As of** you see who was current on another date. That changes only the list.
+
+If a former person still has an account, **Accounts** lists it under [**No current home**](settings.md#accounts). Nothing closes it by itself.
+
 ## Merge two records of one person
 
 An owner entered twice, or a resident who is also an owner under another spelling, has two records. Merge them:
 
-1. Open the record that should stay and choose the other one under **Entered twice?**. After you answered [that two names are one person](ownership.md#one-person-several-spellings), the home offers the merge too.
+1. Open the record that should stay, press **Merge with another record** under **Entered twice?** and choose the other one. After you answered [that two names are one person](ownership.md#one-person-several-spellings), the home offers the merge too.
 2. Read what moves: relationships to homes, contact details, the account, invoices, payments, ledger lines, documents, matters, votes and mail. Where both records have a detail, the one that stays keeps its own.
 3. Say how you know that they are one person and press **Merge the two records**.
 
-The balance of every home stays the same. Posted entries keep their amounts, dates and accounts, and only name the remaining record. Documents that were sent keep the name they were sent with.
+If either of them asked for no email from the association, the merged record keeps that. The balance of every home stays the same. Posted entries keep their amounts, dates and accounts, and only name the remaining record. Documents that were sent keep the name they were sent with.
 
 A merge is refused when both records have an account, or when both voted in the same vote. The screen gives the reason and says what to do first.
 
@@ -52,6 +70,39 @@ A merge is refused when both records have an account, or when both voted in the 
 ## Delivery and access
 
 On a property, under **Current delivery and access**, set the **Billing contact** (primary or extra) and invite residents. **Properties → Delivery** in the menu lists homes without a primary recipient or an approved login. If a person has no mailing address, paper mail goes to their home and is marked **Home address**. An owner recorded as absentee needs a mailing address of their own. **Delivery issues** on a person records bounced email and returned mail.
+
+## Invite people
+
+An invitation goes to the address on file. It names the home by its street address and says that the person will be asked how they want to hear from the association. What they chose about email does not hold an invitation back, because it is about their account.
+
+For one home, open the property and press **Invite resident** under **Current delivery and access**.
+
+To invite many, a superuser or Administrator opens **Accounts → Invite people**:
+
+![Invite people: current people with their address and home, three of them chosen, and the button Invite 3 people](../images/invite-people.png)
+
+1. The list starts with those who **Can be invited**: current people with an address and no account. Choose **Cannot be invited** to see the others with the reason, such as no address on file.
+2. Tick people, or tick the first, hold Shift and tick the last.
+3. Press **Invite**. The next screen says how many invitations go out and, while [mail is limited](settings.md#mail-while-you-prepare), how many will be held. Set the day they expire and send them.
+
+Each person gets one message for all of their homes. Two people who share an address cannot be invited here, because either of them could open the account of the other. Invite them at their home, where the screen asks you to confirm the address.
+
+## Email or post
+
+Everybody makes one choice: all communication from the association by email, or none of it. They are asked when they first sign in, and can change it in their account under **Notices**.
+
+| The person | Official notices | News | Invoices | Messages about the account |
+|---|---|---|---|---|
+| Chose email | Email | Email | Email | Email |
+| Chose no email | Post | Not sent | Post | Email |
+| Was not asked yet | Post | Not sent | Post | Email |
+
+If an earlier version recorded only a part of it, such as notices by email but no news, that stays as it was until the person answers.
+
+- The page of a person shows the choice. Press **Record communication choice** only for something they told you in writing. The history keeps every answer with its date and who recorded it.
+- If the email address is removed, the yes ends with it and the person is asked about the new one. A no stays.
+- The post goes out only if the [delivery rule](meetings-voting.md#send-a-notice) allows it and **Postal mail** is on in **Settings**. Otherwise the delivery log lists the person as held, with the reason.
+- The text they read is under **Settings → Correspondence**.
 
 ## Approve requests
 

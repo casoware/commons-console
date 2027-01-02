@@ -24,9 +24,14 @@ The calendar lists the next meeting first. Past ones are under **Earlier**. Read
 
 ## Send a notice
 
-1. For official notices and for anything sent directly, an authorized person first records the adopted rule under **Announcements → Delivery rules**.
+1. For official notices and for anything sent directly, an authorized person first records the adopted rule under **Announcements → Delivery rules**. Allow post there if official notices should reach people who chose no email.
 2. Under **Drafts**, draft the announcement with its audience and time window.
-3. Somebody with `announcements · publish` approves the release. It appears on the site or in the portal. Email from a [shared mailbox](mail.md) also needs `announcements · send`.
+3. Somebody with `announcements · publish` approves the release. It appears on the site or in the portal. Email from a [shared mailbox](mail.md) also needs `announcements · send`. Before the release, the draft says how many people get it by email and how many by post.
+4. Under **Sent**, open the announcement and its **Delivery log**. Everybody who gets it by post is listed with the address. Press **Record mailed** after you posted the letter.
+
+**Sent** holds everything that was released. Its **Status** column says whether an announcement expired or was withdrawn, and the filter above lists only those.
+
+Who gets email is [one choice of each person](properties.md#email-or-post). News goes only to people who chose email. Former owners and occupants get neither.
 
 ## Run a vote
 

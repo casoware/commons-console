@@ -22,6 +22,7 @@ import { ConfirmDialog } from "#/features/account/confirm";
 import { button } from "#/features/account/security";
 import { associationStatus } from "#/features/association/association.functions";
 import { navigationFor } from "#/features/navigation";
+import { CommunicationStep } from "#/features/properties/communication-view";
 import { Shell } from "#/features/shell/shell";
 import { safeInternalRedirect } from "#/lib/safe-redirect";
 
@@ -87,6 +88,10 @@ function Refused({
 	);
 }
 
+// The question waits for the next page. It does not interrupt work.
+const unchanged = (access: Awaited<ReturnType<typeof accessContext>>) =>
+	JSON.stringify({ ...access, asksCommunication: null });
+
 function App() {
 	const { user, administration, access } = Route.useRouteContext();
 	const community = useLoaderData({ from: "__root__" })?.name;
@@ -111,7 +116,7 @@ function App() {
 			if (document.visibilityState !== "visible") return;
 			try {
 				const current = await accessContext();
-				if (active && JSON.stringify(access) !== JSON.stringify(current))
+				if (active && unchanged(access) !== unchanged(current))
 					window.location.replace("/app");
 			} catch {
 				if (active && navigator.onLine) window.location.reload();
@@ -125,10 +130,12 @@ function App() {
 			document.removeEventListener("visibilitychange", refresh);
 		};
 	}, [access]);
+	const name = community || access.displayName || "Commons Console";
+	if (access.asksCommunication) return <CommunicationStep name={name} />;
 	return (
 		<>
 			<Shell
-				name={community || access.displayName || "Commons Console"}
+				name={name}
 				user={user}
 				access={access}
 				groups={groups}

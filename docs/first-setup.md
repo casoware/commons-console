@@ -42,7 +42,7 @@ Open **Settings**.
 | Part | What to enter |
 |---|---|
 | Association identity | Legal name, display name such as *Maple Hollow Homeowners Association*, and a PNG logo up to 256 KB |
-| Correspondence | Contact and remittance addresses, contact email, notice channels and a list of officers. This list gives nobody access. |
+| Correspondence | Contact and remittance addresses, contact email, notice channels, the text that explains [email or post](guide/properties.md#email-or-post) to new people, and a list of officers. This list gives nobody access. |
 | Calendar and billing defaults | Time zone, fiscal year end, annual assessment, issue date and due date |
 
 Leave amounts and dates blank until the association has confirmed them. Saving sends nothing and charges nobody.
@@ -66,7 +66,7 @@ The menu shows only the areas you have a grant for. If you grant rights one by o
 
 | To use | Grant |
 |---|---|
-| Properties | `properties · view`, then `properties · correct`, `invite` and `approve` |
+| Properties | `properties · view`, then `properties · correct`, `invite` and `approve`. To add homes, the superuser needs the first two as a personal right |
 | Accounting and Billing | `accounting · view`, then `post`, `correct` and others as needed |
 | Vendors | `vendors · view`, and `payables` actions for bills |
 | Shared mail | `mailbox · view` and others, for one mailbox each |
@@ -108,10 +108,10 @@ Before you publish the address, go through [Before you open it to the internet](
 
 ## 7. Add homes and invite residents
 
-1. [Add properties and people](guide/properties.md), or [bring them in from old records](guide/handover.md#bring-in-old-records).
+1. As superuser, [add properties and people](guide/properties.md), or [bring them in from old records](guide/handover.md#bring-in-old-records).
 2. Record who owns and who lives in each home.
-3. On a property, press **Invite resident** for a person with an email address, and set when the invitation expires. While [mail is limited](guide/settings.md#mail-while-you-prepare), the invitation waits in **Operations** unless the address is allowed.
-4. The resident opens the email, signs in with a message sent to the same address and presses **Claim invitation** in **My homes**.
+3. Open **Accounts → Invite people**, tick the people and [send the invitations](guide/properties.md#invite-people). For one home, press **Invite resident** on the property. While [mail is limited](guide/settings.md#mail-while-you-prepare), an invitation waits in **Operations** unless the address is allowed.
+4. The resident opens the email, signs in with a message sent to the same address, chooses [email or post](guide/residents.md#email-or-post) and presses **Claim invitation** in **My homes**.
 5. Somebody with approval rights, other than the claimant, opens **Approvals** and presses [**Approve**](guide/properties.md#approve-requests).
 
 Approval gives the person the standard rights for that home:

@@ -44,7 +44,7 @@ import { readable } from "../matters/access.server";
 import { discard } from "../outbound/gate.server";
 import { displayDay } from "../ownership/model";
 import { parties, union } from "../ownership/names";
-import { ensure, today, zone } from "../properties/access.server";
+import { ensure, formerHolder, today, zone } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import { invitations, properties } from "../properties/schema";
 import { waitText } from "../protection/model";
@@ -279,6 +279,7 @@ export async function listAccounts(database: Database, a: Actor) {
 			shared: names(
 				sql`select array_agg(distinct b.title order by b.title) from mailbox b where ${address}=lower(b.address) or ${address}=any(select lower(x) from unnest(b.aliases) x)`,
 			),
+			former: formerHolder(me),
 			marked: sql<boolean>`exists(select 1 from shared_address s where s.address=${address})`,
 			contact: sql<boolean>`exists(select 1 from association c where lower(c.contact_email)=${address})`,
 			individuals: names(
@@ -323,6 +324,7 @@ export async function listAccounts(database: Database, a: Actor) {
 		zone: viewer.zone,
 		superuser: !!viewer.may["access.manage"],
 		superusers: viewer.superusers,
+		invites: !!(viewer.may["access.manage"] || viewer.may["accounts.invite"]),
 		accounts: rows.map(({ shared, marked, contact, individuals, ...row }) => {
 			const warnings = shared.map(
 				(title) => `Also the shared mailbox ${title}`,
@@ -344,6 +346,8 @@ export async function listAccounts(database: Database, a: Actor) {
 				warnings.push("On the roster for a trust or an organization");
 			return {
 				...row,
+				// Nothing ends by itself, so somebody looks at these.
+				former: !row.closedAt && row.former,
 				self: row.id === a.userId,
 				holds: held.get(row.id) ?? [],
 				namesakes: row.people.length ? [] : row.namesakes,

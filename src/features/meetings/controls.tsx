@@ -47,7 +47,13 @@ export function Text({
 	);
 }
 type Values = Record<string, string>;
-type Props = { label: string; children?: ReactNode; grid?: boolean } & (
+type Props = {
+	label: string;
+	children?: ReactNode;
+	grid?: boolean;
+	// Once it is saved, for example to close a dialog.
+	done?: () => void;
+} & (
 	| { event: (v: Values) => Change; notice?: never }
 	| { notice: (v: Values) => Edit; event?: never }
 );
@@ -89,6 +95,7 @@ export function Save(props: Props) {
 					);
 					setReset((n) => n + 1);
 					toast("Saved");
+					props.done?.();
 				} catch {
 					setError("Change unconfirmed. Refresh before trying again.");
 				} finally {

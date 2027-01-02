@@ -8,7 +8,7 @@ import type { Options } from "./history-model";
 import type { Decision, Layout } from "./input";
 import { associations } from "./testing";
 
-const association = associations();
+const association = associations(undefined, ["access.manage"]);
 
 const fixed = (otherwise: string) => ({
 	parts: [],

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { communicationLimit } from "../properties/communication";
+
 export const channels = ["Email", "Postal mail", "Portal"] as const;
 export const logoLimit = 256 * 1024;
 const date = z.union([z.iso.date(), z.literal("")]);
@@ -53,6 +55,12 @@ export const settings = z
 			.array(z.enum(channels))
 			.max(channels.length)
 			.refine((xs) => new Set(xs).size === xs.length),
+		// Beside the choice about electronic communication. Empty brings back the
+		// wording that comes with the application.
+		communicationText: z
+			.string()
+			.transform((text) => text.replace(/\r\n?/g, "\n").trim())
+			.pipe(z.string().max(communicationLimit)),
 		logo: z.union([
 			z.literal("keep"),
 			z.literal("remove"),

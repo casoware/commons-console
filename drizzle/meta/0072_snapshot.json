@@ -1,5 +1,5 @@
 {
-  "id": "b7cf95dc-147c-4516-8ff5-e054803766c6",
+  "id": "4fea38f0-8f82-4cd9-8e7b-bc8de8c24093",
   "prevId": "4b6128aa-92ae-450e-9e40-7ee63d887d72",
   "version": "7",
   "dialect": "postgresql",
@@ -461,6 +461,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'"
+        },
+        "communication_text": {
+          "name": "communication_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "assessment_cents": {
           "name": "assessment_cents",
@@ -4864,6 +4870,12 @@
           "notNull": true,
           "default": false
         },
+        "signed_in_by": {
+          "name": "signed_in_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "verified_at": {
           "name": "verified_at",
           "type": "timestamp with time zone",
@@ -6317,6 +6329,13 @@
           "notNull": true,
           "default": false
         },
+        "password_by_mail": {
+          "name": "password_by_mail",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "image": {
           "name": "image",
           "type": "text",
@@ -6472,6 +6491,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "electronic": {
+          "name": "electronic",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
         "postal": {
           "name": "postal",
           "type": "boolean",
@@ -6599,6 +6624,10 @@
         "directory_visibility": {
           "name": "directory_visibility",
           "value": "\"contact_choice\".\"share_name\" or not (\"contact_choice\".\"share_email\" or \"contact_choice\".\"share_phone\" or \"contact_choice\".\"share_address\")"
+        },
+        "contact_choice_electronic": {
+          "name": "contact_choice_electronic",
+          "value": "\"contact_choice\".\"electronic\" is null or (\"contact_choice\".\"email_notice\"=\"contact_choice\".\"electronic\" and \"contact_choice\".\"optional_news\"=\"contact_choice\".\"electronic\" and not (\"contact_choice\".\"electronic\" and \"contact_choice\".\"postal\"))"
         },
         "contact_way": {
           "name": "contact_way",

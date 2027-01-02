@@ -30,6 +30,8 @@ export const dayOf = (at: SQLWrapper) =>
 	sql<string>`(${at} at time zone ${zone})::date::text`;
 export const currentLink = sql<boolean>`coalesce(${links.startsOn}<=${today} and (${links.endsOn} is null or ${links.endsOn}>${today}),false)`;
 export const denied = "This record is unavailable or your access has changed.";
+export const formerPerson =
+	"Only a current owner or occupant is invited. This person has no current home here.";
 export class RegisterError extends PublicError {}
 export function ensure(ok: unknown, message = denied): asserts ok {
 	if (!ok) throw new RegisterError(message);
@@ -42,6 +44,28 @@ export const globalManager = (actor: Actor) =>
 export const pendingCheck = sql<boolean>`${invitations.revokedAt} is null and ${invitations.approvedAt} is null and ${invitations.expiresOn}>${today}
  and ${enrolled(user.id)} and lower(${user.email})=${invitations.email} and lower(${people.email})=${invitations.email}
  and ${currentLink} and ${properties.status}='active'`;
+
+/**
+ * Adds a home to the register, and takes one out of use. The homes of an
+ * association are fixed, so this is not daily work: it belongs to whoever set up
+ * the installation. Nobody else holds this right unless they are given it.
+ */
+export const mayRegister = (a: Actor) =>
+	sql<boolean>`(${can(a, "properties.view")} and ${can(a, "access.manage")})`;
+export const registerRefused =
+	"Only the superuser adds homes or takes them out of use.";
+
+/** Lives in or owns a home of the association today. Everybody else is history. */
+export const currentPerson = (personId: SQLWrapper) =>
+	sql<boolean>`exists(select 1 from property_relationship now join property home on home.id=now.property_id and home.status='active'
+ where now.person_id=${personId} and now.starts_on<=${today} and (now.ends_on is null or now.ends_on>${today}))`;
+/**
+ * This account was made for an owner or occupant, and none of the people it
+ * belongs to is one now. Nothing ends by itself, so somebody looks at it.
+ */
+export const formerHolder = (userId: SQLWrapper) =>
+	sql<boolean>`(exists(select 1 from home_invitation i where i.user_id=${userId})
+ and not exists(select 1 from home_invitation i join property_relationship tie on tie.id=i.relationship_id where i.user_id=${userId} and ${currentPerson(sql`tie.person_id`)}))`;
 
 // What a person is told about their homes: each one that they were ever invited
 // to, by its address. Two parcels can share an address, and then a number tells

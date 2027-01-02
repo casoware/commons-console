@@ -71,7 +71,7 @@ The superuser can manage settings and the access register. Somebody else can [he
 
 A temporary delegate receives one office action until a chosen day. Ending the appointment or permission also stops the delegation. Before transferring the superuser account, verify the successor’s named account and grant it the role **A person, by name** with **access · manage**. The successor can then revoke the previous superuser’s grant. You cannot revoke your own, and the last superuser stays.
 
-Use **Properties** to invite residents. A recipient follows the setup email if needed, then signs in and claims the invitation in **My homes**. An authorized reviewer other than the claimant must approve the claim. Billing contacts and account names alone confer no household access.
+Use **Accounts → Invite people** or the page of a home to invite residents. A recipient follows the setup email if needed, then signs in and claims the invitation in **My homes**. An authorized reviewer other than the claimant must approve the claim. Billing contacts and account names alone confer no household access.
 
 ## Document library
 

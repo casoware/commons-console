@@ -507,10 +507,17 @@
       "breakpoints": true
     },
     {
-      "idx": 75,
+      "idx": 72,
       "version": "7",
-      "when": 1798846968183,
-      "tag": "0075_one_sign_in_message",
+      "when": 1798848588691,
+      "tag": "0072_one_communication_choice",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798850429659,
+      "tag": "0073_one_sign_in_message",
       "breakpoints": true
     }
   ]

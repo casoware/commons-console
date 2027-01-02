@@ -18,6 +18,7 @@ import {
 } from "#/features/account/security";
 import { type Kept, kept, type Setting } from "#/features/personal/model";
 import { PersonalSettings } from "#/features/personal/settings";
+import { CommunicationSetting } from "#/features/properties/communication-view";
 import { authClient } from "#/lib/auth-client";
 
 const views = [
@@ -590,6 +591,11 @@ function Account({ view }: { view: View }) {
 							Sign out all other devices
 						</button>
 					)}
+				</Block>
+			)}
+			{view === "notices" && (
+				<Block of="communication">
+					<CommunicationSetting />
 				</Block>
 			)}
 			<PersonalSettings only={personal[view]} />
