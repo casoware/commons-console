@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { Dialog } from "#/components/dialog";
 import { Kanban } from "#/components/ui/kanban";
 import { RecordLink } from "#/features/references/reference";
-import { Dialog } from "../documents/dialog";
 import { displayDay } from "../ownership/model";
 import { field } from "../site/published";
 import type { Line } from "./checklist";

@@ -1,8 +1,10 @@
 import { type KeyboardEvent, useRef, useState } from "react";
+import { Actions, DialogButton, useClose } from "#/components/dialog";
+import { Filter, Search, Toolbar } from "#/components/section";
 import { fileOf } from "#/features/references/names";
 import { local } from "../meetings/controls";
 import { finder } from "../properties/address";
-import { button, field, panel } from "../site/published";
+import { button, field, primary } from "../site/published";
 import {
 	type Contest,
 	type Data,
@@ -22,8 +24,8 @@ const filters = {
 	back: "Returned",
 	open: "To be decided",
 } as const;
-type Filter = keyof typeof filters;
-const within: Record<Filter, (seat: Seat) => boolean> = {
+type Which = keyof typeof filters;
+const within: Record<Which, (seat: Seat) => boolean> = {
 	all: () => true,
 	none: (seat) => seat.state === "eligible" && !seat.issued,
 	out: (seat) => seat.issued && !seat.voted,
@@ -47,10 +49,9 @@ export function Register({
 	manage: boolean;
 }) {
 	const [search, setSearch] = useState("");
-	const [filter, setFilter] = useState<Filter>("all");
+	const [filter, setFilter] = useState<Which>("all");
 	const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
 	const [shown, setShown] = useState("");
-	const [missing, setMissing] = useState<string[]>([]);
 	const anchor = useRef(0);
 	const list = useRef<HTMLTableSectionElement>(null);
 	const all = data.seats.filter((seat) => seat.contestId === row.id);
@@ -65,7 +66,7 @@ export function Register({
 	const review = row.status === "review";
 	const acts = manage && (open || review);
 	const out = picked.filter((seat) => seat.issued && !seat.voted);
-	const count = (test: Filter) => all.filter(within[test]).length;
+	const count = (test: Which) => all.filter(within[test]).length;
 	const clear = () => setChosen(new Set());
 	function pick(index: number, on: boolean, range: boolean) {
 		const [from, to] = range
@@ -96,76 +97,151 @@ export function Register({
 	}
 	const issues = (rows: Seat[]) => rows.flatMap((seat) => seat.issueId ?? []);
 	return (
-		<section className={panel} aria-label="Ballot register">
-			<div className="grid items-end gap-2 sm:grid-cols-[1fr_auto]">
-				<label>
-					Find a home or identifier
-					<input
-						type="search"
-						className={field}
-						value={search}
-						onChange={(e) => setSearch(e.target.value)}
-					/>
-				</label>
-				<label>
-					Show
-					<select
-						className={field}
-						value={filter}
-						onChange={(e) => setFilter(e.target.value as Filter)}
-					>
-						{(Object.keys(filters) as Filter[]).map((name) => (
-							<option key={name} value={name}>
-								{filters[name]} · {count(name)}
-							</option>
-						))}
-					</select>
-				</label>
-			</div>
-			{acts && (
-				<details>
-					<summary className="cursor-pointer">Select from a list</summary>
-					<form
-						className="flex flex-wrap items-end gap-2"
-						onSubmit={(event) => {
-							event.preventDefault();
-							const lines = value(new FormData(event.currentTarget), "lines")
-								.split("\n")
-								.filter((text) => text.trim());
-							const next = new Set<string>();
-							const lost = lines.filter((text) => {
-								const seat = all.find(
-									(seat) =>
-										seat.credential === key(text) ||
-										key(seat.label) === key(text),
-								);
-								if (seat) next.add(seat.id);
-								return !seat;
-							});
-							setChosen(next);
-							setMissing(lost);
-							setFilter("all");
-							setSearch("");
-						}}
-					>
-						<label className="min-w-0 grow">
-							Identifiers or addresses, one on each line
-							<textarea name="lines" rows={4} required className={field} />
-						</label>
-						<button type="submit" className={button}>
-							Select
-						</button>
-					</form>
-					{missing.length > 0 && (
-						<p role="alert" className="text-destructive">
-							Not on this register: {missing.join(", ")}
+		<section className="space-y-2" aria-label="Ballot register">
+			<Toolbar
+				label="Ballot register"
+				className="sticky top-(--below-bar) z-10 py-2"
+			>
+				<Search
+					label="Home or identifier"
+					value={search}
+					onChange={setSearch}
+				/>
+				<Filter
+					label="Show"
+					value={filter}
+					onChange={setFilter}
+					choices={(Object.keys(filters) as Which[]).map((id) => ({
+						id,
+						label: filters[id],
+						count: count(id),
+					}))}
+				/>
+				{acts && (
+					<DialogButton label="Select from a list">
+						<FromList
+							all={all}
+							select={(ids) => {
+								setChosen(new Set(ids));
+								setFilter("all");
+								setSearch("");
+							}}
+						/>
+					</DialogButton>
+				)}
+				{acts && picked.length > 0 && (
+					<>
+						<p role="status" className="ml-auto">
+							<strong>{picked.length} selected</strong>{" "}
+							<button type="button" className="underline" onClick={clear}>
+								Clear
+							</button>
 						</p>
-					)}
-				</details>
-			)}
-			<div className="max-h-[min(32rem,60vh)] overflow-auto rounded-lg border">
+						{review && (
+							<DialogButton label="Set votes">
+								<Save
+									label={`Set votes for ${picked.length}`}
+									done={clear}
+									create={(d) => ({
+										action: "weigh",
+										id: row.id,
+										seatIds: picked.map((seat) => seat.id),
+										votes: Number(value(d, "votes")),
+									})}
+								>
+									<label>
+										Votes each home carries
+										<input
+											name="votes"
+											type="number"
+											min={1}
+											max={maxVotes}
+											defaultValue={1}
+											required
+											className={field}
+										/>
+									</label>
+								</Save>
+							</DialogButton>
+						)}
+						{open && picked.some((seat) => !seat.issued) && row.upcoming && (
+							<DialogButton label="Mark issued">
+								<Save
+									label={`Mark ${picked.length} issued`}
+									done={clear}
+									create={(d) => ({
+										action: "issue",
+										id: row.id,
+										seatIds: picked.map((seat) => seat.id),
+										channel: value(d, "channel") as Channel,
+									})}
+								>
+									<Ballot row={row} />
+								</Save>
+							</DialogButton>
+						)}
+						{open && out.length > 0 && (
+							<DialogButton label="Mark returned">
+								<Save
+									label={`Mark ${picked.length} returned`}
+									done={clear}
+									create={(d) => ({
+										action: "return",
+										id: row.id,
+										issueIds: issues(picked),
+										receivedOn: value(d, "receivedOn"),
+									})}
+								>
+									<label>
+										Received on
+										<input
+											type="date"
+											name="receivedOn"
+											required
+											className={field}
+											defaultValue={
+												row.upcoming
+													? local(new Date()).slice(0, 10)
+													: local(new Date(row.rules.closes)).slice(0, 10)
+											}
+										/>
+									</label>
+								</Save>
+							</DialogButton>
+						)}
+						{open && picked.some((seat) => seat.issued) && (
+							<DialogButton label="Void or replace">
+								<Save
+									label={`Apply to ${picked.length}`}
+									done={clear}
+									create={(d) =>
+										value(d, "channel")
+											? {
+													action: "issue",
+													id: row.id,
+													seatIds: picked.map((seat) => seat.id),
+													channel: value(d, "channel") as Channel,
+													replaces: reasonOf(d),
+												}
+											: {
+													action: "void issue",
+													id: row.id,
+													issueIds: issues(picked),
+													reason: reasonOf(d),
+												}
+									}
+								>
+									<ReasonField about="void" />
+									<Ballot row={row} empty="Void only" label="New ballot" />
+								</Save>
+							</DialogButton>
+						)}
+					</>
+				)}
+			</Toolbar>
+			<div className="overflow-x-auto">
 				<table className="w-full text-left text-sm wrap-normal">
-					<thead className="sticky top-0 z-10 bg-muted">
+					<thead className="border-b text-xs text-muted-foreground">
 						<tr>
 							{acts && (
 								<th className="w-8 px-1 py-2 sm:px-2">
@@ -205,119 +281,56 @@ export function Register({
 				</table>
 				{!seats.length && <p className="p-3">No homes match.</p>}
 			</div>
-			{acts && (
-				<div className="space-y-3 rounded-lg border p-3">
-					<p role="status" className="flex flex-wrap items-center gap-2">
-						<strong>{picked.length} selected</strong>
-						{picked.length > 0 && (
-							<button type="button" className="underline" onClick={clear}>
-								Clear
-							</button>
-						)}
-					</p>
-					{review && picked.length > 0 && (
-						<Save
-							label={`Set votes for ${picked.length}`}
-							done={clear}
-							create={(d) => ({
-								action: "weigh",
-								id: row.id,
-								seatIds: picked.map((seat) => seat.id),
-								votes: Number(value(d, "votes")),
-							})}
-						>
-							<label>
-								Votes each home carries
-								<input
-									name="votes"
-									type="number"
-									min={1}
-									max={maxVotes}
-									defaultValue={1}
-									required
-									className={field}
-								/>
-							</label>
-						</Save>
-					)}
-					{open && picked.length > 0 && (
-						<div className="grid items-start gap-3 lg:grid-cols-3">
-							{picked.some((seat) => !seat.issued) && row.upcoming && (
-								<Save
-									label={`Mark ${picked.length} issued`}
-									done={clear}
-									create={(d) => ({
-										action: "issue",
-										id: row.id,
-										seatIds: picked.map((seat) => seat.id),
-										channel: value(d, "channel") as Channel,
-									})}
-								>
-									<Ballot row={row} />
-								</Save>
-							)}
-							{out.length > 0 && (
-								<Save
-									label={`Mark ${picked.length} returned`}
-									done={clear}
-									create={(d) => ({
-										action: "return",
-										id: row.id,
-										issueIds: issues(picked),
-										receivedOn: value(d, "receivedOn"),
-									})}
-								>
-									<label>
-										Received on
-										<input
-											type="date"
-											name="receivedOn"
-											required
-											className={field}
-											defaultValue={
-												row.upcoming
-													? local(new Date()).slice(0, 10)
-													: local(new Date(row.rules.closes)).slice(0, 10)
-											}
-										/>
-									</label>
-								</Save>
-							)}
-							{picked.some((seat) => seat.issued) && (
-								<details>
-									<summary className="cursor-pointer">
-										Void or replace a ballot
-									</summary>
-									<Save
-										label={`Apply to ${picked.length}`}
-										done={clear}
-										create={(d) =>
-											value(d, "channel")
-												? {
-														action: "issue",
-														id: row.id,
-														seatIds: picked.map((seat) => seat.id),
-														channel: value(d, "channel") as Channel,
-														replaces: reasonOf(d),
-													}
-												: {
-														action: "void issue",
-														id: row.id,
-														issueIds: issues(picked),
-														reason: reasonOf(d),
-													}
-										}
-									>
-										<ReasonField about="void" />
-										<Ballot row={row} empty="Void only" label="New ballot" />
-									</Save>
-								</details>
-							)}
-						</div>
-					)}
-				</div>
-			)}
 		</section>
+	);
+}
+/** Chooses the homes of a pasted list, and names the lines that match none. */
+function FromList({
+	all,
+	select,
+}: {
+	all: Seat[];
+	select: (ids: string[]) => void;
+}) {
+	const close = useClose();
+	const [missing, setMissing] = useState<string[]>([]);
+	return (
+		<form
+			className="grid gap-3"
+			onSubmit={(event) => {
+				event.preventDefault();
+				const lines = value(new FormData(event.currentTarget), "lines")
+					.split("\n")
+					.filter((text) => text.trim());
+				const next: string[] = [];
+				const lost = lines.filter((text) => {
+					const seat = all.find(
+						(seat) =>
+							seat.credential === key(text) || key(seat.label) === key(text),
+					);
+					if (seat) next.push(seat.id);
+					return !seat;
+				});
+				select(next);
+				setMissing(lost);
+				if (!lost.length) close();
+			}}
+		>
+			<label>
+				Identifiers or addresses, one on each line
+				<textarea name="lines" rows={6} required className={field} />
+			</label>
+			{missing.length > 0 && (
+				<p role="alert" className="text-destructive">
+					Not on this register: {missing.join(", ")}
+				</p>
+			)}
+			<Actions>
+				<button type="submit" className={primary}>
+					Select
+				</button>
+			</Actions>
+		</form>
 	);
 }
 function Ballot({
@@ -468,13 +481,25 @@ function Row({
 }
 // The voter list for a separate election server, and the key to it.
 export function VoterList({ data, row }: { data: Data; row: Contest }) {
-	const [names, setNames] = useState<"opaque" | "address">("opaque");
-	const [agreed, setAgreed] = useState(false);
-	const [domain, setDomain] = useState("");
 	const online = data.seats.filter(
 		(seat) => seat.contestId === row.id && seat.credential,
 	).length;
-	if (!online) return null;
+	return (
+		online > 0 && (
+			<DialogButton
+				label="Voter list"
+				title={`Voter list for a Belenios pilot · ${online}`}
+				wide
+			>
+				<VoterFile row={row} />
+			</DialogButton>
+		)
+	);
+}
+function VoterFile({ row }: { row: Contest }) {
+	const [names, setNames] = useState<"opaque" | "address">("opaque");
+	const [agreed, setAgreed] = useState(false);
+	const [domain, setDomain] = useState("");
 	const usable =
 		!domain || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain);
 	const link = (form: string) =>
@@ -484,10 +509,7 @@ export function VoterList({ data, row }: { data: Data; row: Contest }) {
 		});
 	const ready = usable && (names === "opaque" || agreed);
 	return (
-		<details className={panel}>
-			<summary className="cursor-pointer font-medium">
-				Voter list for a Belenios pilot · {online}
-			</summary>
+		<div className="space-y-3">
 			<p>
 				For a separately run election server and an invented election. Running
 				one with real votes needs an independent review first.
@@ -544,6 +566,6 @@ export function VoterList({ data, row }: { data: Data; row: Contest }) {
 					the election server or to the tellers.
 				</p>
 			)}
-		</details>
+		</div>
 	);
 }

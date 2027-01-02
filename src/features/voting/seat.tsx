@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { DialogButton } from "#/components/dialog";
 import { fileOf } from "#/features/references/names";
 import { Reference } from "#/features/references/reference";
 import { EvidenceField } from "../documents/evidence-field";
 import { time } from "../meetings/controls";
-import { button, field, panel } from "../site/published";
+import { button, field, flow } from "../site/published";
 import {
 	type Contest,
 	type Data,
@@ -32,7 +33,6 @@ type Props = {
 	inside?: boolean;
 	// What the open part of the contest is about. All of it otherwise.
 	part?: "register" | "ballots" | "proxies";
-	open?: boolean;
 };
 // Cumulative voting: the votes of one entitlement spread freely.
 function Spread({
@@ -152,7 +152,7 @@ function Cast({
 				.join(", ")
 		: choices.map((n) => labels.at(n)).join(", ");
 	return (
-		<div className="space-y-3 rounded-lg border p-3">
+		<div className="space-y-3 border-l-2 border-primary pl-3">
 			<p className="font-semibold">
 				{seat.label} · Recorded {row.binding ? "vote" : "nonbinding poll"}
 			</p>
@@ -285,15 +285,7 @@ function Cast({
 		</div>
 	);
 }
-export function SeatView({
-	row,
-	seat,
-	data,
-	register,
-	inside,
-	part,
-	open: shown,
-}: Props) {
+export function SeatView({ row, seat, data, register, inside, part }: Props) {
 	const about = (name: NonNullable<Props["part"]>) => !part || part === name;
 	const outside = row.method === "outside";
 	const ref = { id: row.id, seatId: seat.id };
@@ -313,8 +305,8 @@ export function SeatView({
 	const offer = available && !seat.checkedIn && row.rules.proxy !== "disabled";
 	const volunteers = data.volunteers.filter((v) => v.contestId === row.id);
 	return (
-		<details className={inside ? "space-y-3" : panel} open={inside || shown}>
-			<summary className={inside ? "sr-only" : "cursor-pointer font-semibold"}>
+		<section className={`${flow} border-t pt-3 first:border-t-0 first:pt-0`}>
+			<h3 className={inside ? "sr-only" : "font-semibold"}>
 				{seat.label} · {seat.state} {seat.checkedIn && "· Checked in"}{" "}
 				{seat.voted
 					? outside
@@ -322,7 +314,7 @@ export function SeatView({
 						: "· Recorded"
 					: seat.issued && "· Ballot issued"}{" "}
 				{proxy && "· Proxy"} {seat.votes > 1 && `· ${seat.votes} votes`}
-			</summary>
+			</h3>
 			{outside && !inside && (
 				<p>
 					This is a secret ballot. It is cast and counted outside this
@@ -367,10 +359,7 @@ export function SeatView({
 				</p>
 			)}
 			{about("ballots") && register && open && seat.entryId && (
-				<details>
-					<summary className="cursor-pointer">
-						Correct this ballot entry
-					</summary>
+				<DialogButton label="Correct this ballot entry">
 					<Save
 						label="Void entry"
 						create={(d) => ({
@@ -386,7 +375,7 @@ export function SeatView({
 						</p>
 						<Note label="Reason" />
 					</Save>
-				</details>
+				</DialogButton>
 			)}
 			{register && (
 				<p>{actors.map((t) => `${t.name} (${t.role})`).join(", ")}</p>
@@ -396,8 +385,7 @@ export function SeatView({
 				(row.status === "review" ||
 					open ||
 					(row.status === "locked" && seat.state === "contested")) && (
-					<details>
-						<summary className="cursor-pointer">Authority review</summary>
+					<DialogButton label="Authority review">
 						<Save
 							label="Record decision"
 							create={(d) => ({
@@ -439,7 +427,7 @@ export function SeatView({
 							)}
 							<Why row={row} about="decide" />
 						</Save>
-					</details>
+					</DialogButton>
 				)}
 			{proxy && (
 				<p>
@@ -474,17 +462,19 @@ export function SeatView({
 					{register &&
 						!proxy.verifiedAt &&
 						(proxy.paper || (proxy.acceptedAt && row.upcoming)) && (
-							<Save
-								label="Verify authority"
-								create={(d) => ({
-									action: "verify",
-									...ref,
-									proxyId: proxy.id,
-									...why(row, d),
-								})}
-							>
-								<Why row={row} about="paper" />
-							</Save>
+							<DialogButton label="Verify authority">
+								<Save
+									label="Verify authority"
+									create={(d) => ({
+										action: "verify",
+										...ref,
+										proxyId: proxy.id,
+										...why(row, d),
+									})}
+								>
+									<Why row={row} about="paper" />
+								</Save>
+							</DialogButton>
 						)}
 					{proxy.granted && row.upcoming ? (
 						<Save
@@ -493,17 +483,19 @@ export function SeatView({
 						/>
 					) : (
 						register && (
-							<Save
-								label="Record revocation"
-								create={(d) => ({
-									action: "revoke",
-									...ref,
-									proxyId: proxy.id,
-									...why(row, d),
-								})}
-							>
-								<Why row={row} about="revoke" />
-							</Save>
+							<DialogButton label="Record revocation">
+								<Save
+									label="Record revocation"
+									create={(d) => ({
+										action: "revoke",
+										...ref,
+										proxyId: proxy.id,
+										...why(row, d),
+									})}
+								>
+									<Why row={row} about="revoke" />
+								</Save>
+							</DialogButton>
 						)
 					)}
 				</div>
@@ -512,12 +504,12 @@ export function SeatView({
 				register &&
 				offer &&
 				(!proxy || row.rules.proxy === "substitution") && (
-					<details>
-						<summary className="cursor-pointer">
-							{proxy
-								? "Record a substitute paper proxy"
-								: "Record a paper proxy"}
-						</summary>
+					<DialogButton
+						label={
+							proxy ? "Record a substitute paper proxy" : "Record a paper proxy"
+						}
+						wide
+					>
 						<Save
 							grid
 							label="Record paper proxy"
@@ -581,31 +573,33 @@ export function SeatView({
 								label="Evidence reference, such as where the paper is filed"
 							/>
 						</Save>
-					</details>
+					</DialogButton>
 				)}
 			{about("proxies") &&
 				offer &&
 				row.upcoming &&
 				principals.some((t) => t.mine) &&
 				(!proxy || (proxy.granted && row.rules.proxy === "substitution")) && (
-					<Save
-						label={proxy ? "Substitute proxy" : "Grant proxy"}
-						create={(d) => ({
-							action: "grant",
-							...ref,
-							code: value(d, "code"),
-						})}
-					>
-						<label>
-							Proxy volunteer code
-							<input
-								className={field}
-								name="code"
-								required
-								placeholder="PROXY-"
-							/>
-						</label>
-					</Save>
+					<DialogButton label={proxy ? "Substitute proxy" : "Grant proxy"}>
+						<Save
+							label={proxy ? "Substitute proxy" : "Grant proxy"}
+							create={(d) => ({
+								action: "grant",
+								...ref,
+								code: value(d, "code"),
+							})}
+						>
+							<label>
+								Proxy volunteer code
+								<input
+									className={field}
+									name="code"
+									required
+									placeholder="PROXY-"
+								/>
+							</label>
+						</Save>
+					</DialogButton>
 				)}
 			{about("register") &&
 				register &&
@@ -613,31 +607,33 @@ export function SeatView({
 				row.upcoming &&
 				seat.state === "eligible" &&
 				!seat.checkedIn && (
-					<Save
-						label="Check in for the meeting"
-						create={(d) => ({
-							action: "checkin",
-							...ref,
-							authorityId: value(d, "actor"),
-							...why(row, d),
-						})}
-					>
-						<label>
-							Authority
-							<select name="actor" className={field} required>
-								{authorities.map((t) => (
-									<option key={t.id} value={t.id}>
-										{t.name}
-									</option>
-								))}
-							</select>
-						</label>
-						<Why row={row} about="checkin" />
-						<p className="w-full text-muted-foreground">
-							Counts for every open question of this meeting and adds the person
-							to its attendance.
-						</p>
-					</Save>
+					<DialogButton label="Check in for the meeting">
+						<Save
+							label="Check in"
+							create={(d) => ({
+								action: "checkin",
+								...ref,
+								authorityId: value(d, "actor"),
+								...why(row, d),
+							})}
+						>
+							<label>
+								Authority
+								<select name="actor" className={field} required>
+									{authorities.map((t) => (
+										<option key={t.id} value={t.id}>
+											{t.name}
+										</option>
+									))}
+								</select>
+							</label>
+							<Why row={row} about="checkin" />
+							<p className="w-full text-muted-foreground">
+								Counts for every open question of this meeting and adds the
+								person to its attendance.
+							</p>
+						</Save>
+					</DialogButton>
 				)}
 			{about("ballots") && !outside && available && row.recordable && (
 				<>
@@ -671,6 +667,6 @@ export function SeatView({
 					)}
 				</>
 			)}
-		</details>
+		</section>
 	);
 }

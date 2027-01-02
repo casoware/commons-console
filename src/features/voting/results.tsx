@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { DialogButton } from "#/components/dialog";
 import { fileOf } from "#/features/references/names";
 import { RecordLink } from "#/features/references/reference";
 import { EvidenceField } from "../documents/evidence-field";
 import { local, time, timezone } from "../meetings/controls";
-import { button, field, panel } from "../site/published";
+import { button, field, flow, primary } from "../site/published";
 import { type Contest, type Data, Note, Save, value } from "./controls";
 import { type PublishedResult, settled, ties } from "./model";
 
@@ -85,7 +86,7 @@ export function Outcome({
 		(c) => c.id === latest.certificateId,
 	);
 	return (
-		<section className={panel}>
+		<section className={`surface text-sm ${flow}`}>
 			<h3 className="font-semibold">
 				{row.certifiedAt ? "Certified" : "Count"} ·{" "}
 				{result.quorum ? "Quorum met" : "No quorum"} ·{" "}
@@ -117,37 +118,39 @@ export function Outcome({
 				result.quorum &&
 				r.tie === "chair" &&
 				has("certify") && (
-					<Save
-						label="Record the decision"
-						create={(d) => ({
-							action: "break tie",
-							id,
-							chosen: d.getAll("chosen").map(String),
-							decidedBy: value(d, "decidedBy"),
-							note: value(d, "note"),
-						})}
-					>
-						<fieldset className="w-full">
-							<legend>
-								The chair chose {places} of the {undecided.length} tied
-							</legend>
-							{undecided.map((name) => (
-								<label key={name} className="mr-4 inline-block">
-									<input type="checkbox" name="chosen" value={name} /> {name}
-								</label>
-							))}
-						</fieldset>
-						<label>
-							Decided by
-							<input
-								name="decidedBy"
-								required
-								maxLength={240}
-								className={field}
-							/>
-						</label>
-						<Note label="How, and under which rule" />
-					</Save>
+					<DialogButton label="Record the decision">
+						<Save
+							label="Record the decision"
+							create={(d) => ({
+								action: "break tie",
+								id,
+								chosen: d.getAll("chosen").map(String),
+								decidedBy: value(d, "decidedBy"),
+								note: value(d, "note"),
+							})}
+						>
+							<fieldset className="w-full">
+								<legend>
+									The chair chose {places} of the {undecided.length} tied
+								</legend>
+								{undecided.map((name) => (
+									<label key={name} className="mr-4 inline-block">
+										<input type="checkbox" name="chosen" value={name} /> {name}
+									</label>
+								))}
+							</fieldset>
+							<label>
+								Decided by
+								<input
+									name="decidedBy"
+									required
+									maxLength={240}
+									className={field}
+								/>
+							</label>
+							<Note label="How, and under which rule" />
+						</Save>
+					</DialogButton>
 				)}
 			{!outside && (
 				<p>
@@ -158,12 +161,14 @@ export function Outcome({
 				Results PDF
 			</a>
 			{!outside && row.status === "locked" && row.binding && has("certify") && (
-				<Save
-					label="Certify outcome"
-					create={(d) => ({ action: "certify", id, note: value(d, "note") })}
-				>
-					<Note label="Certification and exceptions" />
-				</Save>
+				<DialogButton label="Certify outcome" className={primary}>
+					<Save
+						label="Certify outcome"
+						create={(d) => ({ action: "certify", id, note: value(d, "note") })}
+					>
+						<Note label="Certification and exceptions" />
+					</Save>
+				</DialogButton>
 			)}
 		</section>
 	);
@@ -217,37 +222,36 @@ export function Certificates({
 	return (
 		<>
 			{pending && (
-				<section className={`${panel} border-l-4 border-l-warning`}>
+				<section className={`${flow} border-l-4 border-warning pl-3 text-sm`}>
 					<h3 className="font-semibold">
 						{pending.correctsId ? "Correction" : "Certificate"} waiting for a
 						second person · Entered by {pending.enteredBy}
 					</h3>
 					<Figures row={row} c={pending} />
 					{has("certify") && !pending.mine && (
-						<Save
-							label="Confirm certificate"
-							create={() => ({
-								action: "confirm certificate",
-								id: row.id,
-								certificateId: pending.id,
-								checked: true,
-							})}
-						>
-							<label>
-								<input type="checkbox" required /> I opened the signed file, and
-								every figure and name above is the same. This cannot be changed
-								afterwards.
-							</label>
-						</Save>
+						<DialogButton label="Confirm certificate" className={primary}>
+							<Save
+								label="Confirm certificate"
+								create={() => ({
+									action: "confirm certificate",
+									id: row.id,
+									certificateId: pending.id,
+									checked: true,
+								})}
+							>
+								<label>
+									<input type="checkbox" required /> I opened the signed file,
+									and every figure and name above is the same. This cannot be
+									changed afterwards.
+								</label>
+							</Save>
+						</DialogButton>
 					)}
 					{pending.mine && (
 						<p>Somebody else who may certify has to confirm it.</p>
 					)}
 					{(has("certify") || pending.mine) && (
-						<details>
-							<summary className="cursor-pointer">
-								{pending.mine ? "Withdraw" : "Reject"}
-							</summary>
+						<DialogButton label={pending.mine ? "Withdraw" : "Reject"}>
 							<Save
 								label={pending.mine ? "Withdraw" : "Reject"}
 								create={(d) => ({
@@ -259,7 +263,7 @@ export function Certificates({
 							>
 								<Note label="What is wrong" />
 							</Save>
-						</details>
+						</DialogButton>
 					)}
 				</section>
 			)}
@@ -281,15 +285,16 @@ export function Certificates({
 				</details>
 			)}
 			{enter && (
-				<details open={row.status === "locked"}>
-					<summary className="cursor-pointer font-medium">
-						{current ? "Enter a correction" : "Enter the certificate"}
-					</summary>
+				<DialogButton
+					label={current ? "Enter a correction" : "Enter the certificate"}
+					className={current ? undefined : primary}
+					wide
+				>
 					<Entry
 						{...{ data, row, current }}
 						register={live && { issued: live.issued, returned: live.voted }}
 					/>
-				</details>
+				</DialogButton>
 			)}
 			{earlier.length > 0 && (
 				<details>

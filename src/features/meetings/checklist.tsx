@@ -1,3 +1,4 @@
+import { DialogButton } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import { fileOf } from "#/features/references/names";
 import { RecordLink } from "#/features/references/reference";
@@ -196,21 +197,23 @@ export function Checklist({
 /** Starts the recurring tasks of a year. */
 export function StartCycle() {
 	return (
-		<Save
-			label="Start cycle"
-			event={(v) => ({ action: "cycle", year: Number(v.year) })}
-		>
-			<label>
-				Year
-				<input
-					type="number"
-					min={1900}
-					max={9999}
-					name="year"
-					className={field}
-					required
-				/>
-			</label>
-		</Save>
+		<DialogButton label="Start cycle">
+			<Save
+				label="Start cycle"
+				event={(v) => ({ action: "cycle", year: Number(v.year) })}
+			>
+				<label>
+					Year
+					<input
+						type="number"
+						min={1900}
+						max={9999}
+						name="year"
+						className={field}
+						required
+					/>
+				</label>
+			</Save>
+		</DialogButton>
 	);
 }

@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Actions, useClose, useInWindow } from "#/components/dialog";
 import type { Edit } from "../communications/input";
-import { Body, button, field } from "../site/published";
+import { Body, button, field, primary } from "../site/published";
 import { changeEvent, changeNotice } from "./events.functions";
 import type { Change } from "./input";
 export const local = (date?: Date | null) =>
@@ -62,6 +63,8 @@ export function Save(props: Props) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [reset, setReset] = useState(0);
+	const close = useClose();
+	const inWindow = useInWindow();
 	return (
 		<form
 			key={reset}
@@ -96,6 +99,7 @@ export function Save(props: Props) {
 					setReset((n) => n + 1);
 					toast("Saved");
 					props.done?.();
+					close();
 				} catch {
 					setError("Change unconfirmed. Refresh before trying again.");
 				} finally {
@@ -111,9 +115,11 @@ export function Save(props: Props) {
 				}
 			>
 				{props.children}
-				<button type="submit" className={button}>
-					{props.label}
-				</button>
+				<Actions>
+					<button type="submit" className={inWindow ? primary : button}>
+						{props.label}
+					</button>
+				</Actions>
 			</fieldset>
 			{error && (
 				<p className="mt-2 text-destructive" role="alert">

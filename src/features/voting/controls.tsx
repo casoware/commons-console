@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Actions, useClose, useInWindow } from "#/components/dialog";
 import { RecordLink } from "#/features/references/reference";
 import { confirmed } from "../account/confirm";
 import { local } from "../meetings/controls";
-import { button, field, panel } from "../site/published";
+import { button, field, panel, primary } from "../site/published";
 import { type Input, input, type Reason } from "./model";
 import { currentVotes, updateVote, type votingDesk } from "./voting.functions";
 
@@ -52,6 +53,8 @@ export function Save({
 	done?: () => void;
 }) {
 	const client = useQueryClient();
+	const close = useClose();
+	const inWindow = useInWindow();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	return (
@@ -81,6 +84,7 @@ export function Save({
 					toast(data.action === "cast" ? "Participation recorded" : "Saved");
 					form.reset();
 					done?.();
+					close();
 					await Promise.all(
 						["votes", "open-votes", "events"].map((key) =>
 							client.invalidateQueries({ queryKey: [key] }),
@@ -98,9 +102,11 @@ export function Save({
 				className={`min-w-0 items-end gap-3 disabled:opacity-50 ${grid ? "grid sm:grid-cols-2" : "flex flex-wrap"}`}
 			>
 				{children}
-				<button type="submit" className={button}>
-					{label}
-				</button>
+				<Actions>
+					<button type="submit" className={inWindow ? primary : button}>
+						{label}
+					</button>
+				</Actions>
 			</fieldset>
 			{error && (
 				<p className="text-destructive" role="alert">

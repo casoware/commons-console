@@ -96,10 +96,7 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 	);
 	const [options, setOptions] = useState(q?.options.length ?? 2);
 	return (
-		<details className="space-y-3">
-			<summary className="cursor-pointer font-semibold">
-				{prior ? "Replace with a new draft revision" : "New contest"}
-			</summary>
+		<div className="space-y-3">
 			<p>
 				Use adopted rules for binding business. Each home has one entitlement.
 				Board questions use the named board register. Times in {timezone()}.
@@ -535,6 +532,6 @@ export function Draft({ data, prior }: { data: Data; prior?: Contest }) {
 					/>
 				</label>
 			</Save>
-		</details>
+		</div>
 	);
 }

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { z } from "zod";
+import { DialogButton } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
 import {
 	PageHeader,
@@ -11,7 +11,6 @@ import {
 	Tabs,
 } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
-import { Dialog } from "#/features/documents/dialog";
 import { CalendarView } from "#/features/meetings/calendar-view";
 import {
 	Assignment,
@@ -32,7 +31,7 @@ import {
 import { readEvents } from "#/features/meetings/events.functions";
 import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Reference } from "#/features/references/reference";
-import { Body, button, field, heading } from "#/features/site/published";
+import { Body, field, heading, primary } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
 import { PublishedResults } from "#/features/voting/results";
 
@@ -96,164 +95,152 @@ const columns: Column<Row>[] = [
 function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	// The server refuses these changes too. A vote may open after this page loads.
 	const voting = !!row?.openVotes;
-	const [open, setOpen] = useState(false);
-	const form = (
-		<div className="space-y-3">
-			<p className="text-muted-foreground">
-				Times in {timezone()}.
-				{row &&
-					" The meeting returns to draft. It needs fresh approval, and notices linked to the previous schedule stop."}
-			</p>
-			{voting && (
-				<p
-					className="rounded-lg border-l-4 border-l-warning bg-muted p-3"
-					role="note"
-				>
-					A vote is open for this meeting. It stays open when you change the
-					title, place, remote link, reminder, file or agenda. The calendar
-					entry is hidden from members until it is approved again. The date,
-					time, meeting type and audience cannot change until the vote is closed
-					and locked or voided.
-				</p>
-			)}
-			{row && !voting && row.preparedVotes > 0 && (
-				<p className="rounded-lg bg-muted p-3" role="note">
-					A vote is being prepared for this meeting. If you change the date,
-					time, meeting type or audience, replace its draft before it can open.
-				</p>
-			)}
-			<Save
-				grid
-				label="Save schedule"
-				done={() => setOpen(false)}
-				event={(v) => ({
-					action: "schedule",
-					existing: row ? { id: row.id, revision: row.revision } : undefined,
-					title: v.title,
-					kind: voting ? row.kind : (v.kind as Row["kind"]),
-					audience: voting ? row.audience : (v.audience as Row["audience"]),
-					location: v.location,
-					remoteUrl: v.remoteUrl,
-					startsAt: voting ? row.startsAt.toISOString() : time(v.startsAt),
-					endsAt: voting ? row.endsAt.toISOString() : time(v.endsAt),
-					remindAt: time(v.remindAt),
-					agenda: v.agenda,
-					sendNotice: !!v.sendNotice,
-					evidenceId: v.evidenceId,
-				})}
-			>
-				<label>
-					Title
-					<input
-						name="title"
-						required
-						defaultValue={row?.title}
-						className={field}
-					/>
-				</label>
-				<label>
-					Meeting type
-					<select
-						name="kind"
-						defaultValue={row?.kind}
-						className={`${field} disabled:opacity-60`}
-						disabled={voting}
-					>
-						{["annual", "special", "board", "committee"].map((k) => (
-							<option key={k}>{k}</option>
-						))}
-					</select>
-				</label>
-				<label>
-					Audience
-					<select
-						name="audience"
-						className={`${field} disabled:opacity-60`}
-						disabled={voting}
-						defaultValue={row?.audience}
-					>
-						{["board", "committee", "officer", "members", "public"].map((k) => (
-							<option key={k}>{k}</option>
-						))}
-					</select>
-				</label>
-				<Files data={data} value={row?.evidenceId} />
-				<label>
-					Location
-					<input
-						name="location"
-						defaultValue={row?.location}
-						className={field}
-					/>
-				</label>
-				<label>
-					Remote link
-					<input
-						type="url"
-						pattern="https://.*"
-						name="remoteUrl"
-						defaultValue={row?.remoteUrl ?? ""}
-						className={field}
-					/>
-				</label>
-				<label>
-					Start
-					<input
-						type="datetime-local"
-						name="startsAt"
-						required
-						disabled={voting}
-						defaultValue={local(row?.startsAt)}
-						className={`${field} disabled:opacity-60`}
-					/>
-				</label>
-				<label>
-					End
-					<input
-						type="datetime-local"
-						name="endsAt"
-						required
-						disabled={voting}
-						defaultValue={local(row?.endsAt)}
-						className={`${field} disabled:opacity-60`}
-					/>
-				</label>
-				<label>
-					Portal reminder
-					<input
-						type="datetime-local"
-						name="remindAt"
-						defaultValue={local(row?.remindAt)}
-						className={field}
-					/>
-				</label>
-				<label title="Goes by post and email as set under Announcements, Mailings. Owners always get the notice of an annual meeting.">
-					<input
-						type="checkbox"
-						name="sendNotice"
-						defaultChecked={row?.sendNotice}
-					/>{" "}
-					Send the notice to owners
-				</label>
-				<Text name="agenda" title="Agenda" initial={row?.agenda} />
-			</Save>
-		</div>
-	);
 	return (
-		<>
-			<button type="button" className={button} onClick={() => setOpen(true)}>
-				{row ? "Edit meeting" : "Schedule meeting"}
-			</button>
-			{open && (
-				<Dialog
-					wide
-					title={row ? "Edit meeting" : "Schedule meeting"}
-					close={() => setOpen(false)}
+		<DialogButton
+			label={row ? "Edit meeting" : "Schedule meeting"}
+			className={row ? undefined : primary}
+			wide
+		>
+			<div className="space-y-3">
+				<p className="text-muted-foreground">
+					Times in {timezone()}.
+					{row &&
+						" The meeting returns to draft. It needs fresh approval, and notices linked to the previous schedule stop."}
+				</p>
+				{voting && (
+					<p className="border-l-4 border-warning pl-3" role="note">
+						A vote is open for this meeting. It stays open when you change the
+						title, place, remote link, reminder, file or agenda. The calendar
+						entry is hidden from members until it is approved again. The date,
+						time, meeting type and audience cannot change until the vote is
+						closed and locked or voided.
+					</p>
+				)}
+				{row && !voting && row.preparedVotes > 0 && (
+					<p className="border-l-4 border-primary pl-3" role="note">
+						A vote is being prepared for this meeting. If you change the date,
+						time, meeting type or audience, replace its draft before it can
+						open.
+					</p>
+				)}
+				<Save
+					grid
+					label="Save schedule"
+					event={(v) => ({
+						action: "schedule",
+						existing: row ? { id: row.id, revision: row.revision } : undefined,
+						title: v.title,
+						kind: voting ? row.kind : (v.kind as Row["kind"]),
+						audience: voting ? row.audience : (v.audience as Row["audience"]),
+						location: v.location,
+						remoteUrl: v.remoteUrl,
+						startsAt: voting ? row.startsAt.toISOString() : time(v.startsAt),
+						endsAt: voting ? row.endsAt.toISOString() : time(v.endsAt),
+						remindAt: time(v.remindAt),
+						agenda: v.agenda,
+						sendNotice: !!v.sendNotice,
+						evidenceId: v.evidenceId,
+					})}
 				>
-					{form}
-				</Dialog>
-			)}
-		</>
+					<label>
+						Title
+						<input
+							name="title"
+							required
+							defaultValue={row?.title}
+							className={field}
+						/>
+					</label>
+					<label>
+						Meeting type
+						<select
+							name="kind"
+							defaultValue={row?.kind}
+							className={`${field} disabled:opacity-60`}
+							disabled={voting}
+						>
+							{["annual", "special", "board", "committee"].map((k) => (
+								<option key={k}>{k}</option>
+							))}
+						</select>
+					</label>
+					<label>
+						Audience
+						<select
+							name="audience"
+							className={`${field} disabled:opacity-60`}
+							disabled={voting}
+							defaultValue={row?.audience}
+						>
+							{["board", "committee", "officer", "members", "public"].map(
+								(k) => (
+									<option key={k}>{k}</option>
+								),
+							)}
+						</select>
+					</label>
+					<Files data={data} value={row?.evidenceId} />
+					<label>
+						Location
+						<input
+							name="location"
+							defaultValue={row?.location}
+							className={field}
+						/>
+					</label>
+					<label>
+						Remote link
+						<input
+							type="url"
+							pattern="https://.*"
+							name="remoteUrl"
+							defaultValue={row?.remoteUrl ?? ""}
+							className={field}
+						/>
+					</label>
+					<label>
+						Start
+						<input
+							type="datetime-local"
+							name="startsAt"
+							required
+							disabled={voting}
+							defaultValue={local(row?.startsAt)}
+							className={`${field} disabled:opacity-60`}
+						/>
+					</label>
+					<label>
+						End
+						<input
+							type="datetime-local"
+							name="endsAt"
+							required
+							disabled={voting}
+							defaultValue={local(row?.endsAt)}
+							className={`${field} disabled:opacity-60`}
+						/>
+					</label>
+					<label>
+						Portal reminder
+						<input
+							type="datetime-local"
+							name="remindAt"
+							defaultValue={local(row?.remindAt)}
+							className={field}
+						/>
+					</label>
+					<label title="Goes by post and email as set under Announcements, Mailings. Owners always get the notice of an annual meeting.">
+						<input
+							type="checkbox"
+							name="sendNotice"
+							defaultChecked={row?.sendNotice}
+						/>{" "}
+						Send the notice to owners
+					</label>
+					<Text name="agenda" title="Agenda" initial={row?.agenda} />
+				</Save>
+			</div>
+		</DialogButton>
 	);
 }
 function Meetings() {
@@ -308,6 +295,28 @@ function Meetings() {
 					>
 						{(view === "upcoming" || view === "calendar") && manage && (
 							<Schedule data={data} />
+						)}
+						{view === "checklist" && (assign || has("checklists.work")) && (
+							<>
+								<nav aria-label="View of the checklist" className="flex">
+									{[false, true].map((one) => (
+										<Link
+											key={String(one)}
+											to="/app/meetings"
+											search={{
+												view,
+												all: all || undefined,
+												board: one || undefined,
+											}}
+											activeOptions={{ exact: true }}
+											className={`${segment} ${one ? "-ml-px" : ""}`}
+										>
+											{one ? "Board" : "List"}
+										</Link>
+									))}
+								</nav>
+								{all && assign && <StartCycle />}
+							</>
 						)}
 					</PageHeader>
 					{view === "upcoming" && (
@@ -391,29 +400,6 @@ function Meetings() {
 									</TabLink>
 								))}
 							</Tabs>
-							<div className="flex flex-wrap items-end gap-3">
-								{all && assign && <StartCycle />}
-								<nav
-									aria-label="View of the checklist"
-									className="ml-auto flex"
-								>
-									{[false, true].map((one) => (
-										<Link
-											key={String(one)}
-											to="/app/meetings"
-											search={{
-												view,
-												all: all || undefined,
-												board: one || undefined,
-											}}
-											activeOptions={{ exact: true }}
-											className={`${segment} ${one ? "-ml-px" : ""}`}
-										>
-											{one ? "Board" : "List"}
-										</Link>
-									))}
-								</nav>
-							</div>
 							<Checklist
 								board={!!search.board && !record}
 								key={String(all)}
@@ -485,7 +471,7 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 			</div>
 			{row.approvedAt && (
 				<>
-					<h4 className="font-semibold">
+					<h4 className="border-t pt-3 font-semibold">
 						Attendance · {attendees.length}
 						{row.representedHomes > 0 &&
 							` · ${row.representedHomes} ${row.representedHomes === 1 ? "home" : "homes"} represented, votes included`}
@@ -525,7 +511,66 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 							<PublishedResults results={results} />
 						</>
 					)}
-					<h4 className="font-semibold">Resolutions</h4>
+					<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+						<h4 className="font-semibold">Resolutions</h4>
+						<div className="flex flex-wrap gap-2">
+							{manage && active && (
+								<DialogButton label="Record resolution">
+									<Save
+										label="Record resolution"
+										event={(v) => ({
+											action: "resolve",
+											...version,
+											title: v.title,
+											decision: v.decision as
+												| "adopted"
+												| "rejected"
+												| "deferred",
+											rationale: v.rationale,
+										})}
+									>
+										<label>
+											Resolution
+											<input name="title" required className={field} />
+										</label>
+										<label>
+											Decision
+											<select name="decision" required className={field}>
+												<option value="">Select</option>
+												<option>adopted</option>
+												<option>rejected</option>
+												<option>deferred</option>
+											</select>
+										</label>
+										<label>
+											Rationale
+											<textarea name="rationale" required className={field} />
+										</label>
+									</Save>
+								</DialogButton>
+							)}
+							{manage && active && assign && (
+								<DialogButton label="Assign follow-up">
+									<Save
+										label="Assign follow-up"
+										event={(v) => ({
+											action: "task",
+											...version,
+											title: v.title,
+											officeId: v.officeId,
+											dueOn: v.dueOn,
+										})}
+									>
+										<label>
+											Action
+											<input required name="title" className={field} />
+										</label>
+										<Assignment data={data} />
+									</Save>
+								</DialogButton>
+							)}
+						</div>
+					</div>
 					{decisions.map((r) => (
 						<div key={r.id}>
 							<p>
@@ -537,37 +582,53 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 							)}
 						</div>
 					))}
-					{manage && active && (
-						<Save
-							label="Record resolution"
-							event={(v) => ({
-								action: "resolve",
-								...version,
-								title: v.title,
-								decision: v.decision as "adopted" | "rejected" | "deferred",
-								rationale: v.rationale,
-							})}
-						>
-							<label>
-								Resolution
-								<input name="title" required className={field} />
-							</label>
-							<label>
-								Decision
-								<select name="decision" required className={field}>
-									<option value="">Select</option>
-									<option>adopted</option>
-									<option>rejected</option>
-									<option>deferred</option>
-								</select>
-							</label>
-							<label>
-								Rationale
-								<textarea name="rationale" required className={field} />
-							</label>
-						</Save>
-					)}
-					<h4 className="font-semibold">Conflicts and recusals</h4>
+					<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+						<h4 className="font-semibold">Conflicts and recusals</h4>
+						{manage && active && attendees.length > 0 && (
+							<DialogButton label="Record disclosure">
+								<Save
+									label="Record disclosure"
+									event={(v) => ({
+										action: "conflict",
+										...version,
+										reason: v.reason,
+										attendanceId: v.attendanceId,
+										resolutionId: v.resolutionId,
+										recused: !!v.recused,
+									})}
+								>
+									<label>
+										Participant
+										<select name="attendanceId" className={field} required>
+											{attendees.map((t) => (
+												<option key={t.id} value={t.id}>
+													{t.name}
+												</option>
+											))}
+										</select>
+									</label>
+									<label>
+										Scope
+										<select name="resolutionId" className={field}>
+											<option value="">Meeting</option>
+											{decisions.map((t) => (
+												<option key={t.id} value={t.id}>
+													{t.title}
+												</option>
+											))}
+										</select>
+									</label>
+									<label>
+										Reason
+										<input className={field} required name="reason" />
+									</label>
+									<label>
+										<input type="checkbox" name="recused" /> Recused
+									</label>
+								</Save>
+							</DialogButton>
+						)}
+					</div>
 					{disclosures.map((c) => (
 						<p key={c.id}>
 							{attendees.find((t) => t.id === c.attendanceId)?.name} ·{" "}
@@ -576,84 +637,28 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 							· {c.recused ? "Recused" : "Disclosed"} · {c.reason}
 						</p>
 					))}
-					{manage && active && attendees.length > 0 && (
-						<Save
-							label="Record disclosure"
-							event={(v) => ({
-								action: "conflict",
-								...version,
-								reason: v.reason,
-								attendanceId: v.attendanceId,
-								resolutionId: v.resolutionId,
-								recused: !!v.recused,
-							})}
-						>
-							<label>
-								Participant
-								<select name="attendanceId" className={field} required>
-									{attendees.map((t) => (
-										<option key={t.id} value={t.id}>
-											{t.name}
-										</option>
-									))}
-								</select>
-							</label>
-							<label>
-								Scope
-								<select name="resolutionId" className={field}>
-									<option value="">Meeting</option>
-									{decisions.map((t) => (
-										<option key={t.id} value={t.id}>
-											{t.title}
-										</option>
-									))}
-								</select>
-							</label>
-							<label>
-								Reason
-								<input className={field} required name="reason" />
-							</label>
-							<label>
-								<input type="checkbox" name="recused" /> Recused
-							</label>
-						</Save>
-					)}
-					{manage && active && assign && (
-						<Save
-							label="Assign follow-up"
-							event={(v) => ({
-								action: "task",
-								...version,
-								title: v.title,
-								officeId: v.officeId,
-								dueOn: v.dueOn,
-							})}
-						>
-							<label>
-								Action
-								<input required name="title" className={field} />
-							</label>
-							<Assignment data={data} />
-						</Save>
-					)}
-					<h4 className="font-semibold">Minutes</h4>
+					<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+						<h4 className="font-semibold">Minutes</h4>
+						{manage && active && (
+							<DialogButton label="Edit minutes" wide>
+								<Save
+									label="Save minutes"
+									event={(v) => ({
+										action: "minutes",
+										...version,
+										minutes: v.minutes,
+									})}
+								>
+									<Text
+										name="minutes"
+										title="Minutes draft"
+										initial={row.minutes ?? ""}
+									/>
+								</Save>
+							</DialogButton>
+						)}
+					</div>
 					{row.minutes && <Body text={row.minutes} />}
-					{manage && active && (
-						<Save
-							label="Save minutes"
-							event={(v) => ({
-								action: "minutes",
-								...version,
-								minutes: v.minutes,
-							})}
-						>
-							<Text
-								name="minutes"
-								title="Minutes draft"
-								initial={row.minutes ?? ""}
-							/>
-						</Save>
-					)}
 					{approve && active && row.minutes && (
 						<Save
 							label="Approve and release minutes and resolutions"

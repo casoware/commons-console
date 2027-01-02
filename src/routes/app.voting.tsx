@@ -2,14 +2,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { DialogButton } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
+import {
+	PageHeader,
+	Search,
+	Section,
+	TabLink,
+	Tabs,
+} from "#/components/section";
 import { finder } from "#/features/properties/address";
 import { addressOf } from "#/features/references/kinds";
 import { nameOf } from "#/features/references/names";
 import { useOpenRecord } from "#/features/references/record";
 import { RecordLink, Reference } from "#/features/references/reference";
-import { field, heading } from "#/features/site/published";
+import { heading, primary } from "#/features/site/published";
 import {
 	type Contest,
 	type Data,
@@ -171,16 +178,24 @@ function Voting() {
 				<section className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
 					<PageHeader
 						title={view === "open" ? "Voting" : undefined}
-						detail="Ballots cast here are recorded and can be traced. A secret ballot is cast and counted outside this application."
-					/>
-					{view === "draft" &&
-						!chosen &&
-						has("manage") &&
-						(data.events.length ? (
-							<Draft data={data} />
-						) : (
-							<p>Approve a meeting visible on your calendar first.</p>
-						))}
+						hint="Ballots cast here are recorded and can be traced. A secret ballot is cast and counted outside this application."
+					>
+						{has("manage") && view !== "closed" && (
+							<DialogButton
+								label="New contest"
+								className={primary}
+								hint={
+									data.events.length
+										? undefined
+										: "Approve a meeting visible on your calendar first."
+								}
+								disabled={!data.events.length}
+								wide
+							>
+								<Draft data={data} />
+							</DialogButton>
+						)}
+					</PageHeader>
 					{row && part ? (
 						<>
 							<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -308,21 +323,12 @@ function Seats({
 			seat={seat}
 			register={register}
 			part={part}
-			open
 		/>
 	);
 	if (seats.length <= 5) return seats.map(view);
 	return (
 		<>
-			<label className="block max-w-md">
-				Find an entitlement
-				<input
-					type="search"
-					className={field}
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-				/>
-			</label>
+			<Search label="Find a home" value={search} onChange={setSearch} />
 			<Listing
 				local
 				label="Entitlements"
@@ -356,8 +362,7 @@ function Ballot({
 		seats.find((s) => s.id === seat)?.label;
 	return (
 		<article className="space-y-4">
-			<header className="space-y-1">
-				<h2 className={heading}>{q.title}</h2>
+			<div className="space-y-1">
 				<p>
 					{row.binding ? "Binding" : "Nonbinding poll"} · {method(row)} ·{" "}
 					{standing(row)} · v{row.revision}
@@ -366,10 +371,10 @@ function Ballot({
 					{r.electorate} · {new Date(r.opens).toLocaleString()} –{" "}
 					{new Date(r.closes).toLocaleString()}
 				</p>
-			</header>
+			</div>
 			<p>{q.description}</p>
 			{live && (
-				<p role="status" className="rounded-lg bg-muted p-3">
+				<p role="status" className="font-medium tabular-nums">
 					Quorum {live.represented} / {r.quorum} · {live.eligible} eligible ·{" "}
 					{outside
 						? `${live.issued} issued · ${live.voted} returned`
@@ -379,6 +384,62 @@ function Ballot({
 			)}
 			{part === "rules" && (
 				<>
+					<div className="flex flex-wrap gap-2">
+						{status === "review" && has("approve") && (
+							<DialogButton
+								label="Approve and open"
+								title="Approve the rules and open on schedule"
+								className={primary}
+							>
+								<Save
+									label="Approve rules and open on schedule"
+									create={() => ({ action: "approve", id })}
+								>
+									<label>
+										<input type="checkbox" required /> I verified authority,
+										rules and the register.
+									</label>
+								</Save>
+							</DialogButton>
+						)}
+						{status === "open" && has("approve") && (
+							<DialogButton label="Close and lock">
+								<Save
+									label="Close and lock all channels"
+									create={() => ({ action: "lock", id })}
+								>
+									<label>
+										<input type="checkbox" required /> Confirm close. Every
+										ballot received on time is{" "}
+										{outside ? "marked returned" : "entered"}.
+									</label>
+								</Save>
+							</DialogButton>
+						)}
+						{has("manage") && (status === "draft" || status === "review") && (
+							<DialogButton
+								label="Revise"
+								title="Replace with a new draft revision"
+								wide
+							>
+								<Draft data={data} prior={row} />
+							</DialogButton>
+						)}
+						{has("approve") && status !== "void" && status !== "certified" && (
+							<DialogButton label="Void contest">
+								<Save
+									label="Void and retain history"
+									create={(d) => ({
+										action: "void",
+										id,
+										note: value(d, "note"),
+									})}
+								>
+									<Note />
+								</Save>
+							</DialogButton>
+						)}
+					</div>
 					<div className="space-y-2">
 						<h3 className="font-medium">Options and governing rules</h3>
 						<p>
@@ -410,31 +471,6 @@ function Ballot({
 								: "has no effect"}
 						</p>
 					</div>
-					{status === "open" && has("approve") && (
-						<Save
-							label="Close and lock all channels"
-							create={() => ({ action: "lock", id })}
-						>
-							<label>
-								<input type="checkbox" required /> Confirm close. Every ballot
-								received on time is {outside ? "marked returned" : "entered"}.
-							</label>
-						</Save>
-					)}
-					{has("manage") && (status === "draft" || status === "review") && (
-						<Draft data={data} prior={row} />
-					)}
-					{status === "review" && has("approve") && (
-						<Save
-							label="Approve rules and open on schedule"
-							create={() => ({ action: "approve", id })}
-						>
-							<label>
-								<input type="checkbox" required /> I verified authority, rules
-								and the register.
-							</label>
-						</Save>
-					)}
 					{archive.length > 0 && (
 						<details>
 							<summary className="cursor-pointer">History</summary>
@@ -445,17 +481,6 @@ function Ballot({
 									{x.reason ?? x.note}
 								</p>
 							))}
-						</details>
-					)}
-					{has("approve") && status !== "void" && status !== "certified" && (
-						<details>
-							<summary className="cursor-pointer">Void contest</summary>
-							<Save
-								label="Void and retain history"
-								create={(d) => ({ action: "void", id, note: value(d, "note") })}
-							>
-								<Note />
-							</Save>
 						</details>
 					)}
 				</>
