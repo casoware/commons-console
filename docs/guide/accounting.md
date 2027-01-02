@@ -12,11 +12,12 @@ The books by fund: bank review, reconciliation, financial statements, budgets an
 
 ![Bank review: each line shows its amount and a suggestion with the reason, and one line is open to choose an entry, record a new one or set it aside](../images/bank-review.png)
 
-**Bank** shows the lines of a bank account that still need an answer, each with a suggestion.
+**Bank** shows the lines of a bank account that still need an answer, each with a suggestion. The counts above the table show how many have a clear match, several candidates or nothing. Press one to see only those.
 
 | The suggestion says | Do this |
 |---|---|
-| Matches a payment, bill or entry | **Accept**. To take all clear matches at once, press **Choose the … with one clear match**, then accept them. Shift and click chooses a range. |
+| Matches a payment, bill or entry | **Accept**. To take all clear matches at once, press **Choose the … clear matches**, then accept them. Shift and click chooses a range. |
+| Several lines match as many entries of the same amount on this day | **Accept all**. Which is which does not matter to the books. |
 | Looks like a transfer | **Record transfer**. It answers the lines of both accounts. |
 | Bank fee, interest, or a rule | **Record** |
 | Several entries have this amount, or nothing found | **Choose**. The row opens in place. Pick the entry, record a new one to an account and fund, split it, or set it aside with a reason. |
@@ -50,12 +51,12 @@ Under **Close and archive**, press **Close a period**. Closing keeps the stateme
 
 1. **Chart of accounts** and **Funds**: add what you use, for example an operating and a reserve fund.
 2. **Bank accounts and feed**: add each bank account. Connect the read-only feed if your bank supports it. It refreshes by itself every morning.
-3. **Automatic posting**: choose the accounts for invoices, payments, deposits and bills. What is missing is marked.
+3. **Automatic posting**: choose the accounts for invoices, payments, deposits and bills. What a fund lacks is marked. The rest can wait until you need it.
 4. **Transactions → New entry**: enter verified opening balances, with the type **Opening balances**.
 
 The fiscal year starts in January unless you change it under **Fiscal year**. Years are added by themselves.
 
-Without a feed, use **Import lines from a file** in the row of the bank account. It reads CSV and OFX downloads, and shows what is new and what is here already before it adds anything.
+Without a feed, use **Import lines from a file** in the row of the bank account. It reads CSV and OFX downloads, and shows what is new and what is here already before it adds anything. If the file knows check numbers or IDs that lines here lack, it offers to fill them in.
 
 ## Who can do what
 

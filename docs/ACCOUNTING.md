@@ -6,7 +6,7 @@ Open **Accounting** with a current association-wide accounting view grant. A pos
 
 1. Add assets, liabilities, fund balances, income and expenses under **Chart of accounts**. Add operating, reserve and restricted funds under **Funds**. A fund identifies the purpose of money. A bank account identifies where it is held.
 2. Under **Bank accounts and feed**, add each bank account. Each one uses an asset account of its own.
-3. Under **Automatic posting**, choose the accounts of each fund. The page lists each event that the application posts by itself, what it debits and credits, and the newest example. Any active account of the right type fits, except that only cash can be a bank account. Funds can share accounts. An event whose account is missing cannot post, and the page marks it. Choosing an account never activates a charge. A change counts for later entries only, so move a balance left in the old account with an entry.
+3. Under **Automatic posting**, choose the accounts of each fund. The page lists each event that the application posts by itself, what it debits and credits, and the newest example. Any active account of the right type fits, except that only cash can be a bank account. Funds can share accounts. An event whose account is missing cannot post. The page marks the accounts that a fund lacks for what it does already: invoices and payments, vendor bills, or transfers. The others say **Not set, not needed yet**. Choosing an account never activates a charge. A change counts for later entries only, so move a balance left in the old account with an entry.
 4. Enter verified opening balances with the historical accounting date and corresponding offsets. There are no assumed balances.
 
 ### Fiscal years
@@ -21,7 +21,7 @@ The journal uses accrual accounting and groups activity by accounting date. Serv
 
 Choose **Transactions** and **New entry**. Enter a reference, choose the accounting date, add any other applicable dates and add a file as evidence or select one. Everyone who can view accounting can open that file. A document right does not open it. Enter debit and credit lines in USD. Each amount accepts up to two decimal places and is stored as integer cents. Calculations that produce fractional cents round to nearest with ties away from zero.
 
-- Add a split for each additional line. Every fund must balance independently. For a transfer between funds, enter both funds’ offsetting lines as well as the cash movements. Use the association’s approved accounts.
+- Add a split for each additional line. Every fund must balance independently. For a transfer between funds, enter both funds’ offsetting lines as well as the cash movements. Use the association’s approved accounts. [Transfers](#transfers) says what counts as one.
 - For an accrual, enter the appropriate receivable or payable and its offset on the recognition date. Record settlement separately.
 - For a recurring entry, choose a frequency. Review and explicitly post each subsequent occurrence from the original. The next date follows the original day, clamped to the last day of a shorter month. Only the lines, reference and memo repeat. Payment, service and import dates and evidence do not carry forward.
 - To correct a manual posting, open the entry, choose **Reverse**, enter the reason and choose a date in an open period. The linked entry offsets the original lines. Post the replacement separately. An entry matched in a completed reconciliation cannot be reversed until that reconciliation is reopened. Any other match is released, and the bank line needs a new explanation. Transactions issued by another module must be corrected through that module to keep their source records in sync.
@@ -42,9 +42,11 @@ In **Budgets**, select a fund and fiscal year, and type the amounts into the tab
 
 ## Bank review
 
-**Bank** lists the lines of one bank account that need an answer, newest first. Each has one suggestion with its reason, in this order: a payment, bill or entry of the same amount, a rule, a transfer to another bank account, and a bank fee or interest. A check number decides first: a line with a number suggests the entry that names it, and never one that names another. Entries are then compared by days between, reference and counterparty. If two are equally near, the line says so and highlights neither. A line without a description is compared by amount, date and check number.
+**Bank** lists the lines of one bank account that need an answer, newest first. Each has one suggestion with its reason, in this order: a payment, bill or entry of the same amount, a rule, a transfer to another bank account, and a bank fee or interest. A check number decides first: a line with a number suggests the entry that names it, and never one that names another. Entries are then ordered by what fits the line best: the same day first, then the payer’s or payee’s name in the bank’s wording, then the nearest day. Words such as “deposit” or “payment” are no name. A line without a description is compared by amount, date and check number.
 
-A suggestion never posts or matches anything. A person accepts it. Accepting twice, or from two browsers, gives one match. Lines with one clear match can be accepted together.
+A match is **clear** when one entry leads in that order and no other entry has the same amount on its day, unless the check number decides. An entry that leads for two lines is clear for neither, unless it fits one of them better. When as many lines as entries have the same amount on the same day, as with dues, they are paired one to one and can be accepted together: which is which does not matter to the books. With one line or entry more, somebody has to choose. Above the table, the lines are counted by what was found, and each count filters the list.
+
+A suggestion never posts or matches anything. A person accepts it. Accepting twice, or from two browsers, gives one match. Clear matches, and lines of the same amount and day, can be accepted together.
 
 Opening a line shows every choice in place:
 
@@ -54,17 +56,31 @@ Opening a line shows every choice in place:
 
 **Rules** hold a text, an account and a fund, for one bank account or for all. They are made while recording a line, and only fill in the suggestion. Undoing a recorded entry posts a reversal. **Add a line** enters a line from a paper statement.
 
+### Transfers
+
+An entry that only moves money between the association’s own bank accounts or funds is a transfer, whoever entered it and whatever its type says. It can hold both sides, or be one of two entries through an account between them: one takes the money out of a bank account, and another puts the same amount into a second one at most 10 days apart. An entry with income, an expense, an owner or a vendor is none, and neither is an opening balance.
+
+A transfer is neither received nor paid. **Cash receipts and payments** and the changes of each fund show it on a line of its own, **Transfers between funds**. For all funds together it is zero, unless one side falls outside the period.
+
+Two lines of different bank accounts look like a transfer when their amounts are opposite and they are at most 3 days apart, or 10 days if the bank’s wording says transfer, and no other line is as near. If an entry of that amount is in the books already, the line says so, and nothing is recorded with one click.
+
 ### Import lines from a file
 
-Under **Bank accounts and feed**, choose **Import lines from a file** in the row of the account. It takes a UTF-8 CSV or a single-account USD OFX file of at most 2 MB and 2,000 transactions. PDF statements are used under **Reconcile** instead. For CSV, choose the day, description and amount columns from the names in the file, either one signed column or separate positive debit and credit columns. When the file has several day columns, such as posting and effective date, each shows how many of its rows fit lines that are here. The posting date is the default. Check number, reference number, transaction ID, status and running balance are optional, and each is kept in its own field. Each confirmed CSV preserves its mapping, which is offered again for files with the same columns. Unrecognized dates, amounts or statuses stop the import.
+Under **Bank accounts and feed**, choose **Import lines from a file** in the row of the account. It takes a UTF-8 CSV or a single-account USD OFX file of at most 2 MB and 2,000 transactions. PDF statements are used under **Reconcile** instead. For CSV, choose the day, description and amount columns from the names in the file, either one signed column or separate positive debit and credit columns. When the file has several day columns, such as posting and effective date, each shows how many of its rows fit lines that are here. The posting date is the default. Check number, reference number, transaction ID, status and running balance are optional, and each is kept in its own field. Each column can be one of them. A column chosen twice is refused by name. Each confirmed CSV preserves its mapping, which is offered again for files with the same columns. A column that an earlier file was read without is suggested. Unrecognized dates, amounts or statuses stop the import.
 
-Before anything is added, the preview counts the rows that are new, here already, possible copies, and the posting of a pending line. If the file has a running balance, the preview checks it against the amounts and counts the disagreements. When all agree, its balance at each month end is offered as the closing balance under **Reconcile**.
+Before anything is added, the preview counts the rows that are new, here already, possible copies, and the posting of a pending line. If the file has a running balance, the preview checks it against the amounts and counts the disagreements. When all agree, its balance at each month end is offered as the closing balance under **Reconcile**, and its last balance is the bank’s figure on the **Bank** page until the feed reports one of that day or a later one.
 
-Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Replaying the same bytes and mapping does not add another import. A file with no transactions can still be kept as the document for a quiet month.
+Check the account, transaction count, signed total and rows before confirming. The original is kept in private storage. Downloading it requires view and export grants. Adding the same file again adds no line.
+
+A file can know more than the lines that are here. The preview then offers to fill in the check number, reference number and transaction ID where a line has none, and counts them. Nothing else about a line changes: not its amount, date, description or match. The audit log names each line and what was filled in. So a file that was first read without these columns can be added again with them.
+
+If check numbers stand only in the description of lines, the **Bank** page offers once to keep them in their own field, after showing the list. **Undo** takes that back.
+
+A file with no transactions can still be kept as the document for a quiet month.
 
 A line of $0.00 is a memo from the bank. It moves no money, and a journal line needs an amount, so there is nothing to match or record. It is set aside and the other lines are imported. An empty amount is a mistake in the file or in the chosen columns, and refuses the file.
 
-Files and the feed may cover the same days. A row that is already held is recognized by its transaction ID, or by its date, amount and description, and is not added again. A file that lists the same row twice keeps both. Between a file and the feed, which number their rows differently, a posted line is the same when the register, day, amount and wording agree. Equal charges on one day stay as many as the bank lists. Different wording is accepted only if each side has a single line of that amount on that day, the texts share a word and no check numbers differ. Any other similar row from another source, up to three days apart, is proposed as a copy. Confirm that it is the same transaction, choosing which date to keep, or keep two. A copy is counted once and can be split again until its period is reconciled. A pending line becomes posted when the same transaction arrives as posted.
+Files and the feed may cover the same days. A row that is already held is recognized by its transaction ID, or by its date, amount and description, and is not added again. That also holds when only one of the two was read with transaction IDs. A file that lists the same row twice keeps both. Between a file and the feed, which number their rows differently, a posted line is the same when the register, day, amount and wording agree. Equal charges on one day stay as many as the bank lists. Different wording is accepted only if each side has a single line of that amount on that day, the texts share a word and no check numbers differ. Any other similar row from another source, up to three days apart, is proposed as a copy. Confirm that it is the same transaction, choosing which date to keep, or keep two. A copy is counted once and can be split again until its period is reconciled. A pending line becomes posted when the same transaction arrives as posted.
 
 When a file holds the posting of a line the feed still lists as pending, and the texts differ, **Bank** shows one row: **Same line** joins them, and opening it offers to keep two.
 
@@ -93,7 +109,7 @@ Whoever saved the mapping is notified when the feed needs attention or a new con
 
 **Pending lines** have their own list. They are not counted, matched or recorded until the bank posts them. The posted line takes the place of the pending one, also when its ID, date or amount changed. A pending line that the bank stops listing is set aside, and counts again if it returns.
 
-**The bank’s balance** is compared with the books on the same day after every refresh. Its tooltip names what explains the difference. What is left to explain is usually a missing opening balance or an entry on the wrong date. A difference never posts anything.
+**The bank’s balance** is compared with the books on the same day after every refresh. Without a newer one from the feed, the running balance at the end of a file stands in, and says so. Its tooltip names what explains the difference. What is left to explain is usually a missing opening balance or an entry on the wrong date. A difference never posts anything.
 
 The connection is encrypted using a key derived from the installation’s authentication secret. After that secret changes, the feed says **Reconnect needed**. Reconnecting asks for the accounts again. Imported lines and matches stay. Disconnecting needs the right to manage access and the typed name of a bank account. It removes the local credential and preserves imported records. Revoke access with SimpleFIN Bridge as well. Manual entries and file imports remain available independently.
 
@@ -122,7 +138,7 @@ First choose the expense account for **Processor fees** of each fund under **Aut
 
 Payments collected through the connected Stripe account bring their own fees and need none of this.
 
-The report **Processor fees** lists them for its dates.
+The report **Processor fees** lists what was collected, what was kept and what was deposited, with the total of each. An entry made by hand or imported counts when it holds both the deposit and the fee. What else is in the fee account, such as a fee without its deposit, is listed below, so that the last total is the one of the general ledger for the same dates and fund.
 
 ### Settle imported history
 
@@ -151,7 +167,7 @@ An opening balance that was undone in Migration is not counted, and neither is i
 | General ledger | A period | Every line by account with its balance |
 | Bank reconciliation | A statement | The bank’s side, the books, what cleared and what is outstanding |
 
-Lists of payments, deposits, assessments, processor fees and payments to vendors are beside them. Income and expenses use recognition dates. Aging uses installment due dates and what was outstanding through the chosen day.
+Lists of payments, deposits, assessments, processor fees and payments to vendors are beside them. What is owed or paid to vendors also needs the rights to see vendors and bills. Without them the list of reports says so, and the report names the missing rights. Income and expenses use recognition dates. Aging uses installment due dates and what was outstanding through the chosen day.
 
 The screen, the PDF, the printed page and the CSV come from one statement, so they cannot differ. Every day and time, including the year an entry falls in when it is recorded late on the last evening, is the one at the association, whatever the zone of the server or the reader. Negative amounts are in parentheses. In the CSV, amounts are decimal numbers with a minus sign, and text that a spreadsheet could run is made harmless. Print, PDF and CSV require accounting export authority.
 
