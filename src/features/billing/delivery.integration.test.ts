@@ -153,7 +153,10 @@ const rule = (values: Partial<Rule> = {}) =>
 			scope: "association",
 			reason: "Adopted",
 			rule: {
-				authority: "Adopted resolution",
+				note: "Adopted resolution",
+				from: plusDays(day, -30),
+				monthly: false,
+				imported: false,
 				dueDays: 4,
 				grace: 0,
 				flat: 500,
@@ -354,7 +357,7 @@ it("repeats the current balance above a resent original invoice", async () => {
 	expect(texts[1]).toContain(`Balance as of ${day} · $75.00`);
 }, 30000);
 
-it("ages and penalizes from the invoice due date, with grace added to it", async () => {
+it("ages from the invoice due date, with grace added to it for late charges", async () => {
 	const at = await home("C1");
 	// Due two days ago. The policy's four days from issue would make it six.
 	const id = await issued(at);
@@ -362,35 +365,25 @@ it("ages and penalizes from the invoice due date, with grace added to it", async
 		dueDates: [plusDays(day, -5), plusDays(day, 20)],
 	});
 	const current = await issued(at, { dueDates: [day] });
+	const due = async (one: string) =>
+		(await collected(one)).due.map((charge) => charge.fee);
 
 	await rule({ grace: 0 });
 	expect(await collected(id)).toMatchObject({
 		age: 2,
-		fee: 500,
 		parts: [{ dueOn: plusDays(day, -2), bucket: "1–29" }],
 	});
 	expect((await collected(split)).parts.map((p) => p.age)).toEqual([5, -20]);
-	expect(await collected(current)).toMatchObject({ age: 0, fee: 0 });
-	const stale = (await collected(id)).preview;
+	expect(await collected(current)).toMatchObject({ age: 0 });
+	expect(await due(id)).toEqual([500]);
+	expect(await due(current)).toEqual([]);
 
 	await rule({ grace: 2 });
-	const graced = await collected(id);
-	expect(graced).toMatchObject({ age: 2, fee: 0 });
-	expect((await collected(split)).fee).toBe(500);
-	for (const preview of [stale, graced.preview])
-		await expect(
-			changeCollections(actor, { action: "assess", id, preview }, db),
-		).rejects.toThrow("Review the current balance");
-
-	await rule({ grace: 1 });
-	const late = await collected(id);
-	expect(late.fee).toBe(500);
-	await changeCollections(
-		actor,
-		{ action: "assess", id, preview: late.preview },
-		db,
-	);
-	expect((await collected(id)).fee).toBe(0);
+	expect(await due(id)).toEqual([]);
+	expect(await collected(id)).toMatchObject({
+		next: { day: plusDays(day, 1), cents: 500 },
+	});
+	expect(await due(split)).toEqual([500]);
 }, 30000);
 
 const run = (values: Partial<Run> = {}): Run => ({

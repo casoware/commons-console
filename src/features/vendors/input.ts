@@ -68,8 +68,8 @@ export const command = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("award"),
 		bidId: id,
-		resolutionId: id,
-		rationale: required,
+		resolutionId: id.nullable(),
+		rationale: notes,
 		starts: day,
 		ends: day.nullable(),
 		expiresReminder: day.nullable(),

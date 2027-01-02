@@ -28,7 +28,7 @@ Lines that are clear are matched by themselves, and the bank’s own fees and in
 | Several entries have this amount, or nothing found | **Choose**. The row opens in place. Pick the entry, record a new one to an account and fund, split it, or set it aside with a reason. |
 | Looks like the pending line of another day | **Same line**, or open it if they are two |
 
-Tick **Do this from now on** while you record a line to make a rule. Later lines with the same text are then recorded by themselves, unless an unmatched entry could be the same money. Choose **Only suggest** to press **Record** yourself. **Rules** lists them, and there you can change what each one does.
+Tick **Do this from now on** while you record a line to make a rule. Later lines with the same text are then recorded by themselves, unless an unmatched entry could be the same money. Lines from before automatic matching was first turned on still wait for you. Choose **Only suggest** to press **Record** yourself. **Rules** lists them, and there you can change what each one does.
 
 **Pending** lines wait until the bank posts them. **Done** shows what each line was matched to, with **Undo**.
 

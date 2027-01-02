@@ -18,10 +18,9 @@ import {
 } from "#/features/access/access-sql.server";
 import { needsRight } from "#/features/access/rights";
 import { attachable } from "#/features/documents/publications.server";
-import { dayOf } from "#/features/properties/access.server";
+import { dayOf, today } from "#/features/properties/access.server";
 import {
 	appendAuditEvents,
-	createAuditActor,
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { compareBalances } from "./bank-balance.server";
@@ -40,7 +39,7 @@ import {
 	statementRows,
 } from "./finance-schema";
 import { ensureYears } from "./fiscal.server";
-import type { System } from "./poster.server";
+import { auditedBy, type System } from "./poster.server";
 import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import { earlyLine } from "./statement-book.server";
@@ -58,16 +57,12 @@ export async function logChanges(
 	operation: string,
 	changed: { id: string; metadata?: Record<string, unknown> }[],
 ) {
-	const by = "system" in actor ? undefined : actor;
 	await appendAuditEvents(
 		tx,
 		changed.map(({ id, metadata }) => ({
-			actor: by
-				? createAuditActor("user", by.userId)
-				: createAuditActor("system"),
+			...auditedBy(actor, metadata),
 			subject: createAuditSubject(entity, id),
 			action: `accounting.${entity}.${operation}`,
-			metadata: { officeId: by?.officeId ?? null, ...metadata },
 		})),
 	);
 }
@@ -325,8 +320,8 @@ export async function changeFinance(
 			await requirePosting(tx, actor, allowed);
 			const { active } = input;
 			const { rowCount } = await tx.execute(sql`
- insert into ${bankMatching} (active) select ${active} where ${allowed}
- on conflict (singleton) do update set active=excluded.active,seen=null`);
+ insert into ${bankMatching} (active,records_from) select ${active},case when ${active} then ${today}::date end where ${allowed}
+ on conflict (singleton) do update set active=excluded.active,records_from=coalesce(bank_matching.records_from,excluded.records_from),seen=null`);
 			if (!rowCount) throw new AccountingError(unavailable);
 			return logChange(tx, actor, "bank-matching", "all", "edit", { active });
 		}

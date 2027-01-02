@@ -299,7 +299,9 @@ it("requires reviewed partial fee splits, preserves old receipt totals and retai
 			actorId,
 			scope: "association",
 			rule: {
-				authority: "Sample",
+				from: day,
+				monthly: false,
+				imported: false,
 				dueDays: null,
 				grace: 0,
 				flat: null,

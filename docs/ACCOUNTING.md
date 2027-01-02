@@ -63,9 +63,11 @@ To act without anybody looking takes more than to suggest. A clear match is made
 
 A posted line takes the place of its pending one when the amount is the same, the texts fit and no third line could be meant.
 
-**Recorded by itself.** A line becomes a new entry only if the bank itself calls it a fee or interest and names nobody else, or if a rule says so. No unmatched entry near the date may explain it in whole or in part. “Management fee” with a name is a bill and waits. The entry goes to the account of the rule, or to the one used for the same text before, or to the only account whose name fits, such as “Bank fees” or “Interest”. Otherwise it waits once, and later lines follow. A transfer that is not in the books is never recorded by itself.
+**Recorded by itself.** A line becomes a new entry only if the bank itself calls it a fee or interest and names nobody else, or if a rule says so. No unmatched entry near the date may explain it in whole or in part. “Management fee” with a name is a bill and waits. The entry goes to the account of the rule, or to the one used for the same text before, or to the only account whose name fits, such as “Bank fees” or “Interest”. Otherwise it waits once, and later lines follow. A transfer that is not in the books is never recorded by itself. Nothing dated before the day automatic matching was first turned on is recorded, since imported history may hold it already. Such a line is matched if it is clear, and otherwise waits with its suggestion.
 
 **Undo.** The page says how many lines were matched automatically in the last 30 days and leads to **Done**, where each shows the reason. Undo one, or select several. The line waits again as before, an entry that was recorded for it is reversed, and the application leaves that line and its entries to people from then on. The audit log names the system and the reason.
+
+A bank line is compared with the accounting date of the entry that moved the bank account: for a deposit its own date, not the day a payment was received or posted. Undoing an import releases the matches that the application made with its entries. Matches that a person made stop it.
 
 **Several entries for one line.** A deposit can cover several payments, and one withdrawal several bills. When no entry near the date has the amount of a line, the unmatched entries of its side are put together, from its own day back to 5 days before it. That covers the business days a processor takes, with a weekend between. Entries of the line’s day go first, then the fewest entries, then the nearest days. The match is clear when no other set adds up within the same days, no other line could be one of the entries, and no line of another bank account looks like the other side of a transfer. Otherwise the sets are listed to choose from. An entry that is the clear match of another line is in no set. Checks with different numbers are never one withdrawal, and entries that all name the number of the line’s check go with it. The search puts up to 4 entries together, from the 60 nearest counted in whole days, and also tries everything that was recorded on one day, up to 20 register lines. Accepting matches the line to all entries of the set at once, or to none.
 
@@ -189,7 +191,7 @@ An opening balance that was undone in Migration is not counted, and neither is i
 | Income and expenses | A period | By account, with the budget where there is one |
 | Cash receipts and payments | A period | What moved through the bank accounts, by what it was for |
 | Reserve fund activity | A period | Balance at the start, what was added and spent, and where the money is |
-| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger |
+| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger. What owners owe has a subtotal for each home, or one line for each. It follows the posted dates, and lists payments received by that day and posted later below the total |
 | Trial balance | A day | Debits and credits, with income and expenses since the start of the fiscal year |
 | General ledger | A period | Every line by account with its balance |
 | Bank reconciliation | A statement | The bank’s side, the books, what cleared and what is outstanding |

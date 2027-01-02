@@ -16,7 +16,7 @@ import { remindVendors } from "./reminders.server";
 
 const template = schemaTemplate();
 
-it("protects private files, approved bids and current officer reminders", async () => {
+it("protects private files, vendor selections and current officer reminders", async () => {
 	const scratch = scratchDatabase("payables");
 	const db = drizzle(scratch.pool, { schema: s });
 	const directory = await mkdtemp(join(tmpdir(), "vendor-test-"));
@@ -151,11 +151,6 @@ it("protects private files, approved bids and current officer reminders", async 
 			cancelBy: null,
 			cancelReminder: null,
 		} as const;
-		await expect(save(award)).rejects.toThrow();
-		await db
-			.update(s.meetings)
-			.set({ minutesApprovedAt: new Date() })
-			.where(eq(s.meetings.id, meeting.id));
 		await expect(save(award, reviewer)).rejects.toThrow();
 		await expect(
 			save({ ...award, resolutionId: rejected.id }),
@@ -163,6 +158,7 @@ it("protects private files, approved bids and current officer reminders", async 
 		await expect(
 			save({ ...award, cancelReminder: "2000-01-01" }),
 		).rejects.toThrow();
+		// The minutes of the meeting are not approved, and need not be.
 		await save(award);
 		await expect(save({ ...award, bidId: second })).rejects.toThrow();
 		await expect(save(first)).rejects.toThrow();
@@ -203,6 +199,10 @@ it("protects private files, approved bids and current officer reminders", async 
 		expect(JSON.stringify(view)).not.toMatch(
 			/Private|Confidential|restricted/i,
 		);
+		expect(view.contracts[0]).toMatchObject({
+			linked: true,
+			resolution: null,
+		});
 		const full = await account(adminUser);
 		expect(full.contracts[0].resolution).toBe(resolution.title);
 		const file = full.attachments[0].id;
@@ -242,6 +242,33 @@ it("protects private files, approved bids and current officer reminders", async 
 			.set({ revokedAt: new Date() })
 			.where(eq(s.accessGrants.action, "vendors.private"));
 		await expect(store.downloadRecord(db, adminUser, file)).rejects.toThrow();
+
+		// A selection needs the right to choose, and no resolution.
+		const chooser = await person(["vendors.view", "vendors.approve"]);
+		const unlinked = {
+			...award,
+			bidId: await save({ ...first, project: "Gutters" }),
+			resolutionId: null,
+			rationale: "",
+			starts: "2001-01-01",
+		};
+		await expect(save(unlinked, reader)).rejects.toThrow();
+		await expect(
+			save({ ...unlinked, resolutionId: adopted.id }, chooser),
+		).rejects.toThrow("That resolution cannot be linked.");
+		const chosen = await save(unlinked, chooser);
+		expect((await account(reader)).contracts[0]).toMatchObject({
+			id: chosen,
+			linked: false,
+			resolution: null,
+			rationale: "",
+		});
+		expect(
+			await db
+				.select({ actor: s.auditEvents.actorId, action: s.auditEvents.action })
+				.from(s.auditEvents)
+				.where(eq(s.auditEvents.subjectId, chosen)),
+		).toEqual([{ actor: chooser.userId, action: "vendor.award" }]);
 	} finally {
 		await scratch.drop();
 		await rm(directory, { recursive: true, force: true });

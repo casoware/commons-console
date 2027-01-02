@@ -4,6 +4,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { db } from "#/db";
 import { association } from "#/db/schema";
+import { today } from "#/features/properties/access.server";
 import { report } from "#/lib/fault.server";
 import { isPublic } from "#/lib/public-error";
 import { readBooks } from "./books.server";
@@ -68,6 +69,10 @@ export async function matchWaiting(database: Database) {
  with own as (select id from bank_account where ${matchingOn} for no key update skip locked)
  select count(*)=(select count(*) from bank_account) as free from own`);
 		if (!accounts[0]?.free || !(await look())) return null;
+		// Nothing from before the first time is recorded.
+		await tx.execute(sql`
+ insert into ${bankMatching} (records_from) select ${today}::date where ${matchingOn}
+ on conflict (singleton) do update set records_from=coalesce(bank_matching.records_from,excluded.records_from)`);
 		const data = await readBooks(tx, system, matchingOn);
 		const done = { matched: 0, joined: 0, recorded: 0 };
 		const sure = () =>

@@ -38,7 +38,10 @@ import {
 	vendors,
 } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
-import { reliedOpening } from "../accounting/corrections.server";
+import {
+	releaseAutomatic,
+	reliedOpening,
+} from "../accounting/corrections.server";
 import { reverseEntry } from "../accounting/journal.server";
 import type { Tx } from "../billing/context.server";
 import { voidInvoice } from "../billing/invoices.server";
@@ -150,7 +153,8 @@ export async function undo(
 	const [grant] = await tx
 		.select({ ok: association.singleton })
 		.from(association)
-		.where(gate);
+		.where(gate)
+		.for("update");
 	check(grant, "Undo needs the right to correct the records of this batch.");
 
 	const ids = rows.flatMap((r) => (r.entryId ? [r.entryId] : []));
@@ -166,7 +170,7 @@ export async function undo(
 				open: sql<boolean>`exists(select 1 from fiscal_period p where p.id=journal_entry.period_id and not p.locked) and not exists(select 1 from financial_close c where c.reopened_at is null and journal_entry.accounting_date between c.starts_on and c.ends_on)`,
 				reversed: sql<boolean>`exists(select 1 from journal_entry r where r.reversal_of=${entryId})`,
 				bank: sql<boolean>`exists(select 1 from journal_line l where l.entry_id=${entryId} and (
- exists(select 1 from bank_match m where m.line_id=l.id and m.released_at is null)
+ exists(select 1 from bank_match m where m.line_id=l.id and m.released_at is null and m.automatic is null)
  or (select c.cleared_on from clearance_event c where c.line_id=l.id order by c.revision desc limit 1) is not null))`,
 				relied: reliedOpening(entryId),
 			})
@@ -219,6 +223,7 @@ export async function undo(
 			!spent,
 			"A credit of this batch was applied or refunded. Reverse that first.",
 		);
+		await releaseAutomatic(tx, a, ids);
 		const reference = `Undo import · ${reason}`.slice(0, 120);
 		const handled = new Set<string>();
 		for (const row of rows) {

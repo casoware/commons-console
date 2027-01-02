@@ -1,6 +1,6 @@
 {
-  "id": "3457cc45-0152-44b5-83da-9e02ffa21b2a",
-  "prevId": "a7f2931f-ecdc-4e81-979c-d29b1bd041cf",
+  "id": "e826e7df-9632-46e4-bfb1-0b45eb624bad",
+  "prevId": "af3f6611-838d-4b64-a704-ed76995f9f7f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1421,6 +1421,12 @@
         "ran_at": {
           "name": "ran_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "records_from": {
+          "name": "records_from",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
@@ -8739,9 +8745,9 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "allocation_positive": {
-          "name": "allocation_positive",
-          "value": "\"receipt_allocation\".\"cents\">0 and \"receipt_allocation\".\"position\">=0"
+        "allocation_amount": {
+          "name": "allocation_amount",
+          "value": "\"receipt_allocation\".\"cents\"<>0 and \"receipt_allocation\".\"position\">=0"
         }
       },
       "isRLSEnabled": false
@@ -9828,6 +9834,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "freed_from": {
+          "name": "freed_from",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9893,6 +9905,21 @@
           "columns": [
             {
               "expression": "deposit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "receipt_freed": {
+          "name": "receipt_freed",
+          "columns": [
+            {
+              "expression": "freed_from",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -10049,6 +10076,19 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "billing_receipt_freed_from_billing_receipt_id_fk": {
+          "name": "billing_receipt_freed_from_billing_receipt_id_fk",
+          "tableFrom": "billing_receipt",
+          "tableTo": "billing_receipt",
+          "columnsFrom": [
+            "freed_from"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10077,6 +10117,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "receipt_source": {
+          "name": "receipt_source",
+          "value": "(\"billing_receipt\".\"kind\"='freed')=(\"billing_receipt\".\"freed_from\" is not null)"
+        },
         "receipt_amount": {
           "name": "receipt_amount",
           "value": "\"billing_receipt\".\"amount\" between 1 and 9007199254740991"
@@ -21873,6 +21917,31 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "installment": {
+          "name": "installment",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cycle": {
+          "name": "cycle",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "automatic": {
+          "name": "automatic",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -21920,7 +21989,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"collection_event\".\"charge_id\" is not null",
+          "where": "\"collection_event\".\"charge_id\" is not null and \"collection_event\".\"kind\"<>'penalty'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "collection_cycle": {
+          "name": "collection_cycle",
+          "columns": [
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "installment",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "cycle",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"collection_event\".\"kind\"='penalty' and \"collection_event\".\"removed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "collection_removal": {
+          "name": "collection_removal",
+          "columns": [
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"collection_event\".\"kind\"='removal'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -26325,7 +26438,7 @@
           "name": "resolution_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "rationale": {
           "name": "rationale",

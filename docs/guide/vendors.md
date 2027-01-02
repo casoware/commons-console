@@ -43,7 +43,7 @@ The original stays visible as voided and links to its reversal. If the payment w
 
 ## Bids, contracts and renewals
 
-Under **Contracts**, record competing proposals under the same project name, then **Record board selection** with an adopted resolution from approved minutes. Keep service history, agreements, insurance certificates and licenses with the vendor. Give a record a deadline and a reminder date, and assign an office, to get an in-app reminder.
+Under **Contracts**, record competing proposals under the same project name, then **Record board selection** with the contract dates. You can add a note and link an adopted board resolution. Neither is required. Keep service history, agreements, insurance certificates and licenses with the vendor. Give a record a deadline and a reminder date, and assign an office, to get an in-app reminder.
 
 ## Limits
 

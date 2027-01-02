@@ -81,7 +81,9 @@ function History({
 				view: (
 					<>
 						<p>
-							{award.rationale} · {formatAmount(b.cents)} · {b.basis}
+							{[award.rationale, formatAmount(b.cents), b.basis]
+								.filter(Boolean)
+								.join(" · ")}
 						</p>
 						{award.resolutionId && (
 							<RecordLink className="underline" id={award.resolutionId}>

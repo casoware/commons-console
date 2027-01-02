@@ -4,8 +4,10 @@ import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
+import { LateCharge } from "#/features/payments/remove-charge";
 import { finder } from "#/features/properties/address";
 import { fileOf, nameOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import {
 	Account,
 	amount,
@@ -53,9 +55,13 @@ export function Invoices({ books, save, deliver }: Screen) {
 	const [picked, setPicked] = useState<string[]>([]);
 	const [editing, setEditing] = useState("");
 	const { today } = books.access;
+	const voids = new Map(books.voids.map((row) => [row.id, row]));
+	const charges = new Map(books.lateCharges.map((row) => [row.id, row]));
 	const statusOf = (row: Invoice) =>
 		row.voidEntryId
-			? "Void"
+			? voids.get(row.id)?.removed
+				? "Removed"
+				: "Void"
 			: !row.entryId
 				? "Draft"
 				: !row.remaining
@@ -108,7 +114,7 @@ export function Invoices({ books, save, deliver }: Screen) {
 						checked={voided}
 						onChange={(event) => setVoided(event.target.checked)}
 					/>{" "}
-					Show voided invoices · {hidden}
+					Show voided and removed invoices · {hidden}
 				</label>
 			)}
 			<p>
@@ -153,6 +159,8 @@ export function Invoices({ books, save, deliver }: Screen) {
 				}
 				detail={(row) => {
 					const snapshot = row.snapshot;
+					const undone = voids.get(row.id);
+					const charge = charges.get(row.id);
 					return (
 						<article key={row.id} className={card}>
 							<div className="flex flex-wrap justify-between gap-2 font-semibold">
@@ -168,6 +176,24 @@ export function Invoices({ books, save, deliver }: Screen) {
 								{snapshot.recipient.name} ·{" "}
 								{snapshot.property ?? "External recipient"} · {row.issueDate}
 							</p>
+							{undone && (
+								<p>
+									{undone.removed ? "Removed" : "Voided"} on {undone.day}
+									{undone.automatic
+										? " by the late charge rule"
+										: undone.by && ` by ${undone.by}`}{" "}
+									· {undone.reason}
+									{row.voidEntryId && (
+										<>
+											{" "}
+											·{" "}
+											<RecordLink className={link} id={row.voidEntryId}>
+												Reversal
+											</RecordLink>
+										</>
+									)}
+								</p>
+							)}
 							{unsent.some((item) => item.id === row.id) && <p>Not sent yet</p>}
 							<Correspondence kind="invoice" id={row.id} />
 							<details>
@@ -294,8 +320,16 @@ export function Invoices({ books, save, deliver }: Screen) {
 										address={snapshot.recipient.address}
 										atHome={snapshot.recipient.atHome}
 									/>
-									{books.access.correct && row.remaining === row.totalCents && (
-										<Correction action="void" id={row.id} save={save} />
+									{charge ? (
+										<LateCharge
+											charge={charge}
+											allowed={books.access.correct && books.access.approve}
+										/>
+									) : (
+										books.access.correct &&
+										row.remaining === row.totalCents && (
+											<Correction action="void" id={row.id} save={save} />
+										)
 									)}
 								</>
 							)}
@@ -342,7 +376,7 @@ function DraftForm({
 				description: value(fields, `description-${key}`),
 				unitCents: amount(fields, `rate-${key}`),
 				accountId: value(fields, `account-${key}`),
-				authority: value(fields, `authority-${key}`) || undefined,
+				note: value(fields, `note-${key}`) || undefined,
 			};
 		});
 		const draft = {
@@ -533,17 +567,16 @@ function DraftForm({
 								books={books}
 								defaultValue={item?.accountId}
 							/>
-							{books.access.approve && (
-								<label>
-									Authority for penalty
-									<input
-										name={`authority-${key}`}
-										defaultValue={item?.authority}
-										maxLength={160}
-										className={input}
-									/>
-								</label>
-							)}
+							<label>
+								Note (optional)
+								<input
+									name={`note-${key}`}
+									defaultValue={item?.note}
+									maxLength={300}
+									title="For the records. It does not print on the invoice."
+									className={input}
+								/>
+							</label>
 						</div>
 						{keys.length > 1 && (
 							<button

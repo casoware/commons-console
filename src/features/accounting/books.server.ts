@@ -21,7 +21,7 @@ import {
 } from "./finance-schema";
 import type { System } from "./poster.server";
 import { journalEntries, journalLines } from "./schema";
-import type { LedgerTransaction as Tx } from "./setup.server";
+import { closedRanges, type LedgerTransaction as Tx } from "./setup.server";
 import { appendedCheck, describeBook, openBook } from "./statement-book.server";
 
 /**
@@ -43,9 +43,6 @@ export async function readBooks(
 	for (const bank of banks)
 		book[bank.id] = await openBook(tx, view, bank.accountId);
 	await describeBook(tx, actor, view, Object.values(book).flat());
-	const { rows: closed } = await tx.execute<{ from: string; to: string }>(sql`
- select starts_on::text as "from",ends_on::text as "to" from fiscal_period where locked and ${view}
- union all select starts_on::text,ends_on::text from financial_close where reopened_at is null and ${view}`);
 	// A match that a person undid, or an entry from a bank line that they
 	// reversed. Another reason to end a match is a corrected entry.
 	const { rows: undone } = await tx.execute<{ line: string; entry: string }>(
@@ -54,7 +51,11 @@ export async function readBooks(
  where m.released_at is not null and (m.undone or m.recorded is not null) and ${view}`,
 	);
 	const [matching] = await tx
-		.select({ active: bankMatching.active, ranAt: bankMatching.ranAt })
+		.select({
+			active: bankMatching.active,
+			ranAt: bankMatching.ranAt,
+			recordsFrom: bankMatching.recordsFrom,
+		})
 		.from(bankMatching)
 		.where(view);
 	return {
@@ -64,9 +65,9 @@ export async function readBooks(
 		left: {
 			lines: [...new Set(undone.map((row) => row.line))],
 			entries: [...new Set(undone.map((row) => row.entry))],
-			closed: [...closed],
+			closed: await closedRanges(tx, view),
 		},
-		matching: matching ?? { active: true, ranAt: null },
+		matching: matching ?? { active: true, ranAt: null, recordsFrom: null },
 		// What explains each line, with the other side of its entry.
 		matches: await tx
 			.select({

@@ -608,12 +608,13 @@ export function BankReview(props: PageProps) {
 				: line.reason;
 		}
 		const { text: what, why: because, gap } = offer(line);
-		const left = held.get(line.id);
+		const left = data.matching.active && held.get(line.id);
 		const why = [
 			because,
 			left === "undone" && "a match of it was undone, so it waits for you",
 			left === "closed" &&
 				"it reaches into a closed or reconciled time, so it waits for you",
+			left === "early" && "before automatic recording began",
 		]
 			.filter(Boolean)
 			.join("; ");

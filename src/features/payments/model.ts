@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { roundCents } from "../accounting/journal";
+import { nextOccurrence, roundCents } from "../accounting/journal";
 import { chargeKinds, requireBilling, total } from "../billing/model";
 
 const id = z.uuid(),
@@ -130,13 +130,19 @@ export function summarize(parts: Movement[]) {
 }
 export const collectionsRule = z
 	.strictObject({
-		authority: text,
+		note: z.string().trim().max(300).optional(),
+		// Nothing is charged for a day before this one.
+		from: date,
 		dueDays: days.nullable(),
 		grace: days,
 		flat: cents.nullable(),
 		bps: z.int().min(1).max(10000).nullable(),
 		base: z.enum(["outstanding", "original"]),
+		// Again each month, or after so many days, while it stays open.
+		monthly: z.boolean(),
 		repeatDays: days.min(1).nullable(),
+		// Also on balances from before the association moved here.
+		imported: z.boolean(),
 		cap: cents.nullable(),
 		accountId: id.nullable(),
 		reminder: days.min(1).nullable(),
@@ -144,9 +150,26 @@ export const collectionsRule = z
 	})
 	.refine(
 		(r) =>
-			!(r.flat && r.bps) && (!(r.flat || r.bps) || !!(r.accountId && r.cap)),
+			!(r.flat && r.bps) &&
+			!(r.monthly && r.repeatDays) &&
+			(!(r.flat || r.bps) || !!r.accountId),
 	);
 export type Rule = z.infer<typeof collectionsRule>;
+/** Why a late charge that was issued should not exist. */
+export const removalCauses = {
+	board: "Board error",
+	ontime: "Paid on time",
+	waived: "Waived by the board",
+	other: "Other",
+} as const;
+/** What keeps an invoice out of follow-up, or ends that. */
+export const holds = {
+	waiver: "Do not charge late fees on this invoice",
+	plan: "Payment plan",
+	dispute: "Dispute",
+	release: "Charge late fees and remind again",
+} as const;
+export type Hold = keyof typeof holds;
 export const collectionAction = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("rule"),
@@ -156,18 +179,21 @@ export const collectionAction = z.discriminatedUnion("action", [
 			z.enum(Object.keys(chargeKinds) as (keyof typeof chargeKinds)[]),
 		]),
 		rule: collectionsRule.nullable(),
-		reason: text,
+		reason: z.string().trim().max(300),
 	}),
 	z.strictObject({
 		action: z.literal("hold"),
 		id,
-		kind: z.enum(["waiver", "dispute", "plan", "release"]),
+		kind: z.enum(Object.keys(holds) as Hold[]),
 		reason: text,
 	}),
 	z.strictObject({
-		action: z.literal("assess"),
+		action: z.literal("remove"),
 		id,
-		preview: z.string().length(64),
+		cause: z.enum(Object.keys(removalCauses) as (keyof typeof removalCauses)[]),
+		note: z.string().trim().max(80).optional(),
+		// What was shown as paid on the charge, which becomes credit.
+		paid: z.int().min(0),
 	}),
 	z.strictObject({
 		action: z.literal("repeat"),
@@ -190,23 +216,82 @@ export const dayDistance = (from: string, to: string) =>
 	Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 export const plusDays = (day: string, offset: number) =>
 	new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0, 10);
+export type PaidInstallment = {
+	dueOn: string;
+	cents: number;
+	// What was paid on it, by the day the association got the money.
+	paid: { day: string; cents: number }[];
+};
+/** What was still open at the end of a day, whenever the payments were entered. */
+export const openOn = (part: PaidInstallment, day: string) =>
+	total([
+		part.cents,
+		...part.paid.flatMap((one) => (one.day <= day ? [-one.cents] : [])),
+	]);
+type Repeats = Pick<Rule, "grace" | "monthly" | "repeatDays">;
+/**
+ * The days a late charge applies: the one after the grace, and then each time
+ * it repeats. The cycle is its number, which one charge each can have.
+ */
+function* chargeDays(dueOn: string, rule: Repeats) {
+	const first = plusDays(dueOn, rule.grace + 1);
+	let day = first;
+	for (let cycle = 0; ; cycle++) {
+		yield { cycle, day };
+		if (rule.monthly) day = nextOccurrence(first, day, "monthly");
+		else if (rule.repeatDays) day = plusDays(day, rule.repeatDays);
+		else return;
+	}
+}
+/**
+ * The late charges of an installment up to a day, each with what was open at the
+ * end of the day before it applied. A payment counts from the day it was
+ * received, so entering it later changes nothing.
+ */
+export function lateCycles(
+	part: PaidInstallment,
+	rule: Repeats,
+	until: string,
+) {
+	const found: { cycle: number; day: string; open: number }[] = [];
+	for (const at of chargeDays(part.dueOn, rule)) {
+		if (at.day > until) break;
+		const open = openOn(part, plusDays(at.day, -1));
+		if (open > 0) found.push({ ...at, open });
+	}
+	return found;
+}
+/** What was open for one cycle of an installment. */
+export function openFor(part: PaidInstallment, rule: Repeats, cycle: number) {
+	for (const at of chargeDays(part.dueOn, rule))
+		if (at.cycle === cycle) return openOn(part, plusDays(at.day, -1));
+	return 0;
+}
+/** The first charge after a day, if the installment stays open. */
+export function nextCharge(
+	part: PaidInstallment,
+	rule: Repeats & Pick<Rule, "from">,
+	after: string,
+) {
+	for (const at of chargeDays(part.dueOn, rule))
+		if (at.day > after && at.day >= rule.from) return at;
+}
+/** The fee on an installment. Without a rule that names one there is none. */
 export function penalty(
-	rule: Rule | undefined,
+	rule: Rule | null | undefined,
 	original: number,
-	outstanding: number,
-	age: number,
+	open: number,
 	prior: number,
 ) {
-	if (!rule?.cap || !rule.accountId || !outstanding || age <= rule.grace)
-		return 0;
-	const amount =
+	if (!rule?.accountId || open <= 0) return 0;
+	const fee =
 		rule.flat ??
 		roundCents(
-			BigInt(rule.base === "original" ? original : outstanding) *
+			BigInt(rule.base === "original" ? original : open) *
 				BigInt(rule.bps ?? 0),
 			10000n,
 		);
-	return Math.max(0, Math.min(amount, rule.cap - prior));
+	return rule.cap === null ? fee : Math.max(0, Math.min(fee, rule.cap - prior));
 }
 export function bucket(daysLate: number) {
 	return daysLate >= 120

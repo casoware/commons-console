@@ -55,6 +55,7 @@ const review = (
 			banks: [],
 			reconciled: [],
 			left: { lines: [], entries: [], closed: [] },
+			matching: { active: true, ranAt: null, recordsFrom: "2025-01-01" },
 			...more,
 		},
 		"checking",

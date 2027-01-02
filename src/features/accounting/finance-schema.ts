@@ -297,6 +297,9 @@ export const bankMatching = pgTable(
 		singleton: boolean("singleton").primaryKey().default(true),
 		active: boolean("active").notNull().default(true),
 		ranAt: timestamp("ran_at", { withTimezone: true }),
+		// The day it was first turned on. Earlier lines are matched, and never
+		// recorded: imported history may hold them in a way that no search pairs.
+		recordsFrom: date("records_from"),
 		// What the last run saw. Nothing is looked at again until it differs.
 		seen: text("seen"),
 	},

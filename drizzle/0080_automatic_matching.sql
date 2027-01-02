@@ -2,6 +2,7 @@ CREATE TABLE "bank_matching" (
 	"singleton" boolean PRIMARY KEY DEFAULT true NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
 	"ran_at" timestamp with time zone,
+	"records_from" date,
 	"seen" text,
 	CONSTRAINT "bank_matching_singleton" CHECK ("bank_matching"."singleton")
 );

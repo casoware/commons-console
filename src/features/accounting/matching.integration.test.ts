@@ -59,6 +59,7 @@ async function prepare({ db, operator, imbalance }: Kit) {
 			})),
 		)
 		.returning();
+	await db.insert(s.bankMatching).values({ recordsFrom: "2025-01-01" });
 	const lines = async (items: Item[]) =>
 		(
 			await db
@@ -199,7 +200,9 @@ it("matches each line and each entry once, however many runs there are at a time
 		);
 		expect(events).toHaveLength(6);
 		expect(
-			events.every((row) => row.actorType === "system" && !row.actorId),
+			events.every(
+				(row) => row.actorType === "system" && row.actorId === "bank-matching",
+			),
 		).toBe(true);
 		expect(await f.journal()).toEqual(before);
 		// Nothing changed, so nothing is looked at again.
@@ -274,6 +277,52 @@ it("records only what the bank or a rule says, and only when nothing else could 
 				.set({ actorId: null })
 				.where(eq(s.journalEntries.reference, "Paving")),
 		).rejects.toThrow();
+	}));
+
+// Imported books may hold a fee of last year in a way that no search pairs with
+// its line. A second copy in a year that is finished is worse than a question.
+it("records nothing from before it was first turned on, and still matches it", () =>
+	books(async (f) => {
+		const now = new Date().toLocaleDateString("en-CA", {
+			timeZone: "America/New_York",
+		});
+		await f.rule("NORTHSIDE SNOW", true);
+		await f.lines([
+			{ on: "2025-01-31", cents: -1200, text: "MAINTENANCE FEE" },
+			{ on: "2025-02-28", cents: 42, text: "INTEREST PAID" },
+			{ on: "2025-03-10", cents: -45000, text: "NORTHSIDE SNOW" },
+			{ on: "2025-04-10", cents: 30000, text: "DEPOSIT" },
+			{ on: now, cents: -1300, text: "MAINTENANCE FEE" },
+		]);
+		await f.entries([{ on: "2025-04-10", cents: 30000, text: "Harper" }]);
+		await f.db.insert(s.fiscalPeriods).values({
+			startsOn: "2026-01-01",
+			endsOn: "2099-12-31",
+			yearEnd: "2099-12-31",
+		});
+		const begun = async () =>
+			(await readFinance(f.a, f.db)).matching.recordsFrom;
+		// As after an upgrade: the first run sets the day.
+		await f.db.delete(s.bankMatching);
+		expect(await f.run()).toEqual({ matched: 1, joined: 0, recorded: 1 });
+		expect(await begun()).toBe(now);
+		expect(
+			(await f.journal())
+				.filter((row) => !row.actorId)
+				.map((row) => row.accountingDate),
+		).toEqual([now]);
+		expect(
+			(await f.review()).map((row) => [row.suggestion.kind, row.held]),
+		).toEqual(Array(3).fill(["record", "early"]));
+		// Turning it off and on does not move the day, in either direction.
+		await f.db.update(s.bankMatching).set({ recordsFrom: "2025-02-15" });
+		for (const active of [false, true])
+			await f.db.transaction((tx) =>
+				changeFinance(tx as Tx, f.a, { action: "matching", active }),
+			);
+		expect(await begun()).toBe("2025-02-15");
+		expect(await f.run()).toEqual({ matched: 0, joined: 0, recorded: 2 });
+		expect((await f.review()).map(({ line }) => line.cents)).toEqual([-1200]);
 	}));
 
 it("takes the fee of a payout that the books have, and never records it twice", () =>

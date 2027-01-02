@@ -57,6 +57,8 @@ export async function contractData(tx: Tx, a: Actor) {
 	const contracts = await tx
 		.select({
 			...fields,
+			// A link the reader cannot open still counts as a link.
+			linked: sql<boolean>`${resolutionId} is not null`,
 			resolution: decision.title,
 			meeting: board.title,
 			resolutionId: decision.id,
@@ -124,16 +126,15 @@ export async function contractChange(
 				),
 			);
 		ensure(bid);
-		const [adopted] = await tx
-			.select({ id: decision.id })
-			.from(decision)
-			.innerJoin(board, eq(board.id, decision.meetingId))
-			.where(and(right, approval(a), eq(decision.id, c.resolutionId)))
-			.for("share");
-		ensure(
-			adopted,
-			"Select an adopted board resolution from approved minutes.",
-		);
+		if (c.resolutionId) {
+			const [adopted] = await tx
+				.select({ id: decision.id })
+				.from(decision)
+				.innerJoin(board, eq(board.id, decision.meetingId))
+				.where(and(right, approval(a), eq(decision.id, c.resolutionId)))
+				.for("share");
+			ensure(adopted, "That resolution cannot be linked.");
+		}
 		const window = (
 			opens: string | null,
 			by: string | null,

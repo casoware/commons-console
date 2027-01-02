@@ -1,10 +1,16 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { fileOf } from "#/features/references/names";
 import { HeldNotice } from "../outbound/limited";
-import type { getBilling } from "./billing.functions";
-import { type Delivery, deliveryMethods, deliveryStates } from "./model";
+import { type getBilling, saveBilling } from "./billing.functions";
+import {
+	type Delivery,
+	deliveryMethods,
+	deliveryStates,
+	issueAction,
+} from "./model";
 
 export type Books = NonNullable<
 	Awaited<ReturnType<typeof getBilling>>["result"]
@@ -13,8 +19,33 @@ export type Screen = {
 	books: Books;
 	save: (input: unknown) => Promise<boolean>;
 	deliver: (data: Delivery) => Promise<boolean>;
-	// The invoice that the address names.
 };
+/** Reads again what shows a payment or a charge, wherever that is open. */
+export function useRereadMoney() {
+	const cache = useQueryClient();
+	return () =>
+		Promise.all(
+			["billing", "collections", "property-money"].map((key) =>
+				cache.invalidateQueries({ queryKey: [key] }),
+			),
+		);
+}
+/** Saves from a dialog: what is wrong, or nothing and the page read again. */
+export function useBillingChange(saved: (message: string) => void) {
+	const reread = useRereadMoney();
+	return async (input: unknown) => {
+		const parsed = issueAction.safeParse(input);
+		if (!parsed.success)
+			return "Check the required fields, dates, amounts and approval details.";
+		const { result, error } = await saveBilling({ data: parsed.data });
+		if (error !== null) return error;
+		saved(result);
+		await reread();
+	};
+}
+/** The day money came, and the day it is in the books when that is another. */
+export const daysOf = (received: string, posted: string) =>
+	received === posted ? received : `${received}, posted ${posted}`;
 export const link = "font-medium text-primary underline underline-offset-2";
 export const card = "surface min-w-0 space-y-3 [overflow-wrap:anywhere]";
 export const grid = "grid gap-3 sm:grid-cols-2";

@@ -1,7 +1,17 @@
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	isNull,
+	or,
+	sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
+import { journalEntries } from "#/db/schema";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { ownsProfile, zoneOf } from "#/features/properties/access.server";
@@ -13,7 +23,7 @@ import { renderPdf, renderPdfPack } from "#/lib/pdf.server";
 import { savedLogo } from "./branding.server";
 import { authorize, balances, hash, paymentTotal } from "./context.server";
 import { undelivered } from "./delivery.server";
-import { requireBilling, total } from "./model";
+import { kindLabel, requireBilling, total } from "./model";
 import { invoicePaper, invoicePdf, originals } from "./paper.server";
 import { homeBilling, homeInvoice } from "./read.server";
 import { allocations, deposits, invoices, receipts } from "./schema";
@@ -101,8 +111,12 @@ export async function billingPdf(
 					),
 				);
 				const [row] = await tx
-					.select()
+					.select({
+						...getTableColumns(receipts),
+						postedOn: journalEntries.accountingDate,
+					})
 					.from(receipts)
+					.innerJoin(journalEntries, eq(journalEntries.id, receipts.entryId))
 					.where(and(permitted, eq(receipts.id, id)));
 				requireBilling(row && permitted);
 				const lines = await tx
@@ -123,7 +137,7 @@ export async function billingPdf(
 						sections: [
 							{
 								heading: row.payer.name,
-								body: `${row.receivedOn} · ${row.kind} · ${row.reference}\n${await paymentTotal(tx, row.id, permitted)} USD`,
+								body: `Received ${row.receivedOn}${row.postedOn === row.receivedOn ? "" : `, posted ${row.postedOn}`} · ${kindLabel(row.kind)} · ${row.reference}\n${await paymentTotal(tx, row.id, permitted)} USD`,
 							},
 							{
 								heading: "Allocations",
@@ -170,7 +184,7 @@ export async function billingPdf(
 								body: checks
 									.map(
 										(row) =>
-											`${row.receivedOn} · ${row.kind} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.returnId ? " · Returned" : ""}`,
+											`${row.receivedOn} · ${kindLabel(row.kind)} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.returnId ? " · Returned" : ""}`,
 									)
 									.join("\n"),
 							},

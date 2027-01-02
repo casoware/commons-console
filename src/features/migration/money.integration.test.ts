@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { can } from "../access/access-sql.server";
+import { matchWaiting } from "../accounting/matching.server";
+import { changeLine } from "../accounting/statement-lines.server";
 import { lockBilling } from "../billing/context.server";
 import { assignPayments, propertyMoney } from "../billing/imported.server";
 import {
@@ -693,3 +695,57 @@ it("ties payments to the ledger row they name, up to the amount of that row", as
 		expect(await kit.imbalance()).toEqual([]);
 	});
 }, 60000);
+
+// Nobody decided these matches, so nobody has to undo them one by one. What a
+// person decided still stops it.
+it("takes back an import that the application matched to the bank, but not a person", async () => {
+	await association(async (kit) => {
+		const { db, a, apply, act } = kit;
+		await kit.addRoster(members, roster);
+		const { register, net } = await books(kit);
+		const plan = moves(await kit.stage(ledger));
+		const lines = await db
+			.insert(schema.bankTransactions)
+			.values(
+				[
+					{ occurredOn: "2024-01-16", cents: 60000 },
+					{ occurredOn: "2024-02-02", cents: -15000 },
+				].map((row) => ({
+					...row,
+					bankId: register("1000"),
+					description: "ONLINE",
+					pending: false,
+				})),
+			)
+			.returning();
+		const active = () =>
+			db
+				.select()
+				.from(schema.bankMatches)
+				.where(isNull(schema.bankMatches.releasedAt));
+		const undo = (id: string) =>
+			act({ kind: "undo", id, reason: "Loaded again" });
+		const first = await apply(plan);
+		expect(await matchWaiting(db)).toMatchObject({ matched: 2, recorded: 0 });
+		await undo(first);
+		expect(await active()).toEqual([]);
+		expect(await net("account_code")).toEqual({});
+		// The lines are as free as before, so the next import is matched again.
+		const second = await apply(plan);
+		expect(await matchWaiting(db)).toMatchObject({ matched: 2, recorded: 0 });
+		const [match] = (await active()).filter(
+			(row) => row.transactionId === lines[0].id,
+		);
+		const { transactionId, lineId } = match;
+		await db.transaction(async (tx) => {
+			await changeLine(tx, a, { action: "unmatch", transactionId });
+			await changeLine(tx, a, {
+				action: "match",
+				transactionId,
+				lineIds: [lineId],
+			});
+		});
+		await expect(undo(second)).rejects.toThrow("matched to the bank");
+		expect(await active()).toHaveLength(2);
+	});
+});

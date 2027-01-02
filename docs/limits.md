@@ -19,7 +19,8 @@ What Commons Console does not do, and the sizes it accepts.
 
 ## Money
 
-- No charge, penalty or automatic payment starts without explicit setup.
+- No charge or automatic payment starts without explicit setup. Once a late charge rule is set, charges follow it without further approval.
+- An online payment covers one invoice. A late charge is an invoice of its own.
 - Online payments need your own Stripe account. Manual entry and paper receipts work without it.
 - The bank feed uses SimpleFIN and is read-only. Importing statements works without it.
 - It does not send money to vendors. You pay by check or through your bank, then record the payment.

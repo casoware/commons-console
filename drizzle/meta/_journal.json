@@ -549,9 +549,23 @@
       "breakpoints": true
     },
     {
+      "idx": 78,
+      "version": "7",
+      "when": 1798864842378,
+      "tag": "0078_optional_vendor_resolution",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798866080206,
+      "tag": "0079_late_charges",
+      "breakpoints": true
+    },
+    {
       "idx": 80,
       "version": "7",
-      "when": 1798865777474,
+      "when": 1798867288902,
       "tag": "0080_automatic_matching",
       "breakpoints": true
     }

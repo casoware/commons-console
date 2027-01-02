@@ -336,6 +336,8 @@ export type Row = {
 	date?: string;
 	// Who owes it or is owed, and the number of the invoice or the bill.
 	who?: string;
+	// The home it belongs to, or the payer where there is none.
+	home?: string;
 	number?: string;
 	entry?: string;
 	invoice?: string;

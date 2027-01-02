@@ -209,6 +209,7 @@ type Books = Pick<
 	| "banks"
 	| "reconciled"
 	| "left"
+	| "matching"
 > & { book: Record<string, Register[]> };
 export type Reviewed = {
 	line: Line;
@@ -218,7 +219,7 @@ export type Reviewed = {
 	/** What the application does, when it is sure and nothing holds it back. */
 	automatic?: Automatic;
 	/** Why it leaves a sure match to a person. */
-	held?: "undone" | "closed";
+	held?: "undone" | "closed" | "early";
 };
 export type States = {
 	review: Reviewed[];
@@ -371,7 +372,9 @@ export function reviewOf(data: Books, bankId: string): States {
 	const through = data.reconciled.find((row) => row.bankId === bankId)?.through;
 	const isClosed = (day: string) =>
 		(!!through && day <= through) ||
-		data.left.closed.some(({ from, to }) => day >= from && day <= to);
+		data.left.closed.some(
+			({ startsOn, endsOn }) => day >= startsOn && day <= endsOn,
+		);
 	const entryOf = new Map(book.map((row) => [row.id, row]));
 	const undoneLines = new Set(data.left.lines);
 	/** A person undid it, or it reaches into a time that is finished. */
@@ -634,7 +637,7 @@ export function reviewOf(data: Books, bankId: string): States {
 		line: Line,
 		suggestion: Suggestion,
 		near?: Nearby,
-	): Automatic | undefined => {
+	): Extract<Automatic, { act: "record" }> | undefined => {
 		const idea =
 			suggestion.kind === "record"
 				? suggestion
@@ -743,8 +746,13 @@ export function reviewOf(data: Books, bankId: string): States {
 					`${units.length} entries that add up to it${kept ? `, less the fee of ${formatAmount(kept)}` : ""}${equal ? "; equal ones of the same day would do as well" : ""}`,
 				);
 			}
-			default:
-				return { automatic: records(line, suggestion, near) };
+			default: {
+				const automatic = records(line, suggestion, near);
+				const { recordsFrom } = data.matching;
+				return automatic && !(recordsFrom && line.occurredOn >= recordsFrom)
+					? { held: "early" }
+					: { automatic };
+			}
 		}
 	};
 	return {
