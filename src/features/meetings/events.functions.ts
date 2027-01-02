@@ -12,6 +12,27 @@ export const readEvents = createServerFn({ method: "POST" }).handler(
 		}
 	},
 );
+/** What happens on the days of a month, or from it on. */
+export const readDates = createServerFn({ method: "GET" })
+	.validator(
+		z.strictObject({
+			month: z
+				.string()
+				.regex(/^(19|20)\d\d-(0[1-9]|1[0-2])$/)
+				.optional(),
+			months: z.int().min(1).max(3),
+		}),
+	)
+	.handler(async ({ data }) => {
+		try {
+			return await (await import("./request.server")).readDates(
+				data.month,
+				data.months,
+			);
+		} catch (error) {
+			throw refused(error, "Calendar unavailable");
+		}
+	});
 export const readDesk = createServerFn({ method: "POST" }).handler(async () => {
 	try {
 		return await (await import("./request.server")).readDesk();

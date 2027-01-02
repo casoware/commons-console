@@ -4,6 +4,7 @@
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/utils";
+import { at, monthFrom, weeksOf } from "./month";
 import {
 	Popover,
 	PopoverContent,
@@ -23,35 +24,16 @@ export type CalendarEvent = {
 };
 /** How a kind of event looks: a mark, its name and a class that colors it. */
 export type EventKind = { label: string; mark: ReactNode; ink: string };
-type Shown = {
-	events: CalendarEvent[];
-	kinds: Record<string, EventKind>;
+type Shown<E extends CalendarEvent> = {
+	events: E[];
+	kinds: Record<E["kind"], EventKind>;
 	// Makes the event a link where it has an address.
-	link: (event: CalendarEvent, children: ReactNode) => ReactNode;
+	link: (event: E, children: ReactNode) => ReactNode;
 };
 
-const at = (day: string) => new Date(`${day}T00:00:00Z`);
-const shift = (day: string, days: number) =>
-	new Date(at(day).getTime() + days * 86400000).toISOString().slice(0, 10);
 const words = (day: string, options: Intl.DateTimeFormatOptions) =>
 	at(day).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** Another month as `2027-01`. */
-export function monthFrom(month: string, step: number) {
-	const day = at(`${month}-01`);
-	day.setUTCMonth(day.getUTCMonth() + step);
-	return day.toISOString().slice(0, 7);
-}
-/** The weeks that show a month, from Sunday to Saturday. */
-export function weeksOf(month: string) {
-	const first = `${month}-01`;
-	const start = shift(first, -at(first).getUTCDay());
-	const weeks: string[][] = [];
-	for (let day = start; day.slice(0, 7) <= month; day = shift(day, 7))
-		weeks.push(Array.from({ length: 7 }, (_, n) => shift(day, n)));
-	return weeks;
-}
-
 function Mark({ kind }: { kind?: EventKind }) {
 	return (
 		<span className={cn("shrink-0", kind?.ink)} title={kind?.label}>
@@ -62,14 +44,14 @@ function Mark({ kind }: { kind?: EventKind }) {
 }
 
 /** A month as a grid. On a phone a day shows marks, and the list follows it. */
-export function MonthView({
+export function MonthView<E extends CalendarEvent>({
 	month,
 	today,
 	onMonth,
 	actions,
 	max = 3,
 	...shown
-}: Shown & {
+}: Shown<E> & {
 	month: string;
 	today: string;
 	onMonth: (month: string) => void;
@@ -81,11 +63,11 @@ export function MonthView({
 	const { events, kinds, link } = shown;
 	const title = words(`${month}-01`, { month: "long", year: "numeric" });
 	const of = (day: string) => events.filter((event) => event.day === day);
-	const chip = (event: CalendarEvent) =>
+	const chip = (event: E) =>
 		link(
 			event,
 			<span className="flex min-w-0 items-center gap-1 px-1 py-0.5 text-xs hover:bg-muted">
-				<Mark kind={kinds[event.kind]} />
+				<Mark kind={kinds[event.kind as E["kind"]]} />
 				{event.time && (
 					<span className="shrink-0 tabular-nums text-muted-foreground">
 						{event.time}
@@ -181,9 +163,9 @@ export function MonthView({
 											{rows.map((event) => (
 												<span
 													key={event.key}
-													className={kinds[event.kind]?.ink}
+													className={kinds[event.kind as E["kind"]]?.ink}
 												>
-													{kinds[event.kind]?.mark}
+													{kinds[event.kind as E["kind"]]?.mark}
 												</span>
 											))}
 										</span>
@@ -231,13 +213,13 @@ export function MonthView({
 }
 
 /** Day by day, in order. Days without an event are not in it. */
-export function AgendaView({
+export function AgendaView<E extends CalendarEvent>({
 	events,
 	kinds,
 	link,
 	today,
 	empty,
-}: Shown & { today: string; empty: string }) {
+}: Shown<E> & { today: string; empty: string }) {
 	const days = [...new Set(events.map((event) => event.day))].sort();
 	if (!days.length)
 		return <p className="py-2 text-sm text-muted-foreground">{empty}</p>;
@@ -275,7 +257,7 @@ export function AgendaView({
 										event,
 										<span className="flex min-w-0 items-baseline gap-2 py-0.5 hover:bg-muted/60">
 											<span className="self-center">
-												<Mark kind={kinds[event.kind]} />
+												<Mark kind={kinds[event.kind as E["kind"]]} />
 											</span>
 											<span className="min-w-0 flex-1 break-words">
 												{event.title}

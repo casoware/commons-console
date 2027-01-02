@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
 import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
+import { Dialog } from "#/features/documents/dialog";
+import { CalendarView } from "#/features/meetings/calendar-view";
 import {
 	Assignment,
 	Checklist,
@@ -23,17 +26,30 @@ import {
 import { readEvents } from "#/features/meetings/events.functions";
 import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Reference } from "#/features/references/reference";
-import { Body, field, heading } from "#/features/site/published";
+import { Body, button, field, heading } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
 import { PublishedResults } from "#/features/voting/results";
 
-const views = ["upcoming", "earlier", "notices", "checklist"] as const;
+const views = [
+	"upcoming",
+	"calendar",
+	"earlier",
+	"notices",
+	"checklist",
+] as const;
 export const Route = createFileRoute("/app/meetings")({
 	staticData: { section: true },
 	validateSearch: z.object({
 		view: z.enum(views).optional().catch(undefined),
 		// The whole checklist, for whoever manages it.
 		all: z.literal(true).optional().catch(undefined),
+		// The calendar as a list, and the month it shows.
+		list: z.literal(true).optional().catch(undefined),
+		month: z
+			.string()
+			.regex(/^(19|20)\d\d-(0[1-9]|1[0-2])$/)
+			.optional()
+			.catch(undefined),
 	}),
 	component: Meetings,
 });
@@ -72,14 +88,13 @@ const columns: Column<Row>[] = [
 function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 	// The server refuses these changes too. A vote may open after this page loads.
 	const voting = !!row?.openVotes;
-	return (
-		<details className="space-y-3">
-			<summary className="cursor-pointer font-semibold">
-				{row ? "Edit and return to draft" : "Schedule meeting"}
-			</summary>
-			<p>
-				Times in {timezone()}. A new revision needs fresh approval and stops
-				notices linked to the previous schedule.
+	const [open, setOpen] = useState(false);
+	const form = (
+		<div className="space-y-3">
+			<p className="text-muted-foreground">
+				Times in {timezone()}.
+				{row &&
+					" The meeting returns to draft. It needs fresh approval, and notices linked to the previous schedule stop."}
 			</p>
 			{voting && (
 				<p
@@ -102,6 +117,7 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 			<Save
 				grid
 				label="Save schedule"
+				done={() => setOpen(false)}
 				event={(v) => ({
 					action: "schedule",
 					existing: row ? { id: row.id, revision: row.revision } : undefined,
@@ -204,11 +220,28 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 				</label>
 				<Text name="agenda" title="Agenda" initial={row?.agenda} />
 			</Save>
-		</details>
+		</div>
+	);
+	return (
+		<>
+			<button type="button" className={button} onClick={() => setOpen(true)}>
+				{row ? "Edit meeting" : "Schedule meeting"}
+			</button>
+			{open && (
+				<Dialog
+					wide
+					title={row ? "Edit meeting" : "Schedule meeting"}
+					close={() => setOpen(false)}
+				>
+					{form}
+				</Dialog>
+			)}
+		</>
 	);
 }
 function Meetings() {
 	const search = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const record = useOpenRecord();
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
@@ -249,15 +282,30 @@ function Meetings() {
 								? "Meetings"
 								: earlier
 									? "Earlier meetings"
-									: view === "checklist"
-										? "Annual checklist and follow-ups"
-										: undefined
+									: view === "calendar"
+										? "Calendar"
+										: view === "checklist"
+											? "Annual checklist and follow-ups"
+											: undefined
 						}
-					/>
+					>
+						{(view === "upcoming" || view === "calendar") && manage && (
+							<Schedule data={data} />
+						)}
+					</PageHeader>
 					{view === "upcoming" && (
 						<OpenVotes scope={user.id + (access.officeId ?? "")} />
 					)}
-					{view === "upcoming" && manage && <Schedule data={data} />}
+					{view === "calendar" && (
+						<CalendarView
+							scope={user.id + (access.officeId ?? "")}
+							month={search.month}
+							list={!!search.list}
+							onMonth={(month) =>
+								navigate({ search: { view: "calendar", month } })
+							}
+						/>
+					)}
 					{meetings && (
 						<>
 							{calendar.length > 0 ? (
@@ -364,14 +412,14 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 					{row.fileName}
 				</a>
 			)}
-			{manage &&
-				active &&
-				!row.minutes &&
-				!attendees.length &&
-				!decisions.length && (
-					<Schedule key={row.revision} data={data} row={row} />
-				)}
 			<div className="flex flex-wrap gap-2">
+				{manage &&
+					active &&
+					!row.minutes &&
+					!attendees.length &&
+					!decisions.length && (
+						<Schedule key={row.revision} data={data} row={row} />
+					)}
 				{approve && active && !row.approvedAt && (
 					<Save
 						label="Approve calendar release"
