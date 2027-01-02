@@ -1,11 +1,16 @@
-import { paperFont } from "#/lib/pdf.server";
+import { ink, openPaper, strong } from "#/lib/letter.server";
 import { cellText, emptyText, type Line, type Statement } from "./statement";
 
-const ink = "#172432";
+const alert = "#a3231b";
 const quiet = "#55606e";
 const rule = "#9aa4b0";
 const margin = 54;
 const gap = 12;
+const heavy = ({ kind }: Line) => kind !== "line" && kind !== "check";
+/** A check that is not zero, or a statement that no longer holds. */
+const wrong = ({ kind, cells = [] }: Line) =>
+	kind === "check" &&
+	cells.some((cell) => typeof cell === "number" && cell !== 0);
 
 /**
  * Sets statements as a printed page: a title over the figures, rules over sums,
@@ -17,27 +22,12 @@ export async function statementPdf(
 	prepared: string,
 ): Promise<Uint8Array> {
 	if (!statements.length) throw new Error("No statements to print.");
-	const { default: PDFDocument } = await import("pdfkit");
-	const doc = new PDFDocument({
-		autoFirstPage: false,
-		bufferPages: true,
-		font: "",
-		info: {
-			Title: `${statements[0].title}, ${statements[0].period}`,
-			Author: statements[0].association,
-		},
-	});
-	doc.registerFont("plain", await paperFont("400Regular"));
-	doc.registerFont("bold", await paperFont("600SemiBold"));
-	const chunks: Buffer[] = [];
-	const done = new Promise<Uint8Array>((resolve, reject) => {
-		doc.on("data", (chunk) => chunks.push(chunk));
-		doc.on("error", reject);
-		doc.on("end", () => resolve(Buffer.concat(chunks)));
-	});
+	const [first] = statements;
+	const title = statements.length > 1 ? "Financial statements" : first.title;
+	const { doc, end } = await openPaper(`${title}, ${first.period}`);
+	doc.info.Author = first.association;
 	drawStatements(doc, statements, prepared);
-	doc.end();
-	return done;
+	return end();
 }
 /** Adds the pages of these statements to a PDF with both fonts. */
 export function drawStatements(
@@ -51,19 +41,15 @@ export function drawStatements(
 
 	for (const statement of statements) {
 		const { columns, lines } = statement;
-		const width = (text: string, strong: boolean, size: number) =>
+		const width = (text: string, bold: boolean, size: number) =>
 			doc
-				.font(strong ? "bold" : "plain")
+				.font(bold ? "bold" : "plain")
 				.fontSize(size)
 				.widthOfString(text);
 		const widths = (size: number) =>
 			columns.map((column, index) => {
 				const cells = lines.map((line) =>
-					width(
-						cellText(line.cells?.[index], column, line),
-						line.kind !== "line",
-						size,
-					),
+					width(cellText(line.cells?.[index], column, line), heavy(line), size),
 				);
 				// A short title stays on one line, and a long one wraps.
 				const head = Math.max(
@@ -170,16 +156,30 @@ export function drawStatements(
 					y += height + 1;
 				};
 				if (statement.association) centre(statement.association, "plain", 12);
-				centre(statement.title, "bold", 16);
+				centre(statement.title, "bold", 16, strong);
 				centre(statement.period, "plain", 11);
 				centre(statement.basis, "plain", 8.5, quiet);
+				if (statement.outdated) centre(statement.outdated, "bold", 9.5, alert);
 				y += 16;
+			} else {
+				// A sheet that got away from the others still says what it is.
+				doc
+					.font("plain")
+					.fontSize(8.5)
+					.fillColor(quiet)
+					.text(
+						[statement.association, statement.title, statement.period]
+							.filter(Boolean)
+							.join(" · "),
+						margin,
+						margin - 14,
+						{ width: right - margin, height: 12, ellipsis: true },
+					);
 			}
 			heads();
 		};
 		const heightOf = (line: Line) => {
-			const strong = line.kind !== "line";
-			doc.font(strong ? "bold" : "plain").fontSize(size);
+			doc.font(heavy(line) ? "bold" : "plain").fontSize(size);
 			return Math.max(
 				doc.heightOfString(line.label || " ", {
 					width: label - (line.level ?? 0) * 12,
@@ -193,8 +193,8 @@ export function drawStatements(
 				),
 			);
 		};
-		const before = { section: 9, line: 1.5, subtotal: 3, total: 4 };
-		const after = { section: 1, line: 1.5, subtotal: 3, total: 7 };
+		const before = { section: 9, line: 1.5, subtotal: 3, total: 4, check: 3 };
+		const after = { section: 1, line: 1.5, subtotal: 3, total: 7, check: 1 };
 
 		page(true);
 		for (const [index, line] of lines.entries()) {
@@ -215,9 +215,17 @@ export function drawStatements(
 			y += before[line.kind];
 			if (line.kind === "subtotal" || line.kind === "total") strokeOver(y - 1);
 			doc
-				.font(line.kind === "line" ? "plain" : "bold")
+				.font(heavy(line) ? "bold" : "plain")
 				.fontSize(size)
-				.fillColor(ink)
+				.fillColor(
+					wrong(line)
+						? alert
+						: line.kind === "check"
+							? quiet
+							: line.kind === "section" && !line.level
+								? strong
+								: ink,
+				)
 				.text(line.label, margin + (line.level ?? 0) * 12, y, {
 					width: label - (line.level ?? 0) * 12,
 				});

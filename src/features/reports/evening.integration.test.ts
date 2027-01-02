@@ -106,7 +106,7 @@ it("keeps an entry of the last evening in the year that ends", async () => {
 	const own = "4000 · Interest";
 	for (const [report, label] of [
 		["income", "Total income"],
-		["cash", "Total received"],
+		["cash", "Net change in cash"],
 		["reserve", "Total added"],
 		["trial", own],
 		["ledger", "Interest"],

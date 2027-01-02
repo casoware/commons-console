@@ -491,7 +491,7 @@ it("mails the annual update with the statements of the last fiscal year", () =>
 			...noMailing.update,
 			on: today.slice(5),
 			post: "rest",
-			statements: ["balance", "income", "budget"],
+			statements: ["balance", "income", "budget", "cash", "reserve", "owed"],
 			period: "last-year",
 			duplex: true,
 		});
@@ -511,9 +511,10 @@ it("mails the annual update with the statements of the last fiscal year", () =>
 		const [notice] = await db.select().from(s.notices);
 		const read = (which: "pack" | "file") =>
 			mailingFile(db, town.clerk, notice.id, which, town.files);
-		// A letter and three statements each, so every letter starts a new sheet.
-		expect(pages(await read("pack"))).toBe(12);
-		expect(pages(await read("file"))).toBe(4);
+		// A letter and four statements each, as there is no budget and no reserve
+		// fund. Every letter starts on a new sheet.
+		expect(pages(await read("pack"))).toBe(17);
+		expect(pages(await read("file"))).toBe(5);
 		// Once a year, also if the settings change afterwards.
 		await town.save({
 			...noMailing.update,

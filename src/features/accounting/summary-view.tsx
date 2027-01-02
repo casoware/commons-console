@@ -15,7 +15,13 @@ import { ResultCharts } from "./result-charts";
 import { Opener, Rows } from "./rows";
 import type { PageProps } from "./workspace";
 
-type Task = { id: string; what: string; count: number; go: () => void };
+type Task = {
+	id: string;
+	what: string;
+	count: number;
+	cents?: number;
+	go: () => void;
+};
 
 /** What needs doing, and where the money is. */
 export function Summary(props: PageProps) {
@@ -66,6 +72,19 @@ export function Summary(props: PageProps) {
 			),
 			go: () => open("posting"),
 		},
+		{
+			id: "outdated",
+			what: "Closed periods whose statements are out of date",
+			count: found?.outdated ?? 0,
+			go: () => open("close"),
+		},
+		...(found?.gaps ?? []).map((gap) => ({
+			id: `gap/${gap.name}`,
+			what: `${gap.name}: the general ledger differs from what is open`,
+			count: 1,
+			cents: gap.cents,
+			go: () => open("reports", { show: "control" }),
+		})),
 	].filter((task) => task.count);
 	const groups = [...new Set(found?.rows.map((row) => row.label))].map(
 		(label) => ({
@@ -87,6 +106,7 @@ export function Summary(props: PageProps) {
 			id: task.id,
 			what: task.what,
 			count: task.count,
+			cents: task.cents,
 			task,
 		})),
 		...groups.map((group) => ({

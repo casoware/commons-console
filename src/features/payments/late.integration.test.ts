@@ -270,8 +270,10 @@ async function invoice(issueDate: string, dueOn: string, home = 0) {
 }
 /** What owners owe in the report and in the control account, on a day. */
 async function ties(day: string) {
-	const owed = last(await owedByOwners(day), "Owed by owners");
+	const sheet = await owedByOwners(day);
+	const owed = last(sheet, "Owed by owners");
 	expect([day, (await ledger(day)).receivables]).toEqual([day, owed]);
+	expect(last(sheet, "Check: difference from the general ledger")).toBe(0);
 	return owed;
 }
 /** Records a payment as Billing does, with what follows from it. */

@@ -1,44 +1,51 @@
 import { fileDelivery } from "@formless63/file-delivery";
+import { stringify } from "csv-stringify/sync";
 import { and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { association } from "#/db/schema";
 import { recordOf } from "#/features/references/references.server";
-import { transferConfig } from "#/integrations/import-export/config.server";
-import { exportCsv } from "#/integrations/import-export/csv.server";
+import { spreadsheetSafe } from "#/integrations/import-export/csv.server";
 import { can, requireActor } from "../access/access.server";
 import { zonedFormat } from "../access/time";
 import { requireBilling } from "../billing/model";
-import { archived } from "./close.server";
+import { packet } from "./close.server";
 import { type Statement, sheetOf, statementRequest } from "./statement";
 import { statementPdf } from "./statement-pdf.server";
 import { buildStatement } from "./statements.server";
 
+// An amount below zero starts like a formula. It stays a number all the same,
+// or a spreadsheet leaves it out of its sums.
+const safe = (cell: string) =>
+	/^-\d+\.\d\d$/.test(cell) ? cell : spreadsheetSafe(cell);
 /** One statement as a sheet. Several stand under each other, with their names. */
 export function statementCsv(statements: readonly Statement[]) {
-	if (statements.length === 1) {
-		const { header, rows } = sheetOf(statements[0]);
-		return exportCsv(rows, header, transferConfig());
-	}
-	const sheets = statements.map((statement) => ({
-		title: statement.title,
-		...sheetOf(statement),
-	}));
-	const width = Math.max(...sheets.map(({ header }) => header.length));
-	const fill = (row: readonly string[]) => [
-		...row,
-		...Array.from({ length: width - row.length }, () => ""),
-	];
-	return exportCsv(
-		sheets.flatMap(({ title, header, rows }) => [
-			[title, ...fill(header)],
-			...rows.map((row) => [title, ...fill(row)]),
+	const sheets = statements.map((statement) => {
+		const { header, rows } = sheetOf(statement);
+		// Who opens the file later has to see it there too.
+		const old = statement.outdated ? [[statement.outdated]] : [];
+		return { title: statement.title, rows: [header, ...rows, ...old] };
+	});
+	const width = Math.max(
+		...sheets.flatMap(({ rows }) => rows.map((row) => row.length)),
+	);
+	const rows = sheets.flatMap(({ title, rows }) =>
+		rows.map((row) => [
+			...(sheets.length > 1 ? [title] : []),
+			...Array.from({ length: width }, (_, index) => row[index] ?? ""),
 		]),
-		[
-			"Statement",
-			...Array.from({ length: width }, (_, index) => `Column ${index + 1}`),
-		],
-		transferConfig(),
+	);
+	const names = Array.from(
+		{ length: width },
+		(_, index) => `Column ${index + 1}`,
+	);
+	return Buffer.from(
+		stringify(
+			[...(sheets.length > 1 ? [["Statement", ...names]] : []), ...rows].map(
+				(row) => row.map(safe),
+			),
+			{ record_delimiter: "\r\n", quoted_match: /[\r\n]/ },
+		),
 	);
 }
 
@@ -48,6 +55,8 @@ const query = z.object({
 	view: z.literal("1").optional(),
 	// The statements that were kept when a period was closed.
 	archive: z.string().max(40).optional(),
+	// Of these only what owners get, who need no right to the books for it.
+	owners: z.literal("1").optional(),
 	part: z.coerce.number().int().nonnegative().optional(),
 });
 export async function downloadReport({ request }: { request: Request }) {
@@ -58,9 +67,25 @@ export async function downloadReport({ request }: { request: Request }) {
 	try {
 		const actor = await requireActor(request.headers);
 		const params = Object.fromEntries(new URL(request.url).searchParams);
-		const { format, view, archive, part } = query.parse(params);
-		const { statements, zone } = await db.transaction(
+		const { format, view, archive, owners, part } = query.parse(params);
+		const { statements, zone, prepared } = await db.transaction(
 			async (tx) => {
+				if (archive) {
+					const { closedAt, statements: kept } = await packet(
+						tx,
+						actor,
+						await recordOf(tx, archive, "CLOSE"),
+						{ owners: !!owners, exporting: true },
+					);
+					const [place] = await tx
+						.select({ zone: association.timezone })
+						.from(association);
+					return {
+						zone: place.zone,
+						prepared: closedAt,
+						statements: part === undefined ? kept : kept.slice(part, part + 1),
+					};
+				}
 				const [ok] = await tx
 					.select({ zone: association.timezone })
 					.from(association)
@@ -68,21 +93,10 @@ export async function downloadReport({ request }: { request: Request }) {
 						and(can(actor, "accounting.view"), can(actor, "accounting.export")),
 					);
 				requireBilling(ok);
-				if (archive) {
-					const { snapshot } = await archived(
-						tx,
-						actor,
-						await recordOf(tx, archive, "CLOSE"),
-					);
-					const kept = snapshot.statements ?? [];
-					return {
-						zone: ok.zone,
-						statements: part === undefined ? kept : kept.slice(part, part + 1),
-					};
-				}
 				const { format: _f, view: _v, ...asked } = params;
 				return {
 					zone: ok.zone,
+					prepared: new Date(),
 					statements: [
 						await buildStatement(tx, actor, statementRequest.parse(asked)),
 					],
@@ -94,7 +108,7 @@ export async function downloadReport({ request }: { request: Request }) {
 		const bytes =
 			format === "csv"
 				? statementCsv(statements)
-				: await statementPdf(statements, zonedFormat(zone).format(new Date()));
+				: await statementPdf(statements, zonedFormat(zone).format(prepared));
 		const [first] = statements;
 		return new Response(new Uint8Array(bytes), {
 			headers: {
@@ -102,7 +116,7 @@ export async function downloadReport({ request }: { request: Request }) {
 				...fileDelivery({
 					contentType:
 						format === "csv" ? "text/csv;charset=utf-8" : "application/pdf",
-					filename: `${statements.length > 1 ? "Board packet" : first.title}, ${first.period}.${format}`,
+					filename: `${statements.length < 2 ? first.title : owners ? "Financial statements" : "Board packet"}, ${first.footer}.${format}`,
 					download: !(view && format === "pdf"),
 				}).headers,
 			},

@@ -4,10 +4,11 @@ import { z } from "zod";
 export const reportTitles = {
 	balance: "Balance sheet",
 	income: "Income and expenses",
-	cash: "Cash receipts and payments",
+	cash: "Statement of cash flows",
 	reserve: "Reserve fund activity",
 	receivable: "Owed by owners, by age",
 	payable: "Owed to vendors, by age",
+	control: "Control accounts",
 	trial: "Trial balance",
 	ledger: "General ledger",
 	reconciliation: "Bank reconciliation",
@@ -21,7 +22,7 @@ export type ReportId = keyof typeof reportTitles;
 export const reportIds = Object.keys(reportTitles) as ReportId[];
 export const reportGroups: [string, ReportId[]][] = [
 	["Statements", ["balance", "income", "cash", "reserve"]],
-	["Owed", ["receivable", "payable"]],
+	["Owed", ["receivable", "payable", "control"]],
 	["Books", ["trial", "ledger", "reconciliation"]],
 	["Lists", ["payments", "deposits", "roll", "fees", "vendors"]],
 ];
@@ -31,6 +32,7 @@ export const ofOneDay: ReportId[] = [
 	"trial",
 	"receivable",
 	"payable",
+	"control",
 ];
 /** Reports about vendor bills, which take rights of their own. */
 export const ofBills: ReportId[] = ["payable", "vendors"];
@@ -60,8 +62,9 @@ export const statementRequest = z
 		fund: code.optional(),
 		compare: z.enum(["prior", "year", "budget"]).optional(),
 		split: z.literal("funds").optional(),
-		// What owners owe with one line for each home instead of each invoice.
-		per: z.literal("home").optional(),
+		// What owners owe with one line for each home instead of each invoice, or
+		// with one for each age and no names.
+		per: z.enum(["home", "age"]).optional(),
 		// The general ledger of one account, or the bank account of a
 		// reconciliation that ends on the last day.
 		account: code.optional(),
@@ -76,10 +79,13 @@ export type Column = {
 	from?: string;
 	to?: string;
 	fund?: string;
+	// A zero is what somebody came to see, and is written out.
+	zeros?: true;
 };
 export type Cell = string | number | null;
 export type Line = {
-	kind: "section" | "line" | "subtotal" | "total";
+	// A check is zero when the figures above agree with something else.
+	kind: "section" | "line" | "subtotal" | "total" | "check";
 	label: string;
 	level?: number;
 	cells?: Cell[];
@@ -87,6 +93,8 @@ export type Line = {
 	hint?: string;
 	// What stands behind it.
 	account?: string;
+	// The code of its fund, where that is not the one of the column.
+	fund?: string;
 	entry?: string;
 	invoice?: string;
 	payable?: string;
@@ -108,6 +116,10 @@ export type Statement = {
 	see?: StatementRequest;
 	// The last line of every page: what day the figures are of.
 	footer: string;
+	// Owners get it too: a part of the packet of a closed period.
+	owners?: true;
+	// Why a statement that was kept no longer holds.
+	outdated?: string;
 };
 
 const day = new Intl.DateTimeFormat("en-US", {
@@ -131,12 +143,14 @@ export const shareText = (share: number) => `${Math.round(share)}%`;
 export function cellText(
 	cell: Cell | undefined,
 	column: Column,
-	line?: Pick<Line, "hint">,
+	line?: Pick<Line, "hint" | "kind">,
 ) {
 	if (cell === null || cell === undefined) return "";
 	if (typeof cell === "string") return cell;
 	if (column.kind === "share") return shareText(cell);
-	return !cell && line?.hint ? "0.00" : amountText(cell);
+	return !cell && (column.zeros || line?.hint || line?.kind === "check")
+		? "0.00"
+		: amountText(cell);
 }
 
 /** The figures as a sheet: amounts as plain numbers in dollars. */

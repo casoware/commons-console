@@ -97,6 +97,8 @@ html:has(.app) { scroll-padding-top: 4.5rem; }
 .statement tr:is([data-kind="subtotal"], [data-kind="total"]) td[data-kind="amount"] { background: linear-gradient(currentColor, currentColor) top right / calc(100% - .5rem) 1px no-repeat; }
 .statement tr[data-kind="total"] td { padding-bottom: .375rem; }
 .statement tr[data-kind="total"] td[data-kind="amount"] { border-bottom: 3px double currentColor; }
+.statement tr[data-kind="check"] { font-size: .75rem; color: var(--muted-foreground); }
+.statement tr[data-wrong] { font-weight: 600; color: var(--destructive); }
 .statement-link { text-align: inherit; }
 .statement-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* A part of a public page that comes into focus when it scrolls into view. */

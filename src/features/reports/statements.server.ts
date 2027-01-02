@@ -12,6 +12,7 @@ import {
 	user,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
+import type { Action } from "../access/permissions";
 import { needsRight, needsRights } from "../access/rights";
 import { feesBetween } from "../accounting/fees.server";
 import { type FiscalEnd, fiscalYear } from "../accounting/fiscal";
@@ -26,7 +27,12 @@ import { fullName } from "../site/name.server";
 import { lacksForBills } from "../vendors/rights.server";
 import type { Report, Row } from "./model";
 import { compared, monthEnd, type Range, stretches } from "./periods";
-import { buildReport, postedLater, unapplied } from "./reports.server";
+import {
+	buildReport,
+	postedLater,
+	readRows,
+	unapplied,
+} from "./reports.server";
 import { reconciliations } from "./schema";
 import {
 	type Cell,
@@ -258,47 +264,43 @@ async function slices(books: Books, only?: Fund[]) {
 	});
 	const title = (slice: Slice) =>
 		position ? dayTitle(slice.to) : rangeTitle(slice);
-	// Every fund beside the others, and all of them together.
-	if (request.split && !chosen && perFund.includes(request.report)) {
-		const used = books.funds.filter((one) =>
-			main.rows.some((row) => row.fundId === one.id),
-		);
-		const parts = used.map(
-			(one): Slice => ({
-				...range,
-				fund: one,
-				rows: main.rows.filter((row) => row.fundId === one.id),
-			}),
-		);
-		return {
-			slices: [...parts, main],
-			columns: [
-				...parts.map((part) => column(part, part.fund?.name ?? "")),
-				column(main, "Total"),
-			],
-			finish: (cells: number[]): Cell[] => cells,
-		};
-	}
 	const other = otherRange(books);
-	if (!other)
-		return {
-			slices: [main],
-			columns: [column(main, title(main))],
-			finish: (cells: number[]): Cell[] => cells,
-		};
-	const second: Slice = {
+	const second: Slice | undefined = other && {
 		...other,
 		fund: main.fund,
 		rows: await activity(books, other.from, other.to, ids),
 	};
+	// Every fund beside the others, and all of them together.
+	const beside =
+		request.split && !chosen && perFund.includes(request.report)
+			? books.funds.filter((one) =>
+					main.rows.some((row) => row.fundId === one.id),
+				)
+			: [];
+	const parts = (beside.length > 1 ? beside : []).map(
+		(one): Slice => ({
+			...range,
+			fund: one,
+			rows: main.rows.filter((row) => row.fundId === one.id),
+		}),
+	);
 	return {
-		slices: [main, second],
+		slices: [...parts, main, ...(second ? [second] : [])],
 		columns: [
-			column(main, title(main)),
-			column(second, title(second)),
-			{ title: "Change", kind: "amount" } satisfies Column,
+			...parts.map((part) => column(part, part.fund?.name ?? "")),
+			column(main, parts.length ? "Total" : title(main)),
+			...(second
+				? [column(second, `${parts.length ? "Total, " : ""}${title(second)}`)]
+				: []),
+			// Beside the funds there is no room for it on a sheet of paper.
+			...(second && !parts.length
+				? [{ title: "Change", kind: "amount" } satisfies Column]
+				: []),
 		],
-		finish: ([now, then]: number[]): Cell[] => [now, then, total([now, -then])],
+		finish: (cells: number[]): Cell[] =>
+			second && !parts.length
+				? [...cells, total([cells[0], -cells[1]])]
+				: cells,
 	};
 }
 type Columns = Awaited<ReturnType<typeof slices>>;
@@ -313,6 +315,9 @@ function writer({ slices, finish }: Columns) {
 		lines,
 		section: (label: string, level = 0) =>
 			lines.push({ kind: "section", label, level }),
+		/** What has to be zero, if the figures above are right. */
+		check: (label: string, value: (slice: Slice) => number) =>
+			lines.push({ kind: "check", label, cells: finish(cells(value)) }),
 		row(
 			kind: "line" | "subtotal" | "total",
 			label: string,
@@ -361,17 +366,27 @@ const list = (books: Books, kind: Account["kind"]) =>
 function head(
 	books: Books,
 	columns: Column[],
-	more: Partial<Statement> = {},
+	{
+		name,
+		basis = "Accrual basis, in US dollars",
+		...more
+	}: Partial<Statement> & { name?: string } = {},
 ): Statement {
 	const { report, from, to } = books.request;
 	const fund = fundOf(books);
 	const position = ofOneDay.includes(report);
+	// These say in their titles what they are about.
+	const whole =
+		!fund &&
+		books.funds.length > 1 &&
+		report !== "reserve" &&
+		report !== "reconciliation";
 	return {
 		report,
 		association: books.name,
-		title: reportTitles[report] + (fund ? `, ${fund.name}` : ""),
+		title: (name ?? reportTitles[report]) + (fund ? `, ${fund.name}` : ""),
 		period: position ? `As of ${longDay(to)}` : periodText(from, to),
-		basis: "Accrual basis, in US dollars",
+		basis: whole ? `All funds. ${basis}` : basis,
 		about: "Account",
 		columns,
 		lines: [],
@@ -406,13 +421,29 @@ async function balanceSheet(books: Books) {
 	const results = ofKinds(books, "income", "expense");
 	const own = ofKinds(books, "equity", "income", "expense");
 	const isBank = (row: Account) => books.banks.has(row.id);
+	const atBank = (row: Activity) => books.banks.has(row.accountId);
 	out.section("Assets");
-	out.accounts(list(books, "asset").filter(isBank), closing, 1);
-	const held = (slice: Slice) =>
-		add(slice, closing, (row) => books.banks.has(row.accountId));
-	const rest = list(books, "asset").filter((row) => !isBank(row));
-	if (books.banks.size) out.row("subtotal", "Cash at bank", held, { level: 1 });
-	out.accounts(rest, closing, 1);
+	for (const [label, which, rows] of [
+		["Cash at bank", isBank, atBank],
+		[
+			"Other assets",
+			(row: Account) => !isBank(row),
+			(row: Activity) => assets(row) && !atBank(row),
+		],
+	] as const) {
+		const before = out.lines.length;
+		out.section(label, 1);
+		out.accounts(list(books, "asset").filter(which), closing, 1, 2);
+		// A group without any amount is left out with its name.
+		if (out.lines.length === before + 1) out.lines.pop();
+		else
+			out.row(
+				"subtotal",
+				`Total ${label.toLowerCase()}`,
+				(slice) => add(slice, closing, rows),
+				{ level: 1 },
+			);
+	}
 	out.row("total", "Total assets", (slice) => add(slice, closing, assets));
 	out.section("Liabilities");
 	out.accounts(list(books, "liability"), closing, -1);
@@ -444,6 +475,13 @@ async function balanceSheet(books: Books) {
 		"total",
 		"Total liabilities and fund balances",
 		(slice) => -add(slice, closing, (row) => liabilities(row) || own(row)),
+	);
+	out.check(
+		"Check: assets less liabilities and fund balances",
+		(slice) =>
+			add(slice, closing, assets) +
+			add(slice, closing, liabilities) +
+			add(slice, closing, own),
 	);
 	return head(books, set.columns, { lines: out.lines });
 }
@@ -556,6 +594,7 @@ async function incomeStatement(books: Books) {
 				{ title: "Used", kind: "share" },
 			],
 			{
+				name: "Budget against actual",
 				lines,
 				notes: rows.length
 					? whole
@@ -593,6 +632,11 @@ async function incomeStatement(books: Books) {
 		always: true,
 	});
 	out.row("total", "At the end", (slice) => -add(slice, closing, own));
+	const real = ofKinds(books, "asset", "liability");
+	out.check(
+		"Check: assets less liabilities, less these fund balances",
+		(slice) => add(slice, closing, real) + add(slice, closing, own),
+	);
 	return head(books, set.columns, { lines: out.lines });
 }
 
@@ -634,75 +678,103 @@ async function cashReport(books: Books) {
 	type Move = Awaited<ReturnType<typeof counterparts>>[number];
 	const sum = (slice: Slice, which: (row: Move) => boolean) =>
 		total((moves.get(slice) ?? []).filter(which).map((row) => row.cents));
-	out.row("line", "Cash at the start", (slice) => add(slice, before, held));
-	out.row("line", "Opening balances entered", (slice) =>
-		sum(slice, (row) => row.type === "opening"),
-	);
-	for (const [inward, label, all] of [
-		[true, "Received", "Total received"],
-		[false, "Paid", "Total paid"],
-	] as const) {
-		const side = inward ? 1 : -1;
-		out.section(label);
-		// What the money was for, where the account only names a step on the way.
-		const named = (account: (typeof books.accounts)[number]) => {
-			const purposes = books.purposes.get(account.id);
-			const plain = purposes?.some((one) => owners.has(one))
+	// What the money was for, where the account only names a step on the way.
+	const named = (account: Account, inward: boolean) => {
+		const purposes = books.purposes.get(account.id);
+		const plain = purposes?.some((one) => owners.has(one))
+			? inward
+				? "From owners"
+				: "Back to owners"
+			: purposes?.includes("payables")
 				? inward
-					? "From owners"
-					: "Back to owners"
-				: purposes?.includes("payables")
-					? inward
-						? "Back from vendors"
-						: "Vendor bills"
-					: null;
-			return plain
-				? `${plain} (${account.code} · ${account.name})`
-				: `${account.code} · ${account.name}`;
-		};
-		for (const account of books.accounts)
-			out.row(
-				"line",
-				named(account),
-				(slice) =>
-					side *
-					sum(
-						slice,
-						(row) =>
-							row.account === account.id &&
-							row.inward === inward &&
-							row.type === "other",
-					),
-				{ level: 1, account: account.code },
-			);
-		out.row(
-			"subtotal",
-			all,
-			(slice) =>
-				side *
-				sum(slice, (row) => row.inward === inward && row.type === "other"),
+					? "Back from vendors"
+					: "Vendor bills"
+				: null;
+		return plain
+			? `${plain} (${account.code} · ${account.name})`
+			: `${account.code} · ${account.name}`;
+	};
+	// A fund says what its money is for, and so what its cash flows are.
+	for (const [label, of] of [
+		["Operating activities", (fund: Fund) => fund.kind === "operating"],
+		[
+			"Reserve and investing activities",
+			(fund: Fund) => fund.kind !== "operating",
+		],
+	] as const) {
+		const ids = new Set(
+			books.funds
+				.filter((fund) => of(fund) && (!chosen || chosen.id === fund.id))
+				.map((fund) => fund.id),
+		);
+		if (!ids.size) continue;
+		out.section(label);
+		for (const inward of [true, false])
+			for (const account of books.accounts)
+				out.row(
+					"line",
+					named(account, inward),
+					(slice) =>
+						sum(
+							slice,
+							(row) =>
+								row.account === account.id &&
+								row.inward === inward &&
+								row.type === "other" &&
+								ids.has(row.fund),
+						),
+					{ level: 1, account: account.code },
+				);
+		out.row("subtotal", `Net cash from ${label.toLowerCase()}`, (slice) =>
+			sum(slice, (row) => row.type === "other" && ids.has(row.fund)),
 		);
 	}
-	// Money that stays with the association is neither received nor paid. For all
-	// funds together it cancels out.
-	const between = new Set(
-		[...moves.values()]
-			.flat()
-			.flatMap((row) => (row.type === "transfer" ? [row.account] : [])),
-	);
-	out.row(
-		"line",
-		"Transfers between funds",
-		(slice) => sum(slice, (row) => row.type === "transfer"),
-		{
-			...movedOnly(set, held),
-			account:
-				between.size === 1
-					? books.accounts.find((row) => between.has(row.id))?.code
-					: undefined,
-		},
-	);
-	out.row("total", "Cash at the end", (slice) => add(slice, closing, held));
+	// Money that stays with the association is neither received nor paid. Each
+	// fund shows its side, and for all funds together it cancels out.
+	const moved = movedOnly(set, held);
+	if ("always" in moved) {
+		out.section("Transfers between funds");
+		for (const fund of books.funds) {
+			const through = new Set(
+				[...moves.values()]
+					.flat()
+					.flatMap((row) =>
+						row.type === "transfer" && row.fund === fund.id
+							? [row.account]
+							: [],
+					),
+			);
+			out.row(
+				"line",
+				fund.name,
+				(slice) =>
+					sum(slice, (row) => row.type === "transfer" && row.fund === fund.id),
+				{
+					level: 1,
+					fund: fund.code,
+					account:
+						through.size === 1
+							? books.accounts.find((row) => through.has(row.id))?.code
+							: undefined,
+				},
+			);
+		}
+		out.row(
+			"subtotal",
+			"Net transfers",
+			(slice) => sum(slice, (row) => row.type === "transfer"),
+			moved,
+		);
+	}
+	const flows = (slice: Slice) => sum(slice, (row) => row.type !== "opening");
+	const entered = (slice: Slice) => sum(slice, (row) => row.type === "opening");
+	const start = (slice: Slice) => add(slice, before, held);
+	const end = (slice: Slice) =>
+		total([start(slice), entered(slice), flows(slice)]);
+	out.row("subtotal", "Net change in cash", flows);
+	out.row("line", "Cash at the start", start, { always: true });
+	out.row("line", "Opening balances entered", entered);
+	out.row("total", "Cash at the end", end);
 	out.section("Held in");
 	for (const account of books.accounts.filter((row) => books.banks.has(row.id)))
 		out.row(
@@ -711,8 +783,12 @@ async function cashReport(books: Books) {
 			(slice) => add(slice, closing, (row) => row.accountId === account.id),
 			{ level: 1, account: account.code },
 		);
+	out.check("Check: cash at the end less the bank accounts", (slice) =>
+		total([end(slice), -add(slice, closing, held)]),
+	);
 	return head(books, set.columns, {
-		basis: "What moved at the bank, in US dollars",
+		basis: "Cash received and paid, in US dollars",
+		about: "Activity",
 		lines: out.lines,
 	});
 }
@@ -769,6 +845,10 @@ async function reserveReport(books: Books) {
 				(row) => real(row) && !books.banks.has(row.accountId),
 			),
 		{ level: 1 },
+	);
+	out.check(
+		"Check: balance at the end less what it is held in",
+		(slice) => -add(slice, closing, own) - add(slice, closing, real),
 	);
 	return head(books, set.columns, {
 		title: `${reportTitles.reserve}, ${reserves.map((row) => row.name).join(", ")}`,
@@ -932,9 +1012,223 @@ async function ledgerReport(books: Books) {
 	);
 }
 
+/** What the accounts that other records post to have to agree with. */
+const controls = {
+	receivables: {
+		name: "Owed by owners",
+		side: 1,
+		of: ({ reports }: Report) =>
+			reports.receivable.filter(
+				(row) => row.label !== unapplied && row.label !== postedLater,
+			),
+	},
+	unapplied: {
+		name: "Paid ahead by owners",
+		side: -1,
+		of: ({ reports }: Report) =>
+			reports.receivable
+				.filter((row) => row.label === unapplied)
+				.map((row) => ({ ...row, amount: -row.amount })),
+	},
+	payables: {
+		name: "Owed to vendors",
+		side: -1,
+		of: ({ reports }: Report) => reports.payable,
+	},
+} as const;
+type Control = keyof typeof controls;
+/**
+ * The control accounts of each fund beside what the open invoices and bills add
+ * up to on the same day. Funds are compared one by one, so that two differences
+ * cannot hide each other.
+ */
+async function tie(books: Books, report: Report, only?: Control) {
+	const { tx, view } = books;
+	const { to } = report.filters;
+	const chosen = fundOf(books);
+	const mapped = await tx
+		.select({
+			fundId: postingMappings.fundId,
+			purpose: postingMappings.purpose,
+			accountId: postingMappings.accountId,
+		})
+		.from(postingMappings)
+		.where(view);
+	const rows = await activity(books, to, to);
+	return books.funds.flatMap((fund) =>
+		chosen && chosen.id !== fund.id
+			? []
+			: (Object.keys(controls) as Control[]).flatMap((purpose) => {
+					if (only && only !== purpose) return [];
+					// Without the rights to see bills nothing can be compared.
+					if (purpose === "payables" && !report.privateVendors) return [];
+					const { side, of, name } = controls[purpose];
+					const id = mapped.find(
+						(row) => row.fundId === fund.id && row.purpose === purpose,
+					)?.accountId;
+					const ledger =
+						side *
+						total(
+							rows
+								.filter((row) => row.fundId === fund.id && row.accountId === id)
+								.map(closing),
+						);
+					const open = total(
+						of(report)
+							.filter((row) => row.fund === fund.id)
+							.map((row) => row.amount),
+					);
+					return id || open
+						? [
+								{
+									purpose,
+									name,
+									side,
+									fund,
+									account: books.accounts.find((row) => row.id === id),
+									ledger: ledger || 0,
+									open: open || 0,
+									gap: total([ledger, -open]),
+								},
+							]
+						: [];
+				}),
+	);
+}
+const accountName = ({ code, name }: Account) => `${code} · ${name}`;
+/** The control accounts that do not agree, for whoever looks after the books. */
+export async function controlGaps(tx: Tx, view: SQL<boolean>, report: Report) {
+	const books = await open(tx, view, { report: "control", ...report.filters });
+	return (await tie(books, report)).filter((row) => row.gap);
+}
+
+/** Control accounts against invoices and bills, and who wrote into them. */
+async function controlReport(books: Books, report: Report, lacking: Action[]) {
+	const { tx, view, request } = books;
+	const rows = await tie(books, report);
+	const many = books.funds.length > 1 && !request.fund;
+	const pairs = rows.flatMap((row) =>
+		row.account ? [{ ...row, account: row.account }] : [],
+	);
+	const { rows: byHand } = await tx.execute<{
+		id: string;
+		day: string;
+		reference: string;
+		account: string;
+		fund: string;
+		cents: string;
+	}>(sql`
+ select e.id,e.accounting_date::text as day,e.reference,l.account_id as account,l.fund_id as fund,sum(${signed})::text as cents
+ from journal_entry e join journal_line l on l.entry_id=e.id left join journal_entry o on o.id=e.reversal_of
+ where ${view} and e.accounting_date<=${request.to}::date and coalesce(o.source_type,e.source_type) in ('manual','occurrence','bank-line')
+ and l.account_id=any(${sql.param(pairs.map((row) => row.account.id))}::uuid[])
+ and not exists(select 1 from journal_entry u where u.reversal_of=e.id and u.accounting_date<=${request.to}::date)
+ and (o.id is null or o.accounting_date>${request.to}::date)
+ group by e.id,l.account_id,l.fund_id having sum(${signed})<>0 order by e.accounting_date,e.id`);
+	// A fund without invoices or bills needs no line, unless no fund has any.
+	const used = rows.filter(
+		(row) =>
+			row.ledger ||
+			row.open ||
+			row ===
+				(rows.find(
+					(one) => one.purpose === row.purpose && (one.ledger || one.open),
+				) ?? rows.find((one) => one.purpose === row.purpose)),
+	);
+	const lines: Line[] = used.map((row) => ({
+		kind: "line",
+		label: `${many ? `${row.fund.name}: ` : ""}${row.name}${row.account ? ` (${accountName(row.account)})` : ""}`,
+		account: row.account?.code,
+		fund: row.fund.code,
+		cells: [row.ledger, row.open, row.gap],
+	}));
+	const written = pairs.flatMap((pair) =>
+		byHand.flatMap((row) =>
+			row.account === pair.account.id && row.fund === pair.fund.id
+				? [{ ...row, pair }]
+				: [],
+		),
+	);
+	if (written.length) {
+		lines.push({
+			kind: "section",
+			label: "Entered by hand in these accounts",
+		});
+		for (const { id, day, reference, cents, pair } of written)
+			lines.push({
+				kind: "line",
+				level: 1,
+				label: `${dayTitle(day)} · ${reference} · ${pair.account.code}`,
+				entry: id,
+				cells: [pair.side * safe(cents), null, null],
+			});
+		const sum = total(
+			written.map(({ cents, pair }) => pair.side * safe(cents)),
+		);
+		lines.push({
+			kind: "subtotal",
+			label: written.length === 1 ? "1 entry" : `${written.length} entries`,
+			cells: [sum, null, null],
+		});
+	}
+	const gaps = rows.filter((row) => row.gap);
+	return head(
+		books,
+		["General ledger", "Open invoices and bills", "Difference"].map(
+			(title, index): Column => ({
+				title,
+				kind: "amount",
+				zeros: true,
+				...(index ? {} : { from: books.first, to: request.to }),
+			}),
+		),
+		{
+			basis: "In US dollars",
+			lines,
+			notes: [
+				!rows.length
+					? "No control account is chosen under Automatic posting."
+					: gaps.length
+						? `${gaps.length === 1 ? "1 account does" : `${gaps.length} accounts do`} not agree.`
+						: "Every account agrees.",
+				...(lacking.length
+					? [needsRights("What vendors are owed", lacking)]
+					: []),
+			],
+		},
+	);
+}
+
+/** What owners owe by age alone. It names nobody, so owners get it too. */
+function agesOnly(books: Books, report: Report) {
+	const { receivables, unapplied: ahead } = controls;
+	const open = receivables.of(report);
+	const sum = (rows: { amount: number }[]) =>
+		total(rows.map((row) => row.amount));
+	const credit = sum(ahead.of(report));
+	return head(books, [{ title: dayTitle(books.request.to), kind: "amount" }], {
+		name: "Owed by owners, totals by age",
+		about: "Days past the due date",
+		basis: "By the day payments posted, in US dollars",
+		lines: [
+			...buckets.map(
+				(age): Line => ({
+					kind: "line",
+					label: age,
+					cells: [sum(open.filter((row) => row.label === age))],
+				}),
+			),
+			{ kind: "total", label: receivables.name, cells: [sum(open)] },
+			...(credit
+				? [{ kind: "line", label: ahead.name, cells: [credit] } satisfies Line]
+				: []),
+		],
+	});
+}
+
 // The names of the ages come from the collection steps.
 async function agingReport(books: Books, report: Report) {
-	const { request, tx, view } = books;
+	const { request } = books;
 	const owners = request.report === "receivable";
 	const rows = report.reports[owners ? "receivable" : "payable"];
 	const aside = [unapplied, postedLater];
@@ -1041,26 +1335,21 @@ async function agingReport(books: Books, report: Report) {
 			cells: [...named, ...blank, sum(ahead)],
 		});
 	}
-	// The books keep the same amount in one account of each fund.
-	const fund = fundOf(books);
-	const control = await tx
-		.select({ id: postingMappings.accountId })
-		.from(postingMappings)
-		.where(
-			and(
-				view,
-				eq(postingMappings.purpose, owners ? "receivables" : "payables"),
-			),
-		);
-	const ids = new Set(control.map((row) => row.id));
-	const held =
-		(owners ? 1 : -1) *
-		total(
-			(await activity(books, request.to, request.to, fund && [fund.id]))
-				.filter((row) => ids.has(row.accountId))
-				.map(closing),
-		);
-	const gap = held - sum(open);
+	const ties = await tie(books, report, owners ? "receivables" : "payables");
+	const gap = total(ties.map((row) => row.gap));
+	const differs = ties.some((row) => row.gap);
+	lines.push(
+		{
+			kind: "line",
+			label: "In the general ledger",
+			cells: [...named, ...blank, total(ties.map((row) => row.ledger))],
+		},
+		{
+			kind: "check",
+			label: "Check: difference from the general ledger",
+			cells: [...named, ...blank, gap],
+		},
+	);
 	return head(
 		books,
 		[
@@ -1083,10 +1372,15 @@ async function agingReport(books: Books, report: Report) {
 				: "Days past the due date, in US dollars",
 			lines,
 			notes: [
-				gap
-					? `The general ledger shows ${gap > 0 ? "more" : "less"}: ${(Math.abs(gap) / 100).toFixed(2)} that no ${owners ? "invoice" : "bill"} here explains.`
-					: "Agrees with the general ledger.",
+				!differs
+					? "Agrees with the general ledger."
+					: gap
+						? `The general ledger shows ${gap > 0 ? "more" : "less"}: ${(Math.abs(gap) / 100).toFixed(2)} that no ${owners ? "invoice" : "bill"} here explains.`
+						: "Funds differ from the general ledger and cancel out.",
 			],
+			...(differs
+				? { see: { report: "control", ...report.filters, fund: request.fund } }
+				: {}),
 		},
 	);
 }
@@ -1414,14 +1708,15 @@ export async function buildStatement(
 			fundId: fundOf(books)?.id,
 		});
 	const { report } = request;
+	const lacking =
+		ofBills.includes(report) || report === "control"
+			? await lacksForBills(tx, actor)
+			: [];
 	// Bills have rights of their own. An empty report would say that there are none.
-	if (ofBills.includes(report)) {
-		const lacking = await lacksForBills(tx, actor);
-		requireBilling(
-			!lacking.length,
-			needsRights(`“${reportTitles[report]}”`, lacking),
-		);
-	}
+	requireBilling(
+		!ofBills.includes(report) || !lacking.length,
+		needsRights(`“${reportTitles[report]}”`, lacking),
+	);
 	switch (report) {
 		case "balance":
 			return balanceSheet(books);
@@ -1439,7 +1734,11 @@ export async function buildStatement(
 			return reconciled(books);
 		case "fees":
 			return feeReport(books);
+		case "control":
+			return controlReport(books, await rows(), lacking);
 		case "receivable":
+			if (request.per === "age") return agesOnly(books, await rows());
+			return agingReport(books, await rows());
 		case "payable":
 			return agingReport(books, await rows());
 		case "vendors":
@@ -1448,16 +1747,96 @@ export async function buildStatement(
 			return listReport(books, await rows(), report);
 	}
 }
-/** One of the statements that go out to owners, under a right of the sender. */
-export async function ownerStatement(
+/** What owners get to see of the books. None of it names a person. */
+export const ownerReports = [
+	"balance",
+	"income",
+	"budget",
+	"cash",
+	"reserve",
+	"owed",
+] as const;
+export type OwnerReport = (typeof ownerReports)[number];
+/** How owners get a report: fund by fund, beside the year before. */
+function ownerRequest(
+	kind: OwnerReport,
+	{ from, to }: Range,
+	{ funds, fiscal, first }: Pick<Books, "funds" | "fiscal" | "first">,
+): StatementRequest | undefined {
+	const year = fiscalYear(to, fiscal).startsOn;
+	const beside = (compare: "prior" | "year", last: string) => ({
+		from,
+		to,
+		...(funds.length > 1 ? { split: "funds" as const } : {}),
+		// In their first year the books have nothing to compare with.
+		...(first <= last ? { compare } : {}),
+	});
+	const before = compared({ from, to }, "year").to;
+	switch (kind) {
+		case "balance":
+			return { report: "balance", ...beside("prior", plusDays(year, -1)) };
+		case "income":
+			return { report: "income", ...beside("year", before) };
+		case "cash":
+			return { report: "cash", ...beside("year", before) };
+		case "budget":
+			return { report: "income", from: year, to, compare: "budget" };
+		case "reserve":
+			return funds.some((fund) => fund.kind === "reserve")
+				? {
+						report: "reserve",
+						from,
+						to,
+						...(first <= before ? { compare: "year" } : {}),
+					}
+				: undefined;
+		case "owed":
+			return { report: "receivable", from, to, per: "age" };
+	}
+}
+/** The statements that go out to owners, under a right of the sender. */
+export async function ownerStatements(
 	tx: Tx,
 	view: SQL<boolean>,
-	request: StatementRequest & { report: "balance" | "income" },
+	range: Range,
+	kinds: readonly OwnerReport[],
 ) {
-	const books = await open(tx, view, request);
-	return request.report === "balance"
-		? balanceSheet(books)
-		: incomeStatement(books);
+	const books = await open(tx, view, { report: "balance", ...range });
+	// Without a budget or a reserve fund there is nothing to say about it.
+	const [budget] = await tx
+		.select({ id: budgetRevisions.id })
+		.from(budgetRevisions)
+		.where(
+			and(
+				view,
+				eq(budgetRevisions.yearEnd, fiscalYear(range.to, books.fiscal).endsOn),
+			),
+		)
+		.limit(1);
+	const statements: Statement[] = [];
+	for (const kind of ownerReports) {
+		const request =
+			kinds.includes(kind) && (kind !== "budget" || budget)
+				? ownerRequest(kind, range, books)
+				: undefined;
+		if (!request) continue;
+		const own = { ...books, request };
+		statements.push(
+			kind === "balance"
+				? await balanceSheet(own)
+				: kind === "cash"
+					? await cashReport(own)
+					: kind === "reserve"
+						? await reserveReport(own)
+						: kind === "owed"
+							? agesOnly(
+									own,
+									await readRows(tx, { view, vendor: sql`false` }, range),
+								)
+							: await incomeStatement(own),
+		);
+	}
+	return statements;
 }
 export async function readStatement(actor: Actor, request: StatementRequest) {
 	return db.transaction((tx) => buildStatement(tx, actor, request), {
@@ -1572,25 +1951,13 @@ export async function readCharts(
 	);
 }
 
-/** What a board keeps of a month or a year: its statements and the ledger. */
+/**
+ * What a board keeps of a month or a year: the statements that owners get too,
+ * and after them the lists with names and the ledger.
+ */
 export async function packetOf(tx: Tx, actor: Actor, report: Report) {
 	const { from, to } = report.filters;
 	const view = can(actor, "accounting.view");
-	const funds = await tx.select().from(fundTable).where(view);
-	const [settings] = await tx
-		.select({
-			month: association.fiscalEndMonth,
-			day: association.fiscalEndDay,
-		})
-		.from(association)
-		.where(view);
-	requireBilling(settings);
-	const year = fiscalYear(to, settings);
-	const [budget] = await tx
-		.select({ id: budgetRevisions.id })
-		.from(budgetRevisions)
-		.where(and(view, eq(budgetRevisions.yearEnd, year.endsOn)))
-		.limit(1);
 	const done = await tx
 		.select({ code: ledgerAccounts.code, to: reconciliations.endsOn })
 		.from(reconciliations)
@@ -1604,28 +1971,12 @@ export async function packetOf(tx: Tx, actor: Actor, report: Report) {
 			),
 		)
 		.orderBy(asc(ledgerAccounts.code), asc(reconciliations.endsOn));
-	const split = funds.length > 1 ? { split: "funds" as const } : {};
 	const requests: StatementRequest[] = [
-		{ report: "balance", from, to, ...split },
-		{ report: "income", from, to, ...split },
-		...(budget
-			? [
-					{
-						report: "income",
-						from: year.startsOn,
-						to,
-						compare: "budget",
-					} satisfies StatementRequest,
-				]
-			: []),
-		{ report: "cash", from, to, ...split },
-		...(funds.some((fund) => fund.kind === "reserve")
-			? [{ report: "reserve", from, to } satisfies StatementRequest]
-			: []),
 		{ report: "receivable", from, to },
 		...(report.privateVendors
 			? [{ report: "payable", from, to } satisfies StatementRequest]
 			: []),
+		{ report: "control", from, to },
 		{ report: "trial", from, to },
 		...done.map(
 			(row): StatementRequest => ({
@@ -1637,7 +1988,9 @@ export async function packetOf(tx: Tx, actor: Actor, report: Report) {
 		),
 		{ report: "ledger", from, to },
 	];
-	const statements: Statement[] = [];
+	const statements: Statement[] = (
+		await ownerStatements(tx, view, { from, to }, ownerReports)
+	).map((statement) => ({ ...statement, owners: true }));
 	for (const request of requests)
 		statements.push(await buildStatement(tx, actor, request, report));
 	return statements;

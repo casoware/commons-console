@@ -33,7 +33,7 @@ Email and post need `announcements.send` beside `announcements.publish`. Email c
 | Mailing | Goes out | On paper | By email |
 |---|---|---|---|
 | Meeting notice | A number of days before each annual meeting, and before other meetings with **Send the notice to owners** | A postcard, 6 × 4.25 or 9 × 6 inches, front and back | The same facts and text |
-| Annual update | On a day of the year, or a number of days before the annual meeting | A US Letter with the chosen statements: balance sheet, income and expenses, budget against actual | The text, with the letter and statements as one PDF |
+| Annual update | On a day of the year, or a number of days before the annual meeting | A US Letter with the chosen statements: balance sheet, income and expenses, budget against actual, cash flows, reserve fund activity, and what owners owe in total by age. Without a budget or a reserve fund, its page is left out | The text, with the letter and statements as one PDF |
 
 The background worker looks every hour, and days are those of the association's time zone. When the day comes, it releases an official announcement to all owners, sends the emails, and makes one PDF in the order of the homes. It tells the people chosen in the rule, or else everybody with `announcements.send`, to print and mail the PDF and to record the day. Nobody approves a single mailing.
 

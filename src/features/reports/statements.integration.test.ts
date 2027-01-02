@@ -7,6 +7,9 @@ import * as s from "#/db/schema";
 import { postEntry, reverseEntry } from "../accounting/journal.server";
 import type { Tx } from "../billing/context.server";
 import { associations } from "../migration/testing";
+import { financialChange, packet, previewClose } from "./close.server";
+import { statementCsv } from "./export.server";
+import type { Command } from "./model";
 import { buildReport } from "./reports.server";
 import {
 	type Cell,
@@ -301,13 +304,23 @@ it("ties every statement to the ledger and to the trial balance", () =>
 				const start = Number(amountOf(cash, "Cash at the start"));
 				expect(start).toBe(bank(from, true));
 				expect(amountOf(cash, "Cash at the end")).toBe(bank(to));
+				const flows = [
+					"Net cash from operating activities",
+					"Net cash from reserve and investing activities",
+					"Net transfers",
+				].reduce((all, label) => all + Number(amountOf(cash, label)), 0);
+				expect(amountOf(cash, "Net change in cash")).toBe(flows || 0);
 				expect(
-					start +
-						Number(amountOf(cash, "Opening balances entered")) +
-						Number(amountOf(cash, "Total received")) -
-						Number(amountOf(cash, "Total paid")) +
-						Number(amountOf(cash, "Transfers between funds")),
+					start + Number(amountOf(cash, "Opening balances entered")) + flows,
 				).toBe(bank(to));
+				// Every statement that ends with a check has passed it.
+				for (const { title, lines } of [balance, income, cash]) {
+					const checks = lines.filter((line) => line.kind === "check");
+					expect([title, ...checks.map((line) => line.cells)]).toEqual([
+						title,
+						[0],
+					]);
+				}
 				// The entries of the general ledger are the ones of the period.
 				const posted = general.lines.filter((line) => line.entry);
 				const count = (title: string) =>
@@ -366,21 +379,22 @@ it("counts money between our own accounts as neither received nor paid", () =>
 		const row = (label: string) =>
 			[0, 1, 2].map((at) => amountOf(split, label, at));
 		// Only what came from or went to somebody else, less what was undone.
-		expect(row("Total received")).toEqual([1, 0, 1]);
-		expect(row("Total paid")).toEqual([
-			50000 + 25000 - 33333,
-			12345,
-			50000 + 25000 - 33333 + 12345,
+		const operating = 1 - 50000 - 25000 + 33333;
+		expect(row("Net cash from operating activities")).toEqual([
+			operating,
+			0,
+			operating,
+		]);
+		expect(row("Net cash from reserve and investing activities")).toEqual([
+			0, -12345, -12345,
 		]);
 		// In the year as a whole only the last one has not arrived yet.
-		expect(row("Transfers between funds")).toEqual([-85700, 85000, -700]);
+		expect(row("Net transfers")).toEqual([-85700, 85000, -700]);
 		const april = { from: "2026-04-01", to: "2026-04-30" };
 		const month = await read({ report: "cash", ...april });
-		expect(amountOf(month, "Total received")).toBe(1);
+		expect(amountOf(month, "Net cash from operating activities")).toBe(1);
 		// What cancels out is there with its zero, and says why.
-		const moved = month.lines.find(
-			(line) => line.label === "Transfers between funds",
-		);
+		const moved = month.lines.find((line) => line.label === "Net transfers");
 		expect(moved).toMatchObject({
 			cells: [0],
 			hint: expect.stringMatching(/cancel out/),
@@ -393,15 +407,17 @@ it("counts money between our own accounts as neither received nor paid", () =>
 			to: "2026-08-31",
 		});
 		expect(quiet.lines.map((line) => line.label)).toEqual([
+			"Operating activities",
+			"Net cash from operating activities",
+			"Reserve and investing activities",
+			"Net cash from reserve and investing activities",
+			"Net change in cash",
 			"Cash at the start",
-			"Received",
-			"Total received",
-			"Paid",
-			"Total paid",
 			"Cash at the end",
 			"Held in",
 			"1000 · Checking",
 			"1010 · Savings",
+			"Check: cash at the end less the bank accounts",
 		]);
 		const income = await read({ report: "income", ...year, split: "funds" });
 		const labels = income.lines.map((line) => line.label);
@@ -415,7 +431,7 @@ it("counts money between our own accounts as neither received nor paid", () =>
 			split: "funds",
 		});
 		expect(
-			[0, 1, 2].map((at) => amountOf(undone, "Transfers between funds", at)),
+			[0, 1, 2].map((at) => amountOf(undone, "Net transfers", at)),
 		).toEqual([9000, -9000, 0]);
 	}));
 
@@ -538,6 +554,152 @@ it("keeps the statements of a period, and prints and exports the same figures", 
 		expect(totals?.at(-1)).toBe(
 			(Number(amountOf(balance, "Total assets")) / 100).toFixed(2),
 		);
+		// A spreadsheet adds up what was paid too, and runs nobody's formula.
+		const csv = statementCsv([
+			{
+				...balance,
+				lines: [{ kind: "line", label: "=1+1", cells: [-123450] }],
+			},
+		]).toString();
+		expect(csv.split("\r\n")[1]).toBe("'=1+1,-1234.50");
+	}));
+
+it("finds what a control account holds and no invoice or bill explains", () =>
+	file(async (kit) => {
+		const { accounts, ledger, read } = await books(kit);
+		const [fund] = await kit.db
+			.select()
+			.from(s.funds)
+			.where(eq(s.funds.code, "OP"));
+		await kit.db.insert(s.postingMappings).values(
+			[
+				{ purpose: "receivables" as const, code: "1200" },
+				{ purpose: "payables" as const, code: "2000" },
+			].map(({ purpose, code }) => ({
+				fundId: fund.id,
+				purpose,
+				accountId: accounts.find((row) => row.code === code)?.id ?? "",
+			})),
+		);
+		const held = (code: string, to: string) =>
+			ledger((row) => row.code === code && row.day <= to);
+		const year = { from: "2026-01-01", to: "2026-12-31" };
+		const owed = held("1200", year.to);
+		expect(owed).toBe(10000 + 260000 - 1);
+		// Nobody was billed, so all of it was entered by hand.
+		const control = await read({ report: "control", ...year });
+		expect(control.lines[0].cells).toEqual([owed, 0, owed]);
+		expect(amountOf(control, "4 entries")).toBe(owed);
+		// Without the rights to bills the report says what it leaves out.
+		expect(control.notes.join(" ")).toMatch(
+			/do(es)? not agree.*needs the right/,
+		);
+		const aging = await read({ report: "receivable", ...year });
+		const check = aging.lines.find((line) => line.kind === "check");
+		expect(check?.cells?.at(-1)).toBe(owed);
+		expect(aging.see).toMatchObject({ report: "control" });
+		// With the bills, and on a day when one fund has nothing on either side.
+		const reader = await kit.operator([
+			"accounting.view",
+			"vendors.view",
+			"payables.view",
+		]);
+		const early = await kit.db.transaction((tx) =>
+			buildStatement(tx as Tx, reader, {
+				report: "control",
+				from: "2025-01-01",
+				to: "2025-12-31",
+			}),
+		);
+		expect(early.lines.slice(0, 2).map((line) => line.cells)).toEqual([
+			[held("1200", "2025-12-31"), 0, 10000],
+			[0, 0, 0],
+		]);
+	}));
+
+it("says when an earlier entry makes kept statements old, and closes again with new ones", () =>
+	file(async (kit) => {
+		const { db, a } = kit;
+		await books(kit);
+		const board = await kit.operator([
+			"accounting.view",
+			"accounting.post",
+			"accounting.correct",
+			"accounting.approve",
+			"accounting.publish",
+		]);
+		const period = { kind: "month" as const, endsOn: "2026-03-31" };
+		const act = (command: Command) =>
+			financialChange(board, command, db as never);
+		const read = (id: string, owners = false, by = board) =>
+			db.transaction(
+				async (tx) => (await packet(tx as Tx, by, id, { owners })).statements,
+			);
+		const first = uid();
+		const { digest } = await previewClose(board, period, db as never);
+		await act({ action: "close", id: first, period, digest });
+		await act({ action: "approve", id: first });
+		await act({ action: "publish", id: first });
+		const kept = await read(first, true);
+		expect(kept.map((one) => one.report)).toEqual([
+			"balance",
+			"income",
+			"cash",
+			"reserve",
+			"receivable",
+		]);
+		expect(kept.every((one) => !one.outdated)).toBe(true);
+		// Published means for owners, and for nobody without a home.
+		const stranger = await kit.operator(["accounting.export"]);
+		await expect(read(first, true, stranger)).rejects.toThrow();
+		await expect(
+			act({ action: "renew", id: uid(), closing: first }),
+		).rejects.toThrow(/up to date/);
+		// February is still open.
+		const [cash, interest] = ["1010", "4100"];
+		const accounts = await db.select().from(s.ledgerAccounts);
+		const [fund] = await db
+			.select()
+			.from(s.funds)
+			.where(eq(s.funds.code, "RS"));
+		await db.transaction((tx) =>
+			postEntry(tx, a, {
+				sourceType: "manual",
+				sourceId: uid(),
+				kind: "manual",
+				currency: "USD",
+				accountingDate: "2026-02-28",
+				reference: "Interest",
+				lines: (["debit", "credit"] as const).map((side, at) => ({
+					fundId: fund.id,
+					accountId:
+						accounts.find((row) => row.code === [cash, interest][at])?.id ?? "",
+					side,
+					cents: 77,
+				})),
+			}),
+		);
+		const old = await read(first);
+		expect(
+			old.every((one) => /^Out of date: 1 entry/.test(one.outdated ?? "")),
+		).toBe(true);
+		const second = uid();
+		await act({ action: "renew", id: second, closing: first });
+		const fresh = await read(second);
+		expect(fresh.every((one) => !one.outdated)).toBe(true);
+		const held = (statements: typeof old) => {
+			const sheet = statements.find((one) => one.report === "balance");
+			return Number(sheet && amountOf(sheet, "Total assets", 2));
+		};
+		expect(held(fresh) - held(old)).toBe(77);
+		// New figures need a new decision before owners get them.
+		const rows = await db.select().from(s.closings);
+		expect(rows.find((row) => row.id === second)).toMatchObject({
+			approvedAt: null,
+			publishedAt: null,
+			reopenedAt: null,
+		});
+		expect(rows.find((row) => row.id === first)?.reopenedAt).not.toBeNull();
 	}));
 
 it("counts the expense entries that no vendor bill stands behind, as the ledger has them", () =>

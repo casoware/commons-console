@@ -6,7 +6,9 @@ import type { Tx } from "../billing/context.server";
 import { requireBilling } from "../billing/model";
 import { dayDistance, plusDays } from "../payments/model";
 import { today } from "../properties/access.server";
+import { isOutdated } from "./close.server";
 import { buildReport, undeposited } from "./reports.server";
+import { controlGaps } from "./statements.server";
 
 // Counted beside the bank accounts already, line by line.
 const elsewhere = [
@@ -38,10 +40,14 @@ export async function findingsOf(tx: Tx, actor: Actor) {
  select ${today}::text as day,fiscal_end_month as month,fiscal_end_day as last from association where ${view}`);
 	requireBilling(now);
 	const year = fiscalYear(now.day, { month: now.month, day: now.last });
-	const { reports, totals } = await buildReport(tx, actor, {
+	const report = await buildReport(tx, actor, {
 		from: year.startsOn,
 		to: now.day,
 	});
+	const { reports, totals } = report;
+	const gaps = await controlGaps(tx, view, report);
+	const { rows: old } = await tx.execute<{ n: number }>(sql`
+ select count(*)::int as n from financial_close where ${view} and ${isOutdated}`);
 	const { rows: cash } = await tx.execute<{ label: string; cents: string }>(sql`
  select to_char(m,'Mon YYYY') as label,coalesce((select sum(case when l.side='debit' then l.cents else -l.cents end)
   from journal_line l join journal_entry e on e.id=l.entry_id join bank_account b on b.account_id=l.account_id
@@ -60,6 +66,13 @@ export async function findingsOf(tx: Tx, actor: Actor) {
 		income: totals.income,
 		expenses: totals.expenses,
 		cash: cash.map((row) => ({ label: row.label, cents: Number(row.cents) })),
+		// Closed periods whose statements no longer hold.
+		outdated: old[0].n,
+		// Control accounts that hold something else than what is open.
+		gaps: gaps.map(({ name, fund, gap }) => ({
+			name: `${name}, ${fund.name}`,
+			cents: gap,
+		})),
 		rows: [
 			...waiting.map((row) => ({
 				...row,

@@ -14,9 +14,9 @@ export type Letter = {
 // Where the address shows through the window of a No. 10 envelope however the
 // folded sheet lies in it, in points from the corner of the page.
 export const windowAt = { left: 72, top: 180 };
-const ink = "#172432",
-	strong = "#164438",
-	quiet = "#354861";
+export const ink = "#172432",
+	strong = "#164438";
+const quiet = "#354861";
 const margin = 54,
 	right = 612 - margin,
 	bottom = 792 - 60,

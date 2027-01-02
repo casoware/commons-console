@@ -43,15 +43,13 @@ export const getReport = createServerFn({ method: "POST" })
 		const { readStatement } = await import("./statements.server");
 		return action((actor) => readStatement(actor, data));
 	});
-export const getArchive = createServerFn({ method: "POST" })
-	.validator(z.uuid())
+/** The statements of a closed period: all of them, or those that owners get. */
+export const getPacket = createServerFn({ method: "POST" })
+	.validator(z.strictObject({ id: z.uuid(), owners: z.boolean() }))
 	.handler(async ({ data }) => {
 		const { action } = await import("../billing/actions.server");
-		const { archived } = await import("./close.server");
-		const { db } = await import("#/db");
-		return action((actor) =>
-			db.transaction(async (tx) => (await archived(tx, actor, data)).snapshot),
-		);
+		const { readPacket } = await import("./close.server");
+		return action((actor) => readPacket(actor, data.id, data.owners));
 	});
 export const getStatement = createServerFn({ method: "POST" })
 	.validator(reconciliation)

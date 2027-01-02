@@ -24,13 +24,8 @@ import { button, input, primary } from "../accounting/style";
 import type { PageProps } from "../accounting/workspace";
 import type { Command, Totals } from "./model";
 import { monthEnd } from "./periods";
-import {
-	getArchive,
-	getOverview,
-	getPeriod,
-	saveFinancial,
-} from "./reports.functions";
-import { Downloads, StatementView } from "./statement-view";
+import { getOverview, getPeriod, saveFinancial } from "./reports.functions";
+import { Downloads, OwnersPdf, Packet } from "./statement-view";
 
 type Overview = NonNullable<Awaited<ReturnType<typeof getOverview>>["result"]>;
 type Archive = Overview["archive"][number];
@@ -142,11 +137,24 @@ export function Close(props: PageProps) {
 					},
 					{
 						title: "State",
-						value: (row) => (row.reopened ? "Reopened" : "Closed"),
+						value: (row) =>
+							row.reopened
+								? "Reopened"
+								: row.outdated
+									? "Out of date"
+									: "Closed",
+						show: (row) =>
+							row.reopened ? (
+								"Reopened"
+							) : row.outdated ? (
+								<span className="text-destructive">Out of date</span>
+							) : (
+								"Closed"
+							),
 					},
 					{
-						title: "Summary for residents",
-						hint: "The totals that owners see after approval",
+						title: "Statements for owners",
+						hint: "What owners get once it is approved and published. None of it names a person.",
 						value: state,
 						wide: true,
 					},
@@ -164,33 +172,66 @@ export function Close(props: PageProps) {
 							<Reference id={row.id} />
 							<Figures items={totalsOf(row.summary)} />
 							{row.reason && <p>Reopened: {row.reason}</p>}
+							{row.outdated && (
+								<p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-destructive">
+									{row.later
+										? `${row.later === 1 ? "1 entry" : `${row.later} entries`} dated by ${row.to} ${row.later === 1 ? "was" : "were"} recorded after it was closed, so its statements no longer match the books.`
+										: "Its statements were kept in an earlier form."}
+									<Act
+										may={may}
+										label="Bring up to date"
+										run={() => {
+											const id = crypto.randomUUID();
+											return change.run(
+												() =>
+													saveFinancial({
+														data: { action: "renew", id, closing: row.id },
+													}),
+												(answer) => {
+													setOpened(id);
+													return answer.result ?? undefined;
+												},
+											);
+										}}
+									/>
+								</p>
+							)}
 							<div className="flex flex-wrap items-center gap-2">
 								{archive && row.available && row.kept && data.access.export && (
 									<Downloads params={{ archive }} />
 								)}
-								{!row.reopened && !row.withdrawn && !row.approved && (
-									<Act
-										may={data.access.approve}
-										label="Approve the summary"
-										run={() =>
-											save(
-												{ action: "approve", id: row.id },
-												"Approved. It can be published now.",
-											)
-										}
-									/>
-								)}
+								{archive &&
+									row.available &&
+									row.shareable &&
+									data.access.export && (
+										<OwnersPdf archive={archive}>PDF for owners</OwnersPdf>
+									)}
+								{!row.reopened &&
+									!row.withdrawn &&
+									!row.approved &&
+									row.shareable && (
+										<Act
+											may={data.access.approve}
+											label="Approve for owners"
+											run={() =>
+												save(
+													{ action: "approve", id: row.id },
+													"Approved. It can be published now.",
+												)
+											}
+										/>
+									)}
 								{!row.reopened &&
 									!row.withdrawn &&
 									row.approved &&
 									!row.published && (
 										<Act
 											may={data.access.publish}
-											label="Publish the summary"
+											label="Publish to owners"
 											run={() =>
 												save(
 													{ action: "publish", id: row.id },
-													"Owners see the totals now.",
+													"Owners can open the statements now.",
 												)
 											}
 										/>
@@ -198,7 +239,7 @@ export function Close(props: PageProps) {
 								{!row.reopened && !row.withdrawn && row.published && (
 									<Act
 										may={data.access.publish}
-										label="Withdraw the summary"
+										label="Withdraw from owners"
 										run={() =>
 											save(
 												{ action: "withdraw", id: row.id },
@@ -253,7 +294,7 @@ export function Close(props: PageProps) {
 						Reason
 						<Hint>
 							Entries can be dated in it again. Its statements stay on file, and
-							owners stop seeing its summary.
+							owners stop seeing them.
 						</Hint>
 						<input name="reason" className={input} required maxLength={240} />
 					</label>
@@ -276,40 +317,6 @@ const Act = ({
 			{label}
 		</button>
 	);
-
-/** The statements of a closed period, one at a time. */
-function Packet({ id, scope }: { id: string; scope: string }) {
-	const query = useQuery({
-		queryKey: [books, "archive", scope, id],
-		queryFn: () => getArchive({ data: id }),
-		retry: false,
-	});
-	const [at, setAt] = useState(0);
-	const statements = query.data?.result?.statements ?? [];
-	const statement = statements[at];
-	if (query.isPending) return loading;
-	if (!statement)
-		return <p role="alert">{query.data?.error ?? "It did not load."}</p>;
-	return (
-		<div className="space-y-3">
-			<select
-				aria-label="Statement"
-				className="field min-h-9 max-w-full"
-				value={at}
-				onChange={(event) => setAt(Number(event.target.value))}
-			>
-				{statements.map((one, index) => (
-					<option key={`${one.title}/${one.columns[0]?.title}`} value={index}>
-						{one.title}
-						{one.columns.some((column) => column.kind === "share") &&
-							" and budget"}
-					</option>
-				))}
-			</select>
-			<StatementView statement={statement} />
-		</div>
-	);
-}
 
 function CloseDialog({
 	months,

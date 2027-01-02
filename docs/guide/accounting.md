@@ -46,11 +46,15 @@ You can leave and come back. Your ticks are kept.
 
 ![A balance sheet with a column for the year before](../images/report.png)
 
-Choose a report, then the period: this year to date, last year, an earlier year, a month, a quarter or other dates. Compare with the period before, the year before or the budget, for all funds, one fund or the funds side by side. Press a figure to see the entries behind it. **Print** and **PDF** give the same statement, and **CSV** its figures.
+Choose a report, then the period: this year to date, last year, an earlier year, a month, a quarter or other dates. Compare with the period before, the year before or the budget, for all funds, one fund or the funds side by side. The small line **Check** at the end of a statement is zero when the books agree. Press a figure to see the entries behind it. **Print** and **PDF** give the same statement, and **CSV** its figures.
+
+**Control accounts** shows whether the general ledger agrees with the open invoices and bills.
 
 ### 4. Close the month
 
-Under **Close and archive**, press **Close a period**. Closing keeps the statements as they are and stops entries in those dates. A summary for residents can be approved and published separately.
+Under **Close and archive**, press **Close a period**. Closing keeps the statements as they are and stops entries in those dates. Then press **Approve for owners** and **Publish to owners** to share the statements that name nobody. Owners find them under **My homes**.
+
+If somebody later enters something in an earlier month that is still open, the period says **Out of date**. Press **Bring up to date**, then approve and publish again.
 
 ## Set up once
 

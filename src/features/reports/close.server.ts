@@ -1,4 +1,14 @@
-import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	gte,
+	isNotNull,
+	isNull,
+	lte,
+	or,
+	sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "#/db";
 import { association, documentVersions, fiscalPeriods } from "#/db/schema";
@@ -17,7 +27,7 @@ import { visibleVersion } from "../documents/publications.server";
 import { plusDays } from "../payments/model";
 import { hasHome, today } from "../properties/access.server";
 import { rights } from "../vendors/rights.server";
-import type { Command, period } from "./model";
+import type { Command, period, Report } from "./model";
 import {
 	completeSettlement,
 	completeStatement,
@@ -25,12 +35,34 @@ import {
 } from "./reconciliation.server";
 import { buildReport } from "./reports.server";
 import { closings, reconciliations } from "./schema";
+import { longDay, type Statement } from "./statement";
 import { packetOf } from "./statements.server";
 
 type Period = z.infer<typeof period>;
 const view = (a: Actor) => can(a, "accounting.view");
 export const canReadArchive = (a: Actor) =>
 	sql<boolean>`${view(a)} and ((${closings.snapshot}->>'privateVendors')::boolean=false or ${rights(a).bills})`;
+
+/** How many entries the books hold through the last day of a closed period. */
+const entriesNow = sql`(select count(*) from journal_entry where accounting_date<=financial_close.ends_on)::int`;
+// Entries are never changed or taken out. So its statements are old when there
+// are more of them, which an earlier period that is still open allows.
+const laterEntries = sql<
+	number | null
+>`${entriesNow}-(financial_close.snapshot->>'entries')::int`;
+export const isOutdated = sql<boolean>`(financial_close.reopened_at is null and ${laterEntries} is distinct from 0)`;
+const outdatedText = (later: number | null, to: string) =>
+	later
+		? `Out of date: ${later === 1 ? "1 entry" : `${later} entries`} dated by ${longDay(to)} ${later === 1 ? "was" : "were"} recorded after this was prepared.`
+		: "Out of date: this was prepared in an earlier form.";
+/** Whether owners may read it: approved, published and not taken back. */
+const published = and(
+	isNotNull(closings.approvedAt),
+	isNotNull(closings.publishedAt),
+	isNull(closings.withdrawnAt),
+	isNull(closings.reopenedAt),
+);
+const forOwners = sql<boolean>`jsonb_path_exists(financial_close.snapshot,'$.statements[*] ? (@.owners == true)')`;
 
 export async function overview(actor: Actor) {
 	return db.transaction(async (tx) => {
@@ -77,6 +109,9 @@ export async function overview(actor: Actor) {
 				reason: closings.reason,
 				summary: closings.summary,
 				available: canReadArchive(actor),
+				outdated: isOutdated,
+				later: laterEntries,
+				shareable: forOwners,
 				kept: sql<boolean>`jsonb_array_length(coalesce(${closings.snapshot}->'statements','[]'))>0`,
 			})
 			.from(closings)
@@ -92,28 +127,58 @@ export async function memberPackets(actor: Actor) {
 			kind: closings.kind,
 			from: closings.startsOn,
 			to: closings.endsOn,
-			summary: closings.summary,
+			outdated: isOutdated,
+		})
+		.from(closings)
+		.where(and(hasHome(actor), published, forOwners))
+		.orderBy(desc(closings.endsOn));
+}
+/**
+ * The statements that were kept of a period, which say so when they no longer
+ * hold. With `owners` only those that owners get, for whoever owns a home once
+ * they are published, and before that for the board.
+ */
+export async function packet(
+	tx: Tx,
+	actor: Actor,
+	id: string,
+	{ owners = false, exporting = false } = {},
+): Promise<{ closedAt: Date; statements: Statement[] }> {
+	const board = exporting
+		? sql<boolean>`(${canReadArchive(actor)} and ${can(actor, "accounting.export")})`
+		: canReadArchive(actor);
+	const [record] = await tx
+		.select({
+			snapshot: closings.snapshot,
+			digest: closings.digest,
+			to: closings.endsOn,
+			closedAt: closings.createdAt,
+			outdated: isOutdated,
+			later: laterEntries,
 		})
 		.from(closings)
 		.where(
 			and(
-				hasHome(actor),
-				isNotNull(closings.approvedAt),
-				isNotNull(closings.publishedAt),
-				isNull(closings.withdrawnAt),
-				isNull(closings.reopenedAt),
+				eq(closings.id, id),
+				owners ? or(board, and(hasHome(actor), published)) : board,
 			),
-		)
-		.orderBy(desc(closings.endsOn));
-}
-export async function archived(tx: Tx, actor: Actor, id: string) {
-	const [record] = await tx
-		.select()
-		.from(closings)
-		.where(and(canReadArchive(actor), eq(closings.id, id)));
+		);
 	requireBilling(record && fingerprint(record.snapshot) === record.digest);
-	return record;
+	const outdated = record.outdated
+		? { outdated: outdatedText(record.later, record.to) }
+		: {};
+	return {
+		closedAt: record.closedAt,
+		statements: (record.snapshot.statements ?? [])
+			.filter((statement) => !owners || statement.owners)
+			.map((statement) => ({ ...statement, ...outdated })),
+	};
 }
+export const readPacket = (actor: Actor, id: string, owners: boolean) =>
+	db.transaction(
+		async (tx) => (await packet(tx, actor, id, { owners })).statements,
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
 async function prepare(tx: Tx, actor: Actor, input: Period) {
 	const { kind, endsOn: to } = input;
 	const [fiscal] = await tx
@@ -149,19 +214,49 @@ async function prepare(tx: Tx, actor: Actor, input: Period) {
 			"Choose the last day of a month.",
 		);
 	const report = await buildReport(tx, actor, { from, to });
+	const {
+		rows: [{ entries }],
+	} = await tx.execute<{ entries: number }>(
+		sql`select count(*)::int as entries from journal_entry where ${view(actor)} and accounting_date<=${to}::date`,
+	);
 	const snapshot = {
 		...report,
+		entries,
 		statements: await packetOf(tx, actor, report),
 	};
 	return { snapshot, digest: fingerprint(snapshot) };
 }
-export async function previewClose(actor: Actor, input: Period) {
-	return db.transaction((tx) => prepare(tx, actor, input), {
+const closed = (
+	actor: Actor,
+	id: string,
+	kind: Period["kind"],
+	snapshot: Report,
+	digest: string,
+) => ({
+	...provenance(actor),
+	id,
+	kind,
+	startsOn: snapshot.filters.from,
+	endsOn: snapshot.filters.to,
+	digest,
+	snapshot,
+	summary: snapshot.totals,
+});
+export async function previewClose(
+	actor: Actor,
+	input: Period,
+	database: Pick<typeof db, "transaction"> = db,
+) {
+	return database.transaction((tx) => prepare(tx, actor, input), {
 		isolationLevel: "repeatable read",
 		accessMode: "read only",
 	});
 }
-export async function financialChange(actor: Actor, command: Command) {
+export async function financialChange(
+	actor: Actor,
+	command: Command,
+	database: Pick<typeof db, "transaction"> = db,
+) {
 	actor = under(
 		actor,
 		{
@@ -172,9 +267,10 @@ export async function financialChange(actor: Actor, command: Command) {
 			settle: "accounting.correct",
 			close: "accounting.correct",
 			reopen: "accounting.correct",
+			renew: "accounting.correct",
 		}[command.action],
 	);
-	return db.transaction(async (tx) => {
+	return database.transaction(async (tx) => {
 		const allowed =
 			command.action === "publish" || command.action === "withdraw"
 				? authorize(actor, "publish")
@@ -225,16 +321,45 @@ export async function financialChange(actor: Actor, command: Command) {
 					),
 				);
 			requireBilling(!existing, "This period is already closed.");
-			await tx.insert(closings).values({
-				...provenance(actor),
-				id,
-				kind: command.period.kind,
-				startsOn: snapshot.filters.from,
-				endsOn: snapshot.filters.to,
-				digest,
-				snapshot,
-				summary: snapshot.totals,
-			});
+			await tx
+				.insert(closings)
+				.values(closed(actor, id, command.period.kind, snapshot, digest));
+		} else if (action === "renew") {
+			const [old] = await tx
+				.select({
+					kind: closings.kind,
+					endsOn: closings.endsOn,
+					later: laterEntries,
+					published: closings.publishedAt,
+				})
+				.from(closings)
+				.where(
+					and(
+						allowed,
+						eq(closings.id, command.closing),
+						isNull(closings.reopenedAt),
+					),
+				)
+				.for("update");
+			requireBilling(old);
+			requireBilling(old.later !== 0, "Its statements are up to date.");
+			await tx
+				.update(closings)
+				.set({
+					reopenedAt: new Date(),
+					reopenedBy: actor.userId,
+					reason: "Closed again with up-to-date statements",
+				})
+				.where(and(allowed, eq(closings.id, command.closing)));
+			const { snapshot, digest } = await prepare(tx, actor, old);
+			await tx
+				.insert(closings)
+				.values(closed(actor, id, old.kind, snapshot, digest));
+			await logChange(tx, actor, "period", command.closing, "reopen");
+			await logChange(tx, actor, "period", id, "close");
+			return old.published
+				? "Closed again with the books as they are now. Owners see the new packet once it is approved and published."
+				: "Closed again with the books as they are now.";
 		} else {
 			const [row] = await tx
 				.select()

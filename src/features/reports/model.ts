@@ -75,6 +75,8 @@ export const command = z.discriminatedUnion("action", [
 		period,
 		digest: z.string().length(64),
 	}),
+	// Closes the period again, with its statements as the books are now.
+	z.strictObject({ action: z.literal("renew"), id, closing: id }),
 	z.strictObject({ action: z.enum(["approve", "publish", "withdraw"]), id }),
 ]);
 export type Command = z.infer<typeof command>;
@@ -338,6 +340,8 @@ export type Row = {
 	who?: string;
 	// The home it belongs to, or the payer where there is none.
 	home?: string;
+	// The fund that is owed or owes, by ID.
+	fund?: string;
 	number?: string;
 	entry?: string;
 	invoice?: string;
@@ -368,6 +372,9 @@ export type Report = {
 	privateVendors: boolean;
 	// The statements of a closed period, as they were on that day.
 	statements?: Statement[];
+	// How many entries the books held through its last day. Entries are never
+	// changed or taken out, so a higher number says that its statements are old.
+	entries?: number;
 };
 export function signedInput(value: string) {
 	const match = /^(-?)(\d{1,14})(?:\.(\d{1,2}))?$/.exec(value.trim());

@@ -58,11 +58,10 @@ import {
 } from "../properties/schema";
 import { monthEnd } from "../reports/periods";
 import { longDay, periodText, type Statement } from "../reports/statement";
-import { ownerStatement } from "../reports/statements.server";
+import { ownerStatements } from "../reports/statements.server";
 import {
 	defaultTexts,
 	defaultTitle,
-	type Enclosure,
 	fillIn,
 	isOn,
 	type MailingAction,
@@ -392,15 +391,6 @@ export function periodOf(period: Period, today: string, fiscal: FiscalEnd) {
 	const last = fiscalYear(plusDays(now.startsOn, -1), fiscal);
 	return { from: last.startsOn, to: last.endsOn };
 }
-const requests: Record<
-	Enclosure,
-	{ report: "balance" | "income"; compare?: "budget" }
-> = {
-	balance: { report: "balance" },
-	income: { report: "income" },
-	budget: { report: "income", compare: "budget" },
-};
-
 type Content = {
 	title: string;
 	text: string;
@@ -432,15 +422,12 @@ async function write(
 		};
 	}
 	const range = periodOf(settings.period ?? "last-year", sender.today, sender);
-	const statements: Statement[] = [];
-	for (const one of settings.statements)
-		statements.push(
-			await ownerStatement(
-				tx,
-				permittedFor(ruleActor(rule), "accounting.view"),
-				{ ...range, ...requests[one] },
-			),
-		);
+	const statements = await ownerStatements(
+		tx,
+		permittedFor(ruleActor(rule), "accounting.view"),
+		range,
+		settings.statements,
+	);
 	const values = {
 		association: sender.name,
 		year: planned.key,

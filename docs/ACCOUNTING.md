@@ -89,7 +89,7 @@ Opening a line shows every choice in place:
 
 An entry that only moves money between the association’s own bank accounts or funds is a transfer, whoever entered it and whatever its type says. It can hold both sides, or be one of two entries through an account between them: one takes the money out of a bank account, and another puts the same amount into a second one at most 10 days apart. An entry with income, an expense, an owner or a vendor is none, and neither is an opening balance.
 
-A transfer is neither received nor paid. **Cash receipts and payments** and the changes of each fund show it on a line of its own, **Transfers between funds**. For all funds together it is zero, unless one side falls outside the period. The line stays with its zero when transfers cancel out, and its tooltip says why. Other lines without an amount are left out.
+A transfer is neither received nor paid. The **Statement of cash flows** has a part of its own for it, with a line for each fund, and the changes of each fund have the line **Transfers between funds**. For all funds together it is zero, unless one side falls outside the period. The line stays with its zero when transfers cancel out, and its tooltip says why. Other lines without an amount are left out.
 
 Two lines of different bank accounts look like a transfer when their amounts are opposite and they are at most 3 days apart, or 10 days if the bank’s wording says transfer, and no other line is as near. If an entry of that amount is in the books already, the line says so, and nothing is recorded with one click.
 
@@ -183,27 +183,42 @@ An opening balance that was undone in Migration is not counted, and neither is i
 
 ## Reports
 
-**At a glance** counts what needs doing: bank lines, statements to reconcile, missing accounts for automatic posting, overdue balances, undeposited payments, missing evidence, approvals and upcoming bills. Bank lines are only those that need a person. Above them is when lines were last matched automatically. Vendor details require vendor and payable view permissions.
+**At a glance** counts what needs doing: bank lines, statements to reconcile, missing accounts for automatic posting, overdue balances, undeposited payments, missing evidence, approvals, upcoming bills, control accounts that differ and closed periods that are out of date. Bank lines are only those that need a person. Above them is when lines were last matched automatically. Vendor details require vendor and payable view permissions.
 
 The charts under it show income and expenses by month, each account against its budget, and the balance of the reserve funds at the end of each month. They take their amounts from **Income and expenses** and **Reserve fund activity**, so they show what the reports show. The budget is for the fiscal year in which the period ends, and is compared with that year up to the end of the period. Without a budget for the year, whoever may enter one sees a link to **Budgets** there.
 
 | Report | About | Shows |
 |---|---|---|
-| Balance sheet | A day | Assets, liabilities and fund balances, with the results of earlier years and of this one |
-| Income and expenses | A period | By account, with the budget where there is one |
-| Cash receipts and payments | A period | What moved through the bank accounts, by what it was for |
+| Balance sheet | A day | Cash at bank and other assets, liabilities and fund balances, with the results of earlier years and of this one |
+| Income and expenses | A period | By account, with the fund balances at the start and the end. With the budget it is **Budget against actual** |
+| Statement of cash flows | A period | What was received and paid, for operating and for reserve and investing activities, the transfers between funds, and the cash at the start and the end |
 | Reserve fund activity | A period | Balance at the start, what was added and spent, and where the money is |
-| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger. What owners owe has a subtotal for each home, or one line for each. It follows the posted dates, and lists payments received by that day and posted later below the total |
+| Owed by owners, owed to vendors | A day | By days past the due date, compared with the general ledger. What owners owe has a subtotal for each home, one line for each, or only the ages without names. It follows the posted dates, and lists payments received by that day and posted later below the total |
+| Control accounts | A day | What the general ledger holds as owed by owners, paid ahead and owed to vendors, beside the open invoices and bills, and the entries made there by hand |
 | Trial balance | A day | Debits and credits, with income and expenses since the start of the fiscal year |
 | General ledger | A period | Every line by account with its balance |
 | Bank reconciliation | A statement | The bank’s side, the books, what cleared and what is outstanding |
+
+The funds can stand side by side, also with an earlier period beside their total. Each statement ends with a check line that has to be zero, and is red when it is not: the balance sheet balances, the fund balances equal assets less liabilities, and the cash at the end is what the bank accounts hold.
+
+The statement of cash flows uses the direct method. What an operating fund receives and pays is an operating activity. What any other fund receives and pays belongs to reserve and investing activities. The account names play no part in it.
 
 Lists of payments, deposits, assessments, processor fees and payments to vendors are beside them. What is owed or paid to vendors also needs the rights to see vendors and bills. Without them the list of reports says so, and the report names the missing rights. **Paid to vendors** adds up the payments of vendor bills. Expense entries without a bill name no vendor, so the report gives only their number and links to the general ledger for the same period. That number leaves out entries undone by the end of the period and what a payment processor kept, which is in the list of processor fees. Income and expenses use recognition dates. Aging uses installment due dates and what was outstanding through the chosen day.
 
 The screen, the PDF, the printed page and the CSV come from one statement, so they cannot differ. Every day and time, including the year an entry falls in when it is recorded late on the last evening, is the one at the association, whatever the zone of the server or the reader. Negative amounts are in parentheses. In the CSV, amounts are decimal numbers with a minus sign, and text that a spreadsheet could run is made harmless. Print, PDF and CSV require accounting export authority.
 
+### Control accounts
+
+The accounts chosen under **Automatic posting** for what owners owe, what they paid ahead and what vendors are owed have to equal the open invoices and bills. Billing and Vendors post to them. **Control accounts** compares them for each fund, and lists what was entered there by hand. Without the rights to vendors and bills it leaves out what vendors are owed and says so. **At a glance** shows each difference.
+
+A manual entry that uses such an account says so before it is posted. It is not stopped, because it can be the correction of a difference.
+
 ## Close and archive
 
 Choose a month or a fiscal year under **Close and archive** and compare its figures. Closing with correction and approval authority keeps the statements of the period and locks all posting paths for that range. Accounts carry forward through the continuing ledger. Income and expenses of a past year show as the results of earlier years, without a posted closing entry. The kept statements stay available even if the period is reopened. A period closed by an earlier version keeps its totals only. A viewer needs the applicable vendor and payable permissions for packets containing restricted vendor details.
 
-Only the totals of the summary for residents can be approved and then published. Publication requires its own accounting permission. Approved households see the released totals in **My homes**. Withdrawal removes that release. Reopening requires correction and approval authority, records the reason and retires the member release. Reopen every covering period before posting a dated correction, then review and close each again.
+The first statements are also for owners, and name none of them: balance sheet, income and expenses, budget against actual, cash flows, reserve fund activity, and what owners owe in total by age. There is no page for a budget or a reserve fund that does not exist. **PDF for owners** has only these. Once they are approved and then published, approved households read them in **My homes** and get the same PDF. Publication requires its own accounting permission. Withdrawal removes that release.
+
+Closing a month leaves earlier open months open. An entry dated in one of them changes what the closed period says. The kept statements do not change by themselves, as the board approved them. Instead the period, its statements and its files say that they are **out of date**, with the number of later entries, to the board and to owners. **Bring up to date** closes the period again with the books as they are now. It needs correction and approval authority. The new statements have to be approved and published again, and until then owners see none for that period. A period that an earlier version closed is out of date as well. Changes to a budget or to the name of an account do not count.
+
+Reopening requires correction and approval authority, records the reason and retires the member release. Reopen every covering period before posting a dated correction, then review and close each again.

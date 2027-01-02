@@ -21,8 +21,8 @@ import { Downloads, StatementView } from "./statement-view";
 const against = { prior: "the period before", year: "a year before" };
 /** The financial statements, for any period, fund and comparison. */
 export function Reports({ setup, figures, scope, at, open }: PageProps) {
-	// The address holds all of it: "income.year" or "balance.funds".
-	const [named, how] = (at.show ?? "").split(".");
+	// The address holds all of it: "income.year" or "balance.funds.prior".
+	const [named, ...how] = (at.show ?? "").split(".");
 	const report = reportIds.find((id) => id === named) ?? "balance";
 	const oneDay = ofOneDay.includes(report);
 	const first = setup.periods.at(-1)?.startsOn;
@@ -48,9 +48,16 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 		finished.find((row) => row.endsOn === at.to)?.endsOn ?? finished[0]?.endsOn;
 	const account = setup.accounts.find((row) => row.code === at.account);
 	const offered = comparable[report] ?? [];
-	const compare = offered.find((one) => one === how);
-	const split = how === "funds" && perFund.includes(report) && !fund;
-	const perHome = how === "home" && report === "receivable";
+	const split = how.includes("funds") && perFund.includes(report) && !fund;
+	const compare = offered.find(
+		(one) => how.includes(one) && !(split && one === "budget"),
+	);
+	const per =
+		report === "receivable"
+			? (["home", "age"] as const).find((one) => how.includes(one))
+			: undefined;
+	const showing = (...parts: (string | false | undefined)[]) =>
+		[report, ...parts].filter(Boolean).join(".");
 	const request: StatementRequest | undefined =
 		report === "reconciliation"
 			? bank && closing
@@ -62,7 +69,7 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 					...(fund ? { fund: fund.code } : {}),
 					...(compare ? { compare } : {}),
 					...(split ? { split: "funds" } : {}),
-					...(perHome ? { per: "home" } : {}),
+					...(per ? { per } : {}),
 					...(report === "ledger" && account ? { account: account.code } : {}),
 				};
 	const query = useQuery({
@@ -165,10 +172,16 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 								onChange={(event) =>
 									go(
 										event.target.value === "*"
-											? { fund: undefined, show: `${report}.funds` }
+											? {
+													fund: undefined,
+													show: showing(
+														"funds",
+														compare !== "budget" && compare,
+													),
+												}
 											: {
 													fund: event.target.value || undefined,
-													show: split ? report : (at.show ?? report),
+													show: showing(compare, per),
 												},
 									)
 								}
@@ -188,45 +201,42 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 								))}
 							</select>
 						)}
-						{offered.length > 0 && !split && (
+						{offered.length > 0 && (
 							<select
 								aria-label="Compare with"
 								className="field min-h-9"
 								value={compare ?? ""}
 								onChange={(event) =>
 									go({
-										show: event.target.value
-											? `${report}.${event.target.value}`
-											: report,
+										show: showing(split && "funds", event.target.value),
 									})
 								}
 							>
 								<option value="">No comparison</option>
-								{offered.map((one: Comparison) => (
-									<option key={one} value={one}>
-										With{" "}
-										{one === "budget"
-											? "the budget"
-											: oneDay && one === "prior"
-												? "the end of last year"
-												: against[one]}
-									</option>
-								))}
+								{offered
+									.filter((one) => !(split && one === "budget"))
+									.map((one: Comparison) => (
+										<option key={one} value={one}>
+											With{" "}
+											{one === "budget"
+												? "the budget"
+												: oneDay && one === "prior"
+													? "the end of last year"
+													: against[one]}
+										</option>
+									))}
 							</select>
 						)}
 						{report === "receivable" && (
 							<select
 								aria-label="Lines"
 								className="field min-h-9"
-								value={perHome ? "home" : ""}
-								onChange={(event) =>
-									go({
-										show: event.target.value ? `${report}.home` : report,
-									})
-								}
+								value={per ?? ""}
+								onChange={(event) => go({ show: showing(event.target.value) })}
 							>
 								<option value="">A line for each invoice</option>
 								<option value="home">A line for each home</option>
+								<option value="age">Only the ages, without names</option>
 							</select>
 						)}
 						{report === "ledger" && (

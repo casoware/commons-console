@@ -50,6 +50,9 @@ export const enclosures = {
 	balance: "Balance sheet",
 	income: "Income and expenses",
 	budget: "Budget against actual",
+	cash: "Statement of cash flows",
+	reserve: "Reserve fund activity",
+	owed: "Owed by owners, totals by age",
 } as const;
 export type Enclosure = keyof typeof enclosures;
 export const periods = {
@@ -97,7 +100,7 @@ const fields = z.discriminatedUnion("kind", [
 			.max(120)
 			.regex(/^[^\r\n]*$/),
 		text: z.string().trim().max(textLimit.update),
-		statements: z.array(z.enum(["balance", "income", "budget"])).max(3),
+		statements: z.array(z.enum(Object.keys(enclosures) as Enclosure[])).max(6),
 		period: z.enum(["last-year", "this-year"]).nullable(),
 		// Each letter starts on a new sheet.
 		duplex: z.boolean(),

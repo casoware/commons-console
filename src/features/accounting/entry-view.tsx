@@ -5,6 +5,7 @@ import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
 import { fileOf } from "#/features/references/names";
 import { Reference } from "#/features/references/reference";
+import { ControlNotice } from "./control-notice";
 import {
 	balanceError,
 	entryKinds,
@@ -479,6 +480,7 @@ export function EntryDialog({
 						.join(" · ")}
 				</p>
 			)}
+			<ControlNotice setup={setup} lines={lines} />
 			<div className="grid gap-3 sm:grid-cols-4">
 				{kind === "recurring" && (
 					<label>

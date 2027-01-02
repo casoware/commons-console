@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { db } from "#/db";
 import {
 	allocations,
@@ -44,14 +44,19 @@ export const unapplied = "Unapplied";
 export const postedLater = "Received, posted later";
 export const undeposited = "Undeposited receipts";
 
-export async function buildReport(
+export const buildReport = (tx: Tx, actor: Actor, filters: Filters) =>
+	readRows(
+		tx,
+		{ view: can(actor, "accounting.view"), vendor: rights(actor).bills },
+		filters,
+	);
+/** The rows of the books, under the rights to see them and the vendor bills. */
+export async function readRows(
 	tx: Tx,
-	actor: Actor,
+	{ view, vendor }: { view: SQL<boolean>; vendor: SQL<boolean> },
 	filters: Filters,
 ): Promise<Report> {
 	const { from, to, fundId } = filters;
-	const view = can(actor, "accounting.view");
-	const vendor = rights(actor).bills;
 	const [permission] = await tx
 		.select({ vendor })
 		.from(association)
@@ -550,6 +555,7 @@ export async function buildReport(
 					...links,
 					who: detail,
 					home: bill.propertyId ?? bill.payerId,
+					fund: bill.fundId,
 					number: part.late ? `${ref} late charge` : ref,
 					detail: ref + " · " + detail,
 					date: part.dueOn,
@@ -575,6 +581,7 @@ export async function buildReport(
 					label: postedLater,
 					who: detail,
 					home: bill.propertyId ?? bill.payerId,
+					fund: bill.fundId,
 					number: ref,
 					detail: payment.payer.name + " · " + payment.reference,
 					date: payment.receivedOn,
@@ -642,6 +649,7 @@ export async function buildReport(
 				reports.receivable.push({
 					label: unapplied,
 					detail: r.payer.name,
+					fund: r.fundId,
 					entry: r.entryId,
 					amount: -amount,
 				});
@@ -801,6 +809,7 @@ export async function buildReport(
 				reports.payable.push({
 					...links,
 					who: bill.payee,
+					fund: bill.fundId,
 					number: bill.invoiceNumber,
 					label: bill.dueDate
 						? bucket(dayDistance(bill.dueDate, to))

@@ -29,7 +29,8 @@ import { Reports } from "#/features/reports/reports-view";
 const code = /^[A-Z0-9][A-Z0-9.-]{0,19}$/;
 const day = /^\d{4}-\d\d-\d\d$/;
 const narrowed = {
-	show: /^[a-z]{1,20}$/,
+	// A report can have what it is compared with behind it.
+	show: /^[a-z]{1,20}(\.[a-z]{1,10}){0,2}$/,
 	account: code,
 	fund: code,
 	bank: code,
