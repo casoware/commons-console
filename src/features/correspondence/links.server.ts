@@ -10,7 +10,6 @@ import {
 	payables,
 	people,
 	properties,
-	publications,
 	submissions,
 	mailThreads as threads,
 	user,
@@ -25,7 +24,7 @@ import { PublicError } from "#/lib/public-error";
 import { type Actor, can, under } from "../access/access-sql.server";
 import type { EvidenceRecord } from "../documents/evidence.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
-import { reviewer } from "../forms/visibility.server";
+import { reviewer, submissionTitle } from "../forms/visibility.server";
 import { type Database, right, sendRight } from "../mail/rights.server";
 import { readable as matterReadable } from "../matters/access.server";
 import { readable } from "../meetings/meetings.server";
@@ -69,7 +68,7 @@ function records(a: Actor, k: Anchor["kind"]) {
 			return {
 				table: submissions,
 				id: submissions.id,
-				name: sql`(select ${publications.title} from ${publications} where ${publications.id}=${submissions.revisionId})`,
+				name: submissionTitle,
 				permission: reviewer(a),
 			};
 		case "vendor":
@@ -154,6 +153,38 @@ function editThread(a: Actor, id: string | SQLWrapper) {
 }
 function manage(a: Actor) {
 	return sql<boolean>`(${can(a, "correspondence.manage")} and ${can(a, "correspondence.view")})`;
+}
+/** Whether the person links records to conversations at all. */
+export const mayLink = manage;
+/** Links a conversation to a submission that the same transaction makes. */
+export async function linkThread(
+	tx: Pick<Database, "select" | "insert">,
+	a: Actor,
+	thread: string,
+	submission: string,
+) {
+	a = under(a, "correspondence.manage");
+	const [allowed] = await tx
+		.select({ id: threads.id })
+		.from(threads)
+		.where(and(manage(a), eq(threads.id, thread), editThread(a, thread)));
+	if (!allowed) throw new PublicError("That conversation is unavailable.");
+	const [{ id }] = await tx
+		.insert(c)
+		.values({
+			channel: "email",
+			thread,
+			submission,
+			actorId: a.userId,
+			officeId: a.officeId,
+		})
+		.returning({ id: c.id });
+	await appendAuditEvent(tx, {
+		actor: createAuditActor("user", a.userId),
+		subject: createAuditSubject("correspondence", id),
+		action: "correspondence.link",
+		metadata: { officeId: a.officeId ?? null },
+	});
 }
 const actor = sql`coalesce(${offices.title}||' · ','')||${user.name}`;
 type Row = {

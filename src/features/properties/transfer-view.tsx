@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Actions, Dialog } from "#/components/dialog";
 import { formatAmount } from "../accounting/journal";
 import { button as plain } from "../accounting/style";
+import { useHomeClosings } from "../forms/closings";
 import { field, primary } from "../site/published";
 import { confirmTransfer, previewTransfer } from "./register.functions";
 export function Transfer({ id }: { id: string }) {
@@ -18,6 +19,10 @@ export function Transfer({ id }: { id: string }) {
 		retry: false,
 		refetchOnWindowFocus: false,
 	});
+	// What the board recorded about the sale that this follows.
+	const closing = useHomeClosings(id).data?.find(
+		(row) => row.outcome === "closed",
+	);
 	const owners = data?.existing.filter((r) => r.role === "owner");
 	const party = (id?: string | null) => data?.parties.find((p) => p.id === id);
 	const due = data?.balances,
@@ -57,6 +62,7 @@ export function Transfer({ id }: { id: string }) {
 			);
 			toggle(false);
 			await client.invalidateQueries({ queryKey: ["property-register"] });
+			await client.invalidateQueries({ queryKey: ["closings"] });
 		} catch {
 			notify("Could not confirm. Refresh before trying again.");
 		} finally {
@@ -129,6 +135,7 @@ export function Transfer({ id }: { id: string }) {
 												required
 												max={data.day}
 												name="effective"
+												defaultValue={closing?.closedOn ?? undefined}
 											/>
 										</label>
 										<fieldset className="grid min-w-0 gap-2">
@@ -144,6 +151,11 @@ export function Transfer({ id }: { id: string }) {
 										</fieldset>
 										<fieldset className="grid max-h-48 min-w-0 gap-2 overflow-auto">
 											<legend>Buyers from the people register</legend>
+											{closing?.details?.buyers && (
+												<p className="text-muted-foreground">
+													Reported with the closing: {closing.details.buyers}
+												</p>
+											)}
 											{data.parties
 												.filter(
 													(p) => !owners?.some((o) => o.personId === p.id),

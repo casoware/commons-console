@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { association, user } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access.server";
 import { zonedFormat } from "#/features/access/time";
@@ -20,6 +20,8 @@ import { PublicError } from "#/lib/public-error";
 import { recordedAddress } from "../properties/address";
 import { publications as p } from "../site/schema";
 import type { Database } from "../site/site.server";
+import { closingSteps, reporters } from "./closing";
+import { type Closing, closingsFor } from "./closings.server";
 import { feeState, mayApprove } from "./fees.server";
 import {
 	type Alert,
@@ -36,7 +38,14 @@ import {
 	submissionFiles as files,
 	submissions as s,
 } from "./schema";
-import { link, personal, reviewer, visible } from "./visibility.server";
+import {
+	link,
+	personal,
+	recorded,
+	reviewer,
+	submissionTitle,
+	visible,
+} from "./visibility.server";
 
 // Answers given before homes were named by address start with the lot ID.
 const answerText = (answer?: Answer) =>
@@ -44,6 +53,29 @@ const answerText = (answer?: Answer) =>
 const assigned = (actor: Actor) => can(actor, "forms.assign");
 const closed = sql`${s.status} in ('approved','denied')`;
 
+// A closing that the board recorded, for its PDF.
+function recordedText(closing: Closing | null) {
+	const { details } = closing ?? {};
+	const lines = [
+		["Home", closing?.home],
+		["Expected closing", closing?.day],
+		["Closed on", closing?.closedOn],
+		[
+			"Reported by",
+			[
+				details?.reporter && reporters[details.reporter],
+				details?.contact,
+				details?.email,
+				details?.phone,
+			]
+				.filter(Boolean)
+				.join("\n"),
+		],
+		["Buyers", details?.buyers],
+		["Notes", details?.notes],
+	] as const;
+	return lines.flatMap(([heading, body]) => (body ? [{ heading, body }] : []));
+}
 function requireValue(ok: unknown): asserts ok {
 	if (!ok) throw new PublicError("Request unavailable");
 }
@@ -53,11 +85,14 @@ export function createReview(
 	storage = createPrivateFiles(["forms"]),
 	alert: Alert = alertReviewers,
 ) {
-	function list(actor: Actor) {
-		return db
+	async function list(actor: Actor) {
+		const closings = new Map(
+			(await closingsFor(db, actor)).map((row) => [row.id, row]),
+		);
+		const rows = await db
 			.select({
 				id: s.id,
-				title: p.title,
+				title: submissionTitle,
 				// The home it is about and who sent it, for those who may open it.
 				home: sql<
 					string | null
@@ -90,9 +125,12 @@ export function createReview(
    (select state from form_notice n where n.submission_id=${s.id} order by n.created_at desc limit 1) end`,
 			})
 			.from(s)
-			.innerJoin(p, eq(p.id, s.revisionId))
 			.where(sql`(${visible(actor)} or ${assigned(actor)})`)
 			.orderBy(desc(s.createdAt));
+		return rows.map((row) => ({
+			...row,
+			closing: closings.get(row.id) ?? null,
+		}));
 	}
 	async function detail(actor: Actor, id: string, exporting = false) {
 		const access = exporting
@@ -106,12 +144,17 @@ export function createReview(
 				version: s.version,
 				createdAt: s.createdAt,
 				dueOn: s.dueOn,
-				title: p.title,
+				title: submissionTitle,
+				recorded,
+				// Whether anybody gets what is written to the other party.
+				reachable: sql<boolean>`(${s.receiptEmail} is not null)`,
 				body: p.body,
 				revision: p.revision,
 				fields: p.fields,
 				fee: p.fee,
-				template: p.template,
+				template: sql<
+					string | null
+				>`case when ${recorded} then 'closing' else ${p.template} end`,
 				settlement: feeState,
 				mayApprove: mayApprove,
 				answers: s.answers,
@@ -121,9 +164,11 @@ export function createReview(
 				canExport: sql<boolean>`coalesce(${reviewer(actor)} and ${can(actor, "forms.export")},false)`,
 			})
 			.from(s)
-			.innerJoin(p, eq(p.id, s.revisionId))
+			.leftJoin(p, eq(p.id, s.revisionId))
 			.where(read);
 		requireValue(row);
+		const [closing] =
+			row.template === "closing" ? await closingsFor(db, actor, id) : [];
 		const attachments = await db
 			.select({
 				id: files.id,
@@ -148,11 +193,22 @@ export function createReview(
 				and(
 					read,
 					sql`${events.kind} not in ('assign','resend','take','release')`,
+					// What the board notes about a closing is not for its sender.
+					row.reviewer ? undefined : notInArray(events.kind, [...closingSteps]),
 				),
 			)
 			.orderBy(events.createdAt);
+		// The questions of the form were never asked for a closing that the board
+		// recorded. Only its fee counts for one.
+		const answered = (row.fields ?? []).filter(
+			(field) =>
+				!row.recorded || row.answers.some((one) => one.field === field.id),
+		);
 		return {
 			...row,
+			body: row.recorded ? "" : (row.body ?? ""),
+			fields: answered,
+			closing: closing ?? null,
 			attachments,
 			history,
 			packet:
@@ -233,6 +289,7 @@ export function createReview(
 					email: s.receiptEmail,
 					userId: s.userId,
 					handlerId: s.handlerId,
+					recorded,
 				})
 				.from(s)
 				.where(condition)
@@ -295,7 +352,9 @@ export function createReview(
 				);
 				if (told.length) await alert(tx, change.id, told);
 			}
-			if (current.email) await queue(tx, change.id, updated.version);
+			// Nobody asked the board for news of a closing that it recorded itself.
+			if (current.email && !(current.recorded && action === "assign"))
+				await queue(tx, change.id, updated.version);
 		});
 	}
 	// Says who deals with it. Nobody gains or loses access, and the submitter is
@@ -407,10 +466,18 @@ export function createReview(
 				bytes = await renderPdf(
 					{
 						title: row.title,
-						reference: `${reference} · Version ${row.revision} · ${row.status}`,
+						reference: [
+							reference,
+							!row.recorded && `Version ${row.revision}`,
+							row.status,
+						]
+							.filter(Boolean)
+							.join(" · "),
 						issuedAt: row.createdAt,
 						sections: [
-							{ heading: "Instructions", body: row.body },
+							...(row.recorded
+								? recordedText(row.closing)
+								: [{ heading: "Instructions", body: row.body }]),
 							...row.fields.map((field) => ({
 								heading: field.label,
 								body: answerText(row.answers.find((a) => a.field === field.id)),

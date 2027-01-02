@@ -9,6 +9,13 @@ import {
 import type { publications } from "../site/schema";
 import { digest } from "./notice.server";
 import { formNotices as notices, submissions as s } from "./schema";
+// Columns go by the name of their table, because Drizzle drops it where a query
+// selects from one table alone.
+/** The board recorded this closing itself. Nobody sent a form. */
+export const recorded = sql<boolean>`exists(select 1 from home_closing known where known.submission_id=form_submission.id and known.recorded_by is not null)`;
+/** A closing that needs no review: it was called off, or the board's own one ended. */
+export const ended = sql<boolean>`exists(select 1 from home_closing known where known.submission_id=form_submission.id and (known.outcome='off' or (known.outcome='closed' and known.recorded_by is not null)))`;
+export const submissionTitle = sql<string>`case when ${recorded} then 'Home closing' else (select form.title from publication form where form.id=form_submission.revision_id) end`;
 export const personal = (actor: Actor) =>
 	actor.officeId
 		? sql`(${s.userId}=${actor.userId} and ${inOffice(actor, s.originOfficeId)} and ${can(actor, "forms.submit")})`

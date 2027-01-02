@@ -1,4 +1,14 @@
-import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	eq,
+	inArray,
+	isNull,
+	ne,
+	not,
+	sql,
+} from "drizzle-orm";
 import {
 	bankTransactions,
 	heldMail,
@@ -8,7 +18,6 @@ import {
 	meetings,
 	notifications,
 	payables,
-	publications,
 	submissions,
 	workItems,
 } from "#/db/schema";
@@ -20,7 +29,8 @@ import {
 	verified,
 } from "../access/access-sql.server";
 import { reviewBankLine } from "../accounting/statement-book.server";
-import { reviewer } from "../forms/visibility.server";
+import { closingsFor } from "../forms/closings.server";
+import { ended, reviewer, submissionTitle } from "../forms/visibility.server";
 import { glance } from "../mail/inbox.server";
 import { right } from "../mail/rights.server";
 import { works } from "../meetings/meetings.server";
@@ -81,7 +91,13 @@ export async function waiting(db: Database, a: Actor) {
 		const [forms] = await tx
 			.select({ n: count() })
 			.from(submissions)
-			.where(and(reviewer(a), inArray(submissions.status, [...inReview])));
+			.where(
+				and(
+					reviewer(a),
+					inArray(submissions.status, [...inReview]),
+					not(ended),
+				),
+			);
 		const [bank] = await tx
 			.select({
 				n: count(),
@@ -165,23 +181,27 @@ export async function assignedWork(db: Database, a: Actor) {
 		const forms = await tx
 			.select({
 				id: submissions.id,
-				title: publications.title,
+				title: submissionTitle,
 				status: submissions.status,
 				dueOn: submissions.dueOn,
 				late: sql<boolean>`coalesce(${submissions.dueOn}<${today},false)`,
 			})
 			.from(submissions)
-			.innerJoin(publications, eq(publications.id, submissions.revisionId))
 			.where(
 				and(
 					reviewer(a),
 					eq(submissions.handlerId, a.userId),
 					inArray(submissions.status, [...inReview, "requested"]),
+					not(ended),
 				),
 			)
 			.orderBy(asc(submissions.dueOn), asc(submissions.createdAt));
 		const bills = (await decidable(tx, a)).open;
-		return { mail, tasks, forms, bills };
+		// The day came and nobody said whether the home closed.
+		const closings = (await closingsFor(tx, a)).filter(
+			(row) => row.due && row.handles,
+		);
+		return { mail, tasks, forms, bills, closings };
 	}, snapshot);
 }
 export type AssignedWork = Awaited<ReturnType<typeof assignedWork>>;

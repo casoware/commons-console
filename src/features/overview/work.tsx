@@ -2,6 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
+import { ClosingAnswer } from "../forms/closings";
 import { age, minor, stamp } from "../mail/view";
 import { displayDay } from "../ownership/model";
 import { ApprovalsSheet } from "../properties/approvals";
@@ -198,6 +199,7 @@ export function Tasks({
 			)}
 		</li>
 	);
+	const { closings } = work;
 	const decisions = rows.filter((row) => row.decide);
 	const tasks = rows.filter((row) => !row.decide);
 	return (
@@ -205,9 +207,9 @@ export function Tasks({
 			<Part
 				id="decisions"
 				title="Needs your decision"
-				count={decisions.length + requests}
+				count={closings.length + decisions.length + requests}
 			>
-				{decisions.length || requests ? (
+				{closings.length || decisions.length || requests ? (
 					<ul className="divide-y">
 						{requests > 0 && (
 							<li>
@@ -229,6 +231,21 @@ export function Tasks({
 								</button>
 							</li>
 						)}
+						{closings.map((row) => (
+							<li key={row.id} className="pb-2">
+								<RecordLink id={row.id} className={line}>
+									<span className="min-w-0 flex-1">
+										<span className="block break-words">
+											Did {row.home ?? "the home"} close?
+										</span>
+										<span className={`${minor} block`}>
+											Closing · expected {displayDay(row.day)}
+										</span>
+									</span>
+								</RecordLink>
+								<ClosingAnswer closing={row} />
+							</li>
+						))}
 						{decisions.map(entry)}
 					</ul>
 				) : (

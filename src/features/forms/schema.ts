@@ -15,6 +15,7 @@ import {
 import {
 	invoices,
 	mailboxes,
+	matters,
 	offices,
 	people,
 	properties,
@@ -22,6 +23,7 @@ import {
 } from "#/db/schema";
 import { publications } from "../site/schema";
 import type { Doubt } from "./abuse";
+import { closingSteps, type Reporter, reporters } from "./closing";
 export type Answer = {
 	field: string;
 	value: string;
@@ -33,9 +35,8 @@ export const submissions = pgTable(
 	{
 		id: uuid("id").primaryKey().defaultRandom(),
 		nonce: uuid("nonce").notNull().unique(),
-		revisionId: uuid("revision_id")
-			.notNull()
-			.references(() => publications.id),
+		// Empty for a closing that the board recorded while no form was open.
+		revisionId: uuid("revision_id").references(() => publications.id),
 		userId: text("user_id").references(() => user.id),
 		originOfficeId: uuid("origin_office_id").references(() => offices.id),
 		receiptEmail: text("receipt_email"),
@@ -158,6 +159,7 @@ export const formEvents = pgTable(
 				"approve",
 				"deny",
 				"resend",
+				...closingSteps,
 			],
 		}).notNull(),
 		message: text("message").notNull(),
@@ -241,6 +243,52 @@ const actor = () => ({
 	officeId: uuid("office_id").references(() => offices.id),
 	createdAt: instant("created_at").notNull().defaultNow(),
 });
+// The closing that a submission is about. The board records one without a form,
+// and then everything here is its word. For a form that somebody sent there is no
+// line until the board changes the date or says how it ended: what is empty here
+// stands in the answers.
+export const homeClosings = pgTable(
+	"home_closing",
+	{
+		submissionId: submitted().primaryKey(),
+		propertyId: uuid("property_id").references(() => properties.id),
+		expectedOn: date("expected_on"),
+		reporter: text("reporter").$type<Reporter>(),
+		contact: text("contact"),
+		phone: text("phone"),
+		buyers: text("buyers"),
+		notes: text("notes"),
+		matterId: uuid("matter_id").references(() => matters.id),
+		recordedBy: text("recorded_by").references(() => user.id),
+		officeId: uuid("office_id").references(() => offices.id),
+		outcome: text("outcome", { enum: ["closed", "off"] }),
+		closedOn: date("closed_on"),
+		// It has not closed yet. Nobody is asked again before this day.
+		askOn: date("ask_on"),
+		revision: integer("revision").notNull().default(1),
+		createdAt: instant("created_at").notNull().defaultNow(),
+	},
+	(t) => [
+		index("home_closing_property").on(t.propertyId),
+		index("home_closing_matter").on(t.matterId),
+		check(
+			"home_closing_recorded",
+			sql`${t.recordedBy} is null or num_nonnulls(${t.propertyId},${t.expectedOn},${t.reporter})=3`,
+		),
+		check(
+			"home_closing_reporter",
+			sql`${t.reporter} in (${sql.raw(
+				Object.keys(reporters)
+					.map((key) => `'${key}'`)
+					.join(","),
+			)})`,
+		),
+		check(
+			"home_closing_outcome",
+			sql`coalesce(${t.outcome} in ('closed','off'),true) and (${t.closedOn} is not null)=(${t.outcome} is not distinct from 'closed')`,
+		),
+	],
+);
 export const closingChecks = pgTable(
 	"closing_check",
 	{
@@ -252,9 +300,8 @@ export const closingChecks = pgTable(
 			.notNull()
 			.references(() => people.id),
 		authority: text("authority").notNull(),
-		evidenceId: uuid("evidence_id")
-			.notNull()
-			.references(() => submissionFiles.id),
+		// What the board recorded itself comes without a file.
+		evidenceId: uuid("evidence_id").references(() => submissionFiles.id),
 		...actor(),
 		revokedAt: instant("revoked_at"),
 		revokedBy: text("revoked_by").references(() => user.id),

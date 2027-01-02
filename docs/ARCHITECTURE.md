@@ -240,6 +240,8 @@ A form revision routes submissions to a named reviewer, a managed mailbox, an of
 
 Receipts and status changes enqueue transactional email in the submission transaction. Delivery records include uncertain outcomes. A reviewer can explicitly resend a receipt. An external link is limited to one submission and its current version for 24 hours. It can show status and a current question. For a verified closing request, a released [closing statement](CLOSINGS.md) can also be retrieved. Replying invalidates the link. Templates start as editable, unpublished drafts. Advisory surveys record identified responses and have no election behavior.
 
+A closing that [the board records](CLOSINGS.md#closings-the-board-records) is a submission without an account or answers. What was reported is in `home_closing`, with the account and office that entered it. A request from the form gets a row there only once somebody changes its date or outcome; until then both come from its answers, and its home from the verification or the address given. `closings.server.ts` reads and writes both kinds, for the calendar, the overview, the home and the list. The row has its own revision, so a new date leaves the private link of a requester valid.
+
 ## Document access
 
 The library is a tree of folders in `document_folder`. Each document has one folder, a name and a slug. SQL decides who can open a version, in `src/features/documents/publications.server.ts`. The same rule covers folders, names, counts, search, the checklist, previews, downloads and exports. [Evidence for a record](#evidence-for-a-record) follows its record instead. A session can open a library version when one of these holds at that moment:

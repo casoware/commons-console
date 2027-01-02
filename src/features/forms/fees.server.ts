@@ -61,7 +61,9 @@ export async function invoiceFee(
 			)
 			.for("share");
 		check(owner);
-	} else if (fee.payer === "requester") {
+	} else if (fee.payer === "requester" && request.receiptEmail) {
+		// Only a closing that the board recorded has no address. Its verified payer
+		// is the one to bill, as the caller has checked.
 		const [requester] = await tx
 			.select({ id: people.id })
 			.from(people)

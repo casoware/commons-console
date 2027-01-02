@@ -11,11 +11,19 @@ import { schemaTemplate, scratchDatabase } from "./testing";
 
 const template = schemaTemplate();
 
-// The steps of a start, on one connection, like server/runtime.ts.
-async function start(pool: pg.Pool) {
+type Recorded = { hash: string; created_at: string };
+const record = (client: pg.Pool | pg.PoolClient, row: Recorded) =>
+	client.query(
+		"insert into drizzle.__drizzle_migrations(hash,created_at) values ($1,$2)",
+		[row.hash, row.created_at],
+	);
+// The steps of a start, on one connection, like server/runtime.ts. The template
+// has the migrations after the baseline already, so they are only recorded.
+async function start(pool: pg.Pool, later: Recorded[] = []) {
 	const client = await pool.connect();
 	try {
 		await adoptBaseline(client);
+		for (const row of later) await record(client, row);
 		await migrate(drizzle(client), { migrationsFolder: "drizzle" });
 	} finally {
 		client.release();
@@ -23,7 +31,7 @@ async function start(pool: pg.Pool) {
 }
 const recorded = async (pool: pg.Pool) =>
 	(
-		await pool.query(
+		await pool.query<Recorded>(
 			"select hash,created_at from drizzle.__drizzle_migrations order by id",
 		)
 	).rows;
@@ -31,10 +39,7 @@ const recorded = async (pool: pg.Pool) =>
 async function list(pool: pg.Pool, hashes: string[]) {
 	await pool.query("delete from drizzle.__drizzle_migrations");
 	for (const [index, hash] of hashes.entries())
-		await pool.query(
-			"insert into drizzle.__drizzle_migrations(hash,created_at) values ($1,$2)",
-			[hash, index + 1],
-		);
+		await record(pool, { hash, created_at: String(index + 1) });
 }
 const history = (count: number, head: string) => [
 	...Array.from({ length: count - 1 }, (_, index) => `earlier ${index}`),
@@ -57,17 +62,16 @@ it("records the baseline for a database with every earlier migration, and runs n
 	const info = vi.spyOn(console, "info").mockImplementation(() => {});
 	try {
 		await scratch.create(template);
-		const baseline = await recorded(pool);
-		expect(baseline).toHaveLength(1);
+		const all = await recorded(pool);
 		// The baseline would add this row again.
 		await pool.query("delete from mail_restriction");
 		await list(pool, history(earlierCount, earlierHead));
 		const before = await catalog(pool);
-		await start(pool);
-		expect(await recorded(pool)).toEqual(baseline);
+		await start(pool, all.slice(1));
+		expect(await recorded(pool)).toEqual(all);
 		// The next start finds the baseline and leaves it.
 		await start(pool);
-		expect(await recorded(pool)).toEqual(baseline);
+		expect(await recorded(pool)).toEqual(all);
 		expect(await catalog(pool)).toEqual(before);
 		expect((await pool.query("select 1 from mail_restriction")).rowCount).toBe(
 			0,

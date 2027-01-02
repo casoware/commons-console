@@ -356,6 +356,7 @@ it("lists what has this person's name on it, by the rules of each screen", () =>
 			},
 			forms: [],
 			bills: [],
+			closings: [],
 		};
 		expect(await assignedWork(db, other)).toMatchObject(empty);
 		// The personal account does not show the work of an office.

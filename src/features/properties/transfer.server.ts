@@ -27,6 +27,7 @@ import {
 	type Tx,
 } from "../billing/context.server";
 import { target } from "../communications/notices.server";
+import { closeWithTransfer } from "../forms/closings.server";
 import { publicFiles } from "../forms/statements.server";
 import { referencesIn } from "../references/references.server";
 import {
@@ -337,6 +338,7 @@ export async function confirmSale(
 				role: "incoming" as const,
 			})),
 		]);
+		await closeWithTransfer(tx, a, permit, id, effective);
 		await logChange(tx, a, "transfer", event.id, "confirm", { propertyId: id });
 		return { id: event.id, newOwners };
 	});

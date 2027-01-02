@@ -13,6 +13,7 @@ import { Filter, PageHeader, Section, useOrigin } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { PropertyMoney } from "#/features/billing/property-money";
 import { Correspondence } from "#/features/correspondence/panel";
+import { HomeClosings, RecordClosing } from "#/features/forms/closings";
 import { MattersAbout } from "#/features/matters/view";
 import { HomeTitle } from "#/features/ownership/home-title";
 import { finder, homeNames, shortAddress } from "#/features/properties/address";
@@ -504,11 +505,31 @@ function RegisterPage({
 											</p>
 										)}
 									</div>
-									{lot?.canEdit && edit("editProperty", "Edit property")}
+									{lot && (
+										<div className="flex flex-wrap gap-2">
+											{lot.status === "active" && (
+												<RecordClosing
+													home={{
+														id: lot.id,
+														name: shortAddress(lot.streetAddress),
+													}}
+												/>
+											)}
+											{lot.canEdit && edit("editProperty", "Edit property")}
+										</div>
+									)}
 									{party &&
 										data.manageAll &&
 										edit("editContact", "Edit contact details")}
 								</div>
+								{lot && (
+									<HomeClosings
+										key={`closing-${lot.id}`}
+										id={lot.id}
+										panel={panel}
+										heading={heading}
+									/>
+								)}
 								{lot ? (
 									<Correspondence kind="property" id={lot.id} />
 								) : party ? (
@@ -718,6 +739,7 @@ function RegisterPage({
 			) : (
 				<div className="space-y-5">
 					<PageHeader>
+						{showingLots && <RecordClosing />}
 						{/* The homes of an association are fixed. Only the superuser adds one. */}
 						{(showingLots
 							? data.canRegister

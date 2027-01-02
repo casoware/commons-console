@@ -14,7 +14,8 @@ export const processing = z.discriminatedUnion("kind", [
 		kind: z.literal("verify"),
 		...request,
 		authority: notes.refine(Boolean),
-		evidenceId: id,
+		// Empty for a closing that the board recorded. There may be no file.
+		evidenceId: id.nullable(),
 		propertyId: id,
 		payerId: id,
 		route: route.refine(Boolean),

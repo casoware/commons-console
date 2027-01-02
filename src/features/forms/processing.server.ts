@@ -14,6 +14,7 @@ import { fileLinks } from "../documents/browse.server";
 import { namedHomes } from "../properties/address";
 import { referenceFor } from "../references/references.server";
 import type { Database } from "../site/site.server";
+import { handlesClosings } from "./closings.server";
 import { check, feeState, invoiceFee, mayRelease } from "./fees.server";
 import { notify, type Queue } from "./notice.server";
 import { processing } from "./processing";
@@ -21,16 +22,17 @@ import { resolveRoute } from "./routing.server";
 import {
 	closingChecks as checks,
 	formEvents,
+	homeClosings,
 	submissionInvoices as links,
 	statements as packets,
 	submissions as s,
 	submissionFiles,
 } from "./schema";
 import { assemble, publicFiles, statementPDF } from "./statements.server";
-import { link, personal, reviewer } from "./visibility.server";
+import { link, personal, recorded, reviewer } from "./visibility.server";
 
 function rights(a: Actor) {
-	const verify = sql<boolean>`(${can(a, "forms.assign")} and ${can(a, "closings.verify")} and ${can(a, "properties.view")})`;
+	const verify = handlesClosings(a);
 	const treasury = sql<boolean>`(${can(a, "accounting.view")} and ${can(a, "properties.view")})`;
 	const scope = (action: string) =>
 		sql<boolean>`(${treasury} and ${can(a, action)})`;
@@ -56,14 +58,15 @@ export async function desk(db: Database, a: Actor, id: string) {
 			>`case when ${r.verify} or ${r.release} then ${s.receiptEmail} end`,
 			fee: p.fee,
 			template: p.template,
+			recorded,
 			settlement: feeState,
 			releaseOK: mayRelease,
 		})
 		.from(s)
-		.innerJoin(p, eq(p.id, s.revisionId))
+		.leftJoin(p, eq(p.id, s.revisionId))
 		.where(and(scope, eq(s.id, id)));
 	check(row);
-	const closing = row.template === "closing";
+	const closing = row.recorded || row.template === "closing";
 	const [verified] = closing
 		? await db
 				.select()
@@ -178,6 +181,7 @@ export async function desk(db: Database, a: Actor, id: string) {
 		invoice: charge?.invoice,
 		history,
 		documents,
+		recorded: row.recorded,
 		releaseOK: row.releaseOK,
 		access: row.access,
 	};
@@ -209,15 +213,16 @@ export async function processRequest(
 				request: s,
 				fee: p.fee,
 				template: p.template,
+				recorded,
 				releaseOK: mayRelease,
 			})
 			.from(s)
-			.innerJoin(p, eq(p.id, s.revisionId))
+			.leftJoin(p, eq(p.id, s.revisionId))
 			.where(and(allowed, eq(s.id, c.id), eq(s.version, c.version)))
-			.for("update");
+			.for("update", { of: s });
 		check(current);
 		const { request, fee } = current;
-		const closing = current.template === "closing";
+		const closing = current.recorded || current.template === "closing";
 		check(closing || c.kind === "issue");
 		check(request.status !== "denied" || c.kind === "revoke");
 		const [verified] = await tx
@@ -231,13 +236,22 @@ export async function processRequest(
 		const notifyRecipient = c.kind === "release";
 		if (c.kind === "verify") {
 			check(!verified);
+			// Somebody called or wrote to the board about a closing that it recorded,
+			// so there may be no file. Its home is known already.
+			if (current.recorded) {
+				const [known] = await tx
+					.select({ home: homeClosings.propertyId })
+					.from(homeClosings)
+					.where(and(allowed, eq(homeClosings.submissionId, c.id)));
+				check(known?.home === c.propertyId);
+			} else check(c.evidenceId);
 			const [proof] = await tx
 				.select({ id: submissionFiles.id })
 				.from(submissionFiles)
 				.where(
 					and(
 						allowed,
-						eq(submissionFiles.id, c.evidenceId),
+						c.evidenceId ? eq(submissionFiles.id, c.evidenceId) : sql`false`,
 						eq(submissionFiles.submissionId, c.id),
 					),
 				);
@@ -253,7 +267,7 @@ export async function processRequest(
 					),
 				)
 				.for("share");
-			check(proof && party);
+			check((proof || !c.evidenceId) && party);
 			const route = await resolveRoute(tx, a, c.route, "forms.assign");
 			await tx.insert(checks).values({
 				...author,
@@ -407,7 +421,13 @@ export async function downloadStatement(
 	token: string | null,
 	a: Actor | null,
 ) {
-	const view = token ? link(token) : a ? personal(a) : sql`false`;
+	// For a closing that the board recorded, whoever releases the statement hands
+	// it over. Nobody else has an account or a link for it.
+	const view = token
+		? link(token)
+		: a
+			? sql`(${personal(a)} or (${recorded} and ${reviewer(a)} and ${rights(a).release}))`
+			: sql`false`;
 	const find = () => released(db, sql`(${view} and ${packets.id}=${id})`);
 	const [item] = await find();
 	check(item?.releasedAt);

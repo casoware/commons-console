@@ -11,6 +11,7 @@ import {
 	Tabs,
 } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
+import { RecordClosing } from "#/features/forms/closings";
 import { CalendarView } from "#/features/meetings/calendar-view";
 import {
 	Assignment,
@@ -296,6 +297,7 @@ function Meetings() {
 						{(view === "upcoming" || view === "calendar") && manage && (
 							<Schedule data={data} />
 						)}
+						{view === "calendar" && <RecordClosing />}
 						{view === "checklist" && (assign || has("checklists.work")) && (
 							<>
 								<nav aria-label="View of the checklist" className="flex">

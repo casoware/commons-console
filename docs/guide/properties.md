@@ -125,6 +125,19 @@ Each request is decided on its own. If one cannot be, the page says which and wh
 
 If you do not find **Approvals** in the menu, your office lacks the right. See [Let an office approve requests](offices.md#let-an-office-approve-requests).
 
+## Record a closing
+
+When a title company, a seller or a buyer tells you about a sale, press **Record a closing** on **Properties**, on the page of the home or on the calendar. Enter the home, the expected date and who told you. Nobody gets a message.
+
+![The page of a home with an expected closing: the date, who reported it, the buyers, a note and who entered it, with buttons to open the request, change the date, record that it closed or call it off](../images/home-closing.png)
+
+- The closing shows on the page of the home, on the calendar and among the submissions under **Forms**, where you [verify it, bill the fee and release the statement](../CLOSINGS.md).
+- If the date moves or the sale falls through, use **Change the date** or **Call it off** and give the reason.
+- After the date, your overview asks **Did it close?** Answer **Closed on**, **Not yet** or **Fell through**.
+- A recorded closing leaves the owners as they are. When the deed is in, record the sale.
+
+The buttons show if your office may assign requests, verify closings and view properties.
+
 ## Record a sale
 
 Open the property and press **Ownership transfer**. Do this only after the sale is complete and you have checked the title. You choose the sellers, the buyers and the date, note what is still unsettled and confirm.
@@ -134,6 +147,6 @@ The transfer ends the sellers' access to that home, its recurring invoices and a
 ## Limits
 
 - New owners cannot retrieve financial records from before the transfer.
-- A closing request, a payment or a contact change never moves title by itself.
+- A closing, a payment or a contact change never moves title by itself.
 
 More detail: [Fees and closing statements](../CLOSINGS.md#confirm-title-independently).

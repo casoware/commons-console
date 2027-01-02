@@ -14,6 +14,7 @@ import {
 	type readRequest,
 	updateProcessing,
 } from "./forms.functions";
+import { Packet } from "./packet";
 import type { Processing } from "./processing";
 
 type Request = Awaited<ReturnType<typeof readRequest>>;
@@ -51,7 +52,7 @@ export function ProcessingPanel({
 					payerId: v("payer"),
 					authority: v("authority"),
 					route: v("route"),
-					evidenceId: v("evidence"),
+					evidenceId: v("evidence") || null,
 				};
 				break;
 			case "issue":
@@ -159,28 +160,44 @@ export function ProcessingPanel({
 							className={grid}
 						>
 							<input type="hidden" name="kind" value="verify" />
-							{home}
+							{desk.recorded && data.closing?.propertyId ? (
+								<p className="col-span-full">
+									Property · {data.closing.home}
+									<input
+										type="hidden"
+										name="home"
+										value={data.closing.propertyId}
+									/>
+								</p>
+							) : (
+								home
+							)}
 							{party}
-							<label>
-								Evidence reviewed
-								<select
-									className={field}
-									name="evidence"
-									defaultValue=""
-									required
-								>
-									<option disabled value="">
-										Choose an attachment
-									</option>
-									{data.attachments.map((f) => (
-										<option key={f.id} value={f.id}>
-											{f.name}
+							{/* Nobody sent a file with what the board recorded itself. */}
+							{!desk.recorded && (
+								<label>
+									Evidence reviewed
+									<select
+										className={field}
+										name="evidence"
+										defaultValue=""
+										required
+									>
+										<option disabled value="">
+											Choose an attachment
 										</option>
-									))}
-								</select>
-							</label>
+										{data.attachments.map((f) => (
+											<option key={f.id} value={f.id}>
+												{f.name}
+											</option>
+										))}
+									</select>
+								</label>
+							)}
 							<label>
-								Authority and verified delivery address
+								{desk.recorded
+									? "Authority, and how you checked it"
+									: "Authority and verified delivery address"}
 								<textarea className={field} required name="authority" />
 							</label>
 							<div>
@@ -302,11 +319,19 @@ export function ProcessingPanel({
 								{d.name}
 							</a>
 						))}
+						{/* The requester has it from the link. Here nobody may have one. */}
+						{desk.recorded &&
+							!i &&
+							releasedAt &&
+							!verified?.revokedAt &&
+							access.release && <Packet packet={{ id, asOf, documents: [] }} />}
 						{!i && !releasedAt && !verified?.revokedAt && access.release && (
 							<DialogButton
 								label={
 									desk.releaseOK
-										? "Release to verified requester"
+										? desk.recorded && !desk.destination
+											? "Release the statement"
+											: "Release to verified requester"
 										: "Payment required for release"
 								}
 								disabled={!desk.releaseOK}

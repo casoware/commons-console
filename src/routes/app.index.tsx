@@ -47,7 +47,12 @@ function Overview() {
 			<PageHeader title="Overview" detail={access.officeId ? titles : own} />
 			<Figures
 				books={books}
-				mine={named.length + mine.bills.length + work.requests}
+				mine={
+					named.length +
+					mine.bills.length +
+					mine.closings.length +
+					work.requests
+				}
 				late={named.filter((item) => item.late).length}
 				unread={reads ? data.unreadMails : undefined}
 			/>

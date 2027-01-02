@@ -8,6 +8,7 @@ import { shortAddress } from "#/features/properties/address";
 import { fileOf, nameOf } from "#/features/references/names";
 import { recordedAddress } from "../properties/address";
 import { Body, button, field, primary } from "../site/published";
+import { ClosingFacts, closingState } from "./closings";
 import { Destination } from "./destination";
 import { FeeText } from "./fee-editor";
 import { listRequests, readRequest, updateRequest } from "./forms.functions";
@@ -35,20 +36,37 @@ export const useRequests = (scope: string) =>
 		retry: false,
 	});
 const rowId = (row: Row) => row.id;
-const homeOf = (row: Row) => (row.home ? shortAddress(row.home) : "");
+const homeOf = (row: Row) =>
+	row.closing?.home ?? (row.home ? shortAddress(row.home) : "");
+const senderOf = (row: Row) =>
+	row.closing?.details?.contact ?? row.sender ?? "";
 const columns: Column<Row>[] = [
 	{
 		title: "Received",
 		value: (r) => r.createdAt.getTime(),
 		show: (r) => r.createdAt.toLocaleDateString("en-US"),
 	},
-	{ title: "Form", value: (r) => r.title, opens: true },
+	{
+		title: "Form",
+		value: (r) =>
+			r.closing?.recorded ? `${r.title}, entered by the board` : r.title,
+		opens: true,
+	},
 	{ title: "Home", value: homeOf, wide: true },
-	{ title: "From", value: (r) => r.sender ?? "", wide: true },
+	{ title: "From", value: senderOf, wide: true },
 	{
 		title: "State",
 		value: (r) => states.indexOf(r.status),
-		show: (r) => submissionStates[r.status],
+		show: (r) => (
+			<>
+				{submissionStates[r.status]}
+				{r.closing && closingState(r.closing) && (
+					<span className="block text-xs text-muted-foreground">
+						{closingState(r.closing)}
+					</span>
+				)}
+			</>
+		),
 	},
 	{ title: "Due", value: (r) => r.dueOn ?? "", wide: true },
 	{
@@ -118,7 +136,7 @@ export function Requests({
 						<p className="text-muted-foreground">
 							{[
 								homeOf(row),
-								row.sender,
+								senderOf(row),
 								submissionStates[row.status],
 								row.dueOn && `Due ${row.dueOn}`,
 								row.canAssign && !row.hasReviewer && "Unassigned",
@@ -129,6 +147,12 @@ export function Requests({
 								.join(" · ")}
 						</p>
 					</div>
+					{row.closing && (
+						<ClosingFacts
+							key={`${row.id} ${row.closing.revision}`}
+							closing={row.closing}
+						/>
+					)}
 					<fieldset disabled={busy} className="min-w-0 space-y-3">
 						{row.delivery && <p>Receipt delivery · {row.delivery}</p>}
 						{row.canAssign &&
@@ -243,7 +267,8 @@ function Submission({
 	return (
 		<div className="space-y-3">
 			<p>
-				Form version {data.revision} · {data.createdAt.toLocaleString("en-US")}
+				{data.recorded ? "Recorded" : `Form version ${data.revision}`} ·{" "}
+				{data.createdAt.toLocaleString("en-US")}
 			</p>
 			<Body text={data.body} />
 			{data.reviewer && <Correspondence kind="submission" id={data.id} />}
@@ -298,7 +323,7 @@ function Submission({
 						Export record
 					</a>
 				)}
-				{data.reviewer && (
+				{data.reviewer && data.reachable && (
 					<button
 						type="button"
 						className={button}
@@ -317,42 +342,45 @@ function Submission({
 					<p className="whitespace-pre-line">{item.message}</p>
 				</article>
 			))}
-			{!closed && (data.reply || data.reviewer) && (
-				<form className="grid gap-2" onSubmit={submit}>
-					<label>
-						Action
-						<select className={field} name="action">
-							{data.reply && (
-								<option value="reply">Reply with information</option>
-							)}
-							{data.reviewer && (
-								<option value="request">Request information</option>
-							)}
-							{data.decide && (
-								<>
-									<option value="approve" disabled={!data.mayApprove}>
-										{data.mayApprove ? "Approve" : "Approval requires payment"}
-									</option>
-									<option value="deny">Deny</option>
-								</>
-							)}
-						</select>
-					</label>
-					<label>
-						Message to the other party
-						<textarea
-							className={field}
-							required
-							rows={3}
-							maxLength={4000}
-							name="message"
-						/>
-					</label>
-					<button type="submit" className={primary}>
-						Send update
-					</button>
-				</form>
-			)}
+			{!closed &&
+				(data.reply || data.decide || (data.reviewer && data.reachable)) && (
+					<form className="grid gap-2" onSubmit={submit}>
+						<label>
+							Action
+							<select className={field} name="action">
+								{data.reply && (
+									<option value="reply">Reply with information</option>
+								)}
+								{data.reviewer && data.reachable && (
+									<option value="request">Request information</option>
+								)}
+								{data.decide && (
+									<>
+										<option value="approve" disabled={!data.mayApprove}>
+											{data.mayApprove
+												? "Approve"
+												: "Approval requires payment"}
+										</option>
+										<option value="deny">Deny</option>
+									</>
+								)}
+							</select>
+						</label>
+						<label>
+							{data.reachable ? "Message to the other party" : "Note"}
+							<textarea
+								className={field}
+								required
+								rows={3}
+								maxLength={4000}
+								name="message"
+							/>
+						</label>
+						<button type="submit" className={primary}>
+							{data.reachable ? "Send update" : "Save"}
+						</button>
+					</form>
+				)}
 		</div>
 	);
 }

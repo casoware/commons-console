@@ -6,7 +6,6 @@ import { env } from "#/env";
 import { wants } from "#/features/notifications/choices.server";
 import type { HeldKind } from "#/features/outbound/model";
 import { mailName, sentBy } from "#/features/site/name.server";
-import { publications } from "#/features/site/schema";
 import type { Database } from "#/features/site/site.server";
 import { defineJob } from "#/integrations/jobs/types";
 import { pathOf } from "../references/kinds";
@@ -17,6 +16,7 @@ import {
 	formNotices as notices,
 	submissions,
 } from "./schema";
+import { recorded, submissionTitle } from "./visibility.server";
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Queue = (
 	tx: Tx,
@@ -85,6 +85,7 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			email: submissions.receiptEmail,
 			userId: submissions.userId,
 			status: submissions.status,
+			recorded,
 		})
 		.from(submissions)
 		.innerJoin(notices, eq(submissions.id, notices.submissionId))
@@ -127,7 +128,12 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			? "Sign in to review your submission."
 			: "This private link expires in 24 hours. Do not forward it.",
 		link.href,
-		sentBy(name, "you gave this address with a form"),
+		sentBy(
+			name,
+			row.recorded
+				? "this address was given for the closing of a home"
+				: "you gave this address with a form",
+		),
 	].join("\n\n");
 	let accepted: Awaited<ReturnType<typeof deliver>> = false;
 	try {
@@ -135,7 +141,12 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			row.email,
 			text,
 			{ ref: id, database: db },
-			{ subject: `Your submission to ${name}`, kind: "form.receipt" },
+			{
+				subject: row.recorded
+					? `Closing of a home at ${name}`
+					: `Your submission to ${name}`,
+				kind: "form.receipt",
+			},
 		);
 	} catch {}
 	if (accepted === "held") {
@@ -167,14 +178,13 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 	if (!claim) return { skipped: true };
 	const [row] = await db
 		.select({
-			title: publications.title,
+			title: submissionTitle,
 			reviewerId: submissions.reviewerId,
 			mailboxId: submissions.mailboxId,
 			routeOfficeId: submissions.routeOfficeId,
 			routeEveryone: submissions.routeEveryone,
 		})
 		.from(submissions)
-		.innerJoin(publications, eq(publications.id, submissions.revisionId))
 		.where(eq(submissions.id, claim.submissionId));
 	const [reader] = row ? await reviewers(db, row, claim.userId) : [];
 	// The latest choice counts, also for what was queued before it.

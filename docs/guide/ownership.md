@@ -103,7 +103,7 @@ Clear the checkbox of anything that is wrong. To stop a home from being listed, 
 
 ## When a home sells
 
-1. Before the closing, answer the request for a [closing statement](../CLOSINGS.md).
+1. Before the closing, answer the request for a [closing statement](../CLOSINGS.md). If somebody called or wrote instead, [record the closing](properties.md#record-a-closing) yourself.
 2. After the closing, get proof: the deed, its number, or the line in the next file from the recording office.
 3. If you do not wait for the file, use **Ownership transfer** on the home. It also invites the buyers. Otherwise import the file and apply the change under **Roster changes**.
 4. Settle what the former owner still owes in [Billing](billing.md).

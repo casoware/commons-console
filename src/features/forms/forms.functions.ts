@@ -102,3 +102,44 @@ export const updateProcessing = createServerFn({ method: "POST" })
 			};
 		}
 	});
+
+import { closingChange, closingInput, nearInput } from "./closing";
+
+const closings = async () => ({
+	...(await import("./request.server")),
+	...(await import("./closings.server")),
+	db: (await import("#/db")).db,
+});
+export const loadClosingChoices = createServerFn({ method: "POST" })
+	.validator(z.string().trim().max(120))
+	.handler(async ({ data }) => {
+		const { withReview, closingChoices, db } = await closings();
+		return withReview((_, a) => closingChoices(db, a, data));
+	});
+export const loadClosingsNear = createServerFn({ method: "POST" })
+	.validator(nearInput)
+	.handler(async ({ data }) => {
+		const { withReview, closingsNear, db } = await closings();
+		return withReview((_, a) => closingsNear(db, a, data));
+	});
+export const loadHomeClosings = createServerFn({ method: "POST" })
+	.validator(z.uuid())
+	.handler(async ({ data }) => {
+		const { withReview, closingsOfHome, db } = await closings();
+		return withReview((_, a) => closingsOfHome(db, a, data));
+	});
+export const saveClosing = createServerFn({ method: "POST" })
+	.validator(closingInput)
+	.handler(async ({ data }) => {
+		const { withReview, recordClosing, db } = await closings();
+		return withReview((_, a) => recordClosing(db, a, data));
+	});
+export const updateClosing = createServerFn({ method: "POST" })
+	.validator(closingChange)
+	.handler(async ({ data }) => {
+		const { withReview, changeClosing, db } = await closings();
+		return withReview(async (_, a) => {
+			await changeClosing(db, a, data);
+			return true;
+		});
+	});

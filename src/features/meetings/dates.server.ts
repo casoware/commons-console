@@ -16,8 +16,6 @@ import {
 	offices,
 	officeTerms,
 	payables,
-	publications,
-	submissions,
 	user,
 	vendors,
 	workItems,
@@ -26,10 +24,8 @@ import { type Actor, can, inForce, ownCan } from "../access/access-sql.server";
 import { formatAmount } from "../accounting/journal";
 import { balances } from "../billing/context.server";
 import { homeInvoice } from "../billing/read.server";
-import { visible as submitted } from "../forms/visibility.server";
+import { closingsFor } from "../forms/closings.server";
 import { type Database, dayOf, zone } from "../properties/access.server";
-import { recordedAddress } from "../properties/address";
-import type { Field } from "../site/input";
 import { rights } from "../vendors/rights.server";
 import { readable, staff, works } from "./meetings.server";
 
@@ -190,43 +186,14 @@ export async function datesBetween(
 			const ends = [...new Set(terms.map((row) => row.at))].map((at) =>
 				terms.filter((row) => row.at === at),
 			);
-			// The day that the people who sell or buy a home gave.
-			const requests = await tx
-				.select({
-					id: submissions.id,
-					answers: submissions.answers,
-					fields: publications.fields,
-				})
-				.from(submissions)
-				.innerJoin(publications, eq(publications.id, submissions.revisionId))
-				.where(
-					and(
-						or(submitted(a), can(a, "forms.assign")),
-						eq(publications.template, "closing"),
-						ne(submissions.status, "denied"),
-					),
-				);
-			const closings = requests.flatMap(({ id, answers, fields }) => {
-				const answer = (which: (field: Field) => boolean) => {
-					const field = fields.find(which);
-					return answers.find((one) => one.field === field?.id);
-				};
-				const day = answer(
-					(field) => field.type === "date" && /closing/i.test(field.label),
-				)?.value;
-				const home =
-					answer((field) => field.type === "property") ??
-					answer((field) => /address/i.test(field.label));
-				return day && day >= from && day <= to
-					? [
-							{
-								id,
-								day,
-								home: home?.propertyId
-									? recordedAddress(home.value)
-									: home?.value,
-							},
-						]
+			const closings = (await closingsFor(tx, a)).flatMap((row) => {
+				const day = row.closedOn ?? row.day;
+				return day &&
+					day >= from &&
+					day <= to &&
+					!row.denied &&
+					row.outcome !== "off"
+					? [{ ...row, day }]
 					: [];
 			});
 			const rows: DateRow[] = [
@@ -266,6 +233,7 @@ export async function datesBetween(
 					kind: "closing" as const,
 					day: row.day,
 					title: row.home ? `Closing of ${row.home}` : "Closing of a home",
+					note: row.outcome ? "Closed" : undefined,
 				})),
 				...ends.map((rows) => ({
 					key: rows[0].id,
