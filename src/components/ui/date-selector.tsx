@@ -67,6 +67,23 @@ const nextDay = (day: string) => {
 export const rangeLabel = ({ from, to }: Range) =>
 	from === to ? displayDay(from) : `${displayDay(from)} – ${displayDay(to)}`;
 
+/** The names of periods, as the day each of them ends on. */
+const endsOf = (choices: Choice[]) =>
+	choices
+		.filter(
+			(one, index) =>
+				choices.findIndex((other) => other.to === one.to) === index,
+		)
+		.map((one) => ({
+			...one,
+			label:
+				one.id === "ytd"
+					? "Today"
+					: one.id.startsWith("year-")
+						? `End of ${one.label}`
+						: `End of ${one.label.toLowerCase()}`,
+		}));
+
 /**
  * One control for a period: a name such as this year to date, whole months,
  * quarters or fiscal years, or two days. A second choice extends the first.
@@ -77,8 +94,10 @@ export function DateSelector({
 	today,
 	fiscal,
 	first,
+	last,
 	any,
-	label = "Period",
+	asOf = false,
+	label = asOf ? "As of" : "Period",
 	className,
 }: {
 	value?: Range;
@@ -87,28 +106,36 @@ export function DateSelector({
 	fiscal: FiscalEnd;
 	/** The first day there is something to show for. */
 	first?: string;
+	/** The last day that can be chosen. */
+	last?: string;
+	/** One day, the last one of the period. */
+	asOf?: boolean;
 	/** What no period is called, where a screen allows that. */
 	any?: string;
 	label?: string;
 	className?: string;
 }) {
 	const [open, setOpen] = useState(false);
-	const choices = periodChoices(today, fiscal, first);
+	const named = periodChoices(today, fiscal, first);
+	const choices = asOf ? endsOf(named) : named;
 	const known =
 		value &&
-		choices.find((one) => one.from === value.from && one.to === value.to);
+		choices.find(
+			(one) => one.to === value.to && (asOf || one.from === value.from),
+		);
+	const dates = value && (asOf ? displayDay(value.to) : rangeLabel(value));
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
-				aria-label={`${label}: ${value ? (known?.label ?? rangeLabel(value)) : any}`}
-				title={value && rangeLabel(value)}
+				aria-label={`${label}: ${known?.label ?? dates ?? any}`}
+				title={dates}
 				className={cn(
 					"field inline-flex min-h-9 items-center gap-2 text-left",
 					className,
 				)}
 			>
 				<IconCalendar size={16} aria-hidden />
-				{value ? (known?.label ?? rangeLabel(value)) : any}
+				{known?.label ?? dates ?? any}
 				<IconChevronDown size={14} className="ml-auto" aria-hidden />
 			</PopoverTrigger>
 			<PopoverContent aria-label={label} className="p-0">
@@ -119,6 +146,8 @@ export function DateSelector({
 					value={value}
 					today={today}
 					fiscal={fiscal}
+					asOf={asOf}
+					last={last}
 					done={(range) => {
 						setOpen(false);
 						onChange(range);
@@ -136,6 +165,8 @@ function Choices({
 	value,
 	today,
 	fiscal,
+	asOf,
+	last,
 	done,
 }: {
 	choices: Choice[];
@@ -144,6 +175,8 @@ function Choices({
 	value?: Range;
 	today: string;
 	fiscal: FiscalEnd;
+	asOf: boolean;
+	last?: string;
 	done: (range?: Range) => void;
 }) {
 	const [unit, setUnit] = useState<Unit>("Days");
@@ -157,6 +190,14 @@ function Choices({
 	);
 	const id = useId();
 	const pick = ({ from, to }: Range) => {
+		if (asOf) {
+			const day = last && to > last ? last : to;
+			// The start of the period stays, for a report that has one.
+			return done({
+				from: value && value.from < day ? value.from : day,
+				to: day,
+			});
+		}
 		setDraft(
 			started
 				? {
@@ -168,7 +209,10 @@ function Choices({
 		setStarted(!started);
 	};
 	const ready =
-		whole.test(draft.from) && whole.test(draft.to) && draft.from <= draft.to;
+		whole.test(draft.from) &&
+		whole.test(draft.to) &&
+		draft.from <= draft.to &&
+		!(last && draft.to > last);
 	const option = (one: { id: string; label: string }, range?: Range) => (
 		<li key={one.id}>
 			<button
@@ -218,9 +262,13 @@ function Choices({
 						defaultMonth={dayOf(ready ? draft.to : today)}
 						selected={
 							ready
-								? { from: dayOf(draft.from), to: dayOf(draft.to) }
+								? {
+										from: dayOf(asOf ? draft.to : draft.from),
+										to: dayOf(draft.to),
+									}
 								: undefined
 						}
+						disabled={last ? { after: dayOf(last) } : undefined}
 						onDayClick={(day) => pick({ from: textOf(day), to: textOf(day) })}
 					/>
 				) : (
@@ -259,7 +307,10 @@ function Choices({
 										type="button"
 										title={rangeLabel(one)}
 										aria-pressed={
-											ready && one.from >= draft.from && one.to <= draft.to
+											ready &&
+											(asOf
+												? one.to === draft.to
+												: one.from >= draft.from && one.to <= draft.to)
 										}
 										className="min-h-9 w-full tabular-nums hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
 										onClick={() => pick(one)}
@@ -272,23 +323,35 @@ function Choices({
 					</div>
 				)}
 				<div className="flex flex-wrap items-center gap-1.5">
+					{!asOf && (
+						<>
+							<input
+								type="date"
+								aria-label="From"
+								className="field min-h-9 w-34"
+								value={draft.from}
+								max={last}
+								onChange={(event) =>
+									setDraft({ ...draft, from: event.target.value })
+								}
+							/>
+							–
+						</>
+					)}
 					<input
 						type="date"
-						aria-label="From"
-						className="field min-h-9 w-34"
-						value={draft.from}
-						onChange={(event) =>
-							setDraft({ ...draft, from: event.target.value })
-						}
-					/>
-					–
-					<input
-						type="date"
-						aria-label="To"
+						aria-label={asOf ? "Day" : "To"}
 						className="field min-h-9 w-34"
 						value={draft.to}
-						min={draft.from}
-						onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+						min={asOf ? undefined : draft.from}
+						max={last}
+						onChange={(event) =>
+							setDraft(
+								asOf && !(draft.from && draft.from < event.target.value)
+									? { from: event.target.value, to: event.target.value }
+									: { ...draft, to: event.target.value },
+							)
+						}
 					/>
 				</div>
 				<button

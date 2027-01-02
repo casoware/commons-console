@@ -50,7 +50,7 @@ Parts that are not about the layout stand in `src/components/ui`. They started a
 | How one total becomes another, such as budget against actual | `BridgeChart` beside it |
 | What happened | `Timeline` |
 | Dates to look at | `MonthView` and `AgendaView` in `event-calendar.tsx` |
-| A period | `DateSelector`, with the quarters and years of the fiscal year. A single day stays a native date field. |
+| A period | `DateSelector`, with the quarters and years of the fiscal year. With `asOf` it takes the last day of one, for a report about a single day. A day in a form stays a native date field. |
 | Records by their state, where moving one is the change | `Kanban`, beside the list and never in place of it |
 | Things inside things | `Tree` with `useTree` of Headless Tree |
 | Files on their way | The parts of `file-upload.tsx`. The queue and the request belong to the screen. |

@@ -171,6 +171,8 @@ export function Chart({
 				axisLine={{ stroke: "var(--border, #8884)" }}
 				minTickGap={12}
 				interval="equidistantPreserveStart"
+				// A line ends at the edge, where half of its last label has no room.
+				padding={kind === "bar" ? undefined : { right: 24 }}
 			/>
 			<YAxis
 				tick={axisText}
@@ -210,7 +212,8 @@ export function Chart({
 	};
 	const content =
 		kind === "bar" ? (
-			<BarChart {...common}>
+			// What is below zero goes down from it, instead of up from the rest.
+			<BarChart {...common} stackOffset={stacked ? "sign" : undefined}>
 				{axes}
 				{parts.map(mark).map(({ key, color, ...props }) => (
 					<Bar key={key} {...props} {...gap} fill={color} maxBarSize={36} />
