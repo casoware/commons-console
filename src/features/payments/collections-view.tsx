@@ -323,8 +323,8 @@ export function Collections({ books }: Screen) {
 								.filter((d) => d.invoiceId === row.id)
 								.map((d) => (
 									<p key={d.id}>
-										{d.sentOn ?? d.createdAt.toISOString().slice(0, 10)} ·{" "}
-										{deliveryMethods[d.method]} · {deliveryStates[d.state]}
+										{d.sentOn ?? d.recordedOn} · {deliveryMethods[d.method]} ·{" "}
+										{deliveryStates[d.state]}
 									</p>
 								))}
 						</details>

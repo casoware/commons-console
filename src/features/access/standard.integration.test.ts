@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import * as s from "#/db/schema";
 import { scratchDatabase } from "#/db/testing";
 import { visibleVersion } from "../documents/publications.server";
 import { readable } from "../meetings/meetings.server";
+import { today } from "../properties/access.server";
 import { resident } from "../properties/households.server";
 import { createRegister as createRoster } from "../properties/register.server";
 import { updateHousehold } from "../properties/residents.server";
@@ -396,11 +397,11 @@ describe("standard resident rights", () => {
 		expect(await held(owner, a)).toEqual(ownerSet);
 		expect(await passes(can(owner, "home.view", { propertyId: a }))).toBe(true);
 		expect(await sees(owner)).toEqual(everything);
-		await save({
-			action: "endRelationship",
-			...home,
-			endsOn: new Date().toISOString().slice(0, 10),
-		});
+		// Today is the association's. In UTC it may be tomorrow already.
+		const [clock] = await db
+			.select({ today: sql<string>`${today}::text` })
+			.from(s.association);
+		await save({ action: "endRelationship", ...home, endsOn: clock.today });
 		expect(await held(owner, a)).toEqual([]);
 		expect(await passes(can(owner, "home.view", { propertyId: a }))).toBe(
 			false,

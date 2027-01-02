@@ -63,8 +63,9 @@ async function migrateUntil(pool: pg.Pool, before: string) {
 // Running every migration takes longer than most tests, so a file does it once
 // and each test gets a copy of the result. Call this at the top of the file: the
 // hooks belong to the file that calls it. An upgrade test names the ending of a
-// migration, and its copies stand before that one.
-export function associations(before?: string) {
+// migration, and its copies stand before that one. The operator of the kit is not
+// the superuser. A file whose tests add homes asks for that with `more`.
+export function associations(before?: string, more: string[] = []) {
 	const template = scratchDatabase("sources");
 	beforeAll(async () => {
 		await template.create();
@@ -83,16 +84,21 @@ export function associations(before?: string) {
 		await spare.drop();
 	}, 30000);
 	afterAll(template.drop);
-	return (work: Work) => association(work, before, template.name);
+	return (work: Work) => association(work, before, template.name, more);
 }
 
 type Work = (kit: Awaited<ReturnType<typeof prepare>>) => Promise<void>;
-async function association(work: Work, before?: string, template?: string) {
+async function association(
+	work: Work,
+	before?: string,
+	template?: string,
+	more: string[] = [],
+) {
 	const scratch = scratchDatabase("sources");
 	const root = await mkdtemp(join(tmpdir(), "sources-"));
 	try {
 		await scratch.create(template);
-		await work(await prepare(scratch.pool, root, before, template));
+		await work(await prepare(scratch.pool, root, before, template, more));
 	} finally {
 		try {
 			await scratch.drop();
@@ -107,6 +113,7 @@ async function prepare(
 	root: string,
 	before?: string,
 	template?: string,
+	more: string[] = [],
 ) {
 	const db = drizzle(pool, { schema });
 	let giveBack = async () => {};
@@ -122,6 +129,8 @@ async function prepare(
 			await borrowColumns(pool, schema.accessGrants),
 			await borrowColumns(pool, schema.officeTerms),
 			await borrowColumns(pool, schema.propertyRelationships),
+			await borrowColumns(pool, schema.association),
+			await borrowColumns(pool, schema.contactChoices),
 		];
 		giveBack = async () => {
 			for (const back of borrowed) await back();
@@ -156,6 +165,7 @@ async function prepare(
 		return a;
 	}
 	const a = await operator([
+		...more,
 		"migration.manage",
 		"properties.view",
 		"properties.correct",
@@ -231,16 +241,31 @@ async function prepare(
 		if (!result?.id) throw new Error("Not applied");
 		return result.id;
 	}
-	// Maps, confirms and applies a roster that needs no decisions.
+	// Maps, confirms and applies a roster that needs no decisions. It adds homes,
+	// so the operator is the superuser while it runs.
 	async function addRoster(body: string, layout: Layout) {
 		const source = await stage(body, `${randomUUID()}.csv`);
 		const previewId = await change({ kind: "map", id: source, layout });
 		await confirm(source, previewId);
-		return apply({
-			sourceId: source,
-			agreement: "Board minutes",
-			plan: { type: "roster", previewId },
-		});
+		const [lent] = await db
+			.insert(schema.accessGrants)
+			.values({
+				userId: a.userId,
+				role: "administrator",
+				action: "access.manage",
+			})
+			.returning();
+		try {
+			return await apply({
+				sourceId: source,
+				agreement: "Board minutes",
+				plan: { type: "roster", previewId },
+			});
+		} finally {
+			await db
+				.delete(schema.accessGrants)
+				.where(eq(schema.accessGrants.id, lent.id));
+		}
 	}
 	async function chart() {
 		const [fund] = await db

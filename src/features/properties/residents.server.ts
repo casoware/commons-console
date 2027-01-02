@@ -1,4 +1,12 @@
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	isNull,
+	ne,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import { accessGrants as grants, user } from "#/db/schema";
 import {
 	type Actor,
@@ -24,6 +32,7 @@ import {
 	endRights,
 	endTime,
 	ensure,
+	formerPerson,
 	globalManager,
 	invitedHomes,
 	ownsProfile,
@@ -31,6 +40,7 @@ import {
 	postalAddress,
 	today,
 } from "./access.server";
+import { carried, latestChoice, recordAnswer } from "./communication.server";
 import { householdInput } from "./input";
 import { keepPreferences } from "./preferences.server";
 import { ownRequest } from "./requests";
@@ -89,6 +99,7 @@ export async function sendInvitation(
 				(reference) =>
 					new URL(filePath("documents", reference), env.APP_BASE_URL).href,
 			),
+			"The first time you sign in, you are asked how you want to receive communication from the association.",
 			"If you did not expect this invitation, ignore this message.",
 			sentBy(
 				name,
@@ -99,6 +110,83 @@ export async function sendInvitation(
 		].join("\n\n"),
 	}));
 }
+
+/**
+ * Records an invitation to one home, with an account for the address if there is
+ * none. The caller checked the right and locked the person and the relationship,
+ * which has to be a current one. It is mail about an account: it goes to the
+ * address on file whatever the person chose for other mail.
+ */
+export async function openInvitation(
+	tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+	{
+		permit,
+		relationshipId,
+		name,
+		expiresOn,
+		shared,
+		createdBy,
+		...to
+	}: {
+		permit: SQL;
+		relationshipId: string;
+		name: string;
+		email: string;
+		expiresOn: string;
+		shared: boolean;
+		createdBy: string;
+	},
+) {
+	const email = to.email.toLowerCase();
+	const [link] = await tx
+		.select({
+			current: sql<boolean>`(${currentLink} and ${properties.status}='active')`,
+		})
+		.from(links)
+		.innerJoin(properties, eq(properties.id, links.propertyId))
+		.where(and(eq(links.id, relationshipId), permit));
+	ensure(link?.current, formerPerson);
+	const [active] = await tx
+		.select({ id: invites.id })
+		.from(invites)
+		.leftJoin(grants, eq(grants.id, invites.grantId))
+		.where(
+			and(
+				eq(invites.relationshipId, relationshipId),
+				isNull(invites.revokedAt),
+				openFor(sql`${email}`),
+			),
+		);
+	ensure(!active, "Revoke the existing invitation or approval first.");
+	await askShared(tx, permit, email, shared);
+	await provision(tx, { name, email });
+	const [candidate] = await tx
+		.select({ id: user.id, verified: user.emailVerified })
+		.from(user)
+		.where(eq(user.email, email))
+		.for("update");
+	ensure(candidate);
+	const [created] = await tx
+		.insert(invites)
+		.values({
+			relationshipId,
+			userId: candidate.id,
+			email,
+			expiresOn,
+			createdBy,
+		})
+		.returning({ id: invites.id });
+	return {
+		id: created.id,
+		email,
+		userId: candidate.id,
+		verified: candidate.verified,
+	};
+}
+/** An invitation that still waits for this address, or the access it led to. */
+export const openFor = (email: SQLWrapper) =>
+	sql<boolean>`((${invites.grantId} is null and ${invites.expiresOn}>${today} and ${invites.email}=lower(${email}))
+ or (${invites.grantId} is not null and ${grants.revokedAt} is null and (${grants.endsAt} is null or ${grants.endsAt}>statement_timestamp())))`;
 
 const requires = (action: string) =>
 	action === "invite"
@@ -138,6 +226,9 @@ export async function updateHousehold(
 							propertyId,
 							...("reason" in input && input.reason
 								? { reason: input.reason }
+								: {}),
+							...("electronic" in input
+								? { electronic: input.electronic }
 								: {}),
 						},
 					});
@@ -324,7 +415,10 @@ export async function updateHousehold(
 							),
 						)
 						.for("update");
-					ensure(person && lot.status === "active");
+					ensure(
+						person && lot.status === "active",
+						input.action === "invite" ? formerPerson : undefined,
+					);
 					if (input.action === "delivery") {
 						if (input.role === "primary")
 							await tx
@@ -367,54 +461,26 @@ export async function updateHousehold(
 						input.expiresOn > lot.date,
 						"Choose a future expiration date.",
 					);
-					const email = person.email.toLowerCase();
-					const [active] = await tx
-						.select({ id: invites.id })
-						.from(invites)
-						.leftJoin(grants, eq(grants.id, invites.grantId))
-						.where(
-							and(
-								eq(invites.relationshipId, relationshipId),
-								isNull(invites.revokedAt),
-								sql`((${invites.grantId} is null and ${invites.expiresOn}>${today} and ${invites.email}=${email})
-      or (${invites.grantId} is not null and ${grants.revokedAt} is null and (${grants.endsAt} is null or ${grants.endsAt}>statement_timestamp())))`,
-							),
-						);
-					ensure(!active, "Revoke the existing invitation or approval first.");
-					await askShared(
-						tx,
-						can(actor, required, { propertyId: sql`${propertyId}` }),
-						email,
-						!!input.shared,
-					);
-					await provision(tx, { name: person.name, email });
-					const [candidate] = await tx
-						.select({ id: user.id, verified: user.emailVerified })
-						.from(user)
-						.where(eq(user.email, email))
-						.for("update");
-					ensure(candidate);
-					const [created] = await tx
-						.insert(invites)
-						.values({
-							relationshipId,
-							userId: candidate.id,
-							email,
-							expiresOn: input.expiresOn,
-							createdBy,
-						})
-						.returning({ id: invites.id });
+					const created = await openInvitation(tx, {
+						permit: can(actor, required, { propertyId: sql`${propertyId}` }),
+						relationshipId,
+						name: person.name,
+						email: person.email,
+						expiresOn: input.expiresOn,
+						shared: !!input.shared,
+						createdBy,
+					});
 					await audit("invitation", created.id);
-					const names = await invitedHomes(tx, candidate.id);
+					const names = await invitedHomes(tx, created.userId);
 					return {
-						email,
+						email: created.email,
 						homes: [
 							{
 								name: names.get(propertyId) ?? "",
 								expiresOn: input.expiresOn,
 							},
 						],
-						setup: !candidate.verified,
+						setup: !created.verified,
 					};
 				}
 				const personId = input.personId;
@@ -445,17 +511,8 @@ export async function updateHousehold(
 				switch (input.action) {
 					case "choices": {
 						const { action, previous, confirm, ...values } = input;
-						const [prior] = await tx
-							.select()
-							.from(choices)
-							.where(eq(choices.personId, personId))
-							.orderBy(desc(choices.id))
-							.limit(1);
+						const prior = await latestChoice(tx, personId);
 						ensure(previous === (prior?.id ?? 0), stale);
-						ensure(
-							!(values.emailNotice || values.optionalNews) || person.email,
-							"An email address is required for email notices.",
-						);
 						ensure(
 							values.shareName ||
 								!(
@@ -470,9 +527,23 @@ export async function updateHousehold(
 							: prior?.revision === person.revision
 								? prior.confirmedOn
 								: null;
-						await tx
-							.insert(choices)
-							.values({ ...values, createdBy, confirmedOn });
+						await tx.insert(choices).values({
+							...values,
+							...carried(prior, person.revision),
+							createdBy,
+							confirmedOn,
+						});
+						break;
+					}
+					case "communication": {
+						const prior = await latestChoice(tx, personId);
+						ensure(input.previous === (prior?.id ?? 0), stale);
+						await recordAnswer(
+							tx,
+							{ id: personId, ...person },
+							input.electronic,
+							createdBy,
+						);
 						break;
 					}
 					case "request": {

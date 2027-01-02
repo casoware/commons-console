@@ -36,6 +36,7 @@ import { readsAny } from "../matters/access.server";
 import { startNotices } from "../notifications/choices.server";
 import { ensure, zone } from "../properties/access.server";
 import { namedHomes } from "../properties/address";
+import { asksCommunication } from "../properties/communication.server";
 import { properties } from "../properties/schema";
 import { type Actor, active, assigned, can, verified } from "./access.server";
 import type { Context } from "./contexts";
@@ -132,6 +133,7 @@ export function createRegister(database: typeof db, mail = queueMail) {
 				.select({
 					matters: readsAny(actor),
 					administration: levelNow(actor.userId),
+					asked: asksCommunication(actor),
 				})
 				.from(sql`(values(1)) as rights`),
 			database
@@ -160,6 +162,8 @@ export function createRegister(database: typeof db, mail = queueMail) {
 			matters: party.matters,
 			// The level this person holds in their own name, whatever they act for.
 			administration: party.administration,
+			// Whether the choice about electronic communication is still open.
+			asksCommunication: party.asked,
 		};
 	}
 	async function read(actor: Actor) {

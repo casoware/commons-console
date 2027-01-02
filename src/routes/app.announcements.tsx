@@ -1,13 +1,16 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import { PageHeader, Section } from "#/components/section";
+import { Filter, PageHeader, Section, Toolbar } from "#/components/section";
+import { Dialog } from "#/features/documents/dialog";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
 import { statusText, willHold } from "#/features/outbound/model";
 import { pageIn, useOpenRecord } from "#/features/references/record";
-import { Body, field, heading } from "#/features/site/published";
+import { Body, button, field, heading } from "#/features/site/published";
 
 const views = ["drafts", "scheduled", "sent", "rules"] as const;
 export const Route = createFileRoute("/app/announcements")({
@@ -18,7 +21,7 @@ export const Route = createFileRoute("/app/announcements")({
 type Desk = Awaited<ReturnType<typeof readDesk>>;
 type Row = Desk["drafts"][number];
 const rowId = (row: Row) => row.id;
-const state = (row: Row) =>
+const status = (row: Row) =>
 	row.withdrawnAt
 		? "Withdrawn"
 		: !row.approvedAt
@@ -27,13 +30,15 @@ const state = (row: Row) =>
 				? "Expired"
 				: row.startsAt > new Date()
 					? "Scheduled"
-					: "Approved";
+					: "Sent";
 const viewOf = (row: Row) =>
-	state(row) === "Draft"
+	status(row) === "Draft"
 		? "drafts"
-		: state(row) === "Scheduled"
+		: status(row) === "Scheduled"
 			? "scheduled"
 			: "sent";
+const outcomes = ["Sent", "Expired", "Withdrawn"] as const;
+type Outcome = "all" | (typeof outcomes)[number];
 const stamp = (value: Date) =>
 	value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 const columns: Column<Row>[] = [
@@ -64,14 +69,31 @@ const columns: Column<Row>[] = [
 		show: (row) => stamp(row.expiresAt),
 		wide: true,
 	},
-	{ title: "State", value: state },
+	{ title: "Status", value: status },
 ];
+/** What approval does, before anybody confirms it. */
+const reached = (
+	row: Row,
+	{ email, rest }: Desk["reach"][number],
+	postal: boolean,
+) =>
+	[
+		`${email} by email.`,
+		rest &&
+			(row.kind !== "official"
+				? `${rest} did not choose email and get nothing.`
+				: postal
+					? `${rest} by post, listed here once it is released.`
+					: `${rest} did not choose email, and the rule does not allow post.`),
+	]
+		.filter(Boolean)
+		.join(" ");
 function Kind() {
 	return (
 		<label>
 			Type
 			<select className={field} name="kind">
-				<option value="news">Optional news</option>
+				<option value="news">News</option>
 				<option value="official">Official notice</option>
 			</select>
 		</label>
@@ -89,6 +111,9 @@ function Announcements() {
 	});
 	const view =
 		pageIn(views, Route.useSearch().view, useOpenRecord()) ?? "drafts";
+	const [adding, setAdding] = useState(false);
+	const [outcome, setOutcome] = useState<Outcome>("all");
+	const close = () => setAdding(false);
 	const { data } = desk;
 	const count = (name: string) =>
 		data?.drafts.filter((row) => viewOf(row) === name).length;
@@ -109,7 +134,52 @@ function Announcements() {
 				<p role="status">Loading announcements…</p>
 			) : (
 				<section className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
-					<PageHeader />
+					<PageHeader>
+						{(view === "rules" ? has("policy") : has("manage")) &&
+							view !== "sent" && (
+								<button
+									type="button"
+									className={button}
+									onClick={() => setAdding(true)}
+								>
+									<IconPlus size={17} className="inline" aria-hidden />{" "}
+									{view === "rules" ? "New rule" : "New announcement"}
+								</button>
+							)}
+					</PageHeader>
+					{adding && view === "rules" && (
+						<Dialog title="New rule" close={close}>
+							<Save
+								label="Activate rule"
+								notice={(v) => ({
+									action: "rule",
+									kind: v.kind as "official" | "news",
+									description: v.description,
+									email: !!v.email,
+									postal: !!v.postal,
+								})}
+								grid
+								done={close}
+							>
+								<Kind />
+								<label>
+									Approved rule
+									<textarea
+										className={field}
+										required
+										name="description"
+										maxLength={2000}
+									/>
+								</label>
+								<label>
+									<input type="checkbox" name="email" /> Individual email
+								</label>
+								<label>
+									<input type="checkbox" name="postal" /> Postal fallback
+								</label>
+							</Save>
+						</Dialog>
+					)}
 					{view === "rules" && (
 						<section className="space-y-3">
 							{data.policies
@@ -133,56 +203,19 @@ function Announcements() {
 								Enable channels in Settings. Postal fallback applies to official
 								notices only.
 							</p>
-							{has("policy") && (
-								<details>
-									<summary className="cursor-pointer font-medium">
-										Activate a rule
-									</summary>
-									<Save
-										label="Activate rule"
-										notice={(v) => ({
-											action: "rule",
-											kind: v.kind as "official" | "news",
-											description: v.description,
-											email: !!v.email,
-											postal: !!v.postal,
-										})}
-										grid
-									>
-										<Kind />
-										<label>
-											Approved rule
-											<textarea
-												className={field}
-												required
-												name="description"
-												maxLength={2000}
-											/>
-										</label>
-										<label>
-											<input type="checkbox" name="email" /> Individual email
-										</label>
-										<label>
-											<input type="checkbox" name="postal" /> Postal fallback
-										</label>
-									</Save>
-								</details>
-							)}
 						</section>
 					)}
-					{view === "drafts" && has("manage") && (
-						<details className="space-y-3">
-							<summary className="cursor-pointer font-semibold">
-								New announcement
-							</summary>
+					{adding && view !== "rules" && (
+						<Dialog title="New announcement" wide close={close}>
 							<p>
-								Times in {timezone()}. Email goes individually to current
-								contacts in the audience. Use a monitored mailbox with recent
-								synchronization.
+								Times in {timezone()}. Email goes to each current person in the
+								audience who chose it. An official notice goes by post to the
+								others.
 							</p>
 							<Save
 								grid
 								label="Save draft"
+								done={close}
 								notice={(v) => ({
 									action: "draft",
 									kind: v.kind as "official" | "news",
@@ -277,13 +310,37 @@ function Announcements() {
 								</label>
 								<Text name="body" title="Message" />
 							</Save>
-						</details>
+						</Dialog>
+					)}
+					{view === "sent" && (
+						<Toolbar label="Sent announcements" className="pb-2">
+							<Filter
+								label="Status"
+								value={outcome}
+								onChange={setOutcome}
+								choices={(["all", ...outcomes] as const).map((id) => ({
+									id,
+									label: id === "all" ? "All" : id,
+									count: data.drafts.filter(
+										(row) =>
+											viewOf(row) === "sent" &&
+											(id === "all" || status(row) === id),
+									).length,
+								}))}
+							/>
+						</Toolbar>
 					)}
 					{view !== "rules" && (
 						<Listing
 							key={view}
 							label={view === "sent" ? "Sent announcements" : "Announcements"}
-							rows={data.drafts.filter((row) => viewOf(row) === view)}
+							rows={data.drafts.filter(
+								(row) =>
+									viewOf(row) === view &&
+									(view !== "sent" ||
+										outcome === "all" ||
+										status(row) === outcome),
+							)}
 							all={data.drafts}
 							columns={columns}
 							id={rowId}
@@ -292,7 +349,9 @@ function Announcements() {
 									? "No drafts."
 									: view === "scheduled"
 										? "Nothing is scheduled."
-										: "Nothing is sent yet."
+										: outcome === "all"
+											? "Nothing is sent yet."
+											: "No announcements with this status."
 							}
 							detail={(row) => {
 								const deliveries = data.deliveries.filter(
@@ -302,7 +361,7 @@ function Announcements() {
 								return (
 									<article className="space-y-3" key={row.id}>
 										<p>
-											{state(row)} · {row.kind} · {row.audience} {row.section}{" "}
+											{status(row)} · {row.kind} · {row.audience} {row.section}{" "}
 											{row.pinned && "· Pinned"} {row.urgent && "· Urgent"}
 										</p>
 										<h4 className={heading}>{row.title}</h4>
@@ -324,9 +383,17 @@ function Announcements() {
 													>
 														{reach && (
 															<p>
-																Email to up to {reach.people}{" "}
-																{reach.people === 1 ? "person" : "people"}.{" "}
-																{willHold(reach.held, reach.people)}
+																{reached(
+																	row,
+																	reach,
+																	data.policies.some(
+																		(p) =>
+																			p.kind === "official" &&
+																			!p.retiredAt &&
+																			p.postal,
+																	),
+																)}{" "}
+																{willHold(reach.held, reach.email)}
 															</p>
 														)}
 													</Save>

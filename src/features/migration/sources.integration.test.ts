@@ -11,14 +11,16 @@ import type { Layout } from "./input";
 import { loadMigration, tryMapping } from "./preview.server";
 import { associations } from "./testing";
 
-const association = associations();
+const association = associations(undefined, ["access.manage"]);
 
 const fixed = (otherwise: string) => ({
 	parts: [],
 	join: " " as const,
 	otherwise,
 });
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date().toLocaleDateString("en-CA", {
+	timeZone: "America/New_York",
+});
 // As a commercial product writes it: a title line, names in two columns, dates
 // month first, money with a sign, and one home that nobody has claimed.
 const members = `Maple Hollow member export

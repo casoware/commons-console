@@ -1,5 +1,5 @@
 // What a reference such as MAT-K7Q42 stands for, and where its record opens.
-// The letters come from migration 0072. See "Addresses and references" in
+// The letters come from migration 0073. See "Addresses and references" in
 // docs/ARCHITECTURE.md.
 
 /** A record with an address of its own: its screen, and the page of it. */

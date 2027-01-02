@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { answer } from "./communication";
 import { contactWays } from "./contact";
 
 const day = z.iso.date().refine((value) => !value.startsWith("0000"));
@@ -139,9 +140,6 @@ export const householdInput = z.discriminatedUnion("action", [
 		action: z.literal("choices"),
 		...personal,
 		previous: z.int().nonnegative(),
-		postal: toggle,
-		emailNotice: toggle,
-		optionalNews: toggle,
 		shareName: toggle,
 		sharePhone: toggle,
 		shareEmail: toggle,
@@ -151,6 +149,13 @@ export const householdInput = z.discriminatedUnion("action", [
 			.optional()
 			.transform((value) => value || null),
 		confirm: toggle,
+	}),
+	// What somebody told the association, recorded for them.
+	z.strictObject({
+		action: z.literal("communication"),
+		...personal,
+		previous: z.int().nonnegative(),
+		electronic: answer.transform((value) => value === "yes"),
 	}),
 	z.strictObject({
 		action: z.literal("report"),

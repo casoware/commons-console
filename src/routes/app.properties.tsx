@@ -9,7 +9,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { PageHeader, Section, useOrigin } from "#/components/section";
+import { Filter, PageHeader, Section, useOrigin } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { PropertyMoney } from "#/features/billing/property-money";
 import { Correspondence } from "#/features/correspondence/panel";
@@ -32,6 +32,13 @@ import {
 } from "#/features/properties/editor";
 import { oneDay } from "#/features/properties/interval";
 import { Merge } from "#/features/properties/merge-view";
+import {
+	formerText,
+	type Showing,
+	showing,
+	shows,
+	standing,
+} from "#/features/properties/people";
 import { Preferences, Problems } from "#/features/properties/preferences";
 import { readRegister } from "#/features/properties/register.functions";
 import { Transfer } from "#/features/properties/transfer-view";
@@ -91,10 +98,20 @@ function Properties() {
 	const [search, setSearch] = useState("");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the words searched one list
 	useEffect(() => setSearch(""), [tab]);
+	const [who, setWho] = useState<Showing>("current");
 	const { data } = query;
 	return (
 		<Section
 			at={tab}
+			counts={
+				data && {
+					properties: data.lots.length,
+					people: data.parties.filter((row) =>
+						shows(who, standing(data, row.id, date ?? data.today)),
+					).length,
+				}
+			}
+			countLabel="listed"
 			flush={!!id && !!data}
 			without={data && (data.manageAll ? [] : ["delivery"])}
 		>
@@ -126,6 +143,8 @@ function Properties() {
 					}
 					search={search}
 					setSearch={setSearch}
+					who={who}
+					setWho={setWho}
 					asOf={date ?? data.today}
 					setDate={setDate}
 				/>
@@ -142,6 +161,8 @@ function RegisterPage({
 	setDate,
 	search,
 	setSearch,
+	who,
+	setWho,
 }: {
 	data: Register;
 	// What is open is not read yet. The list is.
@@ -152,6 +173,8 @@ function RegisterPage({
 	setDate: (value: string) => void;
 	search: string;
 	setSearch: (value: string) => void;
+	who: Showing;
+	setWho: (value: Showing) => void;
 }) {
 	const client = useQueryClient();
 	// Another record of that person, to merge.
@@ -183,16 +206,22 @@ function RegisterPage({
 		})),
 		{ lots: true },
 	);
-	const standing = (id: string) => {
-		const links = data.relationships.filter((row) => row.personId === id);
-		const now = links.filter(active);
-		return (now.length ? now : links.filter(formerOwner))
-			.map(
-				(row) =>
-					`${now.length ? relationshipRole(row) : "Former owner"} · ${homes.get(row.propertyId)}`,
-			)
-			.join(", ");
+	const people = new Map(
+		data.parties.map((row) => [row.id, standing(data, row.id, asOf)]),
+	);
+	const standingText = (id: string) => {
+		const { now, past = [] } = people.get(id) ?? {};
+		return now
+			? now
+					.map(
+						(row) => `${relationshipRole(row)} · ${homes.get(row.propertyId)}`,
+					)
+					.join(", ")
+			: past
+					.map((row) => formerText(row, homes.get(row.propertyId)))
+					.join(", ") || "No home recorded";
 	};
+	const former = !!party && shows("former", standing(data, party.id, asOf));
 	const current = data.relationships.filter(active);
 	const matches = finder(search);
 	const others = relevant.filter(
@@ -201,7 +230,7 @@ function RegisterPage({
 	const lots = data.lots.filter((row) =>
 		matches(row.streetAddress, row.lotId, row.section, row.mailingAddress),
 	);
-	const parties = data.parties.filter((row) =>
+	const found = data.parties.filter((row) =>
 		matches(
 			row.name,
 			row.mailingAddress,
@@ -210,6 +239,12 @@ function RegisterPage({
 			row.phone,
 		),
 	);
+	const among = (choice: Showing) =>
+		found.filter((row) => {
+			const at = people.get(row.id);
+			return !!at && shows(choice, at);
+		});
+	const parties = among(who);
 	const open = (tab: Selection["tab"], id?: string) => select({ tab, id });
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the form was about the record that was open
 	useEffect(() => setEditor(undefined), [selected.id]);
@@ -329,6 +364,18 @@ function RegisterPage({
 			onChange={(e) => setSearch(e.target.value)}
 		/>
 	);
+	const whoFilter = (
+		<Filter
+			label="Show"
+			value={who}
+			onChange={setWho}
+			choices={(Object.keys(showing) as Showing[]).map((id) => ({
+				id,
+				label: showing[id],
+				count: among(id).length,
+			}))}
+		/>
+	);
 	const line =
 		"grid w-full gap-2 p-3 text-left text-sm hover:bg-muted aria-[current]:bg-muted";
 	// Beside an open record the list is narrow.
@@ -383,12 +430,30 @@ function RegisterPage({
 								{row.email}
 								<span className="block">{row.phone}</span>
 							</span>
-							<span>{standing(row.id) || "No active relationships"}</span>
+							<span
+								className={
+									people.get(row.id)?.now ? "" : "text-muted-foreground"
+								}
+							>
+								{standingText(row.id)}
+							</span>
 						</button>
 					))}
 			{!(showingLots ? lots : parties).length && (
 				<p className="p-6 text-center text-sm text-muted-foreground">
 					{search.trim() ? "No matching records." : "No records yet."}
+				</p>
+			)}
+			{!showingLots && !!search.trim() && parties.length < found.length && (
+				<p className="p-3 text-sm">
+					{found.length - parties.length} more outside “{showing[who]}”.{" "}
+					<button
+						type="button"
+						className={link}
+						onClick={() => setWho("everyone")}
+					>
+						Show everyone
+					</button>
 				</p>
 			)}
 		</div>
@@ -401,6 +466,7 @@ function RegisterPage({
 					list={
 						<div className="space-y-3 p-3">
 							{searchBox}
+							{!showingLots && whoFilter}
 							{records(false)}
 						</div>
 					}
@@ -431,6 +497,12 @@ function RegisterPage({
 												: party?.kind}
 										</p>
 										<Reference id={(lot ?? party)?.id ?? ""} />
+										{former && (
+											<p className="mt-1 font-medium">
+												{standingText(party.id)}. A historical record: no
+												invitation, mail or delivery.
+											</p>
+										)}
 									</div>
 									{lot?.canEdit && edit("editProperty", "Edit property")}
 									{party &&
@@ -519,7 +591,7 @@ function RegisterPage({
 										</section>
 									)}
 									{others.length > 0 && (
-										<details className="my-3">
+										<details className="my-3" open={former}>
 											<summary className="cursor-pointer text-sm font-medium">
 												{lot
 													? "Other past and future relationships"
@@ -559,8 +631,13 @@ function RegisterPage({
 								{lot && <PropertyMoney id={lot.id} key={`money-${lot.id}`} />}
 								{party && data.manageAll && (
 									<>
-										<Preferences profile={party} data={data} staff />
-										<Problems profile={party} data={data} />
+										<Preferences
+											profile={party}
+											data={data}
+											staff
+											former={former}
+										/>
+										{!former && <Problems profile={party} data={data} />}
 									</>
 								)}
 								{party && data.canMerge && (
@@ -641,7 +718,10 @@ function RegisterPage({
 			) : (
 				<div className="space-y-5">
 					<PageHeader>
-						{data.manageAll && selected.tab !== "delivery" && (
+						{/* The homes of an association are fixed. Only the superuser adds one. */}
+						{(showingLots
+							? data.canRegister
+							: data.manageAll && selected.tab === "people") && (
 							<button
 								type="button"
 								className={primary}
@@ -666,6 +746,7 @@ function RegisterPage({
 						<>
 							<div className="flex flex-wrap items-center gap-3">
 								<div className="min-w-0 flex-1 basis-64">{searchBox}</div>
+								{!showingLots && whoFilter}
 								{dateControl}
 							</div>
 							{records(true)}

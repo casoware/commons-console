@@ -151,9 +151,17 @@ A manual grant must name a property in the register. One that adds no time to an
 
 `reach` in `personal.server.ts` is this table in SQL. Every change is an audit event `account.settings` of the account, with the person who did it and never the text of a name or signature. The account history reads these events.
 
-Not manageable for somebody else: the address, which has its own reviewed path, password, linked sign-ins, authenticator, recovery codes and the list of devices (`kept`), and ballots, proxies, consents and payment authority (`keptElsewhere`). Nothing in this feature writes to their tables. `personal.test.ts` fails when a table or column about an account is neither a setting nor on its list of exceptions.
+Not manageable for somebody else: the address, which has its own reviewed path, password, linked sign-ins, authenticator, recovery codes and the list of devices (`kept`), and ballots, proxies, the communication choice and payment authority (`keptElsewhere`). Nothing in this feature writes to their tables. `personal.test.ts` fails when a table or column about an account is neither a setting nor on its list of exceptions.
 
 `notice_default` holds what an installation starts people with. `startNotices` copies it into a new account, so a later change never reaches anybody who is here already.
+
+## People and communication
+
+- `currentPerson` in `src/features/properties/access.server.ts` is the one definition of who belongs to the association today: a relationship to an active home that has started and not ended. Invitations, recipients of announcements and released held mail use it in SQL. `standing` in `people.ts` is the same for the lists on the screen, and a test compares the two.
+- `mayRegister` guards adding a home and changing its status. It needs the personal grant `access.manage` with `properties.view`.
+- `contact_choice` is append-only. `electronic` in the latest record of a person is the answer: true, false, or null when they were never asked. Null leaves the older columns in force, so an upgrade changes nobody's delivery. `communication.server.ts` writes every answer and keeps `email_notice`, `optional_news` and `postal` in step with it, as the delivery code reads those. Each answer is an audit event `household.communication`.
+- `asksCommunication` in the access context puts the question before the application. A person without a current home, without an address on file or with an answer is not asked.
+- Account mail never reads the choice.
 
 ## Shared records
 

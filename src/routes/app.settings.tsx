@@ -16,6 +16,7 @@ import {
 import { channels, logoLimit, settings } from "#/features/association/settings";
 import { MailLimits, SharedAddresses } from "#/features/outbound/settings";
 import { NoticeDefaults } from "#/features/personal/defaults";
+import { communicationLimit } from "#/features/properties/communication";
 import { RequestLimits } from "#/features/protection/settings";
 
 // The first three are one form, which saves them together.
@@ -277,6 +278,20 @@ function Settings({ view }: { view: (typeof views)[number] }) {
 							))}
 						</div>
 					</fieldset>
+					<label className={`${field} sm:col-span-2`}>
+						What people read beside the choice about email
+						<textarea
+							className={input}
+							name="communicationText"
+							maxLength={communicationLimit}
+							rows={6}
+							defaultValue={data.communicationText}
+						/>
+						<span className="font-normal text-muted-foreground">
+							Shown at the first sign-in and in the account. Clear it to go back
+							to the usual wording.
+						</span>
+					</label>
 					<label className={`${field} sm:col-span-2`}>
 						Officers for correspondence
 						<textarea

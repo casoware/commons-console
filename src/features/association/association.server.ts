@@ -11,6 +11,9 @@ import {
 } from "#/integrations/audit-log/audit.server";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { PublicError } from "#/lib/public-error";
+import { defaultCommunicationText } from "../properties/communication";
+import { communicationWording } from "../properties/communication.server";
+import { mailName } from "../site/name.server";
 import { logoLimit, type SettingsInput, toCents } from "./settings";
 
 const nominee = (actor: Actor) =>
@@ -95,6 +98,7 @@ export function createAssociation(
 			remittanceAddress: row.remittanceAddress ?? "",
 			officerDirectory: row.officerDirectory ?? "",
 			noticeChannels: row.noticeChannels,
+			communicationText: await communicationWording(database),
 			issueDate: row.issueDate ?? "",
 			dueDate: row.dueDate ?? "",
 			assessment:
@@ -117,6 +121,7 @@ export function createAssociation(
 			dueDate,
 			fiscalEnd,
 			revision,
+			communicationText,
 			...values
 		} = data;
 		const [month, day] = fiscalEnd.split("-").map(Number);
@@ -126,6 +131,8 @@ export function createAssociation(
 			.from(a)
 			.where(access);
 		if (!before) return false;
+		// Only wording of their own is kept, so that the name in the other follows.
+		const usual = defaultCommunicationText(await mailName(database));
 		const key =
 			logo === "keep"
 				? before.logo
@@ -141,6 +148,10 @@ export function createAssociation(
 					.update(a)
 					.set({
 						...values,
+						communicationText:
+							communicationText && communicationText !== usual
+								? communicationText
+								: null,
 						revision: revision + 1,
 						logoKey: key,
 						issueDate: issueDate || null,

@@ -305,7 +305,7 @@ export function Statements(props: Props & { show?: string }) {
 							<li className="space-y-1 p-3" key={receipt.id}>
 								<div className="flex flex-wrap justify-between gap-2">
 									<strong>
-										{receipt.createdAt.toISOString().slice(0, 10)} ·{" "}
+										{receipt.importedOn} ·{" "}
 										{receipt.format === "feed"
 											? "Bank feed"
 											: receipt.format.toUpperCase()}
@@ -697,7 +697,7 @@ function Uploader({ bank, data, refresh }: Props) {
 								>
 									{usable(found.columns).map((row) => (
 										<option key={row.id} value={row.id}>
-											Columns used on {row.createdAt.toISOString().slice(0, 10)}
+											Columns used on {row.importedOn}
 										</option>
 									))}
 									<option value="">Suggested columns</option>

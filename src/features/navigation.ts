@@ -183,7 +183,7 @@ const inside: Record<string, ScreenPart[]> = {
 	"/app/announcements": parts({
 		drafts: "Drafts",
 		scheduled: "Scheduled",
-		sent: "Sent and withdrawn",
+		sent: "Sent",
 		rules: "Delivery rules",
 	}),
 	"/app/access": parts({
@@ -199,6 +199,7 @@ const inside: Record<string, ScreenPart[]> = {
 		invited: "Invited",
 		closed: "Closed",
 		all: "All",
+		people: "Invite people",
 	}),
 	"/app/operations": [
 		...needing([["access.manage"]], { held: "Held mail" }),

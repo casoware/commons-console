@@ -15,8 +15,11 @@ function Unsubscribe() {
 	return (
 		<main className="mx-auto max-w-lg p-6">
 			<section className={panel}>
-				<h1 className={heading}>Optional news</h1>
-				<p>Official notice preferences stay the same.</p>
+				<h1 className={heading}>Email from the association</h1>
+				<p>
+					This stops all of it: notices, invoices and news. Required mailings
+					then come by post. Messages about your account continue.
+				</p>
 				{result ? (
 					<p role="status">{result}</p>
 				) : (
@@ -34,12 +37,12 @@ function Unsubscribe() {
 							setResult(
 								limited ??
 									(ok
-										? "Optional news emails stopped."
-										: "Link unavailable. Use contact preferences in My homes."),
+										? "Email from the association is stopped. You can turn it on again in your account under Notices."
+										: "This link no longer works. Sign in and choose under Notices in your account."),
 							);
 						}}
 					>
-						Stop optional news emails
+						Stop email from the association
 					</button>
 				)}
 			</section>

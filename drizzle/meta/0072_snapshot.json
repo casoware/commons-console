@@ -1,5 +1,5 @@
 {
-  "id": "95b9e0de-80db-49cb-a886-2b1291426761",
+  "id": "4fea38f0-8f82-4cd9-8e7b-bc8de8c24093",
   "prevId": "4b6128aa-92ae-450e-9e40-7ee63d887d72",
   "version": "7",
   "dialect": "postgresql",
@@ -461,6 +461,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'"
+        },
+        "communication_text": {
+          "name": "communication_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "assessment_cents": {
           "name": "assessment_cents",
@@ -6485,6 +6491,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "electronic": {
+          "name": "electronic",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
         "postal": {
           "name": "postal",
           "type": "boolean",
@@ -6612,6 +6624,10 @@
         "directory_visibility": {
           "name": "directory_visibility",
           "value": "\"contact_choice\".\"share_name\" or not (\"contact_choice\".\"share_email\" or \"contact_choice\".\"share_phone\" or \"contact_choice\".\"share_address\")"
+        },
+        "contact_choice_electronic": {
+          "name": "contact_choice_electronic",
+          "value": "\"contact_choice\".\"electronic\" is null or (\"contact_choice\".\"email_notice\"=\"contact_choice\".\"electronic\" and \"contact_choice\".\"optional_news\"=\"contact_choice\".\"electronic\" and not (\"contact_choice\".\"electronic\" and \"contact_choice\".\"postal\"))"
         },
         "contact_way": {
           "name": "contact_way",
@@ -23532,44 +23548,6 @@
         "protection_setting_singleton": {
           "name": "protection_setting_singleton",
           "value": "\"protection_setting\".\"singleton\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.record_reference": {
-      "name": "record_reference",
-      "schema": "",
-      "columns": {
-        "record_id": {
-          "name": "record_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "record_reference_reference_unique": {
-          "name": "record_reference_reference_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "reference"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "record_reference_form": {
-          "name": "record_reference_form",
-          "value": "\"record_reference\".\"reference\" ~ '^[A-Z]{2,5}-([A-Z][2-9A-Z]{4}|[0-9]{5,})$'"
         }
       },
       "isRLSEnabled": false

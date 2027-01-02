@@ -14,7 +14,8 @@ const scratch = scratchDatabase("roster");
 const { pool } = scratch;
 const db = drizzle(pool, { schema });
 const actor = () => ({ userId: randomUUID(), sessionId: randomUUID() });
-const manager = actor(),
+const superuser = actor(),
+	manager = actor(),
 	reader = actor(),
 	owner = actor(),
 	other = actor();
@@ -35,20 +36,25 @@ const run = async (who: typeof manager, input: unknown, ok = true) => {
 	const result = await household(who, input);
 	expect(result.ok, result.message).toBe(ok);
 };
-async function save(input: unknown) {
-	const result = await register.save(manager, input);
+async function save(input: unknown, who = manager) {
+	const result = await register.save(who, input);
 	if (!result.ok) throw new Error(result.message);
 	return result.id;
 }
-const lot = (lotId: string) =>
-	save({
-		action: "addProperty",
-		lotId,
-		streetAddress: "Sample street",
-		mailingAddress: "",
-		section: "",
-		status: "active",
-	});
+const home = (lotId: string, streetAddress: string, rest = {}) =>
+	save(
+		{
+			action: "addProperty",
+			lotId,
+			streetAddress,
+			mailingAddress: "",
+			section: "",
+			status: "active",
+			...rest,
+		},
+		superuser,
+	);
+const lot = (lotId: string) => home(lotId, "Sample street");
 const person = (name: string, email = "", kind = "individual") =>
 	save({
 		action: "addPerson",
@@ -81,7 +87,7 @@ describe("home access", () => {
 	beforeAll(async () => {
 		await scratch.create();
 		await migrate(db, { migrationsFolder: "drizzle" });
-		for (const a of [manager, reader, owner, other]) {
+		for (const a of [superuser, manager, reader, owner, other]) {
 			await db.insert(schema.user).values({
 				id: a.userId,
 				name: "Test",
@@ -102,6 +108,13 @@ describe("home access", () => {
 				role: "board",
 				userId: manager.userId,
 				action: `properties.${s}`,
+			})),
+		);
+		await db.insert(schema.accessGrants).values(
+			["access.manage", "properties.view"].map((action) => ({
+				role: "administrator",
+				userId: superuser.userId,
+				action,
 			})),
 		);
 	});
@@ -309,10 +322,31 @@ describe("home access", () => {
 		await run(other, {
 			...input,
 			previous: 0,
-			emailNotice: "on",
 			confirm: "on",
 			shareName: "on",
 			shareEmail: "on",
+		});
+		// The choice about electronic communication is not theirs to record as
+		// staff, and not part of the directory form.
+		await run(other, { ...input, previous: 1, emailNotice: "on" }, false);
+		await run(
+			other,
+			{
+				action: "communication",
+				personId,
+				revision: 1,
+				previous: 1,
+				electronic: "yes",
+			},
+			false,
+		);
+		const answered = (await resident(db, other)).preferences[0].id;
+		await run(manager, {
+			action: "communication",
+			personId,
+			revision: 1,
+			previous: answered,
+			electronic: "yes",
 		});
 		const current = await resident(db, other);
 		expect(current.directory).toEqual([
@@ -327,13 +361,14 @@ describe("home access", () => {
 		await run(other, {
 			...input,
 			previous: current.preferences[0].id,
-			postal: "on",
 		});
+		// Leaving the directory keeps the answer about communication.
 		const withdrawn = await resident(db, other);
 		expect(withdrawn.directory).toEqual([]);
-		expect(withdrawn.preferences.map((c) => c.emailNotice)).toEqual([
-			false,
+		expect(withdrawn.preferences.map((c) => c.electronic)).toEqual([
 			true,
+			true,
+			null,
 		]);
 		await run(other, {
 			action: "request",
@@ -385,19 +420,24 @@ describe("home access", () => {
 			revision: 2,
 			previous: 0,
 			confirm: "on",
-			postal: "on",
-			emailNotice: "on",
-			optionalNews: "on",
 			shareName: "on",
 			sharePhone: "on",
 			contactBy: "text",
+		});
+		await run(manager, {
+			action: "communication",
+			personId,
+			revision: 2,
+			previous: (await latest()).id,
+			electronic: "yes",
 		});
 		expect(await edit(2, "cora.linden@example.test", "555-0101")).toMatchObject(
 			{ ok: true, message: "" },
 		);
 		expect(await latest()).toMatchObject({
 			revision: 3,
-			postal: true,
+			electronic: true,
+			postal: false,
 			emailNotice: true,
 			optionalNews: true,
 			sharePhone: true,
@@ -417,28 +457,44 @@ describe("home access", () => {
 			contactBy: null,
 		});
 		expect(await edit(4, "", "")).toMatchObject({
-			message: expect.stringContaining(
-				"notices by email and optional news by email",
-			),
+			message: expect.stringContaining("communication by email"),
 		});
 		expect(await latest()).toMatchObject({
 			revision: 5,
-			postal: true,
+			// Agreed for an address that is gone, so a new one is asked about.
+			electronic: null,
 			emailNotice: false,
 			optionalNews: false,
 			shareName: true,
 		});
+		// A refusal needs no address and holds for a new one.
+		await run(
+			manager,
+			{
+				action: "communication",
+				personId,
+				revision: 5,
+				previous: (await latest()).id,
+				electronic: "yes",
+			},
+			false,
+		);
+		await run(manager, {
+			action: "communication",
+			personId,
+			revision: 5,
+			previous: (await latest()).id,
+			electronic: "no",
+		});
+		expect(await edit(5, "new@example.test", "")).toMatchObject({ ok: true });
+		expect(await latest()).toMatchObject({
+			revision: 6,
+			electronic: false,
+			postal: true,
+			emailNotice: false,
+		});
 	});
 	it("names homes by address and keeps the lot ID and ownership history with the office", async () => {
-		const home = (lotId: string, streetAddress: string) =>
-			save({
-				action: "addProperty",
-				lotId,
-				streetAddress,
-				mailingAddress: "",
-				section: "",
-				status: "active",
-			});
 		const twelve = await home("H-12", "12 Alder Lane"),
 			nine = await home("H-9", "9 Alder Lane, Mapleton");
 		const lives = actor();
@@ -556,6 +612,43 @@ describe("home access", () => {
 			reason: "Plat map checked",
 		});
 	});
+	it("lets only the superuser add a home or take one out of use", async () => {
+		const add = (who: typeof manager, lotId: string) =>
+			register.save(who, {
+				action: "addProperty",
+				lotId,
+				streetAddress: "1 Birch Way",
+				mailingAddress: "",
+				section: "",
+				status: "active",
+			});
+		const count = async () => (await register.read(manager)).lots.length;
+		const before = await count();
+		expect(await add(manager, "N-1")).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("Only the superuser"),
+		});
+		expect(await count()).toBe(before);
+		const added = await add(superuser, "N-1");
+		if (!added.ok) throw new Error(added.message);
+		const edit = (streetAddress: string, status: string, revision: number) =>
+			register.save(manager, {
+				action: "editProperty",
+				propertyId: added.id,
+				revision,
+				streetAddress,
+				mailingAddress: "",
+				section: "",
+				status,
+			});
+		expect(await edit("2 Birch Way", "active", 1)).toMatchObject({ ok: true });
+		expect(await edit("2 Birch Way", "inactive", 2)).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("Only the superuser"),
+		});
+		expect((await register.read(manager)).canRegister).toBe(false);
+		expect((await register.read(superuser)).canRegister).toBe(true);
+	});
 	it("records a title held for one day beside its neighbours", async () => {
 		const propertyId = await lot("Pass");
 		const [seller, passes, buyer] = [
@@ -617,14 +710,7 @@ describe("home access", () => {
 		expect(await end("2001-01-01")).toMatchObject(ok);
 	});
 	it("mails to the home only when a person gave no address", async () => {
-		const homeId = await save({
-			action: "addProperty",
-			lotId: "M-1",
-			streetAddress: "20 Alder Lane",
-			mailingAddress: "",
-			section: "",
-			status: "active",
-		});
+		const homeId = await home("M-1", "20 Alder Lane");
 		const add = (name: string, mailingAddress: string) =>
 			save({
 				action: "addPerson",

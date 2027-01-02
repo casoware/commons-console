@@ -509,8 +509,15 @@
     {
       "idx": 72,
       "version": "7",
-      "when": 1798842933303,
-      "tag": "0072_record_references",
+      "when": 1798848588691,
+      "tag": "0072_one_communication_choice",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798850190155,
+      "tag": "0073_record_references",
       "breakpoints": true
     }
   ]
