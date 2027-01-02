@@ -1,5 +1,5 @@
 import { fileDelivery } from "@formless63/file-delivery";
-import { and, sql } from "drizzle-orm";
+import { and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { association } from "#/db/schema";
@@ -7,10 +7,9 @@ import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
 import { can, requireActor } from "../access/access.server";
 import { requireBilling } from "../billing/model";
-import { today } from "../properties/access.server";
 import { archived } from "./close.server";
 import {
-	longDay,
+	clockText,
 	type Statement,
 	sheetOf,
 	statementRequest,
@@ -63,10 +62,10 @@ export async function downloadReport({ request }: { request: Request }) {
 		const actor = await requireActor(request.headers);
 		const params = Object.fromEntries(new URL(request.url).searchParams);
 		const { format, view, archive, part } = query.parse(params);
-		const { statements, day } = await db.transaction(
+		const { statements, zone } = await db.transaction(
 			async (tx) => {
 				const [ok] = await tx
-					.select({ day: sql<string>`${today}::text` })
+					.select({ zone: association.timezone })
 					.from(association)
 					.where(
 						and(can(actor, "accounting.view"), can(actor, "accounting.export")),
@@ -76,13 +75,13 @@ export async function downloadReport({ request }: { request: Request }) {
 					const { snapshot } = await archived(tx, actor, archive);
 					const kept = snapshot.statements ?? [];
 					return {
-						day: ok.day,
+						zone: ok.zone,
 						statements: part === undefined ? kept : kept.slice(part, part + 1),
 					};
 				}
 				const { format: _f, view: _v, ...asked } = params;
 				return {
-					day: ok.day,
+					zone: ok.zone,
 					statements: [
 						await buildStatement(tx, actor, statementRequest.parse(asked)),
 					],
@@ -94,7 +93,7 @@ export async function downloadReport({ request }: { request: Request }) {
 		const bytes =
 			format === "csv"
 				? statementCsv(statements)
-				: await statementPdf(statements, longDay(day));
+				: await statementPdf(statements, clockText(new Date(), zone));
 		const [first] = statements;
 		return new Response(new Uint8Array(bytes), {
 			headers: {

@@ -335,7 +335,7 @@ it("keeps the statements of a period, and prints and exports the same figures", 
 			expect.arrayContaining(["balance", "income", "cash", "reserve", "trial"]),
 		);
 		const balance = await read({ report: "balance", ...range });
-		const pdf = await statementPdf(packet, "2026-04-02");
+		const pdf = await statementPdf(packet, "Apr 2, 2026");
 		expect(Buffer.from(pdf).subarray(0, 5).toString()).toBe("%PDF-");
 		const sheet = sheetOf(balance);
 		const totals = sheet.rows.find((row) => row.includes("Total assets"));

@@ -28,11 +28,13 @@ import { button, input, primary } from "./style";
 import type { PageProps } from "./workspace";
 
 type Feed = NonNullable<Awaited<ReturnType<typeof getFeed>>>;
-export const moment = (at: Date | string | null) =>
+/** When something happened, by the clock of the association. */
+export const moment = (at: Date | string | null, timeZone: string) =>
 	at
 		? new Date(at).toLocaleString("en-US", {
 				dateStyle: "medium",
 				timeStyle: "short",
+				timeZone,
 			})
 		: "Never";
 const send = (data: FeedAction) => changeFeed({ data });
@@ -100,10 +102,15 @@ export function FeedSetup({
 									: "Accounts not chosen",
 								alert: state !== "working" || !used,
 							},
-							{ label: "Last refresh", value: moment(feed.syncedAt) },
+							{
+								label: "Last refresh",
+								value: moment(feed.syncedAt, figures.zone),
+							},
 							{
 								label: "Last automatic refresh",
-								value: feed.daily ? moment(feed.use.automatic) : "Off",
+								value: feed.daily
+									? moment(feed.use.automatic, figures.zone)
+									: "Off",
 								hint: "Runs every morning",
 							},
 							{
@@ -176,6 +183,7 @@ export function FeedSetup({
 								{feed.use.next.toLocaleTimeString("en-US", {
 									hour: "numeric",
 									minute: "2-digit",
+									timeZone: figures.zone,
 								})}
 							</span>
 						)}
@@ -324,7 +332,7 @@ export function FeedSetup({
 
 function Mapping({
 	feed,
-	figures: { banks },
+	figures: { banks, zone },
 	save,
 }: {
 	feed: Feed;
@@ -392,9 +400,13 @@ function Mapping({
 						title: "Read through",
 						value: (row) => row.through?.toISOString() ?? "",
 						show: (row) =>
-							row.through?.toLocaleDateString("en-US", {
-								dateStyle: "medium",
-							}) ?? "–",
+							row.through
+								? // An end at midnight is the end of the day before.
+									new Date(row.through.getTime() - 1).toLocaleDateString(
+										"en-US",
+										{ dateStyle: "medium", timeZone: zone },
+									)
+								: "–",
 						wide: true,
 					},
 					{

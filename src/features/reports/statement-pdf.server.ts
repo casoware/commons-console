@@ -13,7 +13,8 @@ const gap = 12;
  */
 export async function statementPdf(
 	statements: readonly Statement[],
-	preparedOn: string,
+	// A time as it is read at the association.
+	prepared: string,
 ): Promise<Uint8Array> {
 	if (!statements.length) throw new Error("No statements to print.");
 	const { default: PDFDocument } = await import("pdfkit");
@@ -260,7 +261,7 @@ export async function statementPdf(
 		const third = (width - margin * 2) / 3;
 		for (const [at, text] of [
 			statement.footer,
-			`Prepared ${preparedOn}`,
+			`Prepared ${prepared}`,
 			`Page ${index + 1} of ${pages.length}`,
 		].entries())
 			doc.text(text, margin + third * at, height - margin + 6, {

@@ -33,6 +33,7 @@ export async function readFigures(
 					publish: can(actor, "accounting.publish"),
 					export: can(actor, "accounting.export"),
 					today: sql<string>`${today}::text`,
+					zone: association.timezone,
 				})
 				.from(association)
 				.where(view);
@@ -101,6 +102,8 @@ export async function readFigures(
 			return {
 				access,
 				today: access.today,
+				// Every time that is shown is the time at the association.
+				zone: access.zone,
 				feed: await feedHealth(tx, view),
 				balances: balances.map((row) => ({
 					accountId: row.account,

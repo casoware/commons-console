@@ -210,7 +210,7 @@ export function ImportLines({
 								>
 									{usable(found.columns).map((row) => (
 										<option key={row.id} value={row.id}>
-											Columns used on {row.createdAt.toISOString().slice(0, 10)}
+											Columns used on {row.importedOn}
 										</option>
 									))}
 									<option value="">Suggested columns</option>

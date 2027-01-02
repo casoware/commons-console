@@ -48,7 +48,7 @@ export function FeedState({ figures, open }: PageProps) {
 	const fine = feed.state === "working";
 	return fine ? (
 		<span className="text-sm text-muted-foreground">
-			Feed working, last updated {moment(feed.at)}
+			Feed working, last updated {moment(feed.at, figures.zone)}
 		</span>
 	) : (
 		<button
@@ -59,7 +59,7 @@ export function FeedState({ figures, open }: PageProps) {
 			{feed.state === "behind"
 				? "The feed is behind"
 				: `Feed: ${feedStates[feed.state].toLowerCase()}`}
-			, last updated {moment(feed.at)}
+			, last updated {moment(feed.at, figures.zone)}
 		</button>
 	);
 }

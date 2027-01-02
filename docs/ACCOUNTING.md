@@ -153,7 +153,7 @@ An opening balance that was undone in Migration is not counted, and neither is i
 
 Lists of payments, deposits, assessments, processor fees and payments to vendors are beside them. Income and expenses use recognition dates. Aging uses installment due dates and what was outstanding through the chosen day.
 
-The screen, the PDF, the printed page and the CSV come from one statement, so they cannot differ. Negative amounts are in parentheses. In the CSV, amounts are decimal numbers with a minus sign, and text that a spreadsheet could run is made harmless. Print, PDF and CSV require accounting export authority.
+The screen, the PDF, the printed page and the CSV come from one statement, so they cannot differ. Every day and time, including the year an entry falls in when it is recorded late on the last evening, is the one at the association, whatever the zone of the server or the reader. Negative amounts are in parentheses. In the CSV, amounts are decimal numbers with a minus sign, and text that a spreadsheet could run is made harmless. Print, PDF and CSV require accounting export authority.
 
 ## Close and archive
 

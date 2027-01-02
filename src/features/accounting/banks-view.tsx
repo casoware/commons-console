@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader } from "#/components/section";
 import { Dialog } from "#/features/documents/dialog";
-import { FeedSetup } from "./feed-view";
+import { FeedSetup, moment } from "./feed-view";
 import type { Finance } from "./finance";
 import { getFinance, saveFinance } from "./finance.functions";
 import { ImportLines } from "./import-view";
@@ -141,6 +141,7 @@ export function Banks(props: PageProps) {
 					<History
 						data={query.data}
 						banks={figures.banks}
+						zone={figures.zone}
 						may={figures.access.export}
 					/>
 				</>
@@ -271,10 +272,12 @@ export function Banks(props: PageProps) {
 function History({
 	data,
 	banks,
+	zone,
 	may,
 }: {
 	data: Finance;
 	banks: Bank[];
+	zone: string;
 	may: boolean;
 }) {
 	const rows = data.imports;
@@ -292,11 +295,7 @@ function History({
 					{
 						title: "When",
 						value: (row) => row.createdAt.toISOString(),
-						show: (row) =>
-							row.createdAt.toLocaleString("en-US", {
-								dateStyle: "medium",
-								timeStyle: "short",
-							}),
+						show: (row) => moment(row.createdAt, zone),
 					},
 					{
 						title: "Account",
