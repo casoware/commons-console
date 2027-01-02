@@ -3,6 +3,7 @@ import {
 	IconCalendarEvent,
 	IconChecklist,
 	IconFileInvoice,
+	IconKey,
 	IconReceipt,
 	IconUserCheck,
 } from "@tabler/icons-react";
@@ -33,6 +34,11 @@ export const dateKinds: Record<DateKind, EventKind> = {
 		label: "Bill to pay",
 		mark: <IconReceipt {...mark} />,
 		ink: "text-chart-4",
+	},
+	closing: {
+		label: "Closing",
+		mark: <IconKey {...mark} />,
+		ink: "text-chart-3",
 	},
 	term: {
 		label: "Office term",

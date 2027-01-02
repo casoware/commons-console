@@ -364,3 +364,82 @@ it("lists what has this person's name on it, by the rules of each screen", () =>
 			.where(eq(s.sessionOffice.sessionId, clerk.sessionId));
 		expect(await assignedWork(db, clerk)).toEqual({ ...empty, tasks: [] });
 	}));
+
+it("shows a closing to whoever may see the request, and terms that end together once", () =>
+	association(async ({ db, a, operator }) => {
+		const day = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+		const range = { from: day, to: day };
+		const [closing, home] = [randomUUID(), randomUUID()];
+		const [form] = await db
+			.insert(s.publications)
+			.values({
+				familyId: randomUUID(),
+				revision: 1,
+				section: "form",
+				title: "Closing information",
+				body: "",
+				email: "",
+				audience: "public",
+				template: "closing",
+				fields: [
+					{
+						id: home,
+						type: "text",
+						label: "Property address",
+						required: true,
+						choices: [],
+						when: null,
+					},
+					{
+						id: closing,
+						type: "date",
+						label: "Expected closing",
+						required: false,
+						choices: [],
+						when: null,
+					},
+				],
+				routeEveryone: true,
+				createdBy: a.userId,
+			})
+			.returning();
+		await db.insert(s.submissions).values(
+			(["submitted", "denied"] as const).map((status) => ({
+				nonce: randomUUID(),
+				revisionId: form.id,
+				status,
+				routeEveryone: true,
+				answers: [
+					{ field: home, value: "18 Oak Drive" },
+					{ field: closing, value: day },
+				],
+			})),
+		);
+		const seats = await db
+			.insert(s.offices)
+			.values(
+				["Secretary", "Treasurer"].map((title) => ({
+					title,
+					kind: "officer" as const,
+				})),
+			)
+			.returning();
+		for (const seat of seats)
+			await db.insert(s.officeTerms).values({
+				officeId: seat.id,
+				userId: (await operator([])).userId,
+				startsAt: new Date(0),
+				expectedEnd: new Date(`${day}T17:00:00Z`),
+			});
+		const titles = async (rights: string[]) =>
+			(await datesBetween(db, await operator(rights), range)).map(
+				({ title, note }) => [title, note],
+			);
+		expect(await titles(["forms.review"])).toEqual([
+			["Closing of 18 Oak Drive", undefined],
+		]);
+		expect(await titles(["access.manage"])).toEqual([
+			["2 office terms end", "Secretary, Treasurer"],
+		]);
+		expect(await titles(["properties.view"])).toEqual([]);
+	}));

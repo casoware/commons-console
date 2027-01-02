@@ -16,6 +16,8 @@ import {
 	offices,
 	officeTerms,
 	payables,
+	publications,
+	submissions,
 	user,
 	vendors,
 	workItems,
@@ -24,11 +26,14 @@ import { type Actor, can, inForce, ownCan } from "../access/access-sql.server";
 import { formatAmount } from "../accounting/journal";
 import { balances } from "../billing/context.server";
 import { homeInvoice } from "../billing/read.server";
+import { visible as submitted } from "../forms/visibility.server";
 import { type Database, dayOf, zone } from "../properties/access.server";
+import { recordedAddress } from "../properties/address";
+import type { Field } from "../site/input";
 import { rights } from "../vendors/rights.server";
 import { readable, staff, works } from "./meetings.server";
 
-export type DateKind = "meeting" | "task" | "due" | "bill" | "term";
+export type DateKind = "meeting" | "task" | "due" | "bill" | "closing" | "term";
 /** Something on a civil day of the association. */
 export type DateRow = {
 	key: string;
@@ -44,8 +49,8 @@ export type DateRow = {
 };
 
 /**
- * Meetings, tasks with their deadlines, due dates of invoices and bills, and the
- * ends of office terms between two days. Each list follows the rule of the
+ * Meetings, tasks with their deadlines, due dates of invoices and bills, closings
+ * of homes, and the ends of office terms between two days. Each list follows the rule of the
  * screen that shows its records, so nobody sees a date of a record they cannot
  * open there.
  */
@@ -166,6 +171,7 @@ export async function datesBetween(
 					office: offices.title,
 					name: user.name,
 					day: dayOf(officeTerms.expectedEnd),
+					at: sql<string>`${officeTerms.expectedEnd}::text`,
 				})
 				.from(officeTerms)
 				.innerJoin(offices, eq(offices.id, officeTerms.officeId))
@@ -178,7 +184,51 @@ export async function datesBetween(
 							sql`(${officeTerms.expectedEnd} at time zone ${zone})::date`,
 						),
 					),
+				)
+				.orderBy(asc(offices.title), asc(user.name));
+			// Terms of one election end together.
+			const ends = [...new Set(terms.map((row) => row.at))].map((at) =>
+				terms.filter((row) => row.at === at),
+			);
+			// The day that the people who sell or buy a home gave.
+			const requests = await tx
+				.select({
+					id: submissions.id,
+					answers: submissions.answers,
+					fields: publications.fields,
+				})
+				.from(submissions)
+				.innerJoin(publications, eq(publications.id, submissions.revisionId))
+				.where(
+					and(
+						or(submitted(a), can(a, "forms.assign")),
+						eq(publications.template, "closing"),
+						ne(submissions.status, "denied"),
+					),
 				);
+			const closings = requests.flatMap(({ id, answers, fields }) => {
+				const answer = (which: (field: Field) => boolean) => {
+					const field = fields.find(which);
+					return answers.find((one) => one.field === field?.id);
+				};
+				const day = answer(
+					(field) => field.type === "date" && /closing/i.test(field.label),
+				)?.value;
+				const home =
+					answer((field) => field.type === "property") ??
+					answer((field) => /address/i.test(field.label));
+				return day && day >= from && day <= to
+					? [
+							{
+								id,
+								day,
+								home: home?.propertyId
+									? recordedAddress(home.value)
+									: home?.value,
+							},
+						]
+					: [];
+			});
 			const rows: DateRow[] = [
 				...met.map((row) => ({
 					key: row.id,
@@ -210,13 +260,26 @@ export async function datesBetween(
 					title: `Pay ${row.payee}`,
 					note: formatAmount(row.cents),
 				})),
-				...terms.map((row) => ({
+				...closings.map((row) => ({
 					key: row.id,
+					id: row.id,
+					kind: "closing" as const,
+					day: row.day,
+					title: row.home ? `Closing of ${row.home}` : "Closing of a home",
+				})),
+				...ends.map((rows) => ({
+					key: rows[0].id,
 					id: null,
 					kind: "term" as const,
-					day: row.day,
-					title: `Term as ${row.office} ends`,
-					note: row.name,
+					day: rows[0].day,
+					title:
+						rows.length === 1
+							? `Term as ${rows[0].office} ends`
+							: `${rows.length} office terms end`,
+					note:
+						rows.length === 1
+							? rows[0].name
+							: [...new Set(rows.map((row) => row.office))].join(", "),
 				})),
 			];
 			return rows.sort((x, y) => x.day.localeCompare(y.day));
