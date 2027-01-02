@@ -8,6 +8,7 @@ import { displayDay } from "#/features/ownership/model";
 import {
 	currentLink,
 	type Database,
+	dayOf,
 	globalManager,
 	today,
 } from "./access.server";
@@ -77,7 +78,7 @@ export const readRequests = (db: Database, a: Actor) =>
 					createdAt: invites.createdAt,
 					endsOn: invites.expiresOn,
 					inviter: inviter.name,
-					invitedOn: sql<string>`to_char(${invites.createdAt},'YYYY-MM-DD')`,
+					invitedOn: dayOf(invites.createdAt),
 					coOwners: sql<
 						string[]
 					>`coalesce((select array_agg(distinct p.name order by p.name) from property_relationship r join person p on p.id=r.person_id
