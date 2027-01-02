@@ -9,31 +9,29 @@ import { scratchDatabase } from "#/db/testing";
 
 const scratch = scratchDatabase("reconcile_upgrade");
 const { pool } = scratch;
-let folder: string;
+const active = [uid(), uid(), uid()],
+	reopened = [uid(), uid()];
+// Records of the earlier version, and then every migration since. That takes
+// longer than a test may.
 beforeAll(async () => {
 	await scratch.create();
-	folder = await mkdtemp(join(tmpdir(), "reconcile-upgrade-"));
-});
-afterAll(async () => {
-	await rm(folder, { recursive: true, force: true });
-	await scratch.drop();
-});
-
-it("keeps the matches of completed reconciliations through the upgrade", async () => {
-	await cp("drizzle", folder, { recursive: true });
-	const path = join(folder, "meta/_journal.json");
-	const journal = JSON.parse(await readFile(path, "utf8"));
-	const target = journal.entries.findIndex((entry: { tag: string }) =>
-		entry.tag.endsWith("_bank_lines"),
-	);
-	expect(target).toBeGreaterThan(0);
-	journal.entries = journal.entries.slice(0, target);
-	await writeFile(path, JSON.stringify(journal));
-	await migrate(drizzle(pool), { migrationsFolder: folder });
+	const folder = await mkdtemp(join(tmpdir(), "reconcile-upgrade-"));
+	try {
+		await cp("drizzle", folder, { recursive: true });
+		const path = join(folder, "meta/_journal.json");
+		const journal = JSON.parse(await readFile(path, "utf8"));
+		const target = journal.entries.findIndex((entry: { tag: string }) =>
+			entry.tag.endsWith("_bank_lines"),
+		);
+		expect(target).toBeGreaterThan(0);
+		journal.entries = journal.entries.slice(0, target);
+		await writeFile(path, JSON.stringify(journal));
+		await migrate(drizzle(pool), { migrationsFolder: folder });
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
 
 	// The rows a reconciliation needs, without the full history behind them.
-	const active = [uid(), uid(), uid()],
-		reopened = [uid(), uid()];
 	const client = await pool.connect();
 	try {
 		await client.query("set session_replication_role=replica");
@@ -71,6 +69,10 @@ it("keeps the matches of completed reconciliations through the upgrade", async (
 		client.release();
 	}
 	await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+}, 30000);
+afterAll(scratch.drop);
+
+it("keeps the matches of completed reconciliations through the upgrade", async () => {
 	const { rows } = await pool.query(
 		"select transaction_id,line_id,position,recorded,released_at from bank_match order by position",
 	);
