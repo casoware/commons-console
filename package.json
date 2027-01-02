@@ -78,6 +78,8 @@
     "rich-text:typecheck": "tsc --noEmit -p capabilities/rich-text/test/tsconfig.json"
   },
   "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@dnd-kit/core": "6.3.1",
     "@expo-google-fonts/noto-sans": "0.4.2",
     "@formless63/editor-core": "0.4.0",
     "@formless63/editor-react": "0.3.1",
@@ -89,6 +91,8 @@
     "@formless63/smtp-email": "0.1.0",
     "@formless63/viewer-core": "0.1.0",
     "@formless63/viewer-pdf": "0.1.0",
+    "@headless-tree/core": "1.8.1",
+    "@headless-tree/react": "1.8.1",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/context-async-hooks": "3.2.0",
     "@opentelemetry/core": "3.2.0",
@@ -112,6 +116,7 @@
     "clsx": "^2.1.1",
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
+    "date-fns": "4.4.0",
     "drizzle-orm": "^0.45.4",
     "fflate": "0.8.4",
     "imapflow": "2.16.0",
@@ -124,6 +129,7 @@
     "pg-boss": "12.43.0",
     "pino": "10.4.0",
     "react": "^19.3.1",
+    "react-day-picker": "10.0.3",
     "react-dom": "^19.3.1",
     "read-excel-file": "9.3.35",
     "recharts": "3.11.3",
