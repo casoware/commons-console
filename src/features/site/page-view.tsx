@@ -7,6 +7,7 @@ import {
 	IconPin,
 } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { fileOf } from "#/features/references/names";
 import { type Picture, scenes } from "./pages";
 import type { FilledPage, FilledSection } from "./pages.server";
 import { Body, button, primary } from "./published";
@@ -28,7 +29,7 @@ export function PictureView({
 	if (picture.kind === "photo")
 		return (
 			<img
-				src={`/api/site-image?id=${picture.id}`}
+				src={fileOf("site-image", picture.id)}
 				alt={picture.alt}
 				className={shape}
 			/>
@@ -158,7 +159,7 @@ function Events({ row }: { row: FilledSection & { kind: "events" } }) {
 								{row.when === "upcoming" && (
 									<a
 										className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
-										href={`/api/meeting?id=${item.id}&format=ics`}
+										href={fileOf("meeting", item.id, { format: "ics" })}
 									>
 										<IconCalendarPlus size={17} aria-hidden />
 										Add to calendar
@@ -175,7 +176,7 @@ function Events({ row }: { row: FilledSection & { kind: "events" } }) {
 								)}
 								<a
 									className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
-									href={`/api/meeting?id=${item.id}&format=pdf`}
+									href={fileOf("meeting", item.id, { format: "pdf" })}
 								>
 									<IconDownload size={17} aria-hidden />
 									Meeting packet
@@ -197,7 +198,7 @@ function News({ row }: { row: FilledSection & { kind: "news" } }) {
 				{row.items.map((item) => (
 					<article
 						key={item.id}
-						id={row.full ? `news-${item.id}` : undefined}
+						id={row.full ? item.reference : undefined}
 						className={`scroll-mt-4 space-y-1.5 first:pt-0 last:pb-0 ${row.full ? "py-7" : "py-4"}`}
 					>
 						<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -210,7 +211,7 @@ function News({ row }: { row: FilledSection & { kind: "news" } }) {
 							{row.full ? (
 								item.title
 							) : (
-								<a className="hover:underline" href={`/news#news-${item.id}`}>
+								<a className="hover:underline" href={`/news#${item.reference}`}>
 									{item.title}
 								</a>
 							)}
@@ -345,7 +346,7 @@ function Content({ row }: { row: FilledSection }) {
 									Open until {item.until}
 								</p>
 							)}
-							<a href={`/forms/${item.id}`} className={primary}>
+							<a href={item.href} className={primary}>
 								{item.title}
 							</a>
 						</div>

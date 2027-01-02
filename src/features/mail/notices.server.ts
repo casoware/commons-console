@@ -12,6 +12,8 @@ import type { NotificationInput } from "#/integrations/notifications/notificatio
 import { getLogger } from "#/integrations/observability/runtime.server";
 import type { NoticeKey } from "../notifications/catalog";
 import { wants } from "../notifications/choices.server";
+import { pathOf } from "../references/kinds";
+import { referenceFor } from "../references/references.server";
 import { mayRead, mayWork } from "./people.server";
 import type { Tx } from "./rights.server";
 
@@ -70,11 +72,14 @@ async function tell(
 ) {
 	if (!to.length) return;
 	const { env } = await import("#/env");
-	const url = `${env.APP_BASE_URL.replace(/\/$/, "")}/app/inbox${notice.threadId ? `?threadId=${notice.threadId}` : ""}`;
 	// A notice that cannot be made never undoes what it is about: a message that
 	// arrived, or one that already went out.
 	try {
 		await tx.transaction(async (tx) => {
+			const path = notice.threadId
+				? pathOf(await referenceFor(tx, notice.threadId))
+				: "/app/inbox";
+			const url = new URL(path, env.APP_BASE_URL).href;
 			for (const person of to)
 				await notify(
 					tx,

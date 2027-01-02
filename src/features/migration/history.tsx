@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
-import { RecordLink } from "#/features/record-link";
+import { fileOf } from "#/features/references/names";
+import {
+	RecordItem,
+	RecordLink,
+	Reference,
+} from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { shortAddress } from "../properties/address";
@@ -22,11 +27,7 @@ export function Unowned({ homes }: { homes: Data["unowned"] }) {
 			<ul className="mt-2 divide-y">
 				{homes.map((home) => (
 					<li key={home.id} className="py-2">
-						<RecordLink
-							className="text-primary underline"
-							kind="property"
-							id={home.id}
-						>
+						<RecordLink className="text-primary underline" id={home.id}>
 							{home.street}
 						</RecordLink>{" "}
 						<span className={small}>Lot ID {home.lot}</span>
@@ -219,7 +220,7 @@ export function Batches({
 			{!runs.length && <p>Nothing is imported yet.</p>}
 			<ul className="divide-y">
 				{runs.map((run) => (
-					<li key={run.id} className="grid gap-1 py-3">
+					<RecordItem key={run.id} id={run.id} className="grid gap-1 py-3">
 						<p className="font-medium">
 							{run.options.plan.type === "titles"
 								? "Roster changes from deeds"
@@ -234,13 +235,14 @@ export function Batches({
 						<p className={small}>
 							<a
 								className="underline"
-								href={`/api/migration-source?id=${run.sourceId}`}
+								href={fileOf("migration-source", run.sourceId)}
 								download
 							>
 								{names.get(run.sourceId) ?? "Original"}
 							</a>{" "}
 							· {run.options.agreement}
 						</p>
+						<Reference id={run.id} />
 						<Summary totals={run.totals} />
 						{run.undoneAt && (
 							<p>
@@ -255,7 +257,7 @@ export function Batches({
 								act={act}
 							/>
 						)}
-					</li>
+					</RecordItem>
 				))}
 			</ul>
 		</section>
@@ -351,7 +353,7 @@ export function ArchiveSearch({
 						{r.attachmentId && (
 							<a
 								className="underline"
-								href={`/api/migration-source?id=${r.attachmentId}`}
+								href={fileOf("migration-source", r.attachmentId)}
 							>
 								Download supporting file
 							</a>

@@ -7,6 +7,8 @@ import {
 	user,
 } from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
+import { filePath } from "../references/kinds";
+import { referencesIn } from "../references/references.server";
 import { browseInput } from "./input";
 import { fileAddress } from "./names";
 import {
@@ -245,7 +247,7 @@ export async function exportIndex(db: Database, actor: Actor) {
 
 /**
  * The addresses of these files of the library, for somebody who may open them.
- * A file that the tree of this reader does not have goes by its version.
+ * A file that the tree of this reader does not have goes by its reference.
  */
 export async function fileLinks(
 	db: Database,
@@ -253,7 +255,7 @@ export async function fileLinks(
 	versions: (string | null)[],
 ) {
 	const ids = versions.filter((id) => id !== null);
-	const [tree, rows] = ids.length
+	const [tree, rows, references] = ids.length
 		? await Promise.all([
 				readTree(db, actor),
 				db
@@ -264,6 +266,7 @@ export async function fileLinks(
 					})
 					.from(documentVersions)
 					.where(inArray(documentVersions.id, ids)),
+				referencesIn(db, ids),
 			])
 		: [];
 	return (id: string) => {
@@ -273,7 +276,7 @@ export async function fileLinks(
 		);
 		return item && row
 			? fileAddress(item.path, row.version)
-			: `/api/documents?version=${id}`;
+			: filePath("documents", references?.[id] ?? "");
 	};
 }
 /** The version behind an address of a file, for somebody who may open it. */

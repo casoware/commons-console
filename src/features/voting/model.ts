@@ -287,7 +287,12 @@ export const input = z.discriminatedUnion("action", [
 		decidedBy: line,
 		note: text,
 	}),
-	z.strictObject({ action: z.literal("grant"), ...seat, code: reference }),
+	z.strictObject({
+		action: z.literal("grant"),
+		...seat,
+		// What the volunteer gave the owner, such as PROXY-K7Q42.
+		code: line,
+	}),
 	z.strictObject({
 		action: z.literal("accept"),
 		...seat,

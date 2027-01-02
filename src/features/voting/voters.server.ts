@@ -2,6 +2,7 @@ import { fileDelivery } from "@formless63/file-delivery";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
+import { askedFor } from "#/features/references/references.server";
 import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
 import { type Actor, requireActor } from "../access/access.server";
@@ -124,9 +125,11 @@ export async function voterList(
 export async function getVoterList({ request }: { request: Request }) {
 	const headers = { "Cache-Control": "private, no-store" };
 	try {
-		const input = voterListInput.parse(
-			Object.fromEntries(new URL(request.url).searchParams),
-		);
+		const input = voterListInput.parse({
+			...Object.fromEntries(new URL(request.url).searchParams),
+			ref: undefined,
+			id: await askedFor(db, request, "VOTE"),
+		});
 		const text = await voterList(
 			db,
 			await requireActor(request.headers),

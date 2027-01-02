@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fileOf } from "#/features/references/names";
 import { button, input } from "../accounting/style";
 import { finder, shortAddress } from "../properties/address";
 import type { Ownership } from "./homes";
@@ -69,7 +70,7 @@ export function InstrumentRow({ item: i }: { item: Instrument }) {
 			{i.versionId ? (
 				<a
 					className="justify-self-start underline"
-					href={`/api/documents?version=${i.versionId}`}
+					href={fileOf("documents", i.versionId)}
 				>
 					Open the document
 				</a>
@@ -623,7 +624,7 @@ export function Entity({ data }: { data: Ownership }) {
 							{f.versionId && (
 								<a
 									className="justify-self-start underline"
-									href={`/api/documents?version=${f.versionId}`}
+									href={fileOf("documents", f.versionId)}
 								>
 									Open the document
 								</a>

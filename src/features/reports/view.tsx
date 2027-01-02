@@ -3,7 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { Filter } from "#/components/section";
-import { RecordLink } from "#/features/record-link";
+import { fileOf, nameOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import type { Setup } from "../accounting/finance";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
@@ -115,21 +116,25 @@ function links(workspace: Workspace, row: Row) {
 				</button>
 			)}
 			{row.invoice && (
-				<RecordLink className={link} kind="invoice" id={row.invoice}>
+				<RecordLink className={link} id={row.invoice}>
 					Invoice
 				</RecordLink>
 			)}
 			{row.payable && (
-				<RecordLink className={link} kind="payable" id={row.payable}>
+				<RecordLink className={link} id={row.payable}>
 					Payable
 				</RecordLink>
 			)}
 			{row.statement && workspace.data.access.export && (
-				<a className={link} href={"/api/statements?id=" + row.statement}>
+				<a className={link} href={fileOf("statements", row.statement)}>
 					Statement
 				</a>
 			)}
-			{(row.reconciliation || row.action === "reconcile") && (
+			{row.reconciliation ? (
+				<RecordLink className={link} id={row.reconciliation}>
+					Reconciliation
+				</RecordLink>
+			) : row.action === "reconcile" ? (
 				<button
 					className={link}
 					type="button"
@@ -137,7 +142,7 @@ function links(workspace: Workspace, row: Row) {
 				>
 					Reconcile
 				</button>
-			)}
+			) : null}
 			{row.action === "statements" && (
 				<button
 					className={link}
@@ -179,8 +184,8 @@ function Export({
 		from: filters.from,
 		to: filters.to,
 	});
-	if (filters.fundId) params.set("fundId", filters.fundId);
-	if (archive) params.set("archive", archive);
+	if (filters.fundId) params.set("fund", nameOf(filters.fundId) ?? "");
+	if (archive) params.set("archive", nameOf(archive) ?? "");
 	return (
 		<span className="flex flex-wrap items-center gap-2 print:hidden">
 			<button className={button} type="button" onClick={() => window.print()}>

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
 import { db } from "#/db";
 import { requireActor } from "#/features/access/access.server";
 import { store } from "#/features/mail/attachments.server";
+import { askedFor } from "#/features/references/references.server";
 
 export const Route = createFileRoute("/api/mail-attachment")({
 	server: {
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/mail-attachment")({
 					return await store.download(
 						db,
 						await requireActor(request.headers),
-						z.uuid().parse(new URL(request.url).searchParams.get("id")),
+						await askedFor(db, request, "FILE"),
 					);
 				} catch {
 					return new Response(null, {

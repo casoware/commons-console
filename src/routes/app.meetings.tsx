@@ -2,13 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import {
-	PageHeader,
-	Section,
-	TabLink,
-	Tabs,
-	useOpenRecord,
-} from "#/components/section";
+import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
 import {
 	Assignment,
@@ -27,6 +21,8 @@ import {
 	timezone,
 } from "#/features/meetings/controls";
 import { readEvents } from "#/features/meetings/events.functions";
+import { pageIn, useOpenRecord } from "#/features/references/record";
+import { Reference } from "#/features/references/reference";
 import { Body, field, heading } from "#/features/site/published";
 import { OpenVotes } from "#/features/voting/controls";
 import { PublishedResults } from "#/features/voting/results";
@@ -213,7 +209,7 @@ function Schedule({ data, row }: { data: Workspace; row?: Row }) {
 }
 function Meetings() {
 	const search = Route.useSearch();
-	const resolution = useOpenRecord();
+	const record = useOpenRecord();
 	const { access, user } = Route.useRouteContext();
 	const query = useQuery({
 		queryKey: ["events", user.id, access.officeId],
@@ -226,9 +222,8 @@ function Meetings() {
 		assign = has("checklists.manage");
 	const over = (row: Row) => row.endsAt.getTime() < Date.now();
 	// A link names the resolution, which opens its meeting.
-	const decided = data?.decisions.find((d) => d.id === resolution)?.meetingId;
-	const named = data?.rows.find((row) => row.id === decided);
-	const view = search.view ?? (named && over(named) ? "earlier" : "upcoming");
+	const decided = data?.decisions.find((d) => d.id === record?.id)?.meetingId;
+	const view = pageIn(views, search.view, record) ?? "upcoming";
 	const { all = false } = search;
 	const earlier = view === "earlier";
 	const meetings = view === "upcoming" || earlier;
@@ -267,7 +262,7 @@ function Meetings() {
 						<>
 							{calendar.length > 0 ? (
 								<div className="space-y-3 border-b pb-3">
-									<Calendar events={calendar} />
+									<Calendar events={calendar} records={rows.map(rowId)} />
 								</div>
 							) : (
 								!rows.length && (
@@ -282,12 +277,12 @@ function Meetings() {
 								<>
 									<h2 className={heading}>Meeting records</h2>
 									<Listing
-										key={`${view} ${named?.id}`}
+										key={view}
 										label="Meeting records"
 										rows={rows}
 										columns={columns}
 										id={rowId}
-										first={named?.id}
+										open={decided}
 										sort={{ by: "Date", down: earlier }}
 										detail={(row) => (
 											<MeetingRecord key={row.id} data={data} row={row} />
@@ -444,6 +439,7 @@ function MeetingRecord({ data, row }: { data: Workspace; row: Row }) {
 							<p>
 								{r.title} · {r.decision} · {r.rationale}
 							</p>
+							<Reference id={r.id} />
 							{row.kind === "board" && row.minutesApprovedAt && (
 								<Correspondence kind="resolution" id={r.id} />
 							)}

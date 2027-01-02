@@ -30,6 +30,7 @@ import { heldAmong } from "#/features/outbound/outbound.functions";
 import { Bulk } from "#/features/personal/bulk";
 import { kept, keptElsewhere } from "#/features/personal/model";
 import { PersonalSettings } from "#/features/personal/settings";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 
 const views = ["open", "invited", "closed", "all"] as const;
 const levels = ["superusers", "administrators", "attention"] as const;
@@ -79,7 +80,8 @@ type Message = "invite" | "link" | "reset";
 const id = (a: AccountRow) => a.id;
 
 function AccountsPage() {
-	const { view = "open", only } = Route.useSearch();
+	const { only, ...asked } = Route.useSearch();
+	const view = pageIn(views, asked.view, useOpenRecord()) ?? "open";
 	const accounts = Route.useLoaderData()?.accounts ?? [];
 	return (
 		<Section
@@ -320,6 +322,7 @@ function Accounts({ view, only }: { view: View; only?: Level }) {
 			<Listing
 				label="Accounts"
 				rows={rows}
+				all={data.accounts}
 				columns={columns}
 				id={id}
 				empty="No matching accounts."

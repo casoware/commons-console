@@ -225,6 +225,7 @@ export function Collections({ books }: Screen) {
 				</div>
 			)}
 			<Listing
+				local
 				label="Receivables"
 				rows={filtered}
 				columns={columns}

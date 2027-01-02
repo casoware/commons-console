@@ -3,6 +3,8 @@ import { type FormEvent, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
+import { fileOf, nameOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import {
 	balanceError,
 	entryKinds,
@@ -44,21 +46,11 @@ const columns: Column<Entry>[] = [
 ];
 type Send = (command: JournalCommand) => Promise<boolean>;
 
-export function Journal({
-	setup,
-	userId,
-	entryId: first,
-}: {
-	setup: Setup;
-	userId: string;
-	entryId: string;
-}) {
+export function Journal({ setup, userId }: { setup: Setup; userId: string }) {
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
 	const [filter, setFilter] = useState("");
-	// Another entry to open, from a link inside an entry.
-	const [opened, setOpened] = useState(first);
 	const query = useQuery({
 		queryKey: ["journal", userId],
 		queryFn: () => getJournal(),
@@ -100,11 +92,11 @@ export function Journal({
 	};
 	const matches = data.entries.filter((entry) =>
 		[
-			entry.id,
+			nameOf(entry.id),
 			entry.reference,
 			entry.accountingDate,
 			origin(entry.sourceType),
-			entry.sourceId,
+			nameOf(entry.sourceId),
 			entry.memo,
 			...entry.lines.flatMap((row) => [
 				row.accountCode,
@@ -148,12 +140,11 @@ export function Journal({
 				/>
 			</label>
 			<Listing
-				key={opened}
 				label="Journal entries"
 				rows={matches}
+				all={data.entries}
 				columns={columns}
 				id={entryId}
-				first={opened}
 				sort={{ by: "Date", down: true }}
 				empty="No matching entries."
 				detail={(entry) => (
@@ -161,10 +152,6 @@ export function Journal({
 						key={entry.id}
 						entry={entry}
 						entries={data.entries}
-						open={(id) => {
-							setFilter("");
-							setOpened(id);
-						}}
 						permissions={data.permissions}
 						send={send}
 					/>
@@ -471,28 +458,21 @@ function EntryForm({
 function Posted({
 	entry,
 	entries,
-	open,
 	permissions,
 	send,
 }: {
 	entry: Entry;
 	entries: Entry[];
-	open: (id: string) => void;
 	permissions: JournalData["permissions"];
 	send: Send;
 }) {
-	const [copied, setCopied] = useState(false);
 	const related = (title: string, id: string | null) => {
 		const other = id && entries.find((row) => row.id === id);
 		return (
 			other && (
-				<button
-					type="button"
-					className="block text-left underline"
-					onClick={() => open(other.id)}
-				>
+				<RecordLink id={other.id} className="block text-left underline">
 					{title} {other.reference} · {other.accountingDate}
-				</button>
+				</RecordLink>
 			)
 		);
 	};
@@ -552,7 +532,7 @@ function Posted({
 			{entry.evidenceVersionId && (
 				<a
 					className="block underline"
-					href={`/api/documents?version=${entry.evidenceVersionId}`}
+					href={fileOf("documents", entry.evidenceVersionId)}
 				>
 					Evidence · {entry.evidenceName}
 				</a>
@@ -561,22 +541,6 @@ function Posted({
 				{origin(entry.sourceType)}
 			</p>
 			<Correspondence kind="entry" id={entry.id} />
-			<div className="flex flex-wrap items-center gap-2 text-xs">
-				<button
-					type="button"
-					className="underline print:hidden"
-					onClick={async () => {
-						try {
-							await navigator.clipboard.writeText(entry.id);
-							setCopied(true);
-						} catch {
-							setCopied(false);
-						}
-					}}
-				>
-					{copied ? "Copied" : "Copy entry ID"}
-				</button>
-			</div>
 			{related("Reversed by", entry.reversedBy)}
 			{related("Reverses", entry.reversalOf)}
 			{related("Repeats", entry.recurringFrom)}

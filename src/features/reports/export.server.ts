@@ -3,6 +3,7 @@ import { and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#/db";
 import { association } from "#/db/schema";
+import { recordOf } from "#/features/references/references.server";
 import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
 import { renderPdf } from "#/lib/pdf.server";
@@ -64,6 +65,7 @@ export async function downloadReport({ request }: { request: Request }) {
 		const keys = category === "all" ? categories : [category];
 		const format = z.enum(["csv", "pdf"]).parse(params.get("format"));
 		const archive = params.get("archive");
+		const fund = params.get("fund");
 		const { data, issuedAt } = await db.transaction(
 			async (tx) => {
 				const [ok] = await tx
@@ -73,14 +75,18 @@ export async function downloadReport({ request }: { request: Request }) {
 						and(can(actor, "accounting.view"), can(actor, "accounting.export")),
 					);
 				requireBilling(ok);
-				if (archive) {
-					const record = await archived(tx, actor, z.uuid().parse(archive));
+				if (archive !== null) {
+					const record = await archived(
+						tx,
+						actor,
+						await recordOf(tx, archive, "CLOSE"),
+					);
 					return { data: record.snapshot, issuedAt: record.createdAt };
 				}
 				const input = filters.parse({
 					from: params.get("from"),
 					to: params.get("to"),
-					fundId: params.get("fundId") || undefined,
+					fundId: fund !== null ? await recordOf(tx, fund, "FUND") : undefined,
 				});
 				return {
 					data: await buildReport(tx, actor, input),

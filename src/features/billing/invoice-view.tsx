@@ -5,6 +5,7 @@ import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
 import { EvidenceField } from "#/features/documents/evidence-field";
 import { finder } from "#/features/properties/address";
+import { fileOf, nameOf } from "#/features/references/names";
 import {
 	Account,
 	amount,
@@ -30,19 +31,17 @@ const dueOn = (row: Invoice) =>
 	row.installments.at(-1)?.dueOn ??
 	"";
 
-export function Invoices({ books, save, deliver, linked = "" }: Screen) {
+export function Invoices({ books, save, deliver }: Screen) {
 	const [filter, setFilter] = useState("");
 	const found = finder(filter);
-	const [voided, setVoided] = useState(() =>
-		books.invoices.some((row) => row.id === linked && row.voidEntryId),
-	);
+	const [voided, setVoided] = useState(false);
 	const hidden = books.invoices.filter((row) => row.voidEntryId).length;
 	const matches = books.invoices.filter(
 		(row) =>
 			(voided || !row.voidEntryId) &&
 			(found(row.snapshot.recipient.name, row.snapshot.property) ||
 				[
-					row.id,
+					nameOf(row.id),
 					row.displayNumber,
 					row.snapshot.recipient.name,
 					row.snapshot.property,
@@ -138,9 +137,9 @@ export function Invoices({ books, save, deliver, linked = "" }: Screen) {
 			<Listing
 				label="Invoices"
 				rows={matches}
+				all={books.invoices}
 				columns={columns}
 				id={invoiceId}
-				first={linked}
 				empty="No matching invoices."
 				pick={
 					books.access.send && unsent.length
@@ -213,7 +212,7 @@ export function Invoices({ books, save, deliver, linked = "" }: Screen) {
 								{row.attachmentId &&
 									books.evidence.some((r) => r.id === row.attachmentId) && (
 										<a
-											href={`/api/documents?version=${row.attachmentId}`}
+											href={fileOf("documents", row.attachmentId)}
 											className={link}
 										>
 											Attachment

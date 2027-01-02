@@ -33,15 +33,15 @@ export function InboxNav({
 	const box = available.find((b) => b.id === filter.mailboxId);
 	const mailbox = box ? mailboxKey(box, available) : "all";
 	const plain = !filter.q && !filter.tag && !settings;
-	const folder = (id: Folder, title: string) => {
-		const n = id in counts ? counts[id as keyof typeof counts] : 0;
+	const entry = (folder: Folder, title: string) => {
+		const n = folder in counts ? counts[folder as keyof typeof counts] : 0;
 		return (
 			<SectionLink
-				key={id}
+				key={folder}
 				to="/app/inbox"
-				search={{ folder: id, mailbox }}
-				current={plain && filter.view === id}
-				count={id === "resolved" ? 0 : n}
+				search={{ folder, mailbox }}
+				current={plain && filter.view === folder}
+				count={folder === "resolved" ? 0 : n}
 				countLabel="conversations"
 			>
 				{title}
@@ -95,12 +95,12 @@ export function InboxNav({
 			)}
 			<SectionGroup title="Folders">
 				{Object.entries(folders).map(([id, title]) =>
-					folder(id as Folder, title),
+					entry(id as Folder, title),
 				)}
 			</SectionGroup>
 			<SectionGroup title="More">
 				{Object.entries(moreFolders).map(([id, title]) =>
-					folder(id as Folder, title),
+					entry(id as Folder, title),
 				)}
 			</SectionGroup>
 			{tags.length > 0 && (

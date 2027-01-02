@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { input, primary } from "#/features/accounting/style";
+import { fileOf } from "#/features/references/names";
 import { willHold } from "../outbound/model";
 import { type Books, link, Pdf, type Screen, value } from "./controls";
 
@@ -88,7 +89,7 @@ export function SendInvoices({
 						<a
 							target="_blank"
 							rel="noreferrer"
-							href={`/api/billing?type=paper&id=${runId}`}
+							href={fileOf("billing", runId, { type: "paper" })}
 							className={link}
 						>
 							Print these {paper.length}

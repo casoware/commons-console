@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
 import { shortAddress } from "#/features/properties/address";
+import { fileOf, nameOf } from "#/features/references/names";
 import { recordedAddress } from "../properties/address";
 import { Body, button, field, primary } from "../site/published";
 import { Destination } from "./destination";
@@ -59,13 +60,11 @@ const columns: Column<Row>[] = [
 export function Requests({
 	scope,
 	userId,
-	initial,
 	state,
 	mine,
 }: {
 	scope: string;
 	userId: string;
-	initial?: string;
 	// Only those in this state, or only those this person handles.
 	state?: SubmissionState;
 	mine?: boolean;
@@ -73,7 +72,8 @@ export function Requests({
 	const [busy, setBusy] = useState(false);
 	const client = useQueryClient();
 	const query = useRequests(scope);
-	const rows = (query.data ?? []).filter(
+	const all = query.data ?? [];
+	const rows = all.filter(
 		(row) =>
 			(!state || row.status === state) && (!mine || row.handler?.id === userId),
 	);
@@ -99,9 +99,9 @@ export function Requests({
 			key={`${state} ${mine}`}
 			label="Submissions"
 			rows={rows}
+			all={all}
 			columns={columns}
 			id={rowId}
-			first={initial}
 			empty="No submissions here."
 			detail={(row) => (
 				<div
@@ -127,18 +127,6 @@ export function Requests({
 						</p>
 					</div>
 					<fieldset disabled={busy} className="min-w-0 space-y-3">
-						<button
-							className={button}
-							type="button"
-							onClick={() =>
-								navigator.clipboard.writeText(row.id).then(
-									() => toast.success("Copied"),
-									() => toast.error("Copy failed"),
-								)
-							}
-						>
-							Copy reference
-						</button>
 						{row.delivery && <p>Receipt delivery · {row.delivery}</p>}
 						{row.canAssign &&
 							row.status !== "approved" &&
@@ -238,7 +226,6 @@ function Submission({
 	if (query.isError) return <p role="alert">Response unavailable.</p>;
 	const data = query.data;
 	if (!data) return <p role="status">Loading response…</p>;
-	const url = `/api/submissions?id=${data.id}`;
 	const closed = ["approved", "denied"].includes(data.status);
 	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -278,7 +265,9 @@ function Submission({
 						{file ? (
 							<a
 								className="block underline"
-								href={`${url}&attachment=${file.id}`}
+								href={fileOf("submissions", data.id, {
+									attachment: nameOf(file.id) ?? "",
+								})}
 								download
 							>
 								{file.name} · {file.byteCount} bytes
@@ -298,11 +287,15 @@ function Submission({
 				<ProcessingPanel data={data} scope={scope} />
 			)}
 			<div className="flex flex-wrap gap-2">
-				<a className={button} href={url} download>
+				<a className={button} href={fileOf("submissions", data.id)} download>
 					Download PDF
 				</a>
 				{data.canExport && (
-					<a className={button} href={`${url}&format=json`} download>
+					<a
+						className={button}
+						href={fileOf("submissions", data.id, { format: "json" })}
+						download
+					>
 						Export record
 					</a>
 				)}

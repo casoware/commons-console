@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { Correspondence } from "#/features/correspondence/panel";
+import { nameOf } from "#/features/references/names";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
 import { Activity } from "./timeline";
@@ -235,45 +236,40 @@ export function Directory({
 	data,
 	save,
 	active,
-	vendor,
 	privateId,
 	select,
 }: {
 	data: Data;
 	save: Save;
 	active: boolean;
-	// The one a link names.
-	vendor?: string;
 	privateId?: string;
 	select: (value?: string) => void;
 }) {
 	const [service, setService] = useState("");
 	const [name, setName] = useState("");
 	const services = [...new Set(data.list.flatMap((v) => v.categories))].sort();
-	const rows = data.list
-		.filter(
-			(v) =>
-				// A link opens a vendor wherever it is listed.
-				(v.active === active || v.id === vendor) &&
-				(!service || v.categories.includes(service)) &&
-				[v.id, v.displayName, v.legalName].some((s) =>
-					s.toLowerCase().includes(name.toLowerCase()),
-				),
-		)
-		.map((v) => ({
-			...v,
-			office:
-				data.positions.find((o) => o.id === v.responsibleOfficeId)?.title ??
-				"Unassigned",
-			open: data.bills
-				.filter(
-					(b) =>
-						b.vendorId === v.id &&
-						(b.state === "approved" || b.state === "partial"),
-				)
-				.reduce((n, b) => n + BigInt(b.cents - b.settled), 0n)
-				.toString(),
-		}));
+	const all = data.list.map((v) => ({
+		...v,
+		office:
+			data.positions.find((o) => o.id === v.responsibleOfficeId)?.title ??
+			"Unassigned",
+		open: data.bills
+			.filter(
+				(b) =>
+					b.vendorId === v.id &&
+					(b.state === "approved" || b.state === "partial"),
+			)
+			.reduce((n, b) => n + BigInt(b.cents - b.settled), 0n)
+			.toString(),
+	}));
+	const rows = all.filter(
+		(v) =>
+			v.active === active &&
+			(!service || v.categories.includes(service)) &&
+			[nameOf(v.id) ?? "", v.displayName, v.legalName].some((s) =>
+				s.toLowerCase().includes(name.toLowerCase()),
+			),
+	);
 	return (
 		<>
 			{data.access.edit && (
@@ -307,12 +303,11 @@ export function Directory({
 				</label>
 			</div>
 			<Listing
-				key={vendor}
 				label={active ? "Active vendors" : "Retired vendors"}
 				rows={rows}
+				all={all}
 				columns={data.access.bills ? withBills : listed}
 				id={vendorId}
-				first={vendor}
 				empty="No matching vendors."
 				detail={(v) => (
 					<article key={v.id} className={card}>
@@ -325,13 +320,6 @@ export function Directory({
 									{formatAmount(BigInt(v.open))} open
 								</span>
 							)}
-							<button
-								type="button"
-								className={button}
-								onClick={() => navigator.clipboard.writeText(v.id)}
-							>
-								Copy reference
-							</button>
 						</div>
 						<p>
 							{v.legalName} · {v.categories.join(", ")} · {v.office}

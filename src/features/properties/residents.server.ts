@@ -17,6 +17,7 @@ import {
 	createAuditSubject,
 } from "#/integrations/audit-log/audit.server";
 import { refusalText } from "#/lib/fault.server";
+import { filePath } from "../references/kinds";
 import {
 	currentLink,
 	type Database,
@@ -49,9 +50,9 @@ import {
 	people,
 	properties,
 } from "./schema";
-
 export type Invitation = {
 	welcome?: string;
+	// The references of files to read.
 	documents?: string[];
 	email: string;
 	setup: boolean;
@@ -85,7 +86,8 @@ export async function sendInvitation(
 				: "Press Claim invitation at each home before its date. A board member then approves your access to it.",
 			...(welcome ? [welcome] : []),
 			...(documents ?? []).map(
-				(id) => new URL(`/api/documents?version=${id}`, env.APP_BASE_URL).href,
+				(reference) =>
+					new URL(filePath("documents", reference), env.APP_BASE_URL).href,
 			),
 			"If you did not expect this invitation, ignore this message.",
 			sentBy(

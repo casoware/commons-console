@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Reference } from "#/features/references/reference";
 import { button, panel } from "../site/published";
 import { doubts, keepDays } from "./abuse";
 import { decideQuarantine, listQuarantine } from "./forms.functions";
-
 export const useQuarantine = (scope: string, enabled: boolean) =>
 	useQuery({
 		queryKey: ["quarantine", scope],
@@ -58,18 +58,9 @@ export function Quarantine({ scope }: { scope: string }) {
 						<div>
 							<strong>{row.title}</strong> ·{" "}
 							{row.createdAt.toLocaleString("en-US")}
-							<button
-								type="button"
-								className="block text-xs underline"
-								onClick={() =>
-									navigator.clipboard.writeText(row.id).then(
-										() => toast.success("Copied"),
-										() => toast.error("Copy failed"),
-									)
-								}
-							>
-								Copy reference
-							</button>
+							<div>
+								<Reference id={row.id} />
+							</div>
 						</div>
 						<ul className="list-disc pl-5 text-sm">
 							{row.reasons.map((reason) => (

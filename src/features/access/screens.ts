@@ -30,11 +30,13 @@ const screens: Record<string, Action[][]> = {
 	"/app/voting": [["voting.observe", ...starting("voting")]],
 	"/app/announcements": [starting("announcements")],
 };
+// The address of a record is below that of its screen.
+const screenOf = (path: string) => path.split("/").slice(0, 3).join("/");
 /** The rights that open a screen: one of every group. */
-export const screenNeeds = (path: string) => screens[path] ?? [];
+export const screenNeeds = (path: string) => screens[screenOf(path)] ?? [];
 /** What to tell somebody who may not open this screen, or null. */
 export function screenRefusal(path: string, held: readonly string[]) {
-	const missing = screens[path]?.find(
+	const missing = screens[screenOf(path)]?.find(
 		(group) => !group.some((action) => held.includes(action)),
 	);
 	// The first right of a group is the one that reads.

@@ -6,6 +6,7 @@ import { PageHeader, Section } from "#/components/section";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
 import { statusText, willHold } from "#/features/outbound/model";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Body, field, heading } from "#/features/site/published";
 
 const views = ["drafts", "scheduled", "sent", "rules"] as const;
@@ -86,7 +87,8 @@ function Announcements() {
 		gcTime: 0,
 		refetchInterval: 60000,
 	});
-	const { view = "drafts" } = Route.useSearch();
+	const view =
+		pageIn(views, Route.useSearch().view, useOpenRecord()) ?? "drafts";
 	const { data } = desk;
 	const count = (name: string) =>
 		data?.drafts.filter((row) => viewOf(row) === name).length;
@@ -282,6 +284,7 @@ function Announcements() {
 							key={view}
 							label={view === "sent" ? "Sent announcements" : "Announcements"}
 							rows={data.drafts.filter((row) => viewOf(row) === view)}
+							all={data.drafts}
 							columns={columns}
 							id={rowId}
 							empty={

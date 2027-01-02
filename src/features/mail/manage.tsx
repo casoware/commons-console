@@ -31,7 +31,6 @@ export function Manage({
 	const [templates, setTemplates] = useState(
 		box.templates.map((t) => ({ ...t, key: crypto.randomUUID() })),
 	);
-	const [copied, setCopied] = useState(false);
 	return (
 		<section className="grid min-w-0 max-w-3xl gap-5 text-sm">
 			<PageHeader
@@ -164,19 +163,6 @@ export function Manage({
 						<MailboxPeople box={box} />
 					</div>
 				</details>
-				<div className={row}>
-					<span className={minor}>Mailbox ID for the server command</span>
-					<button
-						type="button"
-						className={secondary}
-						onClick={async () => {
-							await navigator.clipboard.writeText(box.id);
-							setCopied(true);
-						}}
-					>
-						{copied ? "Copied" : "Copy ID"}
-					</button>
-				</div>
 				{box.view && (
 					<>
 						<h3 className="font-semibold">Unresolved assignments</h3>

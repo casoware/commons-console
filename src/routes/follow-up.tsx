@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { externalFollowup } from "#/features/forms/forms.functions";
 import { Packet } from "#/features/forms/packet";
 import { limitText } from "#/features/protection/model";
+import { nameOf } from "#/features/references/names";
 import { field, heading, panel, primary } from "#/features/site/published";
 export const Route = createFileRoute("/follow-up")({ component: Followup });
 function Followup() {
@@ -40,7 +41,7 @@ function Followup() {
 					</p>
 				) : (
 					<>
-						<p className="break-all">Reference · {row.id}</p>
+						<p>Reference · {nameOf(row.id)}</p>
 						<p className="capitalize">
 							{row.status} · {row.createdAt.toLocaleDateString("en-US")}
 						</p>

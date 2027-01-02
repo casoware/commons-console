@@ -1,5 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { fileOf } from "#/features/references/names";
+import { useOpenRecord } from "#/features/references/record";
+import { RecordDetails, Reference } from "#/features/references/reference";
 import { getFinance, saveFinance } from "../accounting/finance.functions";
 import { formatAmount } from "../accounting/journal";
 import {
@@ -231,6 +234,7 @@ export function Reconcile({
 	const draft = stored.data ?? undefined;
 	const setDraft = (next?: StatementInput) =>
 		cache.setQueryData(draftKey, next ?? null);
+	const record = useOpenRecord();
 	const [account, setAccount] = useState(draft?.bankId ?? "");
 	const [message, setMessage] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -258,7 +262,9 @@ export function Reconcile({
 			</p>
 		);
 	const books = finance.data;
-	const bank = books.banks.find((b) => b.id === account) ?? books.banks[0];
+	const named = history.find((row) => row.id === record?.id)?.bankId;
+	const bank =
+		books.banks.find((b) => b.id === (account || named)) ?? books.banks[0];
 	if (!bank) return <p>Set up a bank register to reconcile a statement.</p>;
 	const bankId = bank.id;
 	const own = history.filter((row) => row.bankId === bankId);
@@ -572,7 +578,7 @@ export function Reconcile({
 			<h2 className="font-semibold">Completed statements</h2>
 			{!own.length && <p>None yet.</p>}
 			{own.map((r) => (
-				<details className={card} id={`record-${r.id}`} key={r.id}>
+				<RecordDetails className={card} id={r.id} key={r.id}>
 					<summary className="cursor-pointer">
 						{r.startsOn} – {r.endsOn} ·{" "}
 						<span className="tabular-nums">
@@ -585,6 +591,7 @@ export function Reconcile({
 						{r.createdAt.toLocaleString()}
 						{r.reason && ` · ${r.reason}`}
 					</p>
+					<Reference id={r.id} />
 					{r.basis && <p>Imported history settled · {r.basis}</p>}
 					{!r.evidenceId && !r.importId && (
 						<p>No statement document attached</p>
@@ -592,7 +599,7 @@ export function Reconcile({
 					{r.attached && (
 						<a
 							className={`${link} block`}
-							href={`/api/documents?version=${r.evidenceId}`}
+							href={fileOf("documents", r.evidenceId)}
 						>
 							Bank’s statement
 						</a>
@@ -600,7 +607,7 @@ export function Reconcile({
 					{r.importId && access.export && (
 						<a
 							className={`${link} block`}
-							href={`/api/statements?id=${r.importId}`}
+							href={fileOf("statements", r.importId)}
 						>
 							Imported file
 						</a>
@@ -615,7 +622,7 @@ export function Reconcile({
 					{!r.reopenedAt && access.approve && access.correct && (
 						<Reopen target="reconciliation" save={saveReport} id={r.id} />
 					)}
-				</details>
+				</RecordDetails>
 			))}
 		</fieldset>
 	);

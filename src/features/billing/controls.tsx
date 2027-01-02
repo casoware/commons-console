@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
+import { fileOf } from "#/features/references/names";
 import { HeldNotice } from "../outbound/limited";
 import type { getBilling } from "./billing.functions";
 import { type Delivery, deliveryMethods, deliveryStates } from "./model";
@@ -13,7 +14,6 @@ export type Screen = {
 	save: (input: unknown) => Promise<boolean>;
 	deliver: (data: Delivery) => Promise<boolean>;
 	// The invoice that the address names.
-	linked?: string;
 };
 export const link = "font-medium text-primary underline underline-offset-2";
 export const card = "surface min-w-0 space-y-3 [overflow-wrap:anywhere]";
@@ -43,7 +43,7 @@ export function Pdf({
 		<a
 			target="_blank"
 			rel="noreferrer"
-			href={`/api/billing?type=${type}&id=${id}`}
+			href={fileOf("billing", id, { type })}
 			className={link}
 		>
 			{title}

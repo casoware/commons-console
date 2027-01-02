@@ -9,7 +9,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { PageHeader, Section, useOpenRecord } from "#/components/section";
+import { PageHeader, Section, useOrigin } from "#/components/section";
 import { SplitView } from "#/components/split-view";
 import { PropertyMoney } from "#/features/billing/property-money";
 import { Correspondence } from "#/features/correspondence/panel";
@@ -35,14 +35,16 @@ import { Merge } from "#/features/properties/merge-view";
 import { Preferences, Problems } from "#/features/properties/preferences";
 import { readRegister } from "#/features/properties/register.functions";
 import { Transfer } from "#/features/properties/transfer-view";
+import { addressOf } from "#/features/references/kinds";
+import { fileOf, nameOf } from "#/features/references/names";
+import { pageIn, useOpenRecord } from "#/features/references/record";
+import { Reference } from "#/features/references/reference";
 
+const views = ["properties", "people", "delivery"] as const;
 export const Route = createFileRoute("/app/properties")({
 	staticData: { section: true },
 	validateSearch: z.object({
-		view: z
-			.enum(["properties", "people", "delivery"])
-			.optional()
-			.catch(undefined),
+		view: z.enum(views).optional().catch(undefined),
 	}),
 	component: Properties,
 });
@@ -70,12 +72,11 @@ function displayDate(value: string) {
 		timeZone: "UTC",
 	});
 }
-// The open record is in the history entry, so that the back button returns to
-// the list.
 function Properties() {
 	const { user, access } = Route.useRouteContext();
-	const { view: tab = "properties" } = Route.useSearch();
-	const id = useOpenRecord();
+	const record = useOpenRecord();
+	const tab = pageIn(views, Route.useSearch().view, record) ?? "properties";
+	const id = record?.id;
 	const navigate = useNavigate();
 	const propertyId = tab === "properties" ? id : undefined;
 	const query = useQuery({
@@ -116,11 +117,12 @@ function Properties() {
 					loading={query.isPlaceholderData}
 					selected={{ tab, id }}
 					select={(next) =>
-						void navigate({
-							to: "/app/properties",
-							search: { view: next.tab },
-							state: { record: next.id },
-						})
+						void navigate(
+							addressOf(nameOf(next.id) ?? "") ?? {
+								to: "/app/properties",
+								search: { view: next.tab },
+							},
+						)
 					}
 					search={search}
 					setSearch={setSearch}
@@ -153,7 +155,7 @@ function RegisterPage({
 }) {
 	const client = useQueryClient();
 	// Another record of that person, to merge.
-	const other = useOpenRecord("from");
+	const other = useOrigin();
 	const [editor, setEditor] = useState<{
 		action: Action;
 		relationship?: Relationship;
@@ -428,6 +430,7 @@ function RegisterPage({
 												? [lot.status, lot.section].filter(Boolean).join(" · ")
 												: party?.kind}
 										</p>
+										<Reference id={(lot ?? party)?.id ?? ""} />
 									</div>
 									{lot?.canEdit && edit("editProperty", "Edit property")}
 									{party &&
@@ -605,7 +608,10 @@ function RegisterPage({
 														</p>
 														{record.documentVersionId && (
 															<a
-																href={`/api/documents?version=${record.documentVersionId}`}
+																href={fileOf(
+																	"documents",
+																	record.documentVersionId,
+																)}
 																className={link}
 																download
 															>

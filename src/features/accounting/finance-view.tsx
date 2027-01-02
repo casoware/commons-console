@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
+import { Reference } from "#/features/references/reference";
 import {
 	type AccountingChange,
 	accountingChange,
@@ -16,7 +17,6 @@ import { entryKinds, formatAmount, parseAmount } from "./journal";
 import { getJournal } from "./journal.functions";
 import { Statements } from "./statement-view";
 import { button, input, panel, primary } from "./style";
-
 export type FinanceProps = {
 	setup: Setup;
 	data: Finance;
@@ -24,7 +24,8 @@ export type FinanceProps = {
 	refresh: () => Promise<void>;
 };
 type ViewProps = {
-	initialBank?: string;
+	// What the address names: a bank account, or a line of one.
+	named?: string;
 	setup: Setup;
 	userId: string;
 	tab: "registers" | "statements" | "budgets";
@@ -38,7 +39,7 @@ export function FinanceView({
 	userId,
 	tab,
 	openJournal,
-	initialBank,
+	named,
 	show,
 }: ViewProps) {
 	const query = useQuery({
@@ -54,7 +55,7 @@ export function FinanceView({
 		retry: false,
 		enabled: tab !== "statements",
 	});
-	const [selection, setSelection] = useState(initialBank ?? "");
+	const [selection, setSelection] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
@@ -93,7 +94,10 @@ export function FinanceView({
 		}
 	};
 	const props = { setup, data, save, refresh };
-	const bank = data.banks.find((row) => row.id === selection) ?? data.banks[0];
+	const asked =
+		data.transactions.find((row) => row.id === named)?.bankId ?? named;
+	const bank =
+		data.banks.find((row) => row.id === (selection || asked)) ?? data.banks[0];
 	const entries = journal.data?.entries ?? [];
 	return (
 		<fieldset disabled={busy} className="min-w-0 space-y-4">
@@ -135,6 +139,7 @@ export function FinanceView({
 									})}
 								</select>
 							</label>
+							<Reference id={bank.id} />
 							{tab === "registers" ? (
 								<Register
 									{...props}
@@ -396,6 +401,7 @@ function Register({
 				{balance === null ? "Balance unavailable" : formatAmount(balance)}
 			</h2>
 			<Listing
+				local
 				label="Register"
 				rows={visible}
 				columns={columns}
@@ -627,6 +633,7 @@ function Budgets({
 				))}
 			</dl>
 			<Listing
+				local
 				label="Budget"
 				rows={lines}
 				columns={budgetColumns}

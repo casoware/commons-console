@@ -28,6 +28,7 @@ import {
 } from "../billing/context.server";
 import { target } from "../communications/notices.server";
 import { publicFiles } from "../forms/statements.server";
+import { referencesIn } from "../references/references.server";
 import {
 	currentLink,
 	type Database,
@@ -39,7 +40,6 @@ import { inOrder } from "./interval";
 import { sendInvitation, updateHousehold } from "./residents.server";
 import { transfer } from "./transfer";
 import type { Outstanding } from "./transfer-schema";
-
 export function mayTransfer(a: Actor, propertyId: string | SQLWrapper) {
 	const property = { propertyId };
 	return sql<boolean>`(${can(a, "properties.view")} and ${can(a, "properties.correct", property)} and ${can(a, "properties.transfer", property)} and ${can(a, "properties.invite", property)} and ${can(a, "accounting.view")})`;
@@ -358,10 +358,11 @@ export async function confirmSale(
 					.from(links)
 					.where(and(permit, currentLink, eq(links.id, owner.id)));
 				ensure(still);
+				const names = await referencesIn(db, input.documents);
 				await send({
 					...invitation,
 					welcome: input.welcome,
-					documents: input.documents,
+					documents: Object.values(names).flatMap((name) => name ?? []),
 				});
 			},
 		);

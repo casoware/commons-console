@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { RecordLink } from "#/features/references/reference";
 import { nameKey } from "../ownership/names";
 import { button, field, link, type Party, primary } from "./editor";
 import {
@@ -287,14 +287,9 @@ export function MergeOffer({
 	return (
 		<p>
 			The roster has a record of each.{" "}
-			<Link
-				to="/app/properties"
-				search={{ view: "people" }}
-				state={{ record: data.one.id, from: data.two.id }}
-				className={link}
-			>
+			<RecordLink id={data.one.id} from={data.two.id} className={link}>
 				Merge the two records
-			</Link>
+			</RecordLink>
 		</p>
 	);
 }

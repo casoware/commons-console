@@ -11,6 +11,7 @@ import { type Actor, can, under } from "../access/access-sql.server";
 import { fingerprint, lockBilling, logChange } from "../billing/context.server";
 import { fileLinks } from "../documents/browse.server";
 import { namedHomes } from "../properties/address";
+import { referenceFor } from "../references/references.server";
 import type { Database } from "../site/site.server";
 import { check, feeState, invoiceFee, mayRelease } from "./fees.server";
 import { notify, type Queue } from "./notice.server";
@@ -369,6 +370,7 @@ function released(db: Database, view: SQL) {
 	return db
 		.select({
 			id: packets.id,
+			request: packets.submissionId,
 			asOf: packets.asOf,
 			snapshot: packets.snapshot,
 			releasedAt: packets.releasedAt,
@@ -408,7 +410,12 @@ export async function downloadStatement(
 	const find = () => released(db, sql`(${view} and ${packets.id}=${id})`);
 	const [item] = await find();
 	check(item?.releasedAt);
-	const pdf = await statementPDF(id, item.asOf, item.releasedAt, item.snapshot);
+	const pdf = await statementPDF(
+		await referenceFor(db, item.request),
+		item.asOf,
+		item.releasedAt,
+		item.snapshot,
+	);
 	check((await find()).length);
 	const delivery = fileDelivery({
 		contentType: "application/pdf",

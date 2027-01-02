@@ -22,6 +22,7 @@ import type { Actor } from "../access/access-sql.server";
 import { fingerprint, lockBilling } from "../billing/context.server";
 import { originals } from "../billing/paper.server";
 import { finder } from "../properties/address";
+import { referenceOf } from "../references/references.server";
 import { accounts } from "./accounts.server";
 import { type Context, nothing, permission } from "./batch.server";
 import { fees } from "./fees.server";
@@ -418,6 +419,7 @@ export async function archiveData(db: Database, a: Actor, query: string) {
 							archive.lot,
 							archive.person,
 							archive.details,
+							referenceOf(archive.id),
 						].map((field) => ilike(field, search)),
 						inArray(archive.propertyId, homes),
 					),
