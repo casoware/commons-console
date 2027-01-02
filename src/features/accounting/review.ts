@@ -844,7 +844,9 @@ export const similar = (line: Line, book: BookLine[]) =>
 export function usualFund(
 	accountId: string,
 	balances: { accountId: string; fundId: string; cents: number }[],
-	funds: { id: string; kind: string; active: boolean }[],
+	funds: { id: string; kind: string; name: string; active: boolean }[],
+	// Before anything is in it, the name of the account may say it.
+	name = "",
 ) {
 	const [most] = balances
 		.filter((row) => row.accountId === accountId && row.cents)
@@ -852,6 +854,10 @@ export function usualFund(
 	const active = funds.filter((fund) => fund.active);
 	return (
 		active.find((fund) => fund.id === most?.fundId) ??
+		active.find((fund) => {
+			const called = fund.name.toLowerCase().replace(/\s*fund$/, "");
+			return called && name.toLowerCase().includes(called);
+		}) ??
 		active.find((fund) => fund.kind === "operating") ??
 		active[0]
 	)?.id;

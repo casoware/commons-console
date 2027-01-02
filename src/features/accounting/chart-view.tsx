@@ -3,7 +3,16 @@ import { Hint } from "#/components/hint";
 import { PageHeader, Toolbar } from "#/components/section";
 import { idIf, useOpenRecord } from "#/features/references/record";
 import { Reference } from "#/features/references/reference";
-import { dollars, Figures, FormDialog, text, useDialogSave } from "./parts";
+import { ChartGrid } from "./chart-grid";
+import {
+	dollars,
+	Figures,
+	FormDialog,
+	Said,
+	text,
+	useChange,
+	useDialogSave,
+} from "./parts";
 import { type Col, Opener, Rows } from "./rows";
 import {
 	accountKinds,
@@ -13,7 +22,8 @@ import {
 	type SetupChange,
 } from "./setup";
 import { saveSetup } from "./setup.functions";
-import { input, primary } from "./style";
+import { StillMissing } from "./setup-steps";
+import { button, input, primary } from "./style";
 import type { PageProps } from "./workspace";
 
 const codes =
@@ -38,12 +48,11 @@ type Ledger = {
 	revision: number;
 };
 /** The chart of accounts, or the funds. */
-export function Chart({
-	setup,
-	figures,
-	entity,
-	open,
-}: PageProps & { entity: "account" | "fund" }) {
+export function Chart(props: PageProps & { entity: "account" | "fund" }) {
+	const { setup, figures, entity, open } = props;
+	const change = useChange();
+	// The whole list as a table to fill in, empty or as most begin.
+	const [grid, setGrid] = useState<"edit" | "starter">();
 	const save = useSetupSave();
 	// One that an address names is marked in the list.
 	const named = idIf(useOpenRecord(), "ACCT", "FUND");
@@ -122,19 +131,62 @@ export function Chart({
 		);
 	const gone = rows.filter((row) => !row.active).length;
 	const current = editing === "new" ? undefined : editing;
+	if (grid)
+		return (
+			<>
+				<PageHeader />
+				<ChartGrid
+					setup={setup}
+					figures={figures}
+					entity={entity}
+					starter={grid === "starter"}
+					change={change}
+					close={(saved) => {
+						setGrid(undefined);
+						// A new chart goes on with the accounts to post to.
+						if (saved && grid === "starter") open("posting", { show: "fill" });
+					}}
+				/>
+			</>
+		);
 	return (
 		<>
 			<PageHeader detail={marked && <Reference id={marked.id} />}>
 				{setup.settings.editable && (
-					<button
-						type="button"
-						className={primary}
-						onClick={() => setEditing("new")}
-					>
-						{account ? "New account" : "New fund"}
-					</button>
+					<>
+						{rows.length > 0 && (
+							<button
+								type="button"
+								className={button}
+								title="Change several at once, and add more"
+								onClick={() => setGrid("edit")}
+							>
+								Edit as a table
+							</button>
+						)}
+						<button
+							type="button"
+							className={rows.length ? primary : button}
+							onClick={() => setEditing("new")}
+						>
+							{account ? "New account" : "New fund"}
+						</button>
+						{!rows.length && (
+							<button
+								type="button"
+								className={primary}
+								onClick={() => setGrid("starter")}
+							>
+								{account
+									? "Start with a standard chart"
+									: "Add operating and reserve"}
+							</button>
+						)}
+					</>
 				)}
 			</PageHeader>
+			<StillMissing {...props} />
+			<Said change={change} />
 			{!account && (
 				<Figures
 					items={[
@@ -178,7 +230,7 @@ export function Chart({
 					words
 						? "Nothing matches."
 						: account
-							? "No accounts yet. Add the accounts the association keeps its books in."
+							? "No accounts yet. The standard chart has what most associations use, to change before it is saved."
 							: "No funds yet. Most associations have an operating and a reserve fund."
 				}
 			/>

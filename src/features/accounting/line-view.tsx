@@ -50,9 +50,9 @@ const controls: Purpose[] = [
 	"unapplied",
 ];
 /** The accounts that an entry from a bank line can use. */
-export function plainAccounts(setup: Setup, data: Finance) {
+export function plainAccounts(setup: Setup, banks: Figures["banks"]) {
 	const taken = new Set([
-		...data.banks.map((row) => row.accountId),
+		...banks.map((row) => row.accountId),
 		...setup.mappings
 			.filter((row) => controls.includes(row.purpose))
 			.map((row) => row.accountId),
@@ -442,7 +442,7 @@ function Record({
 	const [own, setOwn] = useState(known?.fundId ?? fund(bank.accountId));
 	const [parts, setParts] = useState<Part[]>();
 	const [rule, setRule] = useState(false);
-	const accounts = plainAccounts(setup, data);
+	const accounts = plainAccounts(setup, figures.banks);
 	const other = others.find((row) => `bank/${row.id}` === target);
 	const out = line.cents < 0;
 	const settled = new Set([

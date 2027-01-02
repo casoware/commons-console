@@ -247,8 +247,11 @@ async function recordAll(
 	const { rows: funds } = await tx.execute<{
 		id: string;
 		kind: string;
+		name: string;
 		active: boolean;
-	}>(sql`select id,kind,active from fund where ${matchingOn} order by code`);
+	}>(
+		sql`select id,kind,name,active from fund where ${matchingOn} order by code`,
+	);
 	let count = 0;
 	for (const { id, as, reason, bankId, ...item } of items) {
 		const own = banks.find((bank) => bank.id === bankId)?.accountId;
@@ -262,7 +265,13 @@ async function recordAll(
 		}
 		const fundId =
 			funds.find((fund) => fund.id === item.fundId && fund.active)?.id ??
-			(own && usualFund(own, balances, funds));
+			(own &&
+				usualFund(
+					own,
+					balances,
+					funds,
+					accounts.find((row) => row.id === own)?.name,
+				));
 		if (!accountId || !fundId) continue;
 		try {
 			// One that cannot be recorded waits for a person and stops no other.

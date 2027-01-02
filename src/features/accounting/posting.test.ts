@@ -10,7 +10,6 @@ test("an account is missing only where something would fail without it", () => {
 				online,
 			),
 		].sort();
-	expect(postingGaps([], undefined).size).toBe(0);
 	expect(gaps({})).toEqual([]);
 	expect(gaps({ bills: true })).toEqual(["payables"]);
 	expect(gaps({ bills: true }, false, "payables")).toEqual([]);

@@ -475,10 +475,7 @@ it("posts to any account of the right type, but never holds what is owed in a ba
 				f.a,
 				{
 					operation: "map",
-					fundId: f.operating,
-					purpose,
-					accountId,
-					revision: 0,
+					maps: [{ fundId: f.operating, purpose, accountId, revision: 0 }],
 				},
 				f.db,
 			);

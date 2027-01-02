@@ -1,7 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { refused } from "#/lib/public-error";
-import { manualSchema, repeatSchema, reverseSchema } from "./journal";
+import {
+	manualSchema,
+	quickSchema,
+	repeatSchema,
+	reverseSchema,
+} from "./journal";
 
 export const getJournal = createServerFn({ method: "POST" }).handler(
 	async () => {
@@ -21,6 +26,7 @@ export const getJournal = createServerFn({ method: "POST" }).handler(
 
 const commandSchema = z.discriminatedUnion("action", [
 	z.strictObject({ action: z.literal("post"), entry: manualSchema }),
+	z.strictObject({ action: z.literal("quick"), entry: quickSchema }),
 	z.strictObject({ action: z.literal("reverse"), entry: reverseSchema }),
 	z.strictObject({ action: z.literal("repeat"), entry: repeatSchema }),
 ]);
@@ -35,6 +41,7 @@ export const submitJournal = createServerFn({ method: "POST" })
 		const { requireActor } = await import("#/features/access/access.server");
 		const { db } = await import("#/db");
 		const { postManual, repeatEntry } = await import("./journal.server");
+		const { postQuick } = await import("./quick.server");
 		const { reverseFromJournal } = await import("./corrections.server");
 		const { matchNow } = await import("./matching.server");
 		setResponseHeader("Cache-Control", "private, no-store");
@@ -44,6 +51,7 @@ export const submitJournal = createServerFn({ method: "POST" })
 				if (data.action === "reverse")
 					return reverseFromJournal(tx, actor, data.entry);
 				if (data.action === "repeat") return repeatEntry(tx, actor, data.entry);
+				if (data.action === "quick") return postQuick(tx, actor, data.entry);
 				return postManual(tx, actor, data.entry);
 			});
 			await matchNow(db);

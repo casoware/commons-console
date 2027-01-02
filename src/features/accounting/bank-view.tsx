@@ -26,6 +26,7 @@ import {
 	useChange,
 	useDialogSave,
 } from "./parts";
+import { QuickButton, usualAccount } from "./quick-entry";
 import {
 	apart,
 	isCheck,
@@ -358,20 +359,19 @@ export function BankReview(props: PageProps) {
 		return row ? `${row.code} · ${row.name}` : "";
 	};
 	const fund = (accountId: string) =>
-		usualFund(accountId, figures.balances, setup.funds) ?? "";
+		usualFund(
+			accountId,
+			figures.balances,
+			setup.funds,
+			figures.banks.find((row) => row.accountId === accountId)?.name,
+		) ?? "";
 	const accountOf = (bankId: string) =>
 		figures.banks.find((row) => row.id === bankId);
-	const possible = plainAccounts(setup, data);
+	const possible = plainAccounts(setup, figures.banks);
 	const guess = (suggestion: Extract<Suggestion, { kind: "record" }>) =>
 		possible.find((row) => row.id === suggestion.accountId) ??
-		(suggestion.because === "words"
-			? possible.find(
-					(row) =>
-						row.kind === (suggestion.as === "fee" ? "expense" : "income") &&
-						(suggestion.as === "fee" ? /bank|service/i : /interest/i).test(
-							row.name,
-						),
-				)
+		(suggestion.because === "words" && suggestion.as !== "other"
+			? usualAccount(suggestion.as, possible, figures.usual)
 			: undefined);
 	const ending = { fund: setup.funds.filter((row) => row.active).length > 1 };
 
@@ -778,6 +778,7 @@ export function BankReview(props: PageProps) {
 			<PageHeader detail={<FeedState {...props} />}>
 				{may && (
 					<>
+						<QuickButton {...props} bankId={bank.id} />
 						<button
 							type="button"
 							className={button}

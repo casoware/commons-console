@@ -1,4 +1,4 @@
-import type { Purpose } from "./setup";
+import { type Purpose, purposes } from "./setup";
 
 /** A side of an entry: an account chosen here, or one that the record names. */
 type Side = (Purpose | { from: string })[];
@@ -125,6 +125,25 @@ export const postingPurposes = [
 			.filter((side): side is Purpose => typeof side === "string"),
 	),
 ];
+type Fund = { id: string; kind: string; active: boolean };
+/**
+ * What a fund will deal with, also before the first entry says so: dues and
+ * bills go through the operating fund, and money moves once there are two funds.
+ */
+export function usesOf(
+	fund: Fund,
+	funds: Fund[],
+	uses: Record<string, Uses | undefined>,
+): Uses {
+	const active = funds.filter((row) => row.active);
+	const main = active.find((row) => row.kind === "operating") ?? active[0];
+	const now = uses[fund.id];
+	return {
+		billing: now?.billing || main?.id === fund.id,
+		bills: now?.bills || main?.id === fund.id,
+		transfers: now?.transfers || active.length > 1,
+	};
+}
 /**
  * Whether an event would fail without this account. A fund that never billed
  * anybody, for example, needs no account for what owners owe.
@@ -132,17 +151,17 @@ export const postingPurposes = [
 export const needed = (
 	event: PostingEvent,
 	purpose: Purpose,
-	uses: Uses | undefined,
+	uses: Uses,
 	online = false,
 ) =>
-	!!uses?.[event.needs] &&
+	uses[event.needs] &&
 	(!event.online || online) &&
 	// A fee is kept from payments online, and from a deposit now and then.
 	(purpose !== "processorFees" || online);
 /** The accounts that a fund lacks for what it does already. */
 export function postingGaps(
 	mappings: { purpose: Purpose; accountId: string | null }[],
-	uses: Uses | undefined,
+	uses: Uses,
 	online = false,
 ) {
 	return new Set(
@@ -155,4 +174,38 @@ export function postingGaps(
 			),
 		),
 	);
+}
+
+// What an account for each purpose is usually called.
+const wording: Partial<Record<Purpose, RegExp>> = {
+	undeposited: /undeposited|not deposited/i,
+	receivables: /receivable|owed by/i,
+	clearing: /clearing|processor/i,
+	payables: /payable|owed to/i,
+	unapplied: /prepaid|paid ahead|unapplied|advance/i,
+	balance: /fund balance|equity|net assets/i,
+	processorFees: /process/i,
+};
+/** The account that is the obvious one for a purpose, if there is one. */
+export function obviousAccount(
+	purpose: Purpose,
+	accounts: { id: string; name: string; kind: string; active: boolean }[],
+	mappings: { purpose: Purpose; accountId: string | null }[],
+	banks: { accountId: string }[],
+) {
+	const fitting = accounts.filter(
+		(row) =>
+			row.active &&
+			row.kind === purposes[purpose][1] &&
+			!banks.some((bank) => bank.accountId === row.id),
+	);
+	// Funds can share accounts, so what another fund uses comes first.
+	const shared = mappings.find(
+		(row) =>
+			row.purpose === purpose &&
+			fitting.some((one) => one.id === row.accountId),
+	);
+	if (shared?.accountId) return shared.accountId;
+	const named = fitting.filter((row) => wording[purpose]?.test(row.name));
+	return named.length === 1 ? named[0].id : undefined;
 }

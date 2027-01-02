@@ -29,6 +29,7 @@ import {
 	type EntryInput,
 	entrySchema,
 	formatAmount,
+	type LineInput,
 	type manualSchema,
 	nextOccurrence,
 	repeatSchema,
@@ -341,7 +342,10 @@ export async function postApproved(
 export async function postManual(
 	tx: Tx,
 	actor: Actor,
-	{ requestId, ...entry }: z.infer<typeof manualSchema>,
+	{
+		requestId,
+		...entry
+	}: Omit<z.infer<typeof manualSchema>, "lines"> & { lines: LineInput[] },
 ) {
 	const [first] = await tx
 		.select({ day: min(fiscalPeriods.startsOn) })

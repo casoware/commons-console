@@ -14,7 +14,7 @@ import {
 	bankTransactions,
 	feedExceptions,
 } from "./finance-schema";
-import type { LineInput } from "./journal";
+import { type LineInput, movingLines } from "./journal";
 import { postEntry, postItself, reverseEntry } from "./journal.server";
 import type { System } from "./poster.server";
 import {
@@ -689,15 +689,7 @@ export async function record(
 		const here = { accountId: bank.accountId, fundId };
 		const there = { accountId: other.accountId, fundId: entry.fundId };
 		const [from, to] = outgoing ? [here, there] : [there, here];
-		posting.push(
-			{ ...to, side: "debit", cents },
-			{ ...from, side: "credit", cents },
-		);
-		if (from.fundId !== to.fundId)
-			posting.push(
-				{ fundId: from.fundId, purpose: "balance", side: "debit", cents },
-				{ fundId: to.fundId, purpose: "balance", side: "credit", cents },
-			);
+		posting.push(...movingLines(from, to, cents));
 	} else if (entry.kind === "split") {
 		const { parts } = entry;
 		if (parts.reduce((n, part) => n + BigInt(part.cents), 0n) !== BigInt(cents))

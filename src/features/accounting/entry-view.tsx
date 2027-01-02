@@ -18,6 +18,7 @@ import {
 import { submitJournal } from "./journal.functions";
 import { AccountOptions } from "./line-view";
 import { type Change, dollars, FormDialog, text, useDialogSave } from "./parts";
+import { usualFund } from "./review";
 import { button, input } from "./style";
 import type { Entry, Journal } from "./transactions-view";
 import type { Setup } from "./workspace";
@@ -222,6 +223,8 @@ type Line = {
 	debit: string;
 	credit: string;
 	memo: string;
+	// Takes what the other lines of its fund leave over.
+	rest?: boolean;
 };
 /** A new entry by hand: lines with a debit or a credit, balanced per fund. */
 export function EntryDialog({
@@ -229,10 +232,13 @@ export function EntryDialog({
 	data,
 	today,
 	account,
+	opening,
 	close,
 }: {
 	setup: Setup;
 	data: Journal;
+	// What these bank accounts held when the books start.
+	opening?: { accountId: string; name: string }[];
 	today: string;
 	// The register it was opened from.
 	account?: string;
@@ -251,14 +257,51 @@ export function EntryDialog({
 	});
 	// The same request when the answer got lost, so that it posts once.
 	const [requestId] = useState(() => crypto.randomUUID());
-	const [lines, setLines] = useState(() => [line(0, account), line(1)]);
+	const [typed, setLines] = useState(() => {
+		if (!opening) return [line(0, account), line(1)];
+		const held = opening.map((bank, index) => ({
+			...line(index, bank.accountId),
+			fundId: usualFund(bank.accountId, [], funds, bank.name) ?? "",
+		}));
+		const equity = accounts.filter((row) => row.kind === "equity");
+		const rest = funds
+			.filter((fund) => held.some((row) => row.fundId === fund.id))
+			.map((fund, index) => ({
+				...line(
+					held.length + index,
+					setup.mappings.find(
+						(row) => row.fundId === fund.id && row.purpose === "balance",
+					)?.accountId ?? equity[0]?.id,
+				),
+				fundId: fund.id,
+				rest: true,
+			}));
+		return [...held, ...rest];
+	});
+	const lines = typed.map((row) => {
+		if (!row.rest) return row;
+		const left = total(
+			typed
+				.filter((one) => !one.rest && one.fundId === row.fundId)
+				.map(
+					(one) =>
+						(parseAmount(one.debit) ?? 0) - (parseAmount(one.credit) ?? 0),
+				),
+		);
+		const amount = left ? (Math.abs(left) / 100).toFixed(2) : "";
+		return {
+			...row,
+			debit: left < 0 ? amount : "",
+			credit: left > 0 ? amount : "",
+		};
+	});
 	const [kind, setKind] = useState(
-		data.permissions.post ? "manual" : "adjustment",
+		!data.permissions.post ? "adjustment" : opening ? "opening" : "manual",
 	);
 	const save = useDialogSave();
 	const set = (key: number, value: Partial<Line>) =>
 		setLines(
-			lines.map((row) => (row.key === key ? { ...row, ...value } : row)),
+			typed.map((row) => (row.key === key ? { ...row, ...value } : row)),
 		);
 	const sum = (side: "debit" | "credit", fundId?: string) =>
 		total(
@@ -292,13 +335,16 @@ export function EntryDialog({
 					accountingDate: text(fields, "day"),
 					serviceDate: optional("serviceDate"),
 					paymentDate: optional("paymentDate"),
-					lines: lines.map((row) => ({
-						fundId: row.fundId,
-						accountId: row.accountId,
-						side: row.debit ? "debit" : "credit",
-						cents: parseAmount(row.debit || row.credit),
-						memo: row.memo.trim() || undefined,
-					})),
+					// An account without an opening balance needs no line.
+					lines: lines
+						.filter((row) => kind !== "opening" || row.debit || row.credit)
+						.map((row) => ({
+							fundId: row.fundId,
+							accountId: row.accountId,
+							side: row.debit ? "debit" : "credit",
+							cents: parseAmount(row.debit || row.credit),
+							memo: row.memo.trim() || undefined,
+						})),
 				});
 				if (!parsed.success)
 					return "Every line needs an account and one amount, as a debit or a credit.";
@@ -323,7 +369,13 @@ export function EntryDialog({
 				</label>
 				<label className="sm:col-span-2">
 					Reference
-					<input name="reference" className={input} required maxLength={120} />
+					<input
+						name="reference"
+						className={input}
+						required
+						maxLength={120}
+						defaultValue={opening && "Opening balances"}
+					/>
 				</label>
 				<label>
 					Type
@@ -346,7 +398,7 @@ export function EntryDialog({
 					</select>
 				</label>
 			</div>
-			<div className="overflow-x-auto">
+			<div className="relative overflow-x-auto">
 				<table className="rows w-full min-w-[40rem]">
 					<thead>
 						<tr>
@@ -421,6 +473,7 @@ export function EntryDialog({
 													debit: "",
 													credit: "",
 													[side]: event.target.value,
+													rest: false,
 												})
 											}
 										/>
@@ -433,7 +486,7 @@ export function EntryDialog({
 										aria-label={`Remove line ${index + 1}`}
 										disabled={lines.length < 3}
 										onClick={() =>
-											setLines(lines.filter((one) => one.key !== row.key))
+											setLines(typed.filter((one) => one.key !== row.key))
 										}
 									>
 										×
@@ -451,7 +504,7 @@ export function EntryDialog({
 									disabled={lines.length >= 500}
 									onClick={() =>
 										setLines([
-											...lines,
+											...typed,
 											line(Math.max(...lines.map((row) => row.key)) + 1),
 										])
 									}

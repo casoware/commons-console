@@ -106,10 +106,14 @@ it("guards chart changes and posts each balanced source once with an immutable h
 	for (const fund of [first, second])
 		await save({
 			operation: "map",
-			purpose: "cash",
-			fundId: fund.id,
-			accountId: cash.id,
-			revision: 0,
+			maps: [
+				{
+					purpose: "cash",
+					fundId: fund.id,
+					accountId: cash.id,
+					revision: 0,
+				},
+			],
 		});
 	await expect(
 		post({ ...input, lines: [input.lines[0], input.lines[2]] }),

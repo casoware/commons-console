@@ -21,6 +21,7 @@ import {
 	Said,
 	useChange,
 } from "./parts";
+import { QuickButton } from "./quick-entry";
 import { type Col, Opener, Rows } from "./rows";
 import { accountKinds, normalSide } from "./setup";
 import { primary } from "./style";
@@ -53,6 +54,16 @@ const moved = (entry: Entry, equity: Set<string>) => {
 	return all - Math.min(sum("debit", true), sum("credit", true)) || all;
 };
 
+/** Whether an entry changes what an account holds, and not only whose it is. */
+const inBank = (entry: Entry, accountId: string) =>
+	entry.lines.reduce(
+		(n, row) =>
+			row.accountId === accountId
+				? n + (row.side === "debit" ? row.cents : -row.cents)
+				: n,
+		0,
+	) !== 0;
+
 /** Every entry of the books, or the register of one account. */
 export function Transactions(props: PageProps) {
 	const { setup, figures, scope, at, open } = props;
@@ -70,7 +81,8 @@ export function Transactions(props: PageProps) {
 	const register = idIf(record, "BANK");
 	// Of an entry with two lines in this register, the one that was chosen.
 	const [picked, setPicked] = useState("");
-	const [adding, setAdding] = useState(false);
+	// The list of what is still missing asks for the opening balances.
+	const [adding, setAdding] = useState(at.show === "opening");
 	const account =
 		setup.accounts.find((row) => row.code === at.account) ??
 		setup.accounts.find(
@@ -129,9 +141,11 @@ export function Transactions(props: PageProps) {
 						? "Reconciled"
 						: entry.kind === "opening"
 							? ""
-							: matched.has(line.id)
-								? "At the bank"
-								: "Not at the bank yet",
+							: !inBank(entry, account.id)
+								? "Stays at the bank"
+								: matched.has(line.id)
+									? "At the bank"
+									: "Not at the bank yet",
 					order: all.length,
 				});
 			}
@@ -331,6 +345,7 @@ export function Transactions(props: PageProps) {
 					</>
 				}
 			>
+				<QuickButton setup={setup} figures={figures} bankId={bank?.id} />
 				{may && (
 					<button
 						type="button"
@@ -441,8 +456,9 @@ export function Transactions(props: PageProps) {
 					/>
 				)}
 			/>
-			{adding && (
+			{adding && may && (
 				<EntryDialog
+					opening={at.show === "opening" ? figures.banks : undefined}
 					setup={setup}
 					data={data}
 					today={figures.today}

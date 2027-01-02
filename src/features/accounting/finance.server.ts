@@ -41,7 +41,11 @@ import {
 import { ensureYears } from "./fiscal.server";
 import { auditedBy, type System } from "./poster.server";
 import { fiscalPeriods, funds, journalLines, ledgerAccounts } from "./schema";
-import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
+import {
+	AccountingError,
+	addBank,
+	type LedgerTransaction as Tx,
+} from "./setup.server";
 import { earlyLine } from "./statement-book.server";
 import { plainAccount, requirePosting } from "./statement-lines.server";
 
@@ -261,21 +265,8 @@ export async function changeFinance(
 		case "budgets":
 		case "copy":
 			return budget(tx, actor, input, allowed);
-		case "bank": {
-			const {
-				rows: [bank],
-			} = await tx.execute<{ id: string }>(sql`
- insert into ${bankAccounts} (account_id,kind,zero_opening_on,institution,last_digits,actor_id,office_id)
- select id,${input.kind},${input.zeroOpeningOn ?? null},${input.institution},${input.lastDigits},${actor.userId},${actor.officeId ?? null}
- from ${ledgerAccounts} where ${allowed} and id=${input.accountId} and kind='asset' and active
- on conflict do nothing returning id`);
-			if (!bank)
-				throw new AccountingError("Select an active asset without a register.");
-			return logChange(tx, actor, "bank", bank.id, "create", {
-				accountId: input.accountId,
-				zeroOpeningOn: input.zeroOpeningOn ?? null,
-			});
-		}
+		case "bank":
+			return addBank(tx, actor, allowed, input);
 		case "rule": {
 			const { bankId, wording, direction, accountId, fundId, automatic } =
 				input;

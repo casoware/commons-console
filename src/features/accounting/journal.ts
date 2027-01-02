@@ -107,6 +107,47 @@ export const manualSchema = z.strictObject({
 		.max(500),
 });
 
+// What somebody enters with an amount and a date. The server writes the lines.
+const place = z.strictObject({ bankId: uuid, fundId: uuid });
+const quick = {
+	requestId: uuid,
+	accountingDate: date,
+	cents: z.int().positive(),
+};
+export const quickSchema = z.discriminatedUnion("kind", [
+	z.strictObject({
+		kind: z.enum(["fee", "interest"]),
+		...quick,
+		...place.shape,
+		accountId: uuid,
+	}),
+	z.strictObject({
+		kind: z.literal("transfer"),
+		...quick,
+		from: place,
+		to: place,
+	}),
+]);
+export type Quick = z.infer<typeof quickSchema>;
+type Place = { accountId: string; fundId: string };
+/** The lines that move money, with both funds in balance. */
+export function movingLines(
+	from: Place,
+	to: Place,
+	cents: number,
+): LineInput[] {
+	return [
+		{ ...to, side: "debit", cents },
+		{ ...from, side: "credit", cents },
+		...(from.fundId === to.fundId
+			? []
+			: ([
+					{ fundId: from.fundId, purpose: "balance", side: "debit", cents },
+					{ fundId: to.fundId, purpose: "balance", side: "credit", cents },
+				] as const)),
+	];
+}
+
 // A journal accepts exact cents only. Fractional cents from rate calculations
 // are rounded to nearest, with ties away from zero, before constructing lines.
 export function roundCents(numerator: bigint, denominator: bigint) {

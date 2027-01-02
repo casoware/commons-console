@@ -10,9 +10,10 @@ import { getFindings } from "#/features/reports/reports.functions";
 import { bankLabel } from "./bank-balance";
 import { FeedState, LastMatched } from "./bank-view";
 import { books, dollars, Figures } from "./parts";
-import { postingGaps } from "./posting";
+import { QuickButton } from "./quick-entry";
 import { ResultCharts } from "./result-charts";
 import { Opener, Rows } from "./rows";
+import { StillMissing } from "./setup-steps";
 import type { PageProps } from "./workspace";
 
 type Task = {
@@ -34,7 +35,6 @@ export function Summary(props: PageProps) {
 	const [opened, setOpened] = useState("");
 	const found = query.data?.result;
 	const lastMonth = monthEnd(figures.today, -1);
-	const funds = setup.funds.filter((row) => row.active);
 	const tasks: Task[] = [
 		...figures.banks.flatMap((bank) => [
 			{
@@ -58,20 +58,6 @@ export function Summary(props: PageProps) {
 				go: () => open("reconcile", { bank: bank.code }),
 			},
 		]),
-		{
-			id: "posting",
-			what: "Accounts that automatic posting still needs",
-			count: total(
-				funds.map(
-					(fund) =>
-						postingGaps(
-							setup.mappings.filter((row) => row.fundId === fund.id),
-							figures.uses[fund.id],
-						).size,
-				),
-			),
-			go: () => open("posting"),
-		},
 		{
 			id: "outdated",
 			what: "Closed periods whose statements are out of date",
@@ -126,7 +112,10 @@ export function Summary(props: PageProps) {
 						<LastMatched {...props} />
 					</span>
 				}
-			/>
+			>
+				<QuickButton {...props} />
+			</PageHeader>
+			<StillMissing {...props} />
 			<Figures
 				items={[
 					...figures.banks.map((bank) => ({

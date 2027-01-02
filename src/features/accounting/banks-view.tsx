@@ -20,6 +20,7 @@ import {
 	useDialogSave,
 } from "./parts";
 import { Rows } from "./rows";
+import { StillMissing } from "./setup-steps";
 import { input, primary } from "./style";
 import type { Figures, PageProps } from "./workspace";
 
@@ -70,6 +71,7 @@ export function Banks(props: PageProps) {
 					</button>
 				)}
 			</PageHeader>
+			<StillMissing {...props} />
 			<Rows
 				label="Bank accounts"
 				rows={figures.banks}

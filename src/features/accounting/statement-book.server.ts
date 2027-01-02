@@ -107,6 +107,8 @@ export async function openBook(
 				ne(entries.kind, "opening"),
 				sql`not exists(select 1 from journal_entry o where o.id=${entries.reversalOf} and o.kind='opening')`,
 				isNull(stripePayouts.bankLineId),
+				// Money that changed its fund and stayed where it is.
+				sql`(select sum(case when o.side='debit' then o.cents else -o.cents end) from journal_line o where o.entry_id=${entries.id} and o.account_id=${accountId})<>0`,
 				sql`not exists(select 1 from ${bankMatches} where ${bankMatches.lineId}=${lines.id} and ${bankMatches.releasedAt} is null)`,
 				sql`not exists(select 1 from ${reconciliations} r cross join lateral jsonb_array_elements(r.statement->'matches') m where r.reopened_at is null and m->'lineIds' ? ${lines.id}::text)`,
 				sql`not exists(select 1 from journal_entry undone join journal_entry undo on undo.reversal_of=undone.id where undone.source_type=${lineSource} and ${entries.id} in (undone.id,undo.id))`,

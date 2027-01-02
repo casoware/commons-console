@@ -93,6 +93,222 @@ async function record(
 	});
 }
 
+type Entity = "account" | "fund";
+type Labels = { code: string; name: string };
+const tableOf = (entity: Entity) =>
+	entity === "account" ? ledgerAccounts : funds;
+const taken = (code: string) =>
+	`The code ${code} is in use already. Choose another one.`;
+
+async function add(
+	tx: LedgerTransaction,
+	actor: Actor,
+	permitted: SQL<boolean>,
+	entity: Entity,
+	input: Labels & { kind: string },
+) {
+	const {
+		rows: [row],
+	} = await tx.execute<{ id: string }>(sql`
+ insert into ${tableOf(entity)} (code,name,kind)
+ select ${input.code},${input.name},${input.kind} where ${permitted}
+ on conflict (code) do nothing returning id`);
+	if (!row) throw new AccountingError(taken(input.code));
+	await record(tx, actor, entity, row.id, "create", {
+		kind: input.kind,
+		revision: 1,
+	});
+	return row.id;
+}
+
+async function edit(
+	tx: LedgerTransaction,
+	actor: Actor,
+	permitted: SQL<boolean>,
+	entity: Entity,
+	input: Labels & { id: string; revision: number; active: boolean },
+) {
+	const table = tableOf(entity);
+	if (!input.active) {
+		const [mapped] = await tx
+			.select({ id: postingMappings.id })
+			.from(postingMappings)
+			.where(
+				and(
+					permitted,
+					isNotNull(postingMappings.accountId),
+					inArray(postingMappings.purpose, postingPurposes),
+					eq(
+						entity === "account"
+							? postingMappings.accountId
+							: postingMappings.fundId,
+						input.id,
+					),
+				),
+			)
+			.limit(1);
+		if (mapped)
+			throw new AccountingError(
+				`Automatic posting uses ${input.code} · ${input.name}. Choose another account there first.`,
+			);
+	}
+	const [conflict] = await tx
+		.select({ id: table.id })
+		.from(table)
+		.where(and(permitted, eq(table.code, input.code)));
+	if (conflict && conflict.id !== input.id)
+		throw new AccountingError(taken(input.code));
+	const [row] = await tx
+		.update(table)
+		.set({
+			code: input.code,
+			name: input.name,
+			active: input.active,
+			revision: input.revision + 1,
+		})
+		.where(
+			and(
+				permitted,
+				eq(table.id, input.id),
+				eq(table.revision, input.revision),
+			),
+		)
+		.returning({ id: table.id, revision: table.revision });
+	if (!row) throw new AccountingError(stale);
+	await record(tx, actor, entity, row.id, "edit", {
+		revision: row.revision,
+		active: input.active,
+	});
+}
+
+/** Gives an account of the books a register, because it is at the bank. */
+export async function addBank(
+	tx: LedgerTransaction,
+	actor: Actor,
+	permitted: SQL<boolean>,
+	input: {
+		accountId: string;
+		kind: "checking" | "savings";
+		zeroOpeningOn?: string;
+		institution?: string | null;
+		lastDigits?: string | null;
+	},
+) {
+	const {
+		rows: [bank],
+	} = await tx.execute<{ id: string }>(sql`
+ insert into ${bankAccounts} (account_id,kind,zero_opening_on,institution,last_digits,actor_id,office_id)
+ select id,${input.kind},${input.zeroOpeningOn ?? null},${input.institution ?? null},${input.lastDigits ?? null},${actor.userId},${actor.officeId ?? null}
+ from ${ledgerAccounts} where ${permitted} and id=${input.accountId} and kind='asset' and active
+ on conflict do nothing returning id`);
+	if (!bank)
+		throw new AccountingError("Select an active asset without a register.");
+	await record(tx, actor, "bank", bank.id, "create", {
+		accountId: input.accountId,
+		zeroOpeningOn: input.zeroOpeningOn ?? null,
+	});
+}
+
+async function chart(
+	tx: LedgerTransaction,
+	actor: Actor,
+	permitted: SQL<boolean>,
+	input: Extract<SetupChange, { operation: "chart" }>,
+) {
+	for (const [entity, rows] of [
+		["account", input.accounts],
+		["fund", input.funds],
+	] as const) {
+		const table = tableOf(entity);
+		const codes = rows.map((row) => row.code);
+		const twice = codes.find((code, index) => codes.indexOf(code) !== index);
+		if (twice)
+			throw new AccountingError(`Two rows have the code ${twice}. Change one.`);
+		// Two rows can trade their codes, so the old ones go first.
+		const kept = rows.flatMap((row) => row.record?.id ?? []);
+		if (kept.length)
+			await tx
+				.update(table)
+				.set({ code: sql`'~'||${table.id}` })
+				.where(and(permitted, inArray(table.id, kept)));
+		for (const { record: known, ...row } of rows) {
+			const id = known
+				? known.id
+				: await add(tx, actor, permitted, entity, row);
+			if (known) await edit(tx, actor, permitted, entity, { ...row, ...known });
+			if ("bank" in row && row.bank)
+				await addBank(tx, actor, permitted, { accountId: id, kind: row.bank });
+		}
+	}
+}
+
+async function map(
+	tx: LedgerTransaction,
+	actor: Actor,
+	permitted: SQL<boolean>,
+	input: Extract<SetupChange, { operation: "map" }>["maps"][number],
+) {
+	const [fund] = await tx
+		.select()
+		.from(funds)
+		.where(and(permitted, eq(funds.id, input.fundId), eq(funds.active, true)));
+	if (!fund) throw new AccountingError("Choose an active fund.");
+	if (input.accountId) {
+		const [account] = await tx
+			.select()
+			.from(ledgerAccounts)
+			.where(
+				and(
+					permitted,
+					eq(ledgerAccounts.id, input.accountId),
+					eq(ledgerAccounts.active, true),
+					eq(ledgerAccounts.kind, purposes[input.purpose][1]),
+				),
+			);
+		if (!account)
+			throw new AccountingError(
+				"Choose an active account of the matching type.",
+			);
+		// What is owed or on its way is not at the bank yet.
+		const [bank] = await tx
+			.select({ id: bankAccounts.id })
+			.from(bankAccounts)
+			.where(and(permitted, eq(bankAccounts.accountId, input.accountId)));
+		if (bank && input.purpose !== "cash")
+			throw new AccountingError(
+				"This is a bank account. Choose the account that holds the amount until it is there.",
+			);
+	}
+	const [previous] = await tx
+		.select()
+		.from(postingMappings)
+		.where(
+			and(
+				permitted,
+				eq(postingMappings.fundId, input.fundId),
+				eq(postingMappings.purpose, input.purpose),
+			),
+		);
+	if ((previous?.revision ?? 0) !== input.revision)
+		throw new AccountingError(stale);
+	if ((previous?.accountId ?? null) === input.accountId) return;
+	const {
+		rows: [row],
+	} = await tx.execute<{ id: string }>(sql`
+ insert into ${postingMappings} (fund_id,purpose,account_id)
+ select ${input.fundId},${input.purpose},${input.accountId} where ${permitted}
+ on conflict (fund_id,purpose) do update set account_id=excluded.account_id, revision=posting_mapping.revision+1
+ where posting_mapping.revision=${input.revision} and ${permitted} returning id`);
+	if (!row) throw new AccountingError(stale);
+	await record(tx, actor, "mapping", row.id, "edit", {
+		revision: input.revision + 1,
+		fundId: input.fundId,
+		purpose: input.purpose,
+		previousAccountId: previous?.accountId ?? null,
+		accountId: input.accountId,
+	});
+}
+
 // The association row serializes setup changes and fiscal settings. Journal
 // writers take a shared lock on that same row until their transaction commits.
 export async function changeSetup(
@@ -111,145 +327,16 @@ export async function changeSetup(
 		if (!settings) throw new AccountingError(denied);
 		switch (input.operation) {
 			case "account":
-			case "fund": {
-				const table = input.operation === "account" ? ledgerAccounts : funds;
-				const {
-					rows: [row],
-				} = await tx.execute<{ id: string }>(sql`
- insert into ${table} (code,name,kind)
- select ${input.code},${input.name},${input.kind} where ${permitted}
- on conflict (code) do nothing returning id`);
-				if (!row)
-					throw new AccountingError(
-						"Code already in use. Choose another code.",
-					);
-				await record(tx, actor, input.operation, row.id, "create", {
-					kind: input.kind,
-					revision: 1,
-				});
+			case "fund":
+				await add(tx, actor, permitted, input.operation, input);
 				return;
-			}
-			case "edit": {
-				const isAccount = input.entity === "account";
-				const table = isAccount ? ledgerAccounts : funds;
-				if (!input.active) {
-					const [mapped] = await tx
-						.select({ id: postingMappings.id })
-						.from(postingMappings)
-						.where(
-							and(
-								permitted,
-								isNotNull(postingMappings.accountId),
-								inArray(postingMappings.purpose, postingPurposes),
-								eq(
-									isAccount
-										? postingMappings.accountId
-										: postingMappings.fundId,
-									input.id,
-								),
-							),
-						)
-						.limit(1);
-					if (mapped)
-						throw new AccountingError(
-							"Automatic posting uses this. Choose another account there first.",
-						);
-				}
-				const [conflict] = await tx
-					.select({ id: table.id })
-					.from(table)
-					.where(and(permitted, eq(table.code, input.code)));
-				if (conflict && conflict.id !== input.id)
-					throw new AccountingError(
-						"Code already in use. Choose another code.",
-					);
-				const [row] = await tx
-					.update(table)
-					.set({
-						code: input.code,
-						name: input.name,
-						active: input.active,
-						revision: input.revision + 1,
-					})
-					.where(
-						and(
-							permitted,
-							eq(table.id, input.id),
-							eq(table.revision, input.revision),
-						),
-					)
-					.returning({ id: table.id, revision: table.revision });
-				if (!row) throw new AccountingError(stale);
-				await record(tx, actor, input.entity, row.id, "edit", {
-					revision: row.revision,
-					active: input.active,
-				});
+			case "edit":
+				return edit(tx, actor, permitted, input.entity, input);
+			case "chart":
+				return chart(tx, actor, permitted, input);
+			case "map":
+				for (const one of input.maps) await map(tx, actor, permitted, one);
 				return;
-			}
-			case "map": {
-				const [fund] = await tx
-					.select()
-					.from(funds)
-					.where(
-						and(permitted, eq(funds.id, input.fundId), eq(funds.active, true)),
-					);
-				if (!fund) throw new AccountingError("Choose an active fund.");
-				if (input.accountId) {
-					const [account] = await tx
-						.select()
-						.from(ledgerAccounts)
-						.where(
-							and(
-								permitted,
-								eq(ledgerAccounts.id, input.accountId),
-								eq(ledgerAccounts.active, true),
-								eq(ledgerAccounts.kind, purposes[input.purpose][1]),
-							),
-						);
-					if (!account)
-						throw new AccountingError(
-							"Choose an active account of the matching type.",
-						);
-					// What is owed or on its way is not at the bank yet.
-					const [bank] = await tx
-						.select({ id: bankAccounts.id })
-						.from(bankAccounts)
-						.where(and(permitted, eq(bankAccounts.accountId, input.accountId)));
-					if (bank && input.purpose !== "cash")
-						throw new AccountingError(
-							"This is a bank account. Choose the account that holds the amount until it is there.",
-						);
-				}
-				const [previous] = await tx
-					.select()
-					.from(postingMappings)
-					.where(
-						and(
-							permitted,
-							eq(postingMappings.fundId, input.fundId),
-							eq(postingMappings.purpose, input.purpose),
-						),
-					);
-				if ((previous?.revision ?? 0) !== input.revision)
-					throw new AccountingError(stale);
-				if ((previous?.accountId ?? null) === input.accountId) return;
-				const {
-					rows: [row],
-				} = await tx.execute<{ id: string }>(sql`
- insert into ${postingMappings} (fund_id,purpose,account_id)
- select ${input.fundId},${input.purpose},${input.accountId} where ${permitted}
- on conflict (fund_id,purpose) do update set account_id=excluded.account_id, revision=posting_mapping.revision+1
- where posting_mapping.revision=${input.revision} and ${permitted} returning id`);
-				if (!row) throw new AccountingError(stale);
-				await record(tx, actor, "mapping", row.id, "edit", {
-					revision: input.revision + 1,
-					fundId: input.fundId,
-					purpose: input.purpose,
-					previousAccountId: previous?.accountId ?? null,
-					accountId: input.accountId,
-				});
-				return;
-			}
 			case "fiscal": {
 				const { month, day } = endBefore(input.startMonth);
 				if (settings.month === month && settings.day === day) return;

@@ -32,6 +32,8 @@ Tick **Do this from now on** while you record a line to make a rule. Later lines
 
 **Pending** lines wait until the bank posts them. **Done** shows what each line was matched to, with **Undo**.
 
+Without a feed, or for what it does not bring, press **Quick entry**: a bank fee, interest, or a transfer between accounts or funds. Type the amount and the date. Accounts and fund are filled in as last time. Enter goes on to the next one.
+
 ### 2. Reconcile against the statement
 
 ![Reconciliation: entries ticked beside the bank's statement, with the difference at zero](../images/reconciliation.png)
@@ -58,10 +60,12 @@ If somebody later enters something in an earlier month that is still open, the p
 
 ## Set up once
 
-1. **Chart of accounts** and **Funds**: add what you use, for example an operating and a reserve fund.
-2. **Bank accounts and feed**: add each bank account. Connect the read-only feed if your bank supports it. It refreshes by itself every morning. **Match clear lines automatically** is on. Turn it off to accept every line yourself.
-3. **Automatic posting**: choose the accounts for invoices, payments, deposits and bills. What a fund lacks is marked. The rest can wait until you need it.
-4. **Transactions → New entry**: enter verified opening balances, with the type **Opening balances**.
+**Set up the books** shows what is still missing, and disappears once you are done.
+
+1. **Chart of accounts**: press **Start with a standard chart**. It has the usual accounts of an association, an operating and a reserve fund, and a checking and a savings account. Change, remove or add rows, then press **Save all**. Later, **Edit as a table** changes several at once.
+2. **Automatic posting**: the fitting accounts for invoices, payments, deposits and bills are chosen already. Compare them and press **Save all**. What a fund lacks is marked. The rest can wait until you need it.
+3. **Opening balances**: press it in the list, choose the day the books start, and type what each bank account held. The fund balance fills itself in. Add lines for what owners owed or had paid ahead.
+4. **Bank accounts and feed**: connect the read-only feed if your bank supports it. It refreshes by itself every morning. **Match clear lines automatically** is on. Turn it off to accept every line yourself.
 
 The fiscal year starts in January unless you change it under **Fiscal year**. Years are added by themselves.
 
@@ -72,8 +76,8 @@ Without a feed, use **Import lines from a file** in the row of the bank account.
 | Task | Grant |
 |---|---|
 | Look, without posting | `accounting · view` |
-| New entries | `accounting · post` |
-| Bank review, reconciliation, accounts, funds, budgets and reversals | `accounting · correct` |
+| New entries and quick entries | `accounting · post` |
+| Bank review, reconciliation, the setup, accounts, funds, budgets and reversals | `accounting · correct` |
 | Record a new entry from a bank line, make a rule automatic, or turn automatic matching on or off | `accounting · post` and `accounting · correct` |
 | Print, PDF and CSV | `accounting · export` |
 | Close a period | `accounting · correct` and `accounting · approve` |

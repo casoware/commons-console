@@ -115,6 +115,16 @@ export async function readFigures(
 				.from(bankMatching)
 				.where(view);
 			const fed = Object.values(feed?.mapped ?? {});
+			// Where the last bank fee and the last interest went.
+			const { rows: last } = await tx.execute<{
+				kind: "fee" | "interest";
+				account: string;
+			}>(sql`
+ select distinct on (e.kind) e.kind,l.account_id as account
+ from journal_entry e join journal_line l on l.entry_id=e.id join ledger_account a on a.id=l.account_id
+ where ${view} and a.active and ((e.kind='fee' and a.kind='expense') or (e.kind='interest' and a.kind='income'))
+ and not exists(select 1 from journal_entry undo where undo.reversal_of=e.id)
+ order by e.kind,e.accounting_date desc,e.posted_at desc`);
 			const moved = [...(await findTransfers(tx, view)).keys()];
 			const { rows: used } = await tx.execute<Uses & { fund: string }>(sql`
  select f.id as fund,exists(select 1 from ${invoices} i where i.fund_id=f.id) or exists(select 1 from ${receipts} r where r.fund_id=f.id) as billing,
@@ -132,6 +142,9 @@ export async function readFigures(
 				uses: Object.fromEntries(
 					used.map(({ fund, ...uses }): [string, Uses] => [fund, uses]),
 				),
+				usual: Object.fromEntries(
+					last.map((row) => [row.kind, row.account]),
+				) as { fee?: string; interest?: string },
 				feed: await feedHealth(tx, view),
 				matching: matching ?? { active: true, ranAt: null },
 				balances: balances.map((row) => ({

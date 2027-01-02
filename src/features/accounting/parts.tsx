@@ -113,6 +113,7 @@ export function FormDialog({
 	danger,
 	disabled,
 	stay,
+	next,
 	close,
 	save,
 	children,
@@ -124,6 +125,8 @@ export function FormDialog({
 	disabled?: boolean;
 	// This step leads to another one in the same window.
 	stay?: boolean;
+	// Empties the form for another one. Enter then goes on to that.
+	next?: () => void;
 	close: () => void;
 	// Says what is wrong, or nothing once it is saved.
 	save: (fields: FormData) => Promise<string | null | undefined>;
@@ -137,11 +140,14 @@ export function FormDialog({
 				className="space-y-3"
 				onSubmit={async (event) => {
 					event.preventDefault();
+					const { submitter } = event.nativeEvent as SubmitEvent;
+					const again = next && submitter?.getAttribute("value") === "next";
 					setBusy(true);
 					setError("");
 					try {
 						const problem = await save(new FormData(event.currentTarget));
 						if (problem) setError(problem);
+						else if (again) next?.();
 						else if (!stay) close();
 					} catch {
 						setError(lost);
@@ -160,8 +166,18 @@ export function FormDialog({
 				)}
 				<div className="flex justify-end gap-2">
 					<button type="button" className={button} onClick={close}>
-						Cancel
+						{next ? "Close" : "Cancel"}
 					</button>
+					{next && (
+						<button
+							type="submit"
+							value="next"
+							disabled={busy || disabled}
+							className={button}
+						>
+							{submit} and next
+						</button>
+					)}
 					<button
 						type="submit"
 						disabled={busy || disabled}
