@@ -14,6 +14,7 @@ import { env } from "#/env";
 import { openMail } from "#/features/account/mail.server";
 import { migrationRequest } from "#/features/migration/request.server";
 import { stillClock } from "#/features/protection/testing";
+import { referenceTo } from "#/features/references/testing";
 import { createJobsBoss } from "#/integrations/jobs/boss.server";
 import { stopJobsClient } from "#/integrations/jobs/client.server";
 import { auth, handleAuth, verifiedSession } from "./auth";
@@ -218,15 +219,18 @@ it("takes an import file and gives it back at the second address only", async ()
 			}),
 		});
 	};
-	const download = (key: string, cookie = true) => {
+	const download = async (key: string, cookie = true) => {
 		const headers = client.headers();
 		// A browser sends no origin with an ordinary download.
 		headers.delete("origin");
 		if (!cookie) headers.delete("cookie");
 		return migrationRequest({
-			request: new Request(`${second}/api/migration-source?id=${key}`, {
-				headers,
-			}),
+			request: new Request(
+				`${second}/api/migration-source?ref=${await referenceTo(db, key)}`,
+				{
+					headers,
+				},
+			),
 		});
 	};
 	const mine = () =>

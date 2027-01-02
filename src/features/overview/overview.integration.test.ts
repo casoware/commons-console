@@ -3,7 +3,12 @@ import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { readActor } from "../access/access.server";
+import { createReview } from "../forms/review.server";
+import { inbox } from "../mail/inbox.server";
+import { lookup } from "../mail/input";
+import { workspace } from "../meetings/meetings.server";
 import { associations } from "../migration/testing";
+import { listHeld } from "../outbound/held.server";
 import { assignedWork, waiting } from "./overview.server";
 
 const association = associations();
@@ -127,6 +132,7 @@ it("counts only what the person may open", () =>
 		});
 		const administrator = await operator(["access.manage"]);
 		expect(await waiting(db, administrator)).toEqual({ ...none, held: 1 });
+		expect((await listHeld(db, administrator, {})).matching).toBe(1);
 		const clerk = await operator([]);
 		await db.insert(s.accessGrants).values({
 			userId: clerk.userId,
@@ -311,6 +317,27 @@ it("lists what has this person's name on it, by the rules of each screen", () =>
 			mine: 1,
 			tasks: 1,
 		});
+		// The number beside a screen in the menu is what its page lists.
+		const number = await waiting(db, acting);
+		for (const view of ["unassigned", "mine"] as const) {
+			const page = await inbox(db, acting, lookup.parse({ view }));
+			expect(page.rows).toHaveLength(number[view]);
+			expect(page.counts?.[view]).toBe(number[view]);
+		}
+		const forms = await createReview(db, async () => {}).list(acting);
+		expect(
+			forms.filter((row) => ["submitted", "answered"].includes(row.status)),
+		).toHaveLength(number.forms);
+		const calendar = await workspace(db, acting);
+		const own = calendar.offices.filter((row) => row.mine).map(({ id }) => id);
+		expect(
+			calendar.items.filter(
+				(row) =>
+					row.status !== "complete" &&
+					row.officeId &&
+					own.includes(row.officeId),
+			),
+		).toHaveLength(number.tasks);
 
 		// Without the right, a name on the record opens nothing.
 		const empty = {

@@ -9,6 +9,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { env } from "#/env";
+import { internalId, referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createIntake } from "../forms/intake.server";
 import {
@@ -276,8 +277,10 @@ describe("reviewed publication and bounded form intake", () => {
 		const item = await review.detail(member, id);
 		expect(item.revision).toBe(1);
 		expect(item.attachments).toHaveLength(1);
-		const url = `https://example.test/api/submissions?id=${id}`;
-		const file = new Request(`${url}&attachment=${item.attachments[0].id}`);
+		const url = `https://example.test/api/submissions?ref=${await referenceTo(db, id)}`;
+		const file = new Request(
+			`${url}&attachment=${await referenceTo(db, item.attachments[0].id)}`,
+		);
 		await expect(review.file(board, file)).rejects.toThrow();
 		expect(await (await review.file(member, file)).text()).toContain("%PDF-");
 		expect(
@@ -302,6 +305,8 @@ describe("reviewed publication and bounded form intake", () => {
 			return true;
 		});
 		expect(text).not.toContain("Please confirm.");
+		expect(text).toMatch(/REQ-\w{5}/);
+		expect(text).not.toMatch(internalId);
 		const token = text.match(/#([a-f0-9]{64})/)?.[1];
 		const external = await review.external({ token });
 		expect(external.request).toBe("Please confirm.");

@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { simpleParser } from "mailparser";
 import { expect, it, vi } from "vitest";
 import * as s from "#/db/schema";
+import { internalId } from "#/features/references/testing";
 import { createNotification } from "#/integrations/notifications/notifications.server";
 import {
 	applicationRealtime,
@@ -388,6 +389,7 @@ it("assigns only to people who may answer, and all chosen or none", () =>
 			{ to: ben.userId, type: "mail.assigned", channels: ["email"] },
 		]);
 		expect(o.told[0].text).toContain("2 conversations in Board are yours");
+		expect(o.told[0].text).not.toMatch(internalId);
 		await o.assign(ann, [one], ann.userId);
 		expect(await o.list(ann, "mine")).toEqual(["One"]);
 		expect(o.told).toHaveLength(1);
