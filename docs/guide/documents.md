@@ -90,7 +90,6 @@ Your documents are in folders made from the kind and the folder name that each o
 
 - The board opens every document now, including those that one office or one person kept.
 - Releases to all officers, one committee or one person keep working. Select the document to withdraw one. You cannot make new ones.
-- Old links open the same document.
 
 An installation without documents starts with six folders for the board. Rename or remove them as you like.
 

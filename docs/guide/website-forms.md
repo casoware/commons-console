@@ -92,7 +92,7 @@ When several people see a submission, the first to press **I will handle this** 
 
 **Assigned to me** lists what you handle, and **State** above the submissions narrows them.
 
-Under **Submissions**, assign each one with a due date if you want to, then approve, deny or ask for information. The person gets an email receipt and can follow the status. The link for somebody without an account lasts 24 hours and shows that one submission.
+Under **Submissions**, assign each one with a due date if you want to, then approve, deny or ask for information. The person gets an email receipt and can follow the status. The receipt and the submission show the same reference, such as `REQ-K7Q42`, to ask about it. The link for somebody without an account lasts 24 hours and shows that one submission.
 
 ## Submissions to check
 
