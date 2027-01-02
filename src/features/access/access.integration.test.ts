@@ -1,20 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
-import { scratchDatabase } from "#/db/testing";
+import { associations } from "../migration/testing";
 import { type Actor, can, canQueued } from "./access.server";
 import { createRegister } from "./register.server";
 import { actForOffice } from "./testing";
 
-it("checks active grants for live sessions and queued work across succession", async () => {
-	const scratch = scratchDatabase("access");
-	const db = drizzle(scratch.pool, { schema });
-	try {
-		await scratch.create();
-		await migrate(db, { migrationsFolder: "drizzle" });
+const association = associations();
+
+it("checks active grants for live sessions and queued work across succession", () =>
+	association(async ({ db }) => {
 		const create = (): Actor => ({
 			userId: randomUUID(),
 			sessionId: randomUUID(),
@@ -219,7 +215,4 @@ it("checks active grants for live sessions and queued work across succession", a
 				canQueued({ ...accountant, officeId }, "mailbox.send", { mailboxId }),
 			),
 		).toBe(false);
-	} finally {
-		await scratch.drop();
-	}
-});
+	}));
