@@ -1,0 +1,1 @@
+ALTER TABLE "vendor_bid" ALTER COLUMN "received" DROP NOT NULL;

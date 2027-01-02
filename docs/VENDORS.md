@@ -13,6 +13,7 @@ Start with **Offices and access**. Assign actions to a person or to an office wi
 | Review, reject or request details | Payable access and an enabled `accounting.approve` grant within its limit |
 | Approve and post | The same. The posting follows from the approval and needs no `accounting.post` |
 | Record a completed bank payment | Payable access, `payables.pay` and `accounting.post` |
+| Record an expense with its payment | All of the three rows above, with a limit that allows approving one’s own bills |
 | Void a posted payment, bill or credit | Payable access and `accounting.correct` |
 
 No payable approval grant applies until a superuser enables it in **Vendors → Authority**. Set a maximum per obligation or explicitly select no amount limit. Whoever entered a bill cannot approve it unless this is allowed there. It compares people, so a second office does not help. Register conflicted reviewers under **Conflicts**. Somebody who holds the right through several offices decides under one whose limit covers the bill. Limits are not added up. A current delegate exercises the same grant and limit while the underlying term and delegation are active. A claimant cannot review their own reimbursement.
@@ -25,7 +26,11 @@ Set up a fund, expense account, the account for bills under **Automatic posting*
 2. Confirm the vendor, expense account, fund, service date and amount. Submit for review. A returned draft keeps earlier evidence when a new file is added.
 3. Review the original evidence and duplicate warnings. A likely duplicate has the same payee and the same invoice number, or the same amount and service date. Explain any decision to proceed with one. A similar record is only noted: the same amount within two weeks, or shared evidence. A regular bill of the same amount each month gets no warning. Approval posts the expense and liability in the same transaction.
 4. Use **Apply vendor credit** on an open bill to draft an offset for review. An approved credit uses the original fund and accounts. It reduces the balance without moving cash.
-5. Record a completed check or external payment with its reference, bank account, payment date and accounting date. The application records partial or full settlement against the original control account. Match the bank line in Accounting.
+5. Record a completed check or external payment with its reference, bank account, payment date and accounting date. A check number alone is stored as “Check 1042”, which is how its bank line is found. The application records partial or full settlement against the original control account. Match the bank line in Accounting.
+
+## Paid on the spot
+
+**Check or payment** records what was paid already. It fills in the account, fund, memo and bank account from the last bill and payment of the vendor, and the number after the highest check written lately from that bank account. An open bill of the vendor is paid by it. Otherwise it records an expense, its approval and its payment in one transaction, each with its own right, history and entry. The approval limit, conflicts and the rule about one’s own bills apply as they do for any bill, and a refusal records nothing. A receipt is optional. A likely duplicate has to be confirmed as another payment. The same form sent twice records once. The payment date is the service and accounting date, so a date in a closed period needs the longer way.
 
 ## Correct a posted record
 
@@ -47,6 +52,8 @@ Retire a vendor to remove it from new intake. Existing records, references, paym
 In **Contracts**, use directory edit access to record each proposal. Reuse the exact project name for competing bids. Compare prices alongside their basis and service scope. Give each new selection round a distinct project name.
 
 Recording a selection requires directory access, `vendors.approve` and no registered conflict with the selected vendor. Save the contract dates, with a note if wanted. An adopted board resolution can be linked to the selection, whether or not the minutes of its meeting are approved. The list offers the board resolutions you can read. A link is optional. Other directory users can see the selection. Meeting details remain subject to meeting access. Selecting a bid closes the project and creates no accounting entry.
+
+**Record a contract** is for one that exists already, without proposals. It requires `vendors.correct`, `vendors.approve` and no registered conflict with the vendor. Give it a name, the amount and its basis, and the dates. What it covers, reminders, a note and a resolution are optional. A signed file is kept as a restricted record of the same dates and requires `vendors.private`.
 
 Record service history with directory edit access. Use restricted records to attach proposals, signed agreements, insurance certificates, coverage details, licenses and tax status. These records and every uploaded file also require `vendors.private`. Choose a previous record to retain its history when replacing it. File downloads recheck access and file integrity.
 

@@ -157,7 +157,8 @@ async function pay(
 	);
 	const payments = await paymentsOf(id);
 	const made = payments.find(
-		(p) => p.reference === reference && !p.voidEntryId,
+		(p) =>
+			[reference, `Check ${reference}`].includes(p.reference) && !p.voidEntryId,
 	);
 	if (!made) throw new Error("missing");
 	return made;

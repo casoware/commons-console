@@ -283,7 +283,8 @@ export const vendorBids = pgTable(
 		scope: text("scope").notNull(),
 		basis: text("basis").notNull(),
 		...money(),
-		received: date("received").notNull(),
+		// None for what stands for a contract that was recorded without proposals.
+		received: date("received"),
 		...author(),
 	},
 	(t) => [

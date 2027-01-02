@@ -8,7 +8,11 @@ import type { readDirectory } from "./vendors.functions";
 export type Data = Awaited<ReturnType<typeof readDirectory>>;
 export type Vendor = Data["list"][number];
 export type Bill = Data["bills"][number];
-export type Save = (command: Command) => Promise<boolean>;
+export type Save = (
+	command: Command,
+	// What the page says once it is saved.
+	done?: string,
+) => Promise<boolean>;
 export const card = "surface grid min-w-0 gap-3 [overflow-wrap:anywhere]";
 /** What can be done with the open record, in one row. */
 export const acts = "flex min-w-0 flex-wrap items-center gap-2";

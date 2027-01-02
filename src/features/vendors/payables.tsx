@@ -7,6 +7,7 @@ import { fileOf } from "#/features/references/names";
 import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
 import { button, input, primary } from "../accounting/style";
+import { PaidWith, readPaid } from "./check";
 import { Intake } from "./intake";
 import {
 	Amount,
@@ -26,6 +27,7 @@ import {
 
 function Payment({ data, save, b }: { data: Data; save: Save; b: Bill }) {
 	const close = useClose();
+	const [paidOn, setPaidOn] = useState(data.today);
 	return (
 		<form
 			className={sheet}
@@ -37,11 +39,8 @@ function Payment({ data, save, b }: { data: Data; save: Save; b: Bill }) {
 						id: b.id,
 						revision: b.revision,
 						cents: dollars(d),
-						method: field(d, "method") === "external" ? "external" : "check",
-						bankId: field(d, "bankId"),
-						paidOn: field(d, "paidOn"),
+						...readPaid(d),
 						accountingDate: field(d, "accountingDate"),
-						reference: field(d, "reference"),
 					})
 				)
 					close();
@@ -51,43 +50,29 @@ function Payment({ data, save, b }: { data: Data; save: Save; b: Bill }) {
 				Record only payments made outside the application. No funds will move.
 			</p>
 			<div className={split}>
-				<label>
-					Method
-					<select name="method" className={input} defaultValue="" required>
-						<option value="" disabled>
-							Choose
-						</option>
-						<option value="check">Check</option>
-						<option value="external">External bank payment</option>
-					</select>
-				</label>
-				<label>
-					Bank
-					<select name="bankId" className={input} defaultValue="" required>
-						<option value="" disabled>
-							Choose
-						</option>
-						{data.banks
-							.filter((bank) => bank.active)
-							.map((bank) => (
-								<option key={bank.id} value={bank.id}>
-									{bank.code} · {bank.name}
-								</option>
-							))}
-					</select>
-				</label>
-				<label>
-					Check number or bank reference
-					<input name="reference" required maxLength={120} className={input} />
-				</label>
-				<Amount />
+				<Amount value={b.cents - b.settled} />
 				<label>
 					Paid on
-					<input name="paidOn" required type="date" className={input} />
+					<input
+						name="paidOn"
+						required
+						type="date"
+						className={input}
+						value={paidOn}
+						onChange={(event) => setPaidOn(event.target.value)}
+					/>
 				</label>
+				<PaidWith data={data} like={b.vendorId} />
 				<label>
 					Accounting date
-					<input name="accountingDate" required type="date" className={input} />
+					<input
+						key={paidOn}
+						name="accountingDate"
+						required
+						type="date"
+						className={input}
+						defaultValue={paidOn}
+					/>
 				</label>
 			</div>
 			<Actions>
@@ -226,7 +211,7 @@ function Review({
 					title={`Approve ${b.payee} · ${b.invoiceNumber}`}
 					className={primary}
 				>
-					<Approve b={b} save={save} duplicate={duplicate} />
+					<Approve b={b} save={save} duplicate={duplicate} today={data.today} />
 				</DialogButton>
 			)}
 			<DialogButton label="Return or reject">
@@ -239,10 +224,12 @@ function Approve({
 	b,
 	save,
 	duplicate,
+	today,
 }: {
 	b: Bill;
 	save: Save;
 	duplicate: boolean;
+	today: string;
 }) {
 	const close = useClose();
 	return (
@@ -265,7 +252,13 @@ function Approve({
 		>
 			<label>
 				Accounting date
-				<input type="date" required name="accountingDate" className={input} />
+				<input
+					type="date"
+					required
+					name="accountingDate"
+					className={input}
+					defaultValue={today}
+				/>
 			</label>
 			<label>
 				{duplicate ? "Why this is a distinct obligation" : "Approval note"}

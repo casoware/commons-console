@@ -138,33 +138,43 @@ function BidForm({ data, save }: Props) {
 		</form>
 	);
 }
-function Award({ data, save, bidId }: { bidId: string } & Props) {
+/** The dates of a contract, and when somebody is reminded of them. */
+function readTerms(d: FormData) {
+	const day = (name: string) => field(d, name) || null;
+	return {
+		starts: field(d, "starts"),
+		ends: day("ends"),
+		expiresReminder: day("expiresReminder"),
+		renewOpens: day("renewOpens"),
+		renewBy: day("renewBy"),
+		renewReminder: day("renewReminder"),
+		cancelOpens: day("cancelOpens"),
+		cancelBy: day("cancelBy"),
+		cancelReminder: day("cancelReminder"),
+	};
+}
+const Notices = () => (
+	<>
+		{["renew", "cancel"].map((k) => (
+			<fieldset
+				key={k}
+				className="col-span-full grid min-w-0 gap-3 sm:grid-cols-3"
+			>
+				<legend className="font-semibold">
+					{k === "renew" ? "Renewal" : "Cancellation"} notice
+				</legend>
+				<Day label="Window opens" name={`${k}Opens`} />
+				<Day label="Deadline" name={`${k}By`} />
+				<Day label="Reminder" name={`${k}Reminder`} />
+			</fieldset>
+		))}
+	</>
+);
+/** What the board decided, where that is on record. */
+function Decision({ data }: { data: Data }) {
 	const { resolutions } = data.contracts;
-	const close = useClose();
-	async function submit(e: FormEvent<HTMLFormElement>) {
-		const d = form(e),
-			day = (name: string) => field(d, name) || null;
-		if (
-			await save({
-				action: "award",
-				resolutionId: field(d, "resolutionId") || null,
-				bidId,
-				rationale: field(d, "rationale"),
-				starts: field(d, "starts"),
-				ends: day("ends"),
-				expiresReminder: day("expiresReminder"),
-				renewOpens: day("renewOpens"),
-				renewBy: day("renewBy"),
-				renewReminder: day("renewReminder"),
-				cancelOpens: day("cancelOpens"),
-				cancelBy: day("cancelBy"),
-				cancelReminder: day("cancelReminder"),
-			})
-		)
-			close();
-	}
 	return (
-		<form className={sheet} onSubmit={submit}>
+		<>
 			<label>
 				Board resolution (optional)
 				<select className={input} name="resolutionId" defaultValue="">
@@ -180,23 +190,126 @@ function Award({ data, save, bidId }: { bidId: string } & Props) {
 				Note (optional)
 				<textarea name="rationale" className={input} />
 			</label>
+		</>
+	);
+}
+/** A contract that exists already, in one form. */
+function ContractForm({ data, save }: Props) {
+	const close = useClose();
+	const [error, warn] = useState("");
+	const [busy, setBusy] = useState(false);
+	async function submit(e: FormEvent<HTMLFormElement>) {
+		const d = form(e);
+		const file = d.get("file");
+		warn("");
+		if (file instanceof File && file.size > 4500000)
+			return warn("Choose a file up to 4.5 MB.");
+		setBusy(true);
+		try {
+			const saved = await save({
+				action: "contract",
+				vendorId: field(d, "vendorId"),
+				project: field(d, "project"),
+				scope: field(d, "scope"),
+				basis: field(d, "basis"),
+				cents: dollars(d),
+				resolutionId: field(d, "resolutionId") || null,
+				rationale: field(d, "rationale"),
+				...readTerms(d),
+				file:
+					file instanceof File && file.size
+						? { name: file.name, body: await encode(file) }
+						: undefined,
+			});
+			if (saved) close();
+		} catch {
+			warn("Could not attach the file.");
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<form className={split} onSubmit={submit}>
+			<Vendor data={data} />
+			<label>
+				Contract for
+				<input
+					className={input}
+					required
+					name="project"
+					maxLength={120}
+					placeholder="Landscaping 2026"
+				/>
+			</label>
+			<Amount />
+			<label>
+				Amount is
+				<select className={input} name="basis" defaultValue="per year">
+					{["per year", "per month", "per visit", "in total"].map((basis) => (
+						<option key={basis}>{basis}</option>
+					))}
+				</select>
+			</label>
+			<Day label="Starts" name="starts" required />
+			<Day label="Ends (optional)" name="ends" />
+			{data.access.changePrivate && (
+				<label className="sm:col-span-2">
+					Signed contract (optional, restricted)
+					<input className={input} name="file" type="file" />
+				</label>
+			)}
+			<details className="sm:col-span-2">
+				<summary className="cursor-pointer font-medium">
+					What it covers, reminders and the decision
+				</summary>
+				<div className={`mt-3 ${sheet}`}>
+					<label>
+						What it covers
+						<textarea name="scope" className={input} maxLength={5000} />
+					</label>
+					<Decision data={data} />
+					<div className="grid min-w-0 gap-3 sm:grid-cols-3">
+						<Day label="Reminder before it ends" name="expiresReminder" />
+						<Notices />
+					</div>
+				</div>
+			</details>
+			{error && (
+				<p role="alert" className="sm:col-span-2">
+					{error}
+				</p>
+			)}
+			<Actions>
+				<button type="submit" className={primary} disabled={busy}>
+					Save contract
+				</button>
+			</Actions>
+		</form>
+	);
+}
+function Award({ data, save, bidId }: { bidId: string } & Props) {
+	const close = useClose();
+	async function submit(e: FormEvent<HTMLFormElement>) {
+		const d = form(e);
+		if (
+			await save({
+				action: "award",
+				resolutionId: field(d, "resolutionId") || null,
+				bidId,
+				rationale: field(d, "rationale"),
+				...readTerms(d),
+			})
+		)
+			close();
+	}
+	return (
+		<form className={sheet} onSubmit={submit}>
+			<Decision data={data} />
 			<div className="grid min-w-0 gap-3 sm:grid-cols-3">
 				<Day label="Starts" name="starts" required />
 				<Day label="Ends" name="ends" />
 				<Day label="Expiry reminder" name="expiresReminder" />
-				{["renew", "cancel"].map((k) => (
-					<fieldset
-						key={k}
-						className="col-span-full grid min-w-0 gap-3 sm:grid-cols-3"
-					>
-						<legend className="font-semibold">
-							{k === "renew" ? "Renewal" : "Cancellation"} notice
-						</legend>
-						<Day label="Window opens" name={`${k}Opens`} />
-						<Day label="Deadline" name={`${k}By`} />
-						<Day label="Reminder" name={`${k}Reminder`} />
-					</fieldset>
-				))}
+				<Notices />
 			</div>
 			<p className={hint}>
 				Only dated reminders reach the responsible office. Selection closes this
@@ -289,7 +402,9 @@ function HistoryForm({ data, save }: Props) {
 						.filter((b) => b.vendorId === vendorId)
 						.map((b) => (
 							<option key={b.id} value={b.id}>
-								{b.project} · {b.received} · {formatAmount(b.cents)}
+								{[b.project, b.received, formatAmount(b.cents)]
+									.filter(Boolean)
+									.join(" · ")}
 							</option>
 						))}
 				</select>
@@ -354,7 +469,12 @@ const projectId = (p: Project) => p.project;
 const firstBid = (p: Project) => p.id;
 const projectColumns: Column<Project>[] = [
 	{ title: "Project", value: (p) => p.project, opens: true },
-	{ title: "Bids", value: (p) => p.bids.length, amount: true },
+	{
+		title: "Bids",
+		// A contract that was recorded as it is had none.
+		value: (p) => p.bids.filter((b) => b.received).length,
+		amount: true,
+	},
 	{ title: "Vendors", value: (p) => p.vendors, wide: true },
 	{ title: "Selected", value: (p) => p.selected },
 	{ title: "From", value: (p) => p.from, wide: true },
@@ -397,9 +517,23 @@ export const NewContractRecord = (props: Props) => (
 		>
 			<HistoryForm {...props} />
 		</DialogButton>
-		<DialogButton label="New proposal" className={primary} wide>
+		<DialogButton
+			label="New proposal"
+			className={props.data.access.contract ? undefined : primary}
+			wide
+		>
 			<BidForm {...props} />
 		</DialogButton>
+		{props.data.access.contract && (
+			<DialogButton
+				label="Record a contract"
+				hint="One that is in force already. A proposal or a resolution is not needed."
+				className={primary}
+				wide
+			>
+				<ContractForm {...props} />
+			</DialogButton>
+		)}
 	</>
 );
 export function Contracts(props: Props) {
@@ -482,7 +616,7 @@ export function Contracts(props: Props) {
 				id={projectId}
 				record={firstBid}
 				empty={
-					proposals.length ? "No matching proposals." : "No proposals recorded."
+					proposals.length ? "Nothing found." : "No contracts or proposals yet."
 				}
 				detail={({ project, bids }) => {
 					const signed = contracts.find((c) => c.project === project);
@@ -499,7 +633,7 @@ export function Contracts(props: Props) {
 										<span className={hint}>{b.received}</span>
 										<Reference id={b.id} />
 									</div>
-									<p className="whitespace-pre-wrap">{b.scope}</p>
+									{b.scope && <p className="whitespace-pre-wrap">{b.scope}</p>}
 									{!signed &&
 										data.access.award &&
 										vendor(b.vendorId)?.active && (
@@ -516,7 +650,7 @@ export function Contracts(props: Props) {
 									{signed?.bidId === b.id && (
 										<div className="grid gap-1 border-l-2 border-primary pl-3">
 											<strong>
-												Selected · {signed.starts}
+												{b.received ? "Selected" : "Contract"} · {signed.starts}
 												{signed.ends && ` to ${signed.ends}`}
 											</strong>
 											{signed.linked && (
@@ -528,6 +662,22 @@ export function Contracts(props: Props) {
 											)}
 											{signed.rationale && <p>{signed.rationale}</p>}
 											<p>{office(b.vendorId)}</p>
+											{attachments
+												.filter((file) =>
+													history.some(
+														(h) => h.id === file.recordId && h.bidId === b.id,
+													),
+												)
+												.map((file) => (
+													<a
+														key={file.id}
+														className="underline"
+														href={fileOf("vendor-record", file.id)}
+														download
+													>
+														{file.name}
+													</a>
+												))}
 											{window(
 												"Renewal",
 												signed.renewOpens,
@@ -574,7 +724,8 @@ export function Contracts(props: Props) {
 							</h4>
 							<p className={hint}>
 								{kinds[h.kind]} · {h.effective}{" "}
-								{b && ` · ${b.project} · ${b.received}`}
+								{b &&
+									` · ${[b.project, b.received].filter(Boolean).join(" · ")}`}
 							</p>
 							<p className="whitespace-pre-wrap">{h.details}</p>
 							{h.expires && <p>{office(h.vendorId)}</p>}

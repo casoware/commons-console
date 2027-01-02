@@ -155,7 +155,18 @@ async function board(kit: Kit) {
 	const why = async (id: string, actor: Actor) =>
 		(await readVendors(db, actor, {})).undecidable.find((row) => row.id === id)
 			?.why ?? null;
-	return { office, acting, limit, bill, approve, why, save, vendorId };
+	return {
+		office,
+		acting,
+		limit,
+		bill,
+		approve,
+		why,
+		save,
+		vendorId,
+		fundId: chart.fund.id,
+		accountId: expense.id,
+	};
 }
 
 it("lets one director approve what another entered, with the shipped set for a small board", () =>
@@ -328,4 +339,111 @@ it("lets whoever manages access set a limit without the right to see vendors", (
 		await expect(readVendors(db, await operator([]), {})).rejects.toThrow(
 			"This needs the right “See vendors”",
 		);
+	}));
+
+it("records an expense with its payment in one step, for whoever may approve it", () =>
+	association(async (kit) => {
+		const { db } = kit;
+		const b = await board(kit);
+		const office = await b.office("Treasurer");
+		const give = (actions: string[]) =>
+			db.insert(s.accessGrants).values(
+				actions.map((action) => ({
+					role: "officer",
+					action,
+					officeId: office,
+				})),
+			);
+		await give([
+			"vendors.view",
+			"payables.view",
+			"accounting.view",
+			"payables.draft",
+			"accounting.approve",
+			"payables.pay",
+		]);
+		const treasurer = await b.acting([office]);
+		const [cash] = await db
+			.select()
+			.from(s.ledgerAccounts)
+			.where(eq(s.ledgerAccounts.name, "Checking"));
+		const [known] = await db.select().from(s.bankAccounts);
+		const [bank] = known
+			? [known]
+			: await db
+					.insert(s.bankAccounts)
+					.values({
+						accountId: cash.id,
+						kind: "checking",
+						actorId: treasurer.person.userId,
+					})
+					.returning();
+		const paid = (more: object = {}) =>
+			({
+				action: "spot",
+				requestId: randomUUID(),
+				vendorId: b.vendorId,
+				description: "Salt",
+				fundId: b.fundId,
+				accountId: b.accountId,
+				cents: 4200,
+				paidOn: day,
+				bankId: bank.id,
+				method: "check",
+				reference: "1042",
+				another: false,
+				...more,
+			}) as Command;
+		const save = async (input: Command) =>
+			b.save(input, await treasurer.actor());
+		const nothing = async () => {
+			for (const table of [s.payables, s.payablePayments, s.journalEntries])
+				expect(await db.select().from(table)).toHaveLength(0);
+		};
+		// Every step keeps its own right and the limit, and a refusal leaves nothing.
+		await expect(save(paid())).rejects.toThrow("rights to enter, approve");
+		await give(["accounting.post"]);
+		await b.limit(office, 5000);
+		await expect(save(paid())).rejects.toThrow("somebody else has to approve");
+		await b.limit(office, 5000, true);
+		await expect(save(paid({ cents: 5001 }))).rejects.toThrow("limit is");
+		await nothing();
+
+		const first = paid();
+		await save(first);
+		await save(first);
+		const [bill] = await db.select().from(s.payables);
+		expect(bill).toMatchObject({
+			state: "paid",
+			settled: 4200,
+			invoiceNumber: "Check 1042",
+		});
+		const lines = await db
+			.select({
+				cents: s.journalLines.cents,
+				side: s.journalLines.side,
+				account: s.ledgerAccounts.name,
+				fund: s.journalLines.fundId,
+			})
+			.from(s.journalLines)
+			.innerJoin(
+				s.ledgerAccounts,
+				eq(s.ledgerAccounts.id, s.journalLines.accountId),
+			);
+		expect(
+			lines.map((line) => `${line.account} ${line.side} ${line.cents}`).sort(),
+		).toEqual([
+			"Checking credit 4200",
+			"Payables credit 4200",
+			"Payables debit 4200",
+			"Repairs debit 4200",
+		]);
+		expect(lines.every((line) => line.fund === b.fundId)).toBe(true);
+
+		// No second record of one payment by accident.
+		await expect(save(paid({ reference: "1043" }))).rejects.toThrow(
+			"recorded already",
+		);
+		await save(paid({ reference: "1043", another: true }));
+		expect(await db.select().from(s.payablePayments)).toHaveLength(2);
 	}));

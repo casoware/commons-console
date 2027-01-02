@@ -50,6 +50,16 @@ export function rights(a: Actor) {
 		// second right for that.
 		review: scoped(...records, "accounting.approve"),
 		pay: scoped(...records, "payables.pay", "accounting.post"),
+		// An expense that is paid on the spot takes what its three steps take.
+		spot: scoped(
+			...records,
+			"payables.draft",
+			"accounting.approve",
+			"payables.pay",
+			"accounting.post",
+		),
+		// A contract without a proposal is a proposal and its selection in one.
+		contract: scoped("vendors.correct", "vendors.approve"),
 		// Undoing a posting is a correction. Neither drafting, paying nor
 		// approving allows it.
 		correct: scoped(...records, "accounting.correct"),

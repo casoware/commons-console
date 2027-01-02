@@ -55,6 +55,42 @@ const coding = {
 	fundId: id,
 	accountId: id,
 };
+const upload = z.strictObject({
+	name: line,
+	body: z
+		.base64()
+		.min(4)
+		.max(6 * 1024 * 1024),
+});
+const deadlines = {
+	starts: day,
+	ends: day.nullable(),
+	expiresReminder: day.nullable(),
+	renewOpens: day.nullable(),
+	renewBy: day.nullable(),
+	renewReminder: day.nullable(),
+	cancelOpens: day.nullable(),
+	cancelBy: day.nullable(),
+	cancelReminder: day.nullable(),
+};
+const payment = {
+	paidOn: day,
+	cents: amount,
+	bankId: id,
+	reference: line,
+	method: z.enum(["check", "external"]),
+};
+/** A check is called by its number, which is how its bank line is found. */
+export const paymentName = (method: "check" | "external", reference: string) =>
+	method === "check" && /^\d+$/.test(reference)
+		? `Check ${reference}`
+		: reference;
+/** What an expense is called that was paid on the spot, without an invoice. */
+export const paidNumber = (
+	method: "check" | "external",
+	reference: string,
+	paidOn: string,
+) => (method === "check" ? paymentName(method, reference) : `Paid ${paidOn}`);
 export const command = z.discriminatedUnion("action", [
 	z.strictObject({
 		action: z.literal("bid"),
@@ -70,15 +106,20 @@ export const command = z.discriminatedUnion("action", [
 		bidId: id,
 		resolutionId: id.nullable(),
 		rationale: notes,
-		starts: day,
-		ends: day.nullable(),
-		expiresReminder: day.nullable(),
-		renewOpens: day.nullable(),
-		renewBy: day.nullable(),
-		renewReminder: day.nullable(),
-		cancelOpens: day.nullable(),
-		cancelBy: day.nullable(),
-		cancelReminder: day.nullable(),
+		...deadlines,
+	}),
+	// A contract that exists already, with or without what led to it.
+	z.strictObject({
+		action: z.literal("contract"),
+		vendorId: id,
+		project: line,
+		scope: notes,
+		basis: line,
+		cents: amount,
+		resolutionId: id.nullable(),
+		rationale: notes,
+		...deadlines,
+		file: upload.optional(),
 	}),
 	z.strictObject({
 		action: z.literal("record"),
@@ -91,15 +132,7 @@ export const command = z.discriminatedUnion("action", [
 		expires: day.nullable(),
 		remind: day.nullable(),
 		replaces: id.nullable(),
-		file: z
-			.strictObject({
-				name: line,
-				body: z
-					.base64()
-					.min(4)
-					.max(6 * 1024 * 1024),
-			})
-			.optional(),
+		file: upload.optional(),
 	}),
 	z.strictObject({
 		action: z.literal("profile"),
@@ -133,12 +166,16 @@ export const command = z.discriminatedUnion("action", [
 		vendorId: id,
 		...coding,
 		evidence,
+		// Goes on to whoever approves it.
+		submit: z.boolean().optional(),
 	}),
 	z.strictObject({
 		action: z.literal("reimburse"),
 		claimantId: userId,
 		...coding,
 		evidence,
+		// Goes on to whoever approves it.
+		submit: z.boolean().optional(),
 	}),
 	z.strictObject({
 		action: z.literal("credit"),
@@ -148,6 +185,8 @@ export const command = z.discriminatedUnion("action", [
 		cents: amount,
 		serviceDate: day,
 		evidence,
+		// Goes on to whoever approves it.
+		submit: z.boolean().optional(),
 	}),
 	z.strictObject({
 		action: z.literal("edit"),
@@ -173,11 +212,21 @@ export const command = z.discriminatedUnion("action", [
 		action: z.literal("pay"),
 		...version,
 		accountingDate: day,
-		paidOn: day,
-		cents: amount,
-		bankId: id,
-		reference: line,
-		method: z.enum(["check", "external"]),
+		...payment,
+	}),
+	// An expense that is paid already: the bill, its approval and the payment.
+	z.strictObject({
+		action: z.literal("spot"),
+		// The same request twice records it once.
+		requestId: id,
+		vendorId: id,
+		description: required,
+		fundId: id,
+		accountId: id,
+		...payment,
+		// It is not the one that looks like it.
+		another: z.boolean(),
+		evidence: upload.optional(),
 	}),
 	z.strictObject({
 		action: z.literal("void"),

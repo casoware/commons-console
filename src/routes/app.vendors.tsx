@@ -13,6 +13,7 @@ import {
 	useOrigin,
 } from "#/components/section";
 import { pageIn, useOpenRecord } from "#/features/references/record";
+import { CheckEntry } from "#/features/vendors/check";
 import { Contracts, NewContractRecord } from "#/features/vendors/contracts";
 import {
 	Conflicts,
@@ -48,6 +49,8 @@ export const Route = createFileRoute("/app/vendors")({
 		state: z.enum(payableStates).optional().catch(undefined),
 		// Vendors that nobody uses any more.
 		retired: z.literal(true).optional().catch(undefined),
+		// Opens the form for a check or payment.
+		pay: z.literal(true).optional().catch(undefined),
 	}),
 	gcTime: 0,
 	preload: false,
@@ -59,7 +62,7 @@ function VendorsPage() {
 }
 function Workspace() {
 	const { user, access } = Route.useRouteContext();
-	const { view, state, retired = false } = Route.useSearch();
+	const { view, state, retired = false, pay } = Route.useSearch();
 	const navigate = useNavigate();
 	const record = useOpenRecord();
 	// The message that a new bill is recorded from.
@@ -102,7 +105,7 @@ function Workspace() {
 		query.data && query.isPlaceholderData
 			? { ...query.data, details: null }
 			: query.data;
-	const save: Save = async (candidate) => {
+	const save: Save = async (candidate, done = "Saved.") => {
 		if (busy) return false;
 		setBusy(true);
 		setNotice("");
@@ -115,7 +118,7 @@ function Workspace() {
 				return false;
 			}
 			const result = await applyChange({ data: parsed.data });
-			setNotice(result.error ?? "Saved.");
+			setNotice(result.error ?? done);
 			await query.refetch();
 			return !result.error;
 		} catch {
@@ -171,6 +174,21 @@ function Workspace() {
 								)}
 								{data.access.conflict && at === "conflicts" && (
 									<NewConflict data={data} save={save} />
+								)}
+								{at === "payables" && (
+									<CheckEntry
+										data={data}
+										save={save}
+										open={pay}
+										closed={() =>
+											pay &&
+											void navigate({
+												to: "/app/vendors",
+												search: { view: at, state },
+												replace: true,
+											})
+										}
+									/>
 								)}
 								{mail && data.access.draft && (
 									<NewBill

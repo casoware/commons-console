@@ -27,7 +27,7 @@ import { standing } from "./approval.server";
 import { contractChange } from "./contracts.server";
 import { directory } from "./directory.server";
 import { duplicates, store } from "./evidence.server";
-import type { Command } from "./input";
+import { type Command, paidNumber, paymentName } from "./input";
 import {
 	audit,
 	author,
@@ -150,16 +150,14 @@ async function approve(
 	bill: Bill,
 	input: Extract<Command, { action: "approve" }>,
 	scope: SQL<boolean>,
+	again = "Review the possible duplicate and record the reason to proceed.",
 ) {
 	const { accountingDate } = input;
 	const { grant, a } = await allowedReview(tx, actor, bill, scope);
 	const duplicate = (await duplicates(tx, a, scope)).some(
 		(match) => match.id === bill.id && match.likely,
 	);
-	ensure(
-		input.confirmed && (!duplicate || input.reason),
-		"Review the possible duplicate and record the reason to proceed.",
-	);
+	ensure(input.confirmed && (!duplicate || input.reason), again);
 	await coding(tx, scope, bill);
 	let controlId: string | undefined;
 	const credit = bill.kind === "credit";
@@ -239,7 +237,8 @@ async function pay(
 		bill.controlId && payable(bill),
 		"Approval is required before payment.",
 	);
-	const { bankId, method, cents, reference, accountingDate, paidOn } = input;
+	const { bankId, method, cents, accountingDate, paidOn } = input;
+	const reference = paymentName(method, input.reference).slice(0, 120);
 	const [bank] = await tx
 		.select({ accountId: bankAccounts.accountId })
 		.from(bankAccounts)
@@ -277,6 +276,115 @@ async function pay(
 		...author(a),
 	});
 	await history(tx, a, bill.id, "payment", reference);
+}
+/**
+ * An expense that is paid already. It takes the same steps as a bill, each with
+ * its own right, limit and history, in one transaction: all of them or none.
+ */
+async function paidOnTheSpot(
+	tx: Tx,
+	actor: Actor,
+	input: Extract<Command, { action: "spot" }>,
+	files: typeof store,
+	pending: string[],
+) {
+	const scope = rights(actor).spot;
+	await lock(
+		tx,
+		scope,
+		"Recording a paid expense needs the rights to enter, approve and pay bills.",
+	);
+	const { requestId: id, vendorId, cents, paidOn, method, reference } = input;
+	const read = async () => {
+		const [bill] = await get(tx, scope, id);
+		ensure(bill);
+		return bill;
+	};
+	const [known] = await get(tx, scope, id);
+	if (known) {
+		ensure(
+			known.vendorId === vendorId &&
+				known.cents === cents &&
+				known.serviceDate === paidOn,
+			"This form was saved already. Open it again for another payment.",
+		);
+		return id;
+	}
+	const drafting = under(actor, "payables.draft");
+	const [vendor] = await tx
+		.select({ name: vendors.legalName })
+		.from(vendors)
+		.where(and(scope, eq(vendors.id, vendorId), eq(vendors.active, true)));
+	ensure(vendor, "Choose an active vendor.");
+	await coding(tx, scope, input);
+	await tx.insert(bills).values({
+		id,
+		kind: "expense",
+		vendorId,
+		payee: vendor.name,
+		invoiceNumber: paidNumber(method, reference, paidOn),
+		description: input.description,
+		serviceDate: paidOn,
+		cents,
+		fundId: input.fundId,
+		accountId: input.accountId,
+		...author(drafting),
+	});
+	if (input.evidence)
+		await files.add(
+			tx,
+			drafting,
+			id,
+			{ kind: "upload", ...input.evidence },
+			pending,
+		);
+	await history(tx, drafting, id, "draft");
+	await submit(tx, drafting, id, scope);
+	const review = await read();
+	await approve(
+		tx,
+		under(actor, "accounting.approve"),
+		review,
+		{
+			action: "approve",
+			id,
+			revision: review.revision,
+			accountingDate: paidOn,
+			confirmed: true,
+			reason: input.another ? "Another payment, not the one like it" : "",
+		},
+		scope,
+		"A payment like this one is recorded already. Say that this is another one to record it too.",
+	);
+	const approved = await read();
+	await pay(
+		tx,
+		under(actor, "payables.pay"),
+		approved,
+		{
+			action: "pay",
+			id,
+			revision: approved.revision,
+			accountingDate: paidOn,
+			paidOn,
+			cents,
+			bankId: input.bankId,
+			reference,
+			method,
+		},
+		scope,
+	);
+	return id;
+}
+/** Hands a draft on to whoever approves it. */
+async function submit(tx: Tx, a: Actor, id: string, scope: SQL<boolean>) {
+	const [saved] = await tx
+		.update(bills)
+		.set({ state: "review", revision: sql`${bills.revision}+1` })
+		.where(and(scope, eq(bills.id, id), eq(bills.state, "draft")))
+		.returning({ id: bills.id });
+	ensure(saved);
+	await history(tx, a, id, "submit");
 }
 
 type Void = Extract<Command, { action: "void" | "voidPayment" }>;
@@ -482,6 +590,7 @@ export async function changeVendor(
 			case "bid":
 			case "award":
 			case "record":
+			case "contract":
 				return contractChange(tx, a, input, files, pending);
 			case "profile":
 			case "archive":
@@ -490,6 +599,8 @@ export async function changeVendor(
 			case "conflict":
 			case "clear":
 				return directory(tx, a, input);
+			case "spot":
+				return paidOnTheSpot(tx, a, input, files, pending);
 		}
 		const scope =
 			input.action === "approve" || input.action === "review"
@@ -589,6 +700,7 @@ export async function changeVendor(
 					.values({ payableId: bill.id, originalId: input.originalId });
 			await files.add(tx, a, bill.id, input.evidence, pending);
 			await history(tx, a, bill.id, "draft");
+			if (input.submit) await submit(tx, a, bill.id, scope);
 			return bill.id;
 		}
 		const [bill] = await get(tx, scope, input.id);

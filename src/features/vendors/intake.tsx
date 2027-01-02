@@ -54,6 +54,8 @@ export function Intake({
 	const start = existing ?? copy;
 	const frozen = existing?.kind === "credit";
 	async function submit(event: FormEvent<HTMLFormElement>) {
+		const { submitter } = event.nativeEvent as SubmitEvent;
+		const submit = submitter?.getAttribute("value") === "submit" || undefined;
 		const d = form(event);
 		setError("");
 		setBusy(true);
@@ -100,13 +102,20 @@ export function Intake({
 				};
 			else if (!evidence) throw new Error();
 			else if (credit && bill)
-				change = { action: "credit", ...base, originalId: bill.id, evidence };
+				change = {
+					action: "credit",
+					...base,
+					originalId: bill.id,
+					evidence,
+					submit,
+				};
 			else if (mode === "reimburse")
 				change = {
 					action: "reimburse",
 					...coded,
 					claimantId: field(d, "claimantId"),
 					evidence,
+					submit,
 				};
 			else
 				change = {
@@ -115,6 +124,7 @@ export function Intake({
 					vendorId: field(d, "vendorId"),
 					kind: field(d, "kind") === "expense" ? "expense" : "bill",
 					evidence,
+					submit,
 				};
 			if (await save(change)) close();
 		} catch {
@@ -326,9 +336,25 @@ export function Intake({
 			)}
 			{error && <p role="alert">{error}</p>}
 			<Actions>
-				<button type="submit" className={primary} disabled={busy}>
-					{existing ? "Save changes" : credit ? "Draft credit" : "Save draft"}
-				</button>
+				{existing ? (
+					<button type="submit" className={primary} disabled={busy}>
+						Save changes
+					</button>
+				) : (
+					<>
+						<button
+							type="submit"
+							value="submit"
+							className={`${primary} order-last`}
+							disabled={busy}
+						>
+							Submit for review
+						</button>
+						<button type="submit" className={button} disabled={busy}>
+							{credit ? "Draft credit" : "Save draft"}
+						</button>
+					</>
+				)}
 			</Actions>
 		</form>
 	);

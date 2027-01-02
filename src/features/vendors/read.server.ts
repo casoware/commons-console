@@ -3,6 +3,7 @@ import {
 	accessGrants,
 	association,
 	bankAccounts,
+	bankTransactions,
 	clearanceEvents,
 	payableEvidence as evidence,
 	funds,
@@ -123,6 +124,11 @@ export async function readVendors(
 				code: ledgerAccounts.code,
 				name: ledgerAccounts.name,
 				active: ledgerAccounts.active,
+				// One more than the highest of the checks written lately.
+				nextCheck: sql<string | null>`(select (max(n::bigint)+1)::text from (
+ select n from (select substring(pm.reference from '^[^0-9]*([0-9]{1,9})$') as n,pm.paid_on as day from ${payments} pm where pm.bank_id=${bankAccounts.id} and pm.method='check'
+ union all select t.check_number,t.occurred_on from ${bankTransactions} t where t.bank_id=${bankAccounts.id} and t.check_number is not null) used
+ where n ~ '^[0-9]{1,9}$' order by day desc limit 20) latest)`,
 			})
 			.from(bankAccounts)
 			.innerJoin(ledgerAccounts, eq(ledgerAccounts.id, bankAccounts.accountId))
@@ -271,6 +277,8 @@ export async function readVendors(
 			banks,
 			bills,
 			undecidable,
+			// What this person may approve, for an expense that is paid already.
+			limits: own?.limits ?? [],
 			attention,
 			credits,
 			events,

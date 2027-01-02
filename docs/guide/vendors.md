@@ -12,11 +12,22 @@ Who the association hires, what was agreed, and how each bill was approved and p
 | Draft bills | `payables · view`, `payables · draft` and `accounting · view` |
 | Approve and post | `payables · view`, `accounting · view` and `accounting · approve`, with a limit that covers the amount |
 | Record a payment | `payables · pay` and `accounting · post` |
+| Record an expense together with its payment | The grants to draft, to approve and to record a payment |
 | Void a posted payment, bill or credit | `accounting · correct` |
 
 Nobody can approve a bill until a superuser sets and enables a limit for their office, or for them, under **Vendors → Authority**. Until then the bill names the office that has none. Approving posts the bill, and needs no right to post.
 
 Whoever entered a bill does not approve it. Under **Authority** a superuser can allow it for an office or a person, if the association decides so. Setting limits needs only the right to administer access, not the right to see vendors: the page then shows offices, people and limits, and no vendor. **Conflicts** lists conflicts of interest. Whoever may correct vendors can record one; an administrator clears it. You cannot review your own reimbursement.
+
+## Record a check or payment
+
+For what is paid already, such as a check you wrote or a card purchase:
+
+1. In **Payables**, press **Check or payment** and pick the payee. The account, fund, memo, bank account and the next check number are filled in as last time.
+2. Type the amount and the date. Attach the receipt if you have one.
+3. Press **Save and next**, or Enter, for the next one.
+
+If a bill of the payee is open, the form pays that bill. Otherwise it records the expense and its payment together. That takes an approval limit which covers the amount and, under **Authority**, permission to approve what you entered yourself. Without it, enter the bill for approval as below.
 
 ## Pay a bill
 
@@ -24,7 +35,7 @@ Whoever entered a bill does not approve it. Under **Authority** a superuser can 
 
 1. Add the vendor under **Directory**. Retired vendors have their own list.
 2. In **Payables**, draft a bill or expense. For money owed to a person, use **Reimbursements**. Attach a file or a received email.
-3. Press **Submit for review**.
+3. Press **Submit for review**, or **Save draft** to go on later.
 4. The reviewer checks the evidence and duplicate warnings, then uses **Approve and post** or **Return or reject**.
 5. Pay by check or through your bank, then press **Record a payment**.
 6. Match the bank line in [Accounting](accounting.md).
@@ -43,7 +54,9 @@ The original stays visible as voided and links to its reversal. If the payment w
 
 ## Bids, contracts and renewals
 
-Under **Contracts**, record competing proposals under the same project name, then **Record board selection** with the contract dates. You can add a note and link an adopted board resolution. Neither is required. Keep service history, agreements, insurance certificates and licenses with the vendor. Give a record a deadline and a reminder date, and assign an office, to get an in-app reminder.
+For a contract that is in force already, press **Record a contract** under **Contracts**: vendor, what it is for, amount and dates, and the signed file if you have it. It needs no proposal and no resolution, and takes `vendors · correct` and `vendors · approve`. The file also takes `vendors · private`.
+
+To compare first, record competing proposals under the same project name, then **Record board selection** with the contract dates. You can add a note and link an adopted board resolution. Neither is required. Keep service history, agreements, insurance certificates and licenses with the vendor. Give a record a deadline and a reminder date, and assign an office, to get an in-app reminder.
 
 ## Limits
 

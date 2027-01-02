@@ -63,16 +63,18 @@ function History({
 	}[] = [];
 	for (const b of bids) {
 		const award = data.contracts.contracts.find((c) => c.bidId === b.id);
-		items.push({
-			id: b.id,
-			day: b.received,
-			title: `Proposal · ${b.project}`,
-			view: (
-				<p>
-					{b.scope} · {formatAmount(b.cents)} · {b.basis}
-				</p>
-			),
-		});
+		// A contract that was recorded as it is had no proposal.
+		if (b.received)
+			items.push({
+				id: b.id,
+				day: b.received,
+				title: `Proposal · ${b.project}`,
+				view: (
+					<p>
+						{b.scope} · {formatAmount(b.cents)} · {b.basis}
+					</p>
+				),
+			});
 		if (award)
 			items.push({
 				id: award.id,
@@ -81,7 +83,12 @@ function History({
 				view: (
 					<>
 						<p>
-							{[award.rationale, formatAmount(b.cents), b.basis]
+							{[
+								award.rationale,
+								!b.received && b.scope,
+								formatAmount(b.cents),
+								b.basis,
+							]
 								.filter(Boolean)
 								.join(" · ")}
 						</p>

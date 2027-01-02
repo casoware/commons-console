@@ -15,6 +15,13 @@
       "when": 1798898322586,
       "tag": "0001_home_closing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798912163610,
+      "tag": "0002_contract_without_proposal",
+      "breakpoints": true
     }
   ]
 }
