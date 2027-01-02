@@ -115,7 +115,8 @@ function SignIn() {
 			setStep("address");
 		}
 		const query = new URLSearchParams(location.search);
-		if (reset || address || invited || query.has("code")) {
+		const linked = query.has("email") || query.has("code");
+		if (reset || address || invited || linked) {
 			query.delete("email");
 			query.delete("code");
 			window.history.replaceState(
