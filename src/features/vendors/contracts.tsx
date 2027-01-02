@@ -1,5 +1,7 @@
 import { type FormEvent, useState } from "react";
+import { Actions, DialogButton, useClose } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
+import { Search, Toolbar } from "#/components/section";
 import { apart } from "#/features/access/labels";
 import { fileOf } from "#/features/references/names";
 import { useOpenRecord } from "#/features/references/record";
@@ -17,6 +19,7 @@ import {
 	hint,
 	row,
 	type Save,
+	sheet,
 	split,
 } from "./view";
 
@@ -28,7 +31,6 @@ const kinds = {
 	license: "License",
 	tax: "Tax document",
 };
-const titles = "cursor-pointer font-semibold";
 function Day({
 	name,
 	label,
@@ -76,14 +78,10 @@ function Vendor({
 		</label>
 	);
 }
-function close(f: HTMLFormElement) {
-	f.reset();
-	f.closest("details")?.removeAttribute("open");
-}
 function BidForm({ data, save }: Props) {
+	const close = useClose();
 	async function submit(e: FormEvent<HTMLFormElement>) {
-		const element = e.currentTarget,
-			d = form(e);
+		const d = form(e);
 		if (
 			await save({
 				action: "bid",
@@ -95,57 +93,56 @@ function BidForm({ data, save }: Props) {
 				basis: field(d, "basis"),
 			})
 		)
-			close(element);
+			close();
 	}
 	const { contracts, proposals } = data.contracts;
 	const active = [...new Set(proposals.map((b) => b.project))].filter(
 		(x) => !contracts.some((c) => c.project === x),
 	);
 	return (
-		<details className={card}>
-			<summary className={titles}>Add proposal or competing bid</summary>
-			<form className={split} onSubmit={submit}>
-				<label>
-					Project
-					<input
-						className={input}
-						required
-						list="open-projects"
-						placeholder="Type or choose to compare"
-						name="project"
-						maxLength={120}
-					/>
-					<datalist id="open-projects">
-						{active.map((x) => (
-							<option key={x} value={x}>
-								{x}
-							</option>
-						))}
-					</datalist>
-				</label>
-				<Vendor data={data} />
-				<Amount label="Price" />
-				<label>
-					Price basis
-					<input className={input} required name="basis" maxLength={120} />
-				</label>
-				<Day label="Received" name="received" required />
-				<label>
-					Service scope
-					<textarea required name="scope" className={input} />
-				</label>
+		<form className={split} onSubmit={submit}>
+			<label>
+				Project
+				<input
+					className={input}
+					required
+					list="open-projects"
+					placeholder="Type or choose to compare"
+					name="project"
+					maxLength={120}
+				/>
+				<datalist id="open-projects">
+					{active.map((x) => (
+						<option key={x} value={x}>
+							{x}
+						</option>
+					))}
+				</datalist>
+			</label>
+			<Vendor data={data} />
+			<Amount label="Price" />
+			<label>
+				Price basis
+				<input className={input} required name="basis" maxLength={120} />
+			</label>
+			<Day label="Received" name="received" required />
+			<label>
+				Service scope
+				<textarea required name="scope" className={input} />
+			</label>
+			<Actions>
 				<button className={primary} type="submit">
 					Save proposal
 				</button>
-			</form>
-		</details>
+			</Actions>
+		</form>
 	);
 }
 function Award({ data, save, bidId }: { bidId: string } & Props) {
 	const { resolutions } = data.contracts;
+	const close = useClose();
 	async function submit(e: FormEvent<HTMLFormElement>) {
-		const element = e.currentTarget,
-			d = form(e),
+		const d = form(e),
 			day = (name: string) => field(d, name) || null;
 		if (
 			await save({
@@ -164,54 +161,53 @@ function Award({ data, save, bidId }: { bidId: string } & Props) {
 				cancelReminder: day("cancelReminder"),
 			})
 		)
-			close(element);
+			close();
 	}
 	return (
-		<details>
-			<summary className={titles}>Record board selection</summary>
-			<form className="mt-3 grid gap-3" onSubmit={submit}>
-				<label>
-					Board resolution (optional)
-					<select className={input} name="resolutionId" defaultValue="">
-						<option value="">None</option>
-						{apart(resolutions, (r) => `${r.meeting} · ${r.title}`).map((r) => (
-							<option key={r.id} value={r.id}>
-								{r.label}
-							</option>
-						))}
-					</select>
-				</label>
-				<label>
-					Note (optional)
-					<textarea name="rationale" className={input} />
-				</label>
-				<div className="grid min-w-0 gap-3 sm:grid-cols-3">
-					<Day label="Starts" name="starts" required />
-					<Day label="Ends" name="ends" />
-					<Day label="Expiry reminder" name="expiresReminder" />
-					{["renew", "cancel"].map((k) => (
-						<fieldset
-							key={k}
-							className="col-span-full grid min-w-0 gap-3 sm:grid-cols-3"
-						>
-							<legend className="font-semibold">
-								{k === "renew" ? "Renewal" : "Cancellation"} notice
-							</legend>
-							<Day label="Window opens" name={`${k}Opens`} />
-							<Day label="Deadline" name={`${k}By`} />
-							<Day label="Reminder" name={`${k}Reminder`} />
-						</fieldset>
+		<form className={sheet} onSubmit={submit}>
+			<label>
+				Board resolution (optional)
+				<select className={input} name="resolutionId" defaultValue="">
+					<option value="">None</option>
+					{apart(resolutions, (r) => `${r.meeting} · ${r.title}`).map((r) => (
+						<option key={r.id} value={r.id}>
+							{r.label}
+						</option>
 					))}
-				</div>
-				<p className={hint}>
-					Only dated reminders reach the responsible office. Selection closes
-					this project to further bids.
-				</p>
+				</select>
+			</label>
+			<label>
+				Note (optional)
+				<textarea name="rationale" className={input} />
+			</label>
+			<div className="grid min-w-0 gap-3 sm:grid-cols-3">
+				<Day label="Starts" name="starts" required />
+				<Day label="Ends" name="ends" />
+				<Day label="Expiry reminder" name="expiresReminder" />
+				{["renew", "cancel"].map((k) => (
+					<fieldset
+						key={k}
+						className="col-span-full grid min-w-0 gap-3 sm:grid-cols-3"
+					>
+						<legend className="font-semibold">
+							{k === "renew" ? "Renewal" : "Cancellation"} notice
+						</legend>
+						<Day label="Window opens" name={`${k}Opens`} />
+						<Day label="Deadline" name={`${k}By`} />
+						<Day label="Reminder" name={`${k}Reminder`} />
+					</fieldset>
+				))}
+			</div>
+			<p className={hint}>
+				Only dated reminders reach the responsible office. Selection closes this
+				project to further bids.
+			</p>
+			<Actions>
 				<button type="submit" className={primary}>
 					Confirm contract
 				</button>
-			</form>
-		</details>
+			</Actions>
+		</form>
 	);
 }
 function HistoryForm({ data, save }: Props) {
@@ -220,9 +216,9 @@ function HistoryForm({ data, save }: Props) {
 	const [error, warn] = useState("");
 	const [busy, setBusy] = useState(false);
 	const { history, proposals } = data.contracts;
+	const close = useClose();
 	async function submit(e: FormEvent<HTMLFormElement>) {
-		const element = e.currentTarget,
-			d = form(e),
+		const d = form(e),
 			f = d.get("file");
 		warn("");
 		setBusy(true);
@@ -249,9 +245,7 @@ function HistoryForm({ data, save }: Props) {
 							: undefined,
 				})
 			) {
-				close(element);
-				setKind("service");
-				select("");
+				close();
 			}
 		} catch {
 			warn("Could not attach the file.");
@@ -260,98 +254,95 @@ function HistoryForm({ data, save }: Props) {
 		}
 	}
 	return (
-		<details className={card}>
-			<summary className={titles}>
-				{data.access.changePrivate
-					? "Add service or restricted record"
-					: "Add service"}
-			</summary>
-			<form onSubmit={submit} className={split}>
-				<Vendor data={data} select={select} />
+		<form onSubmit={submit} className={split}>
+			<Vendor data={data} select={select} />
+			<label>
+				Record type
+				<select
+					className={input}
+					value={kind}
+					onChange={(e) => setKind(e.target.value as keyof typeof kinds)}
+				>
+					{Object.entries(kinds)
+						.filter(([k]) => k === "service" || data.access.changePrivate)
+						.map(([k, v]) => (
+							<option key={k} value={k}>
+								{v}
+							</option>
+						))}
+				</select>
+			</label>
+			<label>
+				Title
+				<input required className={input} name="label" maxLength={120} />
+			</label>
+			<Day
+				label={kind === "service" ? "Service date" : "Effective date"}
+				name="effective"
+				required
+			/>
+			<label>
+				Related proposal
+				<select key={vendorId} className={input} name="bidId">
+					<option value="">None</option>
+					{proposals
+						.filter((b) => b.vendorId === vendorId)
+						.map((b) => (
+							<option key={b.id} value={b.id}>
+								{b.project} · {b.received} · {formatAmount(b.cents)}
+							</option>
+						))}
+				</select>
+			</label>
+			<label>
+				Replaces
+				<select key={vendorId + kind} className={input} name="replaces">
+					<option value="">New record</option>
+					{history
+						.filter(
+							(h) =>
+								h.vendorId === vendorId &&
+								h.kind === kind &&
+								!history.some((v) => v.replaces === h.id),
+						)
+						.map((h) => (
+							<option key={h.id} value={h.id}>
+								{h.label} · {h.effective}
+							</option>
+						))}
+				</select>
+			</label>
+			{kind !== "service" && (
+				<>
+					<Day label="Expires" name="expires" />
+					<Day label="Reminder" name="remind" />
+				</>
+			)}
+			<label>
+				{kind === "service"
+					? "Service notes visible in directory"
+					: "Restricted status and coverage"}
+				<textarea name="details" className={input} required />
+			</label>
+			{data.access.changePrivate && (
 				<label>
-					Record type
-					<select
-						className={input}
-						value={kind}
-						onChange={(e) => setKind(e.target.value as keyof typeof kinds)}
-					>
-						{Object.entries(kinds)
-							.filter(([k]) => k === "service" || data.access.changePrivate)
-							.map(([k, v]) => (
-								<option key={k} value={k}>
-									{v}
-								</option>
-							))}
-					</select>
+					Restricted file
+					<input className={input} name="file" type="file" />
 				</label>
-				<label>
-					Title
-					<input required className={input} name="label" maxLength={120} />
-				</label>
-				<Day
-					label={kind === "service" ? "Service date" : "Effective date"}
-					name="effective"
-					required
-				/>
-				<label>
-					Related proposal
-					<select key={vendorId} className={input} name="bidId">
-						<option value="">None</option>
-						{proposals
-							.filter((b) => b.vendorId === vendorId)
-							.map((b) => (
-								<option key={b.id} value={b.id}>
-									{b.project} · {b.received} · {formatAmount(b.cents)}
-								</option>
-							))}
-					</select>
-				</label>
-				<label>
-					Replaces
-					<select key={vendorId + kind} className={input} name="replaces">
-						<option value="">New record</option>
-						{history
-							.filter(
-								(h) =>
-									h.vendorId === vendorId &&
-									h.kind === kind &&
-									!history.some((v) => v.replaces === h.id),
-							)
-							.map((h) => (
-								<option key={h.id} value={h.id}>
-									{h.label} · {h.effective}
-								</option>
-							))}
-					</select>
-				</label>
-				{kind !== "service" && (
-					<>
-						<Day label="Expires" name="expires" />
-						<Day label="Reminder" name="remind" />
-					</>
-				)}
-				<label>
-					{kind === "service"
-						? "Service notes visible in directory"
-						: "Restricted status and coverage"}
-					<textarea name="details" className={input} required />
-				</label>
-				{data.access.changePrivate && (
-					<label>
-						Restricted file
-						<input className={input} name="file" type="file" />
-					</label>
-				)}
-				{error && <p role="alert">{error}</p>}
+			)}
+			{error && <p role="alert">{error}</p>}
+			<Actions>
 				<button className={primary} type="submit" disabled={busy}>
 					Save record
 				</button>
-			</form>
-		</details>
+			</Actions>
+		</form>
 	);
 }
 type Bid = Data["contracts"]["proposals"][number];
 type Project = {
+	// The first proposal, which the address names.
+	id: string;
 	project: string;
 	bids: Bid[];
 	vendors: string;
@@ -360,6 +351,7 @@ type Project = {
 	cents: number;
 };
 const projectId = (p: Project) => p.project;
+const firstBid = (p: Project) => p.id;
 const projectColumns: Column<Project>[] = [
 	{ title: "Project", value: (p) => p.project, opens: true },
 	{ title: "Bids", value: (p) => p.bids.length, amount: true },
@@ -392,6 +384,24 @@ const keptColumns: Column<Kept>[] = [
 		wide: true,
 	},
 ];
+/** What the heading of the page adds. */
+export const NewContractRecord = (props: Props) => (
+	<>
+		<DialogButton
+			label={
+				props.data.access.changePrivate
+					? "New service or record"
+					: "New service"
+			}
+			wide
+		>
+			<HistoryForm {...props} />
+		</DialogButton>
+		<DialogButton label="New proposal" className={primary} wide>
+			<BidForm {...props} />
+		</DialogButton>
+	</>
+);
 export function Contracts(props: Props) {
 	const { data } = props;
 	const { contracts, proposals, history, attachments, today } = data.contracts;
@@ -454,23 +464,13 @@ export function Contracts(props: Props) {
 	}
 	return (
 		<>
-			<div className={split}>
-				{data.access.edit && (
-					<>
-						<BidForm {...props} />
-						<HistoryForm {...props} />
-					</>
-				)}
-			</div>
-			<label className="max-w-md">
-				Find project or vendor
-				<input
-					type="search"
-					className={input}
+			<Toolbar label="Contracts" className="pb-2">
+				<Search
+					label="Find a project or vendor"
 					value={search}
-					onChange={(e) => find(e.target.value)}
+					onChange={find}
 				/>
-			</label>
+			</Toolbar>
 			<h2 className="text-lg font-semibold">Proposals and contracts</h2>
 			<Listing
 				label="Proposals and contracts"
@@ -480,6 +480,7 @@ export function Contracts(props: Props) {
 				open={projects.find((p) => p.bids.some((b) => b.id === asked))?.project}
 				columns={projectColumns}
 				id={projectId}
+				record={firstBid}
 				empty={
 					proposals.length ? "No matching proposals." : "No proposals recorded."
 				}
@@ -502,10 +503,18 @@ export function Contracts(props: Props) {
 									{!signed &&
 										data.access.award &&
 										vendor(b.vendorId)?.active && (
-											<Award {...props} bidId={b.id} />
+											<div>
+												<DialogButton
+													label="Record board selection"
+													title={`Select ${named(b.vendorId)} · ${b.project}`}
+													wide
+												>
+													<Award {...props} bidId={b.id} />
+												</DialogButton>
+											</div>
 										)}
 									{signed?.bidId === b.id && (
-										<div className="grid gap-1 rounded-md bg-muted p-3">
+										<div className="grid gap-1 border-l-2 border-primary pl-3">
 											<strong>
 												Selected · {signed.starts}
 												{signed.ends && ` to ${signed.ends}`}

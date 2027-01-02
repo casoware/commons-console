@@ -10,6 +10,10 @@ export type Vendor = Data["list"][number];
 export type Bill = Data["bills"][number];
 export type Save = (command: Command) => Promise<boolean>;
 export const card = "surface grid min-w-0 gap-3 [overflow-wrap:anywhere]";
+/** What can be done with the open record, in one row. */
+export const acts = "flex min-w-0 flex-wrap items-center gap-2";
+/** A form in a window. */
+export const sheet = "grid min-w-0 gap-3";
 export const split = "grid min-w-0 gap-3 sm:grid-cols-2";
 export const row = "flex min-w-0 flex-wrap items-center gap-3";
 export const hint = "text-xs text-muted-foreground";

@@ -1,5 +1,7 @@
 import { type ReactNode, useState } from "react";
+import { Actions, DialogButton, useClose } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
+import { Search, Toolbar } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
 import { fileOf } from "#/features/references/names";
 import { RecordLink } from "#/features/references/reference";
@@ -8,6 +10,7 @@ import { button, input, primary } from "../accounting/style";
 import { Intake } from "./intake";
 import {
 	Amount,
+	acts,
 	type Bill,
 	card,
 	type Data,
@@ -17,20 +20,19 @@ import {
 	hint,
 	row,
 	type Save,
+	sheet,
 	split,
 } from "./view";
 
 function Payment({ data, save, b }: { data: Data; save: Save; b: Bill }) {
+	const close = useClose();
 	return (
-		<details>
-			<summary className="cursor-pointer font-semibold">
-				Record a completed payment
-			</summary>
-			<form
-				className="mt-3 grid min-w-0 gap-3"
-				onSubmit={(e) => {
-					const d = form(e);
-					void save({
+		<form
+			className={sheet}
+			onSubmit={async (e) => {
+				const d = form(e);
+				if (
+					await save({
 						action: "pay",
 						id: b.id,
 						revision: b.revision,
@@ -40,69 +42,65 @@ function Payment({ data, save, b }: { data: Data; save: Save; b: Bill }) {
 						paidOn: field(d, "paidOn"),
 						accountingDate: field(d, "accountingDate"),
 						reference: field(d, "reference"),
-					});
-				}}
-			>
-				<p>
-					Record only payments made outside the application. No funds will move.
-				</p>
-				<div className={split}>
-					<label>
-						Method
-						<select name="method" className={input} defaultValue="" required>
-							<option value="" disabled>
-								Choose
-							</option>
-							<option value="check">Check</option>
-							<option value="external">External bank payment</option>
-						</select>
-					</label>
-					<label>
-						Bank
-						<select name="bankId" className={input} defaultValue="" required>
-							<option value="" disabled>
-								Choose
-							</option>
-							{data.banks
-								.filter((bank) => bank.active)
-								.map((bank) => (
-									<option key={bank.id} value={bank.id}>
-										{bank.code} · {bank.name}
-									</option>
-								))}
-						</select>
-					</label>
-					<label>
-						Check number or bank reference
-						<input
-							name="reference"
-							required
-							maxLength={120}
-							className={input}
-						/>
-					</label>
-					<Amount />
-					<label>
-						Paid on
-						<input name="paidOn" required type="date" className={input} />
-					</label>
-					<label>
-						Accounting date
-						<input
-							name="accountingDate"
-							required
-							type="date"
-							className={input}
-						/>
-					</label>
-				</div>
+					})
+				)
+					close();
+			}}
+		>
+			<p>
+				Record only payments made outside the application. No funds will move.
+			</p>
+			<div className={split}>
+				<label>
+					Method
+					<select name="method" className={input} defaultValue="" required>
+						<option value="" disabled>
+							Choose
+						</option>
+						<option value="check">Check</option>
+						<option value="external">External bank payment</option>
+					</select>
+				</label>
+				<label>
+					Bank
+					<select name="bankId" className={input} defaultValue="" required>
+						<option value="" disabled>
+							Choose
+						</option>
+						{data.banks
+							.filter((bank) => bank.active)
+							.map((bank) => (
+								<option key={bank.id} value={bank.id}>
+									{bank.code} · {bank.name}
+								</option>
+							))}
+					</select>
+				</label>
+				<label>
+					Check number or bank reference
+					<input name="reference" required maxLength={120} className={input} />
+				</label>
+				<Amount />
+				<label>
+					Paid on
+					<input name="paidOn" required type="date" className={input} />
+				</label>
+				<label>
+					Accounting date
+					<input name="accountingDate" required type="date" className={input} />
+				</label>
+			</div>
+			<Actions>
 				<button className={primary} type="submit">
 					Record payment
 				</button>
-			</form>
-		</details>
+			</Actions>
+		</form>
 	);
 }
+const voids = (b: Bill, payment?: unknown) =>
+	payment ? "Void payment" : `Void ${b.kind}`;
+const danger = `${button} border-destructive text-destructive`;
 // Spells out the whole effect, so the button confirms something specific.
 function Void({
 	data,
@@ -123,73 +121,74 @@ function Void({
 		bill.state === "void"
 			? `${bill.invoiceNumber} is already void, so nothing becomes owed on it. Its remaining ${formatAmount(cents)} of expense is removed too.`
 			: `${bill.invoiceNumber} goes from ${formatAmount(bill.cents - bill.settled)} to ${formatAmount(bill.cents - bill.settled + cents)} owed.`;
-	const label = payment ? "Void payment" : `Void ${b.kind}`;
+	const close = useClose();
 	return (
-		<details>
-			<summary className="cursor-pointer">{label}</summary>
-			<form
-				className="mt-3 grid min-w-0 gap-3"
-				onSubmit={(e) => {
-					const d = form(e);
-					const base = {
-						id: b.id,
-						revision: b.revision,
-						accountingDate: field(d, "accountingDate"),
-						reason: field(d, "reason"),
-					};
-					void save(
+		<form
+			className={sheet}
+			onSubmit={async (e) => {
+				const d = form(e);
+				const base = {
+					id: b.id,
+					revision: b.revision,
+					accountingDate: field(d, "accountingDate"),
+					reason: field(d, "reason"),
+				};
+				if (
+					await save(
 						payment
 							? { action: "voidPayment", ...base, paymentId: payment.id }
 							: { action: "void", ...base },
-					);
-				}}
-			>
-				<p>
-					{payment ? (
-						<>
-							Reverses the {formatAmount(payment.cents)} payment{" "}
-							{payment.reference} in the bank register.{" "}
-							{again(b, payment.cents)} This does not stop a check or recover
-							money already sent.
-						</>
-					) : original ? (
-						<>
-							Reverses the {formatAmount(b.cents)} credit {b.invoiceNumber}.{" "}
-							{again(original, b.cents)}
-						</>
-					) : (
-						<>
-							Reverses the {formatAmount(open)} still owed to {b.payee} and the
-							matching expense.{" "}
-							{b.settled > 0 &&
-								`The ${formatAmount(b.settled)} already paid or credited stays recorded. `}
-							Nothing more will be owed on {b.invoiceNumber}.
-						</>
-					)}{" "}
-					The original record stays visible as voided.
-				</p>
-				<div className={split}>
-					<label>
-						Accounting date in an open period
-						<input
-							name="accountingDate"
-							required
-							type="date"
-							className={input}
-							defaultValue={data.today}
-						/>
-					</label>
-					<label>
-						Reason
-						<input name="reason" required maxLength={120} className={input} />
-					</label>
-				</div>
-				<button className={primary} type="submit">
-					{label} ·{" "}
+					)
+				)
+					close();
+			}}
+		>
+			<p>
+				{payment ? (
+					<>
+						Reverses the {formatAmount(payment.cents)} payment{" "}
+						{payment.reference} in the bank register. {again(b, payment.cents)}{" "}
+						This does not stop a check or recover money already sent.
+					</>
+				) : original ? (
+					<>
+						Reverses the {formatAmount(b.cents)} credit {b.invoiceNumber}.{" "}
+						{again(original, b.cents)}
+					</>
+				) : (
+					<>
+						Reverses the {formatAmount(open)} still owed to {b.payee} and the
+						matching expense.{" "}
+						{b.settled > 0 &&
+							`The ${formatAmount(b.settled)} already paid or credited stays recorded. `}
+						Nothing more will be owed on {b.invoiceNumber}.
+					</>
+				)}{" "}
+				The original record stays visible as voided.
+			</p>
+			<div className={split}>
+				<label>
+					Accounting date in an open period
+					<input
+						name="accountingDate"
+						required
+						type="date"
+						className={input}
+						defaultValue={data.today}
+					/>
+				</label>
+				<label>
+					Reason
+					<input name="reason" required maxLength={120} className={input} />
+				</label>
+			</div>
+			<Actions>
+				<button className={danger} type="submit">
+					{voids(b, payment)} ·{" "}
 					{formatAmount(payment?.cents ?? (original ? b.cents : open))}
 				</button>
-			</form>
-		</details>
+			</Actions>
+		</form>
 	);
 }
 function Voided({ data, entryId }: { data: Data; entryId: string }) {
@@ -218,89 +217,112 @@ function Review({
 	duplicate: boolean;
 }) {
 	const why = data.undecidable.find((row) => row.id === b.id)?.why;
-	if (why) return <p className="rounded-md border p-2">{why}</p>;
+	if (why) return <p className="font-medium">{why}</p>;
 	return (
 		<>
 			{data.access.review && (
-				<details>
-					<summary className="cursor-pointer font-semibold">
-						Approve and post
-					</summary>
-					<form
-						className="mt-3 grid gap-3"
-						onSubmit={(e) => {
-							const d = form(e);
-							void save({
-								action: "approve",
-								id: b.id,
-								revision: b.revision,
-								accountingDate: field(d, "accountingDate"),
-								confirmed: true,
-								reason: field(d, "reason"),
-							});
-						}}
-					>
-						<label>
-							Accounting date
-							<input
-								type="date"
-								required
-								name="accountingDate"
-								className={input}
-							/>
-						</label>
-						<label>
-							{duplicate
-								? "Why this is a distinct obligation"
-								: "Approval note"}
-							<textarea name="reason" className={input} required={duplicate} />
-						</label>
-						<label>
-							<input type="checkbox" required /> I checked the payee, evidence,
-							amount, account and fund and have no conflict.
-						</label>
-						<button className={primary} type="submit">
-							Approve and post {formatAmount(b.cents)}
-						</button>
-					</form>
-				</details>
-			)}
-			<details>
-				<summary className="cursor-pointer">Return or reject</summary>
-				<form
-					className="mt-3 grid gap-3"
-					onSubmit={(e) => {
-						const d = form(e);
-						void save({
-							action: "review",
-							decision:
-								field(d, "decision") === "returned" ? "returned" : "rejected",
-							reason: field(d, "reason"),
-							id: b.id,
-							revision: b.revision,
-						});
-					}}
+				<DialogButton
+					label="Approve and post"
+					title={`Approve ${b.payee} · ${b.invoiceNumber}`}
+					className={primary}
 				>
-					<label>
-						Decision
-						<select className={input} name="decision" required defaultValue="">
-							<option value="" disabled>
-								Choose
-							</option>
-							<option value="returned">Return for details</option>
-							<option value="rejected">Reject</option>
-						</select>
-					</label>
-					<label>
-						Reason
-						<textarea name="reason" className={input} required />
-					</label>
-					<button type="submit" className={button}>
-						Record decision
-					</button>
-				</form>
-			</details>
+					<Approve b={b} save={save} duplicate={duplicate} />
+				</DialogButton>
+			)}
+			<DialogButton label="Return or reject">
+				<Decline b={b} save={save} />
+			</DialogButton>
 		</>
+	);
+}
+function Approve({
+	b,
+	save,
+	duplicate,
+}: {
+	b: Bill;
+	save: Save;
+	duplicate: boolean;
+}) {
+	const close = useClose();
+	return (
+		<form
+			className={sheet}
+			onSubmit={async (e) => {
+				const d = form(e);
+				if (
+					await save({
+						action: "approve",
+						id: b.id,
+						revision: b.revision,
+						accountingDate: field(d, "accountingDate"),
+						confirmed: true,
+						reason: field(d, "reason"),
+					})
+				)
+					close();
+			}}
+		>
+			<label>
+				Accounting date
+				<input type="date" required name="accountingDate" className={input} />
+			</label>
+			<label>
+				{duplicate ? "Why this is a distinct obligation" : "Approval note"}
+				<textarea name="reason" className={input} required={duplicate} />
+			</label>
+			<label>
+				<input type="checkbox" required /> I checked the payee, evidence,
+				amount, account and fund and have no conflict.
+			</label>
+			<Actions>
+				<button className={primary} type="submit">
+					Approve and post {formatAmount(b.cents)}
+				</button>
+			</Actions>
+		</form>
+	);
+}
+function Decline({ b, save }: { b: Bill; save: Save }) {
+	const close = useClose();
+	return (
+		<form
+			className={sheet}
+			onSubmit={async (e) => {
+				const d = form(e);
+				if (
+					await save({
+						action: "review",
+						decision:
+							field(d, "decision") === "returned" ? "returned" : "rejected",
+						reason: field(d, "reason"),
+						id: b.id,
+						revision: b.revision,
+					})
+				)
+					close();
+			}}
+		>
+			<label>
+				Decision
+				<select className={input} name="decision" required defaultValue="">
+					<option value="" disabled>
+						Choose
+					</option>
+					<option value="returned">Return for details</option>
+					<option value="rejected">Reject</option>
+				</select>
+			</label>
+			<label>
+				Reason
+				<textarea name="reason" className={input} required />
+			</label>
+			<Actions>
+				<button type="submit" className={primary}>
+					Record decision
+				</button>
+			</Actions>
+		</form>
 	);
 }
 
@@ -332,7 +354,6 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 				</div>
 			</header>
 			<p>{b.description}</p>
-			<Correspondence kind="payable" id={b.id} />
 			<p>
 				Service {b.serviceDate} {b.dueDate ? ` · Due ${b.dueDate}` : ""}
 			</p>
@@ -346,10 +367,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 				</p>
 			)}
 			{matches.map((m) => (
-				<p
-					key={m.other}
-					className={m.likely ? "rounded-md border p-2 font-medium" : hint}
-				>
+				<p key={m.other} className={m.likely ? "font-medium" : hint}>
 					{m.likely ? "Likely duplicate" : "Similar record"} ·{" "}
 					<RecordLink className="underline" id={m.other}>
 						{other(m.other) ?? "Another record"}
@@ -391,7 +409,7 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 			{data.paid
 				.filter((x) => x.payment.payableId === b.id)
 				.map(({ payment: p, clearedOn, accountingDate }) => (
-					<div className="rounded-lg border p-2 tabular-nums" key={p.id}>
+					<div className="border-l-2 pl-3 tabular-nums" key={p.id}>
 						<p>
 							{p.paidOn} · {p.method} · {p.reference} · {formatAmount(p.cents)}
 						</p>
@@ -413,11 +431,72 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 							<Voided data={data} entryId={p.voidEntryId} />
 						) : (
 							data.access.correct && (
-								<Void data={data} save={save} b={b} payment={p} />
+								<DialogButton label="Void payment" className="underline">
+									<Void data={data} save={save} b={b} payment={p} />
+								</DialogButton>
 							)
 						)}
 					</div>
 				))}
+			<div className={acts}>
+				{data.access.draft && b.state === "draft" && (
+					<button
+						type="button"
+						className={primary}
+						onClick={() =>
+							save({ action: "submit", id: b.id, revision: b.revision })
+						}
+					>
+						Submit for review
+					</button>
+				)}
+				{data.access.draft &&
+					(b.state === "draft" || b.state === "returned") && (
+						<DialogButton label="Edit draft" wide>
+							<Intake data={data} mode="edit" bill={b} save={save} />
+						</DialogButton>
+					)}
+				{data.access.review && b.state === "review" && (
+					<Review data={data} b={b} save={save} duplicate={attention} />
+				)}
+				{data.access.pay && due && (
+					<DialogButton
+						label="Record a payment"
+						hint="Only a payment made outside the application"
+						title={`Payment · ${b.payee} · ${b.invoiceNumber}`}
+						className={primary}
+						wide
+					>
+						<Payment data={data} b={b} save={save} />
+					</DialogButton>
+				)}
+				{data.access.draft && b.vendorId && due && (
+					<DialogButton label="Apply vendor credit" wide>
+						<Intake data={data} save={save} mode="credit" bill={b} />
+					</DialogButton>
+				)}
+				{data.access.correct && (due || b.state === "applied") && (
+					<DialogButton label={voids(b)}>
+						<Void data={data} save={save} b={b} />
+					</DialogButton>
+				)}
+				{data.access.draft && b.state === "void" && b.kind !== "credit" && (
+					<DialogButton label={`Enter a corrected ${b.kind}`} wide>
+						<Intake
+							data={data}
+							save={save}
+							mode={b.kind === "reimbursement" ? "reimburse" : "vendor"}
+							copy={b}
+						/>
+					</DialogButton>
+				)}
+			</div>
+			{data.access.correct && b.state === "paid" && (
+				<p className={hint}>
+					To void this {b.kind}, void its payments or credits first.
+				</p>
+			)}
+			<Correspondence kind="payable" id={b.id} />
 			<details>
 				<summary className="cursor-pointer">History</summary>
 				{data.events
@@ -430,60 +509,6 @@ export function Record({ data, b, save }: { data: Data; b: Bill; save: Save }) {
 						</p>
 					))}
 			</details>
-			{data.access.draft && (b.state === "draft" || b.state === "returned") && (
-				<details>
-					<summary className="cursor-pointer">Edit draft</summary>
-					<Intake
-						key={b.revision}
-						data={data}
-						mode="edit"
-						bill={b}
-						save={save}
-					/>
-				</details>
-			)}
-			{data.access.draft && b.state === "draft" && (
-				<button
-					type="button"
-					className={primary}
-					onClick={() =>
-						save({ action: "submit", id: b.id, revision: b.revision })
-					}
-				>
-					Submit for review
-				</button>
-			)}
-			{data.access.review && b.state === "review" && (
-				<Review data={data} b={b} save={save} duplicate={attention} />
-			)}
-			{data.access.pay && due && <Payment data={data} b={b} save={save} />}
-			{data.access.draft && b.vendorId && due && (
-				<details>
-					<summary className="cursor-pointer">Apply vendor credit</summary>
-					<Intake data={data} save={save} mode="credit" bill={b} />
-				</details>
-			)}
-			{data.access.correct && (due || b.state === "applied") && (
-				<Void data={data} save={save} b={b} />
-			)}
-			{data.access.correct && b.state === "paid" && (
-				<p className={hint}>
-					To void this {b.kind}, void its payments or credits first.
-				</p>
-			)}
-			{data.access.draft && b.state === "void" && b.kind !== "credit" && (
-				<details>
-					<summary className="cursor-pointer">
-						Enter a corrected {b.kind}
-					</summary>
-					<Intake
-						data={data}
-						save={save}
-						mode={b.kind === "reimbursement" ? "reimburse" : "vendor"}
-						copy={b}
-					/>
-				</details>
-			)}
 		</article>
 	);
 }
@@ -516,13 +541,43 @@ const columns: Column<Bill>[] = [
 		amount: true,
 	},
 ];
+/**
+ * Records a bill, from the heading of the page. A message that it comes from
+ * opens it at once.
+ */
+export function NewBill({
+	data,
+	save,
+	reimburse,
+	message,
+}: {
+	data: Data;
+	save: Save;
+	reimburse: boolean;
+	message?: string;
+}) {
+	return (
+		<DialogButton
+			label={reimburse ? "New reimbursement" : "New bill or expense"}
+			className={primary}
+			wide
+			open={!!message}
+		>
+			<Intake
+				data={data}
+				save={save}
+				mode={reimburse ? "reimburse" : "vendor"}
+				message={message}
+			/>
+		</DialogButton>
+	);
+}
 export function Payables({
 	data,
 	save,
 	rows,
 	all,
 	reimburse,
-	message,
 	filter,
 }: {
 	data: Data;
@@ -533,7 +588,6 @@ export function Payables({
 	// Beside the search.
 	filter: ReactNode;
 	reimburse: boolean;
-	message?: string;
 }) {
 	const [name, setName] = useState("");
 	const found = rows.filter((b) =>
@@ -543,31 +597,10 @@ export function Payables({
 	);
 	return (
 		<>
-			{data.access.draft && (
-				<details className={card} open={message ? true : undefined}>
-					<summary className="cursor-pointer font-semibold">
-						{reimburse ? "New reimbursement" : "New vendor bill or expense"}
-					</summary>
-					<Intake
-						data={data}
-						save={save}
-						mode={reimburse ? "reimburse" : "vendor"}
-						message={message}
-					/>
-				</details>
-			)}
-			<div className="flex flex-wrap items-end gap-3">
-				<label className="max-w-md min-w-0 flex-1 basis-48">
-					Payee or reference
-					<input
-						type="search"
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						className={input}
-					/>
-				</label>
+			<Toolbar label="Bills" className="pb-2">
+				<Search label="Payee or reference" value={name} onChange={setName} />
 				{filter}
-			</div>
+			</Toolbar>
 			<Listing
 				label={reimburse ? "Reimbursements" : "Vendor bills and expenses"}
 				rows={found}
@@ -575,9 +608,7 @@ export function Payables({
 				columns={columns}
 				id={billId}
 				sort={{ by: "Date", down: true }}
-				detail={(b) => (
-					<Record key={b.id + b.revision} data={data} save={save} b={b} />
-				)}
+				detail={(b) => <Record key={b.id} data={data} save={save} b={b} />}
 			/>
 		</>
 	);

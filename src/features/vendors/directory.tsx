@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { Actions, Dialog, DialogButton, useClose } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
+import { Filter, Search, Toolbar } from "#/components/section";
 import { Correspondence } from "#/features/correspondence/panel";
 import { nameOf } from "#/features/references/names";
 import { formatAmount } from "../accounting/journal";
+import { type Col, Rows } from "../accounting/rows";
 import { button, input, primary } from "../accounting/style";
 import { Activity } from "./timeline";
 import {
 	Amount,
+	acts,
 	card,
 	type Data,
 	dollars,
@@ -16,16 +20,17 @@ import {
 	Person,
 	row,
 	type Save,
+	sheet,
 	split,
 	type Vendor,
 } from "./view";
 
 function Profile({ data, save, v }: { data: Data; save: Save; v?: Vendor }) {
+	const close = useClose();
 	return (
 		<form
-			className="mt-3 grid gap-3"
+			className={sheet}
 			onSubmit={async (event) => {
-				const element = event.currentTarget;
 				const d = form(event);
 				const ok = await save({
 					action: "profile",
@@ -49,7 +54,7 @@ function Profile({ data, save, v }: { data: Data; save: Save; v?: Vendor }) {
 						responsibleOfficeId: field(d, "office") || null,
 					},
 				});
-				if (ok && !v) element.reset();
+				if (ok) close();
 			}}
 		>
 			<div className={split}>
@@ -122,9 +127,11 @@ function Profile({ data, save, v }: { data: Data; save: Save; v?: Vendor }) {
 			<p className={hint}>
 				Keep tax, remittance and payment details in the restricted record.
 			</p>
-			<button type="submit" className={primary}>
-				{v ? "Save vendor" : "Add vendor"}
-			</button>
+			<Actions>
+				<button type="submit" className={primary}>
+					{v ? "Save vendor" : "Add vendor"}
+				</button>
+			</Actions>
 		</form>
 	);
 }
@@ -144,75 +151,83 @@ function Private({
 }) {
 	const current = data.details;
 	return (
-		<div className={card}>
+		<>
 			<button
 				type="button"
 				className={button}
-				aria-expanded={opened}
+				aria-haspopup="dialog"
 				onClick={toggle}
 			>
-				{opened ? "Hide restricted details" : "Open restricted details"}
+				Restricted details
 			</button>
-			{opened && current && (
-				<form
-					key={current.revision}
-					onSubmit={async (e) => {
-						const d = form(e);
-						if (
-							await save({
-								action: "private",
-								id: v.id,
-								revision: current.revision,
-								details: {
-									tax: field(d, "tax"),
-									payment: field(d, "payment"),
-									remittance: field(d, "remittance"),
-								},
-							})
-						)
-							toggle();
-					}}
-				>
-					<fieldset
-						className="grid gap-3"
-						disabled={!data.access.changePrivate}
-					>
-						<label>
-							Tax details
-							<textarea
-								className={input}
-								name="tax"
-								autoComplete="off"
-								defaultValue={current.tax}
-							/>
-						</label>
-						<label>
-							Payment instructions
-							<textarea
-								className={input}
-								name="payment"
-								autoComplete="off"
-								defaultValue={current.payment}
-							/>
-						</label>
-						<label>
-							Remittance address
-							<textarea
-								className={input}
-								name="remittance"
-								autoComplete="off"
-								defaultValue={current.remittance}
-							/>
-						</label>
-						{data.access.changePrivate && (
-							<button type="submit" className={primary}>
-								Save restricted details
-							</button>
-						)}
-					</fieldset>
-				</form>
+			{opened && (
+				<Dialog title={`Restricted details · ${v.displayName}`} close={toggle}>
+					{!current ? (
+						<p role="status">Loading…</p>
+					) : (
+						<form
+							key={current.revision}
+							onSubmit={async (e) => {
+								const d = form(e);
+								if (
+									await save({
+										action: "private",
+										id: v.id,
+										revision: current.revision,
+										details: {
+											tax: field(d, "tax"),
+											payment: field(d, "payment"),
+											remittance: field(d, "remittance"),
+										},
+									})
+								)
+									toggle();
+							}}
+						>
+							<fieldset
+								className="grid gap-3"
+								disabled={!data.access.changePrivate}
+							>
+								<label>
+									Tax details
+									<textarea
+										className={input}
+										name="tax"
+										autoComplete="off"
+										defaultValue={current.tax}
+									/>
+								</label>
+								<label>
+									Payment instructions
+									<textarea
+										className={input}
+										name="payment"
+										autoComplete="off"
+										defaultValue={current.payment}
+									/>
+								</label>
+								<label>
+									Remittance address
+									<textarea
+										className={input}
+										name="remittance"
+										autoComplete="off"
+										defaultValue={current.remittance}
+									/>
+								</label>
+								{data.access.changePrivate && (
+									<Actions>
+										<button type="submit" className={primary}>
+											Save restricted details
+										</button>
+									</Actions>
+								)}
+							</fieldset>
+						</form>
+					)}
+				</Dialog>
 			)}
-		</div>
+		</>
 	);
 }
 type Entry = Vendor & { office: string; open: string };
@@ -232,6 +247,12 @@ const withBills: Column<Entry>[] = [
 		amount: true,
 	},
 ];
+/** Adds a vendor, from the heading of the directory. */
+export const NewVendor = ({ data, save }: { data: Data; save: Save }) => (
+	<DialogButton label="New vendor" className={primary} wide>
+		<Profile data={data} save={save} />
+	</DialogButton>
+);
 export function Directory({
 	data,
 	save,
@@ -272,36 +293,18 @@ export function Directory({
 	);
 	return (
 		<>
-			{data.access.edit && (
-				<details className={card}>
-					<summary className="cursor-pointer font-semibold">New vendor</summary>
-					<Profile data={data} save={save} />
-				</details>
-			)}
-			<div className={split}>
-				<label>
-					Find vendor
-					<input
-						type="search"
-						className={input}
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-					/>
-				</label>
-				<label>
-					Service
-					<select
-						value={service}
-						onChange={(e) => setService(e.target.value)}
-						className={input}
-					>
-						<option value="">All services</option>
-						{services.map((s) => (
-							<option key={s}>{s}</option>
-						))}
-					</select>
-				</label>
-			</div>
+			<Toolbar label="Vendors" className="pb-2">
+				<Search label="Find a vendor" value={name} onChange={setName} />
+				<Filter
+					label="Service"
+					value={service}
+					onChange={setService}
+					choices={[
+						{ id: "", label: "All" },
+						...services.map((s) => ({ id: s, label: s })),
+					]}
+				/>
+			</Toolbar>
 			<Listing
 				label={active ? "Active vendors" : "Retired vendors"}
 				rows={rows}
@@ -324,52 +327,63 @@ export function Directory({
 						<p>
 							{v.legalName} · {v.categories.join(", ")} · {v.office}
 						</p>
+						<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 whitespace-pre-wrap">
+							{(
+								[
+									["Contacts", v.contacts],
+									["Preference", v.preferred],
+									["Terms", v.terms],
+									["Assignments", v.assignments],
+									["Notes", v.notes],
+								] as const
+							).map(
+								([title, said]) =>
+									said && (
+										<Fragment key={title}>
+											<dt className="text-muted-foreground">{title}</dt>
+											<dd>{said}</dd>
+										</Fragment>
+									),
+							)}
+						</dl>
+						<div className={acts}>
+							{data.access.edit && (
+								<>
+									<DialogButton
+										label="Edit vendor"
+										title={`Edit ${v.displayName}`}
+										wide
+									>
+										<Profile data={data} save={save} v={v} />
+									</DialogButton>
+									<button
+										type="button"
+										className={button}
+										onClick={() =>
+											save({
+												action: "archive",
+												id: v.id,
+												revision: v.revision,
+												active: !v.active,
+											})
+										}
+									>
+										{v.active ? "Retire vendor" : "Restore vendor"}
+									</button>
+								</>
+							)}
+							{data.access.private && (
+								<Private
+									data={data}
+									v={v}
+									save={save}
+									opened={privateId === v.id}
+									toggle={() => select(privateId === v.id ? undefined : v.id)}
+								/>
+							)}
+						</div>
 						<Correspondence kind="vendor" id={v.id} />
 						<Activity id={v.id} />
-						<details>
-							<summary className="cursor-pointer">Contacts and work</summary>
-							<dl className="mt-2 grid grid-cols-[30%_1fr] gap-2 whitespace-pre-wrap">
-								<dt>Contacts</dt>
-								<dd>{v.contacts || "—"}</dd>
-								<dt>Preference</dt>
-								<dd>{v.preferred || "—"}</dd>
-								<dt>Terms</dt>
-								<dd>{v.terms || "—"}</dd>
-								<dt>Assignments</dt>
-								<dd>{v.assignments || "—"}</dd>
-								<dt>Notes</dt>
-								<dd>{v.notes || "—"}</dd>
-							</dl>
-						</details>
-						{data.access.edit && (
-							<details key={v.revision}>
-								<summary className="cursor-pointer">Edit vendor</summary>
-								<Profile data={data} save={save} v={v} />
-								<button
-									type="button"
-									className={`${button} mt-3`}
-									onClick={() =>
-										save({
-											action: "archive",
-											id: v.id,
-											revision: v.revision,
-											active: !v.active,
-										})
-									}
-								>
-									{v.active ? "Retire vendor" : "Restore vendor"}
-								</button>
-							</details>
-						)}
-						{data.access.private && (
-							<Private
-								data={data}
-								v={v}
-								save={save}
-								opened={privateId === v.id}
-								toggle={() => select(privateId === v.id ? undefined : v.id)}
-							/>
-						)}
 					</article>
 				)}
 			/>
@@ -377,53 +391,60 @@ export function Directory({
 	);
 }
 
-export function Conflicts({ data, save }: { data: Data; save: Save }) {
-	const { manage, conflict } = data.access;
+function Block({ data, save }: { data: Data; save: Save }) {
+	const close = useClose();
 	return (
-		<>
-			{conflict && (
-				<form
-					className={card}
-					onSubmit={(e) => {
-						const d = form(e);
-						void save({
-							action: "conflict",
-							userId: field(d, "userId"),
-							vendorId: field(d, "vendorId"),
-						});
-					}}
-				>
-					<div className={split}>
-						<label>
-							Vendor
-							<select
-								name="vendorId"
-								defaultValue=""
-								className={input}
-								required
-							>
-								<option value="" disabled>
-									Choose a vendor
-								</option>
-								{data.list.map((v) => (
-									<option key={v.id} value={v.id}>
-										{v.displayName}
-									</option>
-								))}
-							</select>
-						</label>
-						<Person data={data} />
-					</div>
-					<button className={button} type="submit">
-						Block conflicted reviewer
-					</button>
-				</form>
-			)}
-			{!data.conflicts.length && <p>No conflicts recorded.</p>}
+		<form
+			className={sheet}
+			onSubmit={async (e) => {
+				const d = form(e);
+				if (
+					await save({
+						action: "conflict",
+						userId: field(d, "userId"),
+						vendorId: field(d, "vendorId"),
+					})
+				)
+					close();
+			}}
+		>
+			<label>
+				Vendor
+				<select name="vendorId" defaultValue="" className={input} required>
+					<option value="" disabled>
+						Choose a vendor
+					</option>
+					{data.list.map((v) => (
+						<option key={v.id} value={v.id}>
+							{v.displayName}
+						</option>
+					))}
+				</select>
+			</label>
+			<Person data={data} />
+			<Actions>
+				<button className={primary} type="submit">
+					Block conflicted reviewer
+				</button>
+			</Actions>
+		</form>
+	);
+}
+/** Records a conflict, from the heading of the page. */
+export const NewConflict = (props: { data: Data; save: Save }) => (
+	<DialogButton label="New conflict" className={primary}>
+		<Block {...props} />
+	</DialogButton>
+);
+export function Conflicts({ data, save }: { data: Data; save: Save }) {
+	return data.conflicts.length ? (
+		<ul className="divide-y border-y">
 			{data.conflicts.map((c) => (
-				<div className={row} key={c.id}>
-					{c.person} · {c.vendor ?? "a payee you have no right to see"}
-					{manage && (
+				<li className={`${row} min-h-11 py-1`} key={c.id}>
+					<span className="mr-auto">
+						{c.person} · {c.vendor ?? "a payee you have no right to see"}
+					</span>
+					{data.access.manage && (
 						<button
 							type="button"
 							className={button}
@@ -432,88 +453,130 @@ export function Conflicts({ data, save }: { data: Data; save: Save }) {
 							Clear conflict
 						</button>
 					)}
-				</div>
+				</li>
 			))}
-		</>
+		</ul>
+	) : (
+		<p>No conflicts recorded.</p>
 	);
 }
 
-export function Limits({ data, save }: { data: Data; save: Save }) {
+type Authority = Data["authority"][number];
+function Limit({ g, save }: { g: Authority; save: Save }) {
+	const close = useClose();
 	return (
-		<>
-			<p>
-				Nobody approves a bill until a limit is set and enabled here. A limit
-				belongs to an office or a person, and delegates share it. Approving
-				posts the bill. Nobody decides their own reimbursement.
-			</p>
-			{!data.authority.length && (
-				<p>
-					No office or person may approve yet. Give one the right Accounting:
-					approve under Offices and access first.
-				</p>
-			)}
-			{data.authority.map((g) => (
-				<form
-					key={g.id + (g.rule?.revision ?? 0)}
-					className={card}
-					onSubmit={(event) => {
-						const d = form(event);
-						void save({
-							action: "authority",
-							grantId: g.id,
-							maximum: d.has("unlimited") ? null : dollars(d),
-							allowPreparer: field(d, "preparer") === "allow",
-							enabled: d.has("enabled"),
-							revision: g.rule?.revision ?? 0,
-						});
-					}}
+		<form
+			className={sheet}
+			onSubmit={async (event) => {
+				const d = form(event);
+				if (
+					await save({
+						action: "authority",
+						grantId: g.id,
+						maximum: d.has("unlimited") ? null : dollars(d),
+						allowPreparer: field(d, "preparer") === "allow",
+						enabled: d.has("enabled"),
+						revision: g.rule?.revision ?? 0,
+					})
+				)
+					close();
+			}}
+		>
+			<Amount label="Maximum" required={false} value={g.rule?.maximum} />
+			<label>
+				<input
+					type="checkbox"
+					name="unlimited"
+					defaultChecked={g.rule?.maximum === null}
+				/>{" "}
+				No amount limit
+			</label>
+			<label>
+				May one person enter and approve the same bill?
+				<select
+					className={input}
+					name="preparer"
+					defaultValue={g.rule?.allowPreparer ? "allow" : "deny"}
 				>
-					<h2 className="font-semibold">
-						{g.office ?? g.person}
-						{g.endsAt ? ` · Ends ${g.endsAt.toLocaleDateString()}` : ""}
-					</h2>
-					{g.office && (
-						<p className={hint}>
-							{g.holders ? `Held by ${g.holders}` : "Nobody holds this office"}
-						</p>
-					)}
-					<div className={split}>
-						<Amount label="Maximum" required={false} value={g.rule?.maximum} />
-						<label>
-							May one person enter and approve the same bill?
-							<select
-								className={input}
-								name="preparer"
-								defaultValue={g.rule?.allowPreparer ? "allow" : "deny"}
-							>
-								<option value="deny">No</option>
-								<option value="allow">Yes</option>
-							</select>
-						</label>
-					</div>
-					<div className={row}>
-						<label>
-							<input
-								type="checkbox"
-								name="unlimited"
-								defaultChecked={g.rule?.maximum === null}
-							/>{" "}
-							No amount limit
-						</label>
-						<label>
-							<input
-								type="checkbox"
-								name="enabled"
-								defaultChecked={g.rule?.enabled}
-							/>{" "}
-							Enabled
-						</label>
-						<button className={primary} type="submit">
-							Save authority
-						</button>
-					</div>
-				</form>
-			))}
-		</>
+					<option value="deny">No</option>
+					<option value="allow">Yes</option>
+				</select>
+			</label>
+			<label>
+				<input
+					type="checkbox"
+					name="enabled"
+					defaultChecked={g.rule?.enabled}
+				/>{" "}
+				Enabled
+			</label>
+			<Actions>
+				<button className={primary} type="submit">
+					Save authority
+				</button>
+			</Actions>
+		</form>
 	);
 }
+const approver = (g: Authority) => g.office ?? g.person ?? "";
+const limits = (save: Save): Col<Authority>[] => [
+	{
+		title: "Office or person",
+		value: approver,
+		show: (g) => (
+			<>
+				{approver(g)}
+				{g.office && (
+					<span className={`block ${hint}`}>
+						{g.holders ? `Held by ${g.holders}` : "Nobody holds this office"}
+					</span>
+				)}
+			</>
+		),
+		grows: true,
+	},
+	{
+		title: "May approve",
+		value: (g) =>
+			!g.rule?.enabled
+				? "Nothing yet"
+				: g.rule.maximum === null
+					? "Any amount"
+					: `Up to ${formatAmount(g.rule.maximum)}`,
+	},
+	{
+		title: "Own entries",
+		hint: "Whether one person may enter and approve the same bill",
+		value: (g) => (g.rule?.allowPreparer ? "Yes" : "No"),
+		wide: true,
+	},
+	{
+		title: "Ends",
+		value: (g) => g.endsAt?.toLocaleDateString() ?? "",
+		wide: true,
+	},
+	{
+		title: "Actions",
+		value: () => "",
+		fixed: true,
+		show: (g) => (
+			<DialogButton label="Change" title={`Limit · ${approver(g)}`}>
+				<Limit g={g} save={save} />
+			</DialogButton>
+		),
+	},
+];
+export function Limits({ data, save }: { data: Data; save: Save }) {
+	return (
+		<Rows
+			label="Who may approve"
+			rows={data.authority}
+			id={(g) => g.id}
+			columns={limits(save)}
+			empty="No office or person may approve yet. Give one the right Accounting: approve under Offices and access first."
+		/>
+	);
+}
+/** What the heading of the page explains on request. */
+export const limitHint =
+	"Nobody approves a bill until a limit is set and enabled here. A limit belongs to an office or a person, and delegates share it. Approving posts the bill. Nobody decides their own reimbursement.";

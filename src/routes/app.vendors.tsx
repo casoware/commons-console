@@ -1,7 +1,9 @@
+import { IconRefresh } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { SaidContext } from "#/components/dialog";
 import {
 	Filter,
 	PageHeader,
@@ -10,12 +12,18 @@ import {
 	Tabs,
 	useOrigin,
 } from "#/components/section";
-import { button } from "#/features/accounting/style";
 import { pageIn, useOpenRecord } from "#/features/references/record";
-import { Contracts } from "#/features/vendors/contracts";
-import { Conflicts, Directory, Limits } from "#/features/vendors/directory";
+import { Contracts, NewContractRecord } from "#/features/vendors/contracts";
+import {
+	Conflicts,
+	Directory,
+	Limits,
+	limitHint,
+	NewConflict,
+	NewVendor,
+} from "#/features/vendors/directory";
 import { command } from "#/features/vendors/input";
-import { Payables, payableStates } from "#/features/vendors/payables";
+import { NewBill, Payables, payableStates } from "#/features/vendors/payables";
 import {
 	applyChange,
 	readDirectory,
@@ -139,56 +147,81 @@ function Workspace() {
 			) : !data ? (
 				<p role="status">Loading vendors…</p>
 			) : (
-				<section className="grid min-w-0 gap-4 text-sm">
-					<PageHeader title={at === "directory" ? "Vendors" : undefined}>
-						<button
-							type="button"
-							className={button}
-							onClick={() => query.refetch()}
-						>
-							Refresh
-						</button>
-					</PageHeader>
-					{notice && (
-						<p
-							role="status"
-							className="sticky top-(--below-bar) z-10 rounded-lg border bg-card p-3"
-						>
-							{notice}
-						</p>
-					)}
-					<fieldset disabled={busy} className="grid min-w-0 gap-4">
-						{data.access.view && at === "contracts" && (
-							<Contracts data={data} save={save} />
+				<SaidContext value={notice}>
+					<section className="grid min-w-0 gap-4 text-sm">
+						<fieldset disabled={busy} className="contents">
+							<PageHeader
+								title={at === "directory" ? "Vendors" : undefined}
+								hint={at === "authority" ? limitHint : undefined}
+							>
+								<button
+									type="button"
+									className="icon-button"
+									aria-label="Refresh"
+									title="Refresh"
+									onClick={() => query.refetch()}
+								>
+									<IconRefresh size={18} aria-hidden />
+								</button>
+								{data.access.edit && at === "directory" && (
+									<NewVendor data={data} save={save} />
+								)}
+								{data.access.edit && at === "contracts" && (
+									<NewContractRecord data={data} save={save} />
+								)}
+								{data.access.conflict && at === "conflicts" && (
+									<NewConflict data={data} save={save} />
+								)}
+								{mail && data.access.draft && (
+									<NewBill
+										key={`${at}/${message}`}
+										data={data}
+										save={save}
+										reimburse={at === "reimbursements"}
+										message={message}
+									/>
+								)}
+							</PageHeader>
+						</fieldset>
+						{notice && (
+							<p
+								role="status"
+								className="sticky top-(--below-bar) z-10 border-l-4 border-primary bg-background px-3 py-1.5"
+							>
+								{notice}
+							</p>
 						)}
-						{data.access.view && at === "directory" && (
-							<>
-								<Tabs label="Vendors">
-									{[false, true].map((old) => (
-										<TabLink
-											key={String(old)}
-											to="/app/vendors"
-											search={{ view: at, retired: old || undefined }}
-											current={retired === old}
-											count={data.list.filter((v) => v.active !== old).length}
-											countLabel="vendors"
-										>
-											{old ? "Retired" : "Active"}
-										</TabLink>
-									))}
-								</Tabs>
-								<Directory
-									key={String(retired)}
-									data={data}
-									save={save}
-									active={!retired}
-									privateId={privateId}
-									select={setPrivate}
-								/>
-							</>
-						)}
-						{mail && data.access.bills && (
-							<>
+						<fieldset disabled={busy} className="grid min-w-0 gap-4">
+							{data.access.view && at === "contracts" && (
+								<Contracts data={data} save={save} />
+							)}
+							{data.access.view && at === "directory" && (
+								<>
+									<Tabs label="Vendors">
+										{[false, true].map((old) => (
+											<TabLink
+												key={String(old)}
+												to="/app/vendors"
+												search={{ view: at, retired: old || undefined }}
+												current={retired === old}
+												count={data.list.filter((v) => v.active !== old).length}
+												countLabel="vendors"
+											>
+												{old ? "Retired" : "Active"}
+											</TabLink>
+										))}
+									</Tabs>
+									<Directory
+										key={String(retired)}
+										data={data}
+										save={save}
+										active={!retired}
+										privateId={privateId}
+										select={setPrivate}
+									/>
+								</>
+							)}
+							{mail && data.access.bills && (
 								<Payables
 									key={[at, state, message].join()}
 									data={data}
@@ -196,14 +229,17 @@ function Workspace() {
 									rows={bills.filter((b) => !state || b.state === state)}
 									all={bills}
 									reimburse={at === "reimbursements"}
-									message={message}
 									filter={
 										<Filter
 											label="State"
 											className="capitalize"
 											value={state ?? ""}
 											choices={[
-												{ id: "" as const, label: "All", count: bills.length },
+												{
+													id: "" as const,
+													label: "All",
+													count: bills.length,
+												},
 												...payableStates.map((key) => ({
 													id: key,
 													label: key,
@@ -219,14 +255,14 @@ function Workspace() {
 										/>
 									}
 								/>
-							</>
-						)}
-						{at === "conflicts" && <Conflicts data={data} save={save} />}
-						{data.access.manage && at === "authority" && (
-							<Limits data={data} save={save} />
-						)}
-					</fieldset>
-				</section>
+							)}
+							{at === "conflicts" && <Conflicts data={data} save={save} />}
+							{data.access.manage && at === "authority" && (
+								<Limits data={data} save={save} />
+							)}
+						</fieldset>
+					</section>
+				</SaidContext>
 			)}
 		</Section>
 	);

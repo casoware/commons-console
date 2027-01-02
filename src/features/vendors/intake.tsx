@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { Actions, useClose } from "#/components/dialog";
 import { button, input, primary } from "../accounting/style";
 import type { Command, Evidence } from "./input";
 import { readDirectory } from "./vendors.functions";
@@ -13,6 +14,7 @@ import {
 	Person,
 	row,
 	type Save,
+	sheet,
 	split,
 } from "./view";
 
@@ -44,6 +46,7 @@ export function Intake({
 		message ? "mail" : mode === "edit" ? "keep" : "upload",
 	);
 	const [mail, setMail] = useState(data.mail);
+	const close = useClose();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const credit = mode === "credit";
@@ -51,7 +54,6 @@ export function Intake({
 	const start = existing ?? copy;
 	const frozen = existing?.kind === "credit";
 	async function submit(event: FormEvent<HTMLFormElement>) {
-		const element = event.currentTarget;
 		const d = form(event);
 		setError("");
 		setBusy(true);
@@ -114,10 +116,7 @@ export function Intake({
 					kind: field(d, "kind") === "expense" ? "expense" : "bill",
 					evidence,
 				};
-			if (await save(change)) {
-				element.reset();
-				element.closest("details")?.removeAttribute("open");
-			}
+			if (await save(change)) close();
 		} catch {
 			setError("Could not save the evidence.");
 		} finally {
@@ -125,7 +124,7 @@ export function Intake({
 		}
 	}
 	return (
-		<form className="mt-3 grid min-w-0 gap-3" onSubmit={submit}>
+		<form className={sheet} onSubmit={submit}>
 			{mode === "vendor" && (
 				<div className={split}>
 					<label>
@@ -326,9 +325,11 @@ export function Intake({
 				</>
 			)}
 			{error && <p role="alert">{error}</p>}
-			<button type="submit" className={primary} disabled={busy}>
-				{existing ? "Save changes" : credit ? "Draft credit" : "Save draft"}
-			</button>
+			<Actions>
+				<button type="submit" className={primary} disabled={busy}>
+					{existing ? "Save changes" : credit ? "Draft credit" : "Save draft"}
+				</button>
+			</Actions>
 		</form>
 	);
 }
