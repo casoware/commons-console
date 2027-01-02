@@ -9,6 +9,7 @@ import {
 import { fingerprint } from "../billing/context.server";
 import { nameKey } from "../ownership/names";
 import { type Database, ensure } from "./access.server";
+import { latestChoice, recordAnswer } from "./communication.server";
 import { overlaps } from "./interval";
 import { mergeChange, mergeNames, mergePair } from "./merge";
 import { type Fold, type Kept, personMerges } from "./merge-schema";
@@ -679,10 +680,24 @@ export async function changeMerge(db: Database, a: Actor, raw: unknown) {
 		}
 		// Every reference is gone by now, or the database refuses this.
 		await tx.delete(people).where(eq(people.id, from));
+		// One of the two said no to electronic communication, and nobody is opted
+		// in by a merge.
+		const refused =
+			choices.at(-1)?.electronic === false &&
+			(await latestChoice(tx, to))?.electronic !== false;
+		const refusal = refused
+			? await recordAnswer(
+					tx,
+					{ id: to, revision, email: null },
+					false,
+					a.userId,
+				)
+			: undefined;
 		const kept: Kept = {
 			person,
 			survivor: { before, revision },
 			choices,
+			refusal,
 			folds,
 			hidden,
 			doubled,
@@ -810,6 +825,10 @@ async function undo(
 	await tx.execute(
 		sql`update correspondence set withdrawn_at=null,withdrawn_by=null,reason=null where id in ${ids(kept.hidden.correspondence)}`,
 	);
+	if (kept.refusal)
+		await tx.execute(
+			sql`delete from contact_choice where id=${kept.refusal} and person_id=${to}`,
+		);
 	await putBack(tx, "contact_choice", kept.choices);
 	const before = snake(kept.survivor.before);
 	if (fingerprint(fillOf(now)) !== fingerprint(before)) {

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EvidenceField } from "../documents/evidence-field";
 import { shortAddress } from "./address";
@@ -80,7 +80,7 @@ export function Editor({
 		(row) => row.propertyId === lot?.id,
 	);
 	const represented = history.filter((row) => row.role === "owner");
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const node = dialog.current;
 		node?.showModal();
 		return () => node?.close();
@@ -209,17 +209,21 @@ export function Editor({
 										maxLength={80}
 									/>
 								</label>
-								<label>
-									Status
-									<select
-										name="status"
-										defaultValue={lot?.status}
-										className={field}
-									>
-										<option value="active">Active</option>
-										<option value="inactive">Inactive</option>
-									</select>
-								</label>
+								{data.canRegister ? (
+									<label>
+										Status
+										<select
+											name="status"
+											defaultValue={lot?.status}
+											className={field}
+										>
+											<option value="active">Active</option>
+											<option value="inactive">Inactive</option>
+										</select>
+									</label>
+								) : (
+									<input type="hidden" name="status" value={lot?.status} />
+								)}
 							</div>
 						</>
 					)}

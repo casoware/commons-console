@@ -32,6 +32,9 @@ export type Kept = {
 	person: Row;
 	survivor: { before: Row; revision: number };
 	choices: Row[];
+	// The record of their refusal of electronic communication, kept for the one
+	// that stays.
+	refusal?: number;
 	folds: Fold[];
 	// A matter or a thread that both records were linked to.
 	hidden: Record<string, string[]>;

@@ -142,6 +142,15 @@ for (const strategy of ["opening", "full"] as const)
 					},
 				};
 			}
+			// Everybody else who imports leaves the homes as they are.
+			expect((await preview(owners))?.blockers).toEqual([
+				expect.stringContaining("only the superuser"),
+			]);
+			await db.insert(schema.accessGrants).values({
+				userId: a.userId,
+				role: "administrator",
+				action: "access.manage",
+			});
 			const roster = await confirm(owners);
 			const apply = (input: typeof roster) =>
 				migrateHistory(db, a, input, files, books);

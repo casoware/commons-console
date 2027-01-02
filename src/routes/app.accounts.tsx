@@ -30,9 +30,10 @@ import { heldAmong } from "#/features/outbound/outbound.functions";
 import { Bulk } from "#/features/personal/bulk";
 import { kept, keptElsewhere } from "#/features/personal/model";
 import { PersonalSettings } from "#/features/personal/settings";
+import { InvitePeople } from "#/features/properties/invite-view";
 
 const views = ["open", "invited", "closed", "all"] as const;
-const levels = ["superusers", "administrators", "attention"] as const;
+const levels = ["superusers", "administrators", "attention", "former"] as const;
 export const Route = createFileRoute("/app/accounts")({
 	loader: () => readAccounts(),
 	gcTime: 0,
@@ -40,7 +41,10 @@ export const Route = createFileRoute("/app/accounts")({
 	component: AccountsPage,
 	staticData: { section: true },
 	validateSearch: z.object({
-		view: z.enum(views).optional().catch(undefined),
+		view: z
+			.enum([...views, "people"])
+			.optional()
+			.catch(undefined),
 		only: z.enum(levels).optional().catch(undefined),
 	}),
 });
@@ -58,6 +62,7 @@ const named: Record<Level, string> = {
 	superusers: "Superuser",
 	administrators: "Administrators",
 	attention: "Address to check",
+	former: "No current home",
 };
 const shown: Record<View | Level, (a: AccountRow) => boolean> = {
 	open: (a) => !a.closedAt,
@@ -67,6 +72,7 @@ const shown: Record<View | Level, (a: AccountRow) => boolean> = {
 	superusers: (a) => a.level === "superuser",
 	administrators: (a) => a.level === "administrator",
 	attention: (a) => a.warnings.length > 0,
+	former: (a) => a.former,
 };
 const methods: Record<string, string> = {
 	credential: "password",
@@ -80,7 +86,8 @@ const id = (a: AccountRow) => a.id;
 
 function AccountsPage() {
 	const { view = "open", only } = Route.useSearch();
-	const accounts = Route.useLoaderData()?.accounts ?? [];
+	const data = Route.useLoaderData();
+	const accounts = data?.accounts ?? [];
 	return (
 		<Section
 			at={view}
@@ -88,8 +95,13 @@ function AccountsPage() {
 				views.map((name) => [name, accounts.filter(shown[name]).length]),
 			)}
 			countLabel="accounts"
+			without={data?.invites ? [] : ["people"]}
 		>
-			<Accounts view={view} only={only} />
+			{view === "people" ? (
+				<InvitePeople />
+			) : (
+				<Accounts view={view} only={only} />
+			)}
 		</Section>
 	);
 }
@@ -161,6 +173,7 @@ function Accounts({ view, only }: { view: View; only?: Level }) {
 		);
 	});
 	const listed = data.accounts.filter(shown[view]);
+	const former = data.accounts.filter(shown.former).length;
 	const save = (change: AccountChange, done: string) =>
 		run(
 			() => confirmed(() => updateAccount({ data: change })),
@@ -264,6 +277,21 @@ function Accounts({ view, only }: { view: View; only?: Level }) {
 						className="underline"
 					>
 						Show them
+					</Link>
+				</p>
+			)}
+			{former > 0 && only !== "former" && (
+				<p className="rounded-lg border border-l-4 border-l-primary p-3 text-sm">
+					{former === 1
+						? "1 open account belongs to somebody"
+						: `${former} open accounts belong to people`}{" "}
+					without a current home. Close what is not needed any more.{" "}
+					<Link
+						to="/app/accounts"
+						search={{ view: "open", only: "former" }}
+						className="underline"
+					>
+						Show {former === 1 ? "it" : "them"}
 					</Link>
 				</p>
 			)}
@@ -388,6 +416,12 @@ function Accounts({ view, only }: { view: View; only?: Level }) {
 							<p className="break-words border-l-4 border-l-destructive pl-3">
 								<strong>Closed {dates.format(a.closedAt)}.</strong>{" "}
 								{a.closedReason}
+							</p>
+						)}
+						{a.former && (
+							<p className="border-l-4 border-l-primary pl-3">
+								<strong>No current home.</strong> The account stays open until
+								somebody closes it.
 							</p>
 						)}
 						{a.warnings.length > 0 && (

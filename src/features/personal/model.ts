@@ -86,6 +86,10 @@ export const kept = {
 		title: "Authenticator app",
 		why: "The key and the recovery codes belong to the phone of the person. If both are lost, ask the superuser.",
 	},
+	communication: {
+		title: "Communication from the association",
+		why: "The person decides, for all of it at once. What they tell you in writing is recorded at the person under Properties.",
+	},
 	devices: {
 		title: "Signed-in devices",
 		why: "You can only end all of them, with “Sign out everywhere”.",
@@ -99,8 +103,8 @@ export const keptElsewhere = [
 		why: "A ballot is cast, and a proxy given, by the person alone. A ballot on paper is recorded under Voting.",
 	},
 	{
-		title: "Consent to notices by email, and the directory",
-		why: "The person decides in My homes. What they tell you in writing is recorded at the person under Properties.",
+		title: "Resident directory",
+		why: "The person decides in My homes what others see. What they tell you in writing is recorded at the person under Properties.",
 	},
 	{
 		title: "Payment methods and automatic payments",

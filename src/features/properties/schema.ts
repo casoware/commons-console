@@ -205,7 +205,11 @@ export const deliveryContacts = pgTable(
 );
 
 // Each choice is a new snapshot. A contact correction copies the last one to the
-// new details, without the choices whose channel was removed.
+// new details, without the choices whose channel was removed. `electronic` is the
+// one answer about communication from the association. The three columns beside
+// it follow it. They mean something of their own only where it is empty, on
+// records from before the question was asked that way, and count until the
+// person answers.
 const personRef = () =>
 	uuid("person_id")
 		.notNull()
@@ -216,6 +220,7 @@ export const contactChoices = pgTable(
 		id: serial("id").primaryKey(),
 		personId: personRef(),
 		revision: integer("revision").notNull(),
+		electronic: boolean("electronic"),
 		postal: boolean("postal").notNull(),
 		emailNotice: boolean("email_notice").notNull(),
 		optionalNews: boolean("optional_news").notNull().default(false),
@@ -233,6 +238,10 @@ export const contactChoices = pgTable(
 		check(
 			"directory_visibility",
 			sql`${t.shareName} or not (${t.shareEmail} or ${t.sharePhone} or ${t.shareAddress})`,
+		),
+		check(
+			"contact_choice_electronic",
+			sql`${t.electronic} is null or (${t.emailNotice}=${t.electronic} and ${t.optionalNews}=${t.electronic} and not (${t.electronic} and ${t.postal}))`,
 		),
 		check(
 			"contact_way",

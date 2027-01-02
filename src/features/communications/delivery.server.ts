@@ -168,8 +168,7 @@ async function claim(database: Database) {
 		if (!contact)
 			return mark("held", "Recipient, address or publication changed");
 		const news = notice.kind === "news";
-		if (news && !contact.news)
-			return mark("skipped", "Optional email declined");
+		if (news && !contact.news) return mark("skipped", "Chose no email");
 		if (
 			!contact.email ||
 			!contact.canEmail ||
@@ -178,22 +177,22 @@ async function claim(database: Database) {
 		) {
 			if (!news && contact.canPost && contact.address && !contact.returned)
 				return mark("postal", "Prepare individual letter");
-			return mark("held", "No permitted delivery channel or usable address");
+			return mark(
+				"held",
+				news || contact.canPost
+					? "No permitted delivery channel or usable address"
+					: "Not by email, and the rule or Settings do not allow post",
+			);
 		}
 		const token = news ? randomBytes(32).toString("base64url") : null;
 		const body = [
 			notice.body,
-			sentBy(
-				await mailName(tx),
-				news
-					? "you asked for news by email"
-					: "you agreed to receive notices by email",
-			),
+			sentBy(await mailName(tx), "its communication to you goes by email"),
 			...(token
 				? [
-						`Unsubscribe from optional news: ${new URL("/unsubscribe", env.APP_BASE_URL)}#${token}`,
+						`Stop all email from the association: ${new URL("/unsubscribe", env.APP_BASE_URL)}#${token}`,
 					]
-				: []),
+				: ["You can change this in your account under Notices."]),
 		].join("\n\n");
 		await tx
 			.update(d)
