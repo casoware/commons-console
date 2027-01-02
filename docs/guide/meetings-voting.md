@@ -22,6 +22,8 @@ The calendar, agendas, minutes, annual tasks, notices and votes.
 
 The calendar lists the next meeting first. Past ones are under **Earlier**. Readers can add the meeting to their calendar or print a packet. **Meetings → Checklist** assigns recurring work to offices: **Tasks of my offices** has what waits for you, **All tasks** the whole list. **Board** shows them by status, and moving a card asks what happened. **Meetings → Calendar** has the month with meetings, deadlines and due dates, and **Agenda** the next three months as a list.
 
+![The calendar of one month with meetings, tasks and their due dates](../images/calendar.png)
+
 ## Send a notice
 
 1. Under **Drafts**, draft the announcement with its audience and time window.
