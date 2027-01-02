@@ -276,6 +276,7 @@ it("requires reviewed partial fee splits, preserves old receipt totals and retai
 		const pdf = await invoicePdf(
 			bill,
 			new Date(),
+			"America/New_York",
 			false,
 			await savedLogo(db, allowed, digest, files),
 		);

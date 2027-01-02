@@ -5,6 +5,8 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { association, user } from "#/db/schema";
 import { type Actor, can, under } from "#/features/access/access.server";
+import { zonedFormat } from "#/features/access/time";
+import { zoneOf } from "#/features/properties/access.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -393,24 +395,28 @@ export function createReview(
 				bytes = new TextEncoder().encode(JSON.stringify(row, null, 2));
 			} else {
 				const { renderPdf } = await import("#/lib/pdf.server");
+				const at = await zoneOf(db);
 				name = `submission-${id}.pdf`;
 				contentType = "application/pdf";
-				bytes = await renderPdf({
-					title: row.title,
-					reference: `${id} · Version ${row.revision} · ${row.status}`,
-					issuedAt: row.createdAt,
-					sections: [
-						{ heading: "Instructions", body: row.body },
-						...row.fields.map((field) => ({
-							heading: field.label,
-							body: answerText(row.answers.find((a) => a.field === field.id)),
-						})),
-						...row.history.map((event) => ({
-							heading: `${event.kind} · ${event.createdAt.toISOString()}`,
-							body: event.message,
-						})),
-					],
-				});
+				bytes = await renderPdf(
+					{
+						title: row.title,
+						reference: `${id} · Version ${row.revision} · ${row.status}`,
+						issuedAt: row.createdAt,
+						sections: [
+							{ heading: "Instructions", body: row.body },
+							...row.fields.map((field) => ({
+								heading: field.label,
+								body: answerText(row.answers.find((a) => a.field === field.id)),
+							})),
+							...row.history.map((event) => ({
+								heading: `${event.kind} · ${zonedFormat(at).format(event.createdAt)}`,
+								body: event.message,
+							})),
+						],
+					},
+					at,
+				);
 			}
 		}
 		const [confirmed] = await db.select({ id: s.id }).from(s).where(condition);

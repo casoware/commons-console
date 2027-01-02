@@ -7,6 +7,7 @@ import {
 	people,
 	properties,
 } from "#/db/schema";
+import { zoneOf } from "#/features/properties/access.server";
 import { type Actor, can, under } from "../access/access-sql.server";
 import { fingerprint, lockBilling, logChange } from "../billing/context.server";
 import { fileLinks } from "../documents/browse.server";
@@ -408,7 +409,13 @@ export async function downloadStatement(
 	const find = () => released(db, sql`(${view} and ${packets.id}=${id})`);
 	const [item] = await find();
 	check(item?.releasedAt);
-	const pdf = await statementPDF(id, item.asOf, item.releasedAt, item.snapshot);
+	const pdf = await statementPDF(
+		id,
+		item.asOf,
+		item.releasedAt,
+		item.snapshot,
+		await zoneOf(db),
+	);
 	check((await find()).length);
 	const delivery = fileDelivery({
 		contentType: "application/pdf",

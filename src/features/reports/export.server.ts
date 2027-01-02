@@ -6,14 +6,10 @@ import { association } from "#/db/schema";
 import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
 import { can, requireActor } from "../access/access.server";
+import { zonedFormat } from "../access/time";
 import { requireBilling } from "../billing/model";
 import { archived } from "./close.server";
-import {
-	clockText,
-	type Statement,
-	sheetOf,
-	statementRequest,
-} from "./statement";
+import { type Statement, sheetOf, statementRequest } from "./statement";
 import { statementPdf } from "./statement-pdf.server";
 import { buildStatement } from "./statements.server";
 
@@ -93,7 +89,7 @@ export async function downloadReport({ request }: { request: Request }) {
 		const bytes =
 			format === "csv"
 				? statementCsv(statements)
-				: await statementPdf(statements, clockText(new Date(), zone));
+				: await statementPdf(statements, zonedFormat(zone).format(new Date()));
 		const [first] = statements;
 		return new Response(new Uint8Array(bytes), {
 			headers: {

@@ -105,17 +105,6 @@ const day = new Intl.DateTimeFormat("en-US", {
 	timeZone: "UTC",
 });
 export const longDay = (date: string) => day.format(new Date(date));
-/** A time at the association, with the name of its zone. */
-export const clockText = (at: Date, timeZone: string) =>
-	at.toLocaleString("en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-		timeZone,
-		timeZoneName: "short",
-	});
 export const periodText = (from: string, to: string) =>
 	from === to ? longDay(to) : `${longDay(from)} to ${longDay(to)}`;
 

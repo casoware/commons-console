@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { zonedFormat } from "#/features/access/time";
 
 interface Paper {
 	logo?: Buffer;
@@ -26,11 +27,16 @@ export function paperFont(weight: PaperFont) {
 }
 
 // All contents are literal text. No HTML, external URLs or user file paths.
-export async function renderPdf(paper: Paper): Promise<Uint8Array> {
-	return renderPdfPack([paper]);
+// The zone is the one of the association: a paper says when it was issued there.
+export async function renderPdf(
+	paper: Paper,
+	zone: string,
+): Promise<Uint8Array> {
+	return renderPdfPack([paper], zone);
 }
 export async function renderPdfPack(
 	papers: readonly Paper[],
+	zone: string,
 ): Promise<Uint8Array> {
 	if (!papers.length) throw new Error("No documents to print.");
 	const font = await paperFont("400Regular");
@@ -65,7 +71,7 @@ export async function renderPdfPack(
 			.fillColor("#354861")
 			.fontSize(10)
 			.text(reference)
-			.text(issuedAt.toISOString())
+			.text(zonedFormat(zone).format(issuedAt))
 			.moveDown();
 		for (const section of sections) {
 			if (doc.y > doc.page.height - 115) doc.addPage();

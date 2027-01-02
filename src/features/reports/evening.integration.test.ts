@@ -5,12 +5,13 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { scratchDatabase } from "#/db/testing";
+import { zonedFormat } from "../access/time";
 import { readFigures } from "../accounting/figures.server";
 import { currentYears } from "../accounting/fiscal.server";
 import { postManual } from "../accounting/journal.server";
 import type { Tx } from "../billing/context.server";
 import { periodChoices } from "./periods";
-import { clockText, type ReportId } from "./statement";
+import type { ReportId } from "./statement";
 import { buildStatement } from "./statements.server";
 
 // One connection that is never given up, because the clock is set in it.
@@ -122,7 +123,7 @@ it("keeps an entry of the last evening in the year that ends", async () => {
 	expect(await shown("balance", ...next, "Total assets")).toBe(411);
 	expect(await shown("balance", ...next, "Results of earlier years")).toBe(411);
 	// What a printed page says about when it was made.
-	expect(clockText(new Date(evening), zone)).toMatch(
+	expect(zonedFormat(zone).format(new Date(evening))).toMatch(
 		/^Dec 31, 2030, 7:30.PM EST$/,
 	);
 });

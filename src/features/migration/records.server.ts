@@ -33,7 +33,7 @@ import {
 	recipients,
 } from "../billing/context.server";
 import { invoicePdf } from "../billing/paper.server";
-import { currentLink } from "../properties/access.server";
+import { currentLink, zoneOf } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import {
 	add,
@@ -321,6 +321,7 @@ async function post(c: Context, items: Posted[]) {
 			hash: string;
 			entry: string;
 		}[] = [];
+		const paperZone = await zoneOf(tx);
 		for (const bill of saved) {
 			const item = part.find((r) => r.id === bill.id);
 			check(item);
@@ -331,7 +332,7 @@ async function post(c: Context, items: Posted[]) {
 			const bytes =
 				c.rehearsal && issued.length
 					? new Uint8Array()
-					: await invoicePdf(bill, issuedAt);
+					: await invoicePdf(bill, issuedAt, paperZone);
 			await books.putObject(pdfKey, bytes);
 			keys.push(pdfKey);
 			item.row.invoiceId = bill.id;

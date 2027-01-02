@@ -22,6 +22,7 @@ import {
 import type { Channel } from "#/features/notifications/catalog";
 import { wants } from "#/features/notifications/choices.server";
 import { plusDays } from "#/features/payments/model";
+import { zoneOf } from "#/features/properties/access.server";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { report } from "#/lib/fault.server";
 import { logChange, modify, unavailable } from "./finance.server";
@@ -204,8 +205,6 @@ async function spend(
 			.where(where);
 	});
 }
-const zoneOf = async (tx: Pick<Tx, "select">) =>
-	(await tx.select({ zone: association.timezone }).from(association))[0]?.zone;
 
 /** What somebody types to take the connection away: an account it fills. */
 async function confirmation(

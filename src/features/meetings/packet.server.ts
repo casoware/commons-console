@@ -78,12 +78,15 @@ export async function packet(
 		sections.push({ heading: result.title, body: resultLines(result) });
 	const bytes =
 		format === "pdf"
-			? await renderPdf({
-					title,
-					issuedAt: event.approvedAt,
-					reference: `Meeting · revision ${event.revision}`,
-					sections,
-				})
+			? await renderPdf(
+					{
+						title,
+						issuedAt: event.approvedAt,
+						reference: `Meeting · revision ${event.revision}`,
+						sections,
+					},
+					zone,
+				)
 			: new TextEncoder().encode(
 					[
 						"BEGIN:VCALENDAR",

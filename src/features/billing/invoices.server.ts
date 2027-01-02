@@ -8,6 +8,7 @@ import {
 } from "#/db/schema";
 import { under } from "#/features/access/access-sql.server";
 import { postEntry, reverseEntry } from "#/features/accounting/journal.server";
+import { zoneOf } from "#/features/properties/access.server";
 import {
 	type Poster as Actor,
 	permittedFor as can,
@@ -375,6 +376,7 @@ export async function issueInvoice(
 	const bytes = await invoicePdf(
 		invoice,
 		issuedAt,
+		await zoneOf(tx),
 		false,
 		await savedLogo(tx, allowed, invoice.snapshot.logoDigest),
 	);

@@ -66,8 +66,9 @@ export function invoicePaper(
 export function invoicePdf(
 	row: Invoice,
 	issuedAt: Date,
+	zone: string,
 	draft = false,
 	logo?: Buffer,
 ) {
-	return renderPdf(invoicePaper(row, issuedAt, draft, logo));
+	return renderPdf(invoicePaper(row, issuedAt, draft, logo), zone);
 }
