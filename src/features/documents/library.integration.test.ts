@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, like } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
+import { referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { associations } from "../migration/testing";
 import type { Audience } from "./audience";
@@ -284,9 +285,9 @@ it("widens only what somebody confirmed, never by a move, a name or a file", () 
 			);
 			for (const path of closed)
 				expect(await get(actor, `file=${path}`)).toBe(actor ? 404 : 401);
-			expect(await get(actor, `version=${first.versionId}`)).toBe(
-				actor ? 404 : 401,
-			);
+			expect(
+				await get(actor, `ref=${await referenceTo(db, first.versionId)}`),
+			).toBe(actor ? 404 : 401);
 		}
 		expect(await db.select().from(s.documentReleases)).toEqual([]);
 
@@ -320,7 +321,9 @@ it("widens only what somebody confirmed, never by a move, a name or a file", () 
 		const draft = await add("Secret offer.pdf", {
 			"X-Document-Id": first.documentId,
 		});
-		expect(await get(null, `version=${draft.versionId}`)).toBe(401);
+		expect(
+			await get(null, `ref=${await referenceTo(db, draft.versionId)}`),
+		).toBe(401);
 		const { rows } = await library.list(director, {
 			page: 0,
 			documentId: first.documentId,
@@ -331,7 +334,9 @@ it("widens only what somebody confirmed, never by a move, a name or a file", () 
 			versionId: draft.versionId,
 			releaseIds,
 		});
-		expect(await get(null, `version=${draft.versionId}`)).toBe(200);
+		expect(
+			await get(null, `ref=${await referenceTo(db, draft.versionId)}`),
+		).toBe(200);
 		const events = await db
 			.select({
 				action: s.auditEvents.action,
@@ -401,7 +406,7 @@ it("shares a letter with one home until somebody takes it back", () =>
 		).rejects.toThrow("as you act now");
 		await share(maple);
 		await expect(share(maple)).rejects.toThrow("already");
-		const link = `version=${letter.versionId}`;
+		const link = `ref=${await referenceTo(db, letter.versionId)}`;
 		const words = ["fence", "violation"];
 		const paths = [
 			"violation-letters/fence-at-maple.pdf",
@@ -462,15 +467,21 @@ it("ends a share with the approval or the sale, and never renews it alone", () =
 		const next = await add("Fence at Maple.pdf", {
 			"X-Document-Id": letter.documentId,
 		});
-		expect(await get(owner, `version=${next.versionId}`)).toBe(404);
+		expect(
+			await get(owner, `ref=${await referenceTo(db, next.versionId)}`),
+		).toBe(404);
 		await share(maple, next.versionId);
-		expect(await get(owner, `version=${next.versionId}`)).toBe(200);
+		expect(
+			await get(owner, `ref=${await referenceTo(db, next.versionId)}`),
+		).toBe(200);
 		// The approval ends, and with it the letter.
 		await db
 			.update(s.invitations)
 			.set({ revokedAt: new Date() })
 			.where(eq(s.invitations.id, tenant.approvalId));
-		expect(await get(tenant, `version=${next.versionId}`)).toBe(404);
+		expect(
+			await get(tenant, `ref=${await referenceTo(db, next.versionId)}`),
+		).toBe(404);
 		// After a sale the next owner does not read letters to the last one.
 		await db.insert(s.titleChanges).values({
 			propertyId: maple,
@@ -483,10 +494,14 @@ it("ends a share with the approval or the sale, and never renews it alone", () =
 			actorId: director.userId,
 		});
 		const buyer = await join(maple, "owner");
-		expect(await get(buyer, `version=${next.versionId}`)).toBe(404);
+		expect(
+			await get(buyer, `ref=${await referenceTo(db, next.versionId)}`),
+		).toBe(404);
 		expect((await library.browse(buyer, {})).shared).toBe(0);
 		await share(maple, next.versionId);
-		expect(await get(buyer, `version=${next.versionId}`)).toBe(200);
+		expect(
+			await get(buyer, `ref=${await referenceTo(db, next.versionId)}`),
+		).toBe(200);
 		const shares = await db
 			.select({ action: s.auditEvents.action })
 			.from(s.auditEvents)

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { fileOf } from "#/features/references/names";
+import { Reference } from "#/features/references/reference";
 import { EvidenceField } from "../documents/evidence-field";
 import { time } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
@@ -354,17 +356,7 @@ export function SeatView({
 			)}
 			{about("ballots") && seat.receipt && (
 				<p>
-					Confirmation · {seat.receipt.slice(0, 8)}{" "}
-					<button
-						type="button"
-						className="underline"
-						title="Copies the whole confirmation"
-						onClick={() =>
-							void navigator.clipboard.writeText(seat.receipt ?? "")
-						}
-					>
-						Copy
-					</button>
+					<Reference id={seat.receipt}>Confirmation</Reference>
 				</p>
 			)}
 			{about("ballots") && seat.entryId && (
@@ -463,7 +455,7 @@ export function SeatView({
 							{" · "}
 							<a
 								className="underline"
-								href={`/api/documents?version=${proxy.evidenceId}`}
+								href={fileOf("documents", proxy.evidenceId)}
 							>
 								{proxy.evidenceName}
 							</a>
@@ -606,7 +598,12 @@ export function SeatView({
 					>
 						<label>
 							Proxy volunteer code
-							<input className={field} name="code" required />
+							<input
+								className={field}
+								name="code"
+								required
+								placeholder="PROXY-"
+							/>
 						</label>
 					</Save>
 				)}

@@ -5,6 +5,7 @@ import {
 	getGlobalStartContext,
 } from "@tanstack/react-start";
 import { PageError } from "./components/page-error";
+import { names, remember } from "./features/references/names";
 import { getContext } from "./integrations/tanstack-query/root-provider";
 import { routeTree } from "./routeTree.gen";
 
@@ -27,6 +28,9 @@ export function getRouter() {
 		defaultPreloadStaleTime: 0,
 		defaultErrorComponent: PageError,
 		ssr: { nonce: pageNonce() },
+		// The browser draws the page again with the names that the server had.
+		dehydrate: () => ({ names: names() }),
+		hydrate: (page) => remember(page.names),
 	});
 
 	setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient });

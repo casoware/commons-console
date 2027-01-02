@@ -12,6 +12,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { documentVersions as files } from "#/db/schema";
+import { recordOf } from "#/features/references/references.server";
 import type { Actor } from "../access/access-sql.server";
 import { confirmFirst } from "../account/step-up";
 import { hasConfirmed } from "../account/step-up.server";
@@ -606,7 +607,12 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 					const [delegate] = await tx
 						.select()
 						.from(delegates)
-						.where(and(eq(delegates.id, x.code), eq(delegates.contestId, id)));
+						.where(
+							and(
+								eq(delegates.id, await recordOf(tx, x.code, "PROXY")),
+								eq(delegates.contestId, id),
+							),
+						);
 					ensure(delegate && delegate.userId !== createdBy);
 					await tx.insert(p).values({
 						delegateId: delegate.id,

@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "#/db/schema";
 import { migratedDatabase } from "#/db/testing";
+import { referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { recordDue } from "./expiry.server";
@@ -32,8 +33,9 @@ function upload(data: string | Uint8Array<ArrayBuffer>, documentId?: string) {
 		},
 	});
 }
-function download(id: string) {
-	return new Request(`https://example.test/api/documents?version=${id}`);
+async function download(id: string) {
+	const reference = await referenceTo(database, id);
+	return new Request(`https://example.test/api/documents?ref=${reference}`);
 }
 async function save(who: DocumentActor, data: string, documentId?: string) {
 	const response = await library.handle(who, upload(data, documentId));
@@ -101,7 +103,7 @@ describe("private document access", () => {
 		expect((await library.list(other, { page: 0, documentId })).rows).toEqual(
 			[],
 		);
-		const blocked = await library.handle(other, download(versionId));
+		const blocked = await library.handle(other, await download(versionId));
 		expect(blocked.status).toBe(404);
 		expect(blocked.headers.has("Content-Disposition")).toBe(false);
 		expect(await blocked.text()).toBe("");
@@ -116,24 +118,30 @@ describe("private document access", () => {
 		const { rows } = await library.list(owner, { page: 0, documentId });
 		expect(rows.map((row) => row.version)).toEqual([3, 2, 1]);
 		expect(rows[0]).not.toHaveProperty("storageKey");
-		const first = await library.handle(owner, download(versionId));
+		const first = await library.handle(owner, await download(versionId));
 		expect(await first.text()).toBe("original");
 		expect(first.headers.get("Content-Type")).toBe("application/octet-stream");
 		expect(first.headers.get("Content-Disposition")).toContain("attachment");
 		expect(first.headers.get("Cache-Control")).toBe("private, no-store");
 		const publisher = await grant("documents.publish", "board", other.userId);
-		expect((await library.handle(other, download(versionId))).status).toBe(200);
+		expect(
+			(await library.handle(other, await download(versionId))).status,
+		).toBe(200);
 		expect(
 			(await library.handle(other, upload("read-only", documentId))).status,
 		).toBe(404);
 		await revoke(publisher);
-		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		expect(
+			(await library.handle(other, await download(versionId))).status,
+		).toBe(404);
 		const [record] = await database
 			.select()
 			.from(schema.documentVersions)
 			.where(eq(schema.documentVersions.id, versionId));
 		await writeFile(join(directory, record.storageKey), "tampered");
-		expect((await library.handle(owner, download(versionId))).status).toBe(503);
+		expect(
+			(await library.handle(owner, await download(versionId))).status,
+		).toBe(503);
 	});
 	it("closes the publication race if a writer loses permission during a write", async () => {
 		const { documentId } = await save(owner, "stable");
@@ -187,14 +195,20 @@ describe("private document access", () => {
 			await library.open(owner, { ...input, digest });
 		};
 		expect((await library.list(other, search, true)).total).toBe(0);
-		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		expect(
+			(await library.handle(other, await download(versionId))).status,
+		).toBe(404);
 		await open("public");
 		expect((await library.list(null, search)).total).toBe(0);
-		expect((await library.handle(null, download(versionId))).status).toBe(401);
+		expect((await library.handle(null, await download(versionId))).status).toBe(
+			401,
+		);
 		await grant("site.view", "visitor");
 		expect((await library.list(null, search)).total).toBe(1);
 		expect((await library.list(other, search, true)).total).toBe(1);
-		expect((await library.handle(null, download(versionId))).status).toBe(200);
+		expect((await library.handle(null, await download(versionId))).status).toBe(
+			200,
+		);
 		await save(owner, "private revision", documentId);
 		const exposed = await library.list(other, { page: 0, documentId });
 		expect(exposed.total).toBe(1);
@@ -203,7 +217,9 @@ describe("private document access", () => {
 		await open("board");
 		expect((await library.list(null, search)).total).toBe(0);
 		expect((await library.list(other, search, true)).total).toBe(0);
-		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		expect(
+			(await library.handle(other, await download(versionId))).status,
+		).toBe(404);
 		// The newest version goes out next, which is the private revision.
 		await open("member");
 		const latest = (await library.list(owner, { page: 0, documentId })).rows[0]
@@ -245,10 +261,16 @@ describe("private document access", () => {
 			approvedBy: createdBy,
 			expiresOn: "2099-01-01",
 		});
-		expect((await library.handle(other, download(latest))).status).toBe(404);
+		expect((await library.handle(other, await download(latest))).status).toBe(
+			404,
+		);
 		await grant("documents.view", "owner", other.userId, propertyId);
-		expect((await library.handle(other, download(latest))).status).toBe(200);
-		expect((await library.handle(other, download(versionId))).status).toBe(404);
+		expect((await library.handle(other, await download(latest))).status).toBe(
+			200,
+		);
+		expect(
+			(await library.handle(other, await download(versionId))).status,
+		).toBe(404);
 		await revoke(grantId);
 		expect((await library.list(other, search)).total).toBe(0);
 		expect((await recordDue(database)).recorded).toBe(1);

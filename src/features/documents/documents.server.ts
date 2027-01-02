@@ -10,6 +10,7 @@ import {
 	type Actor as DocumentActor,
 	under,
 } from "#/features/access/access.server";
+import { askedFor } from "#/features/references/references.server";
 import {
 	appendAuditEvent,
 	createAuditActor,
@@ -288,7 +289,7 @@ export function createDocuments(
 		signal: AbortSignal,
 	) {
 		const query = new URL(request.url).searchParams;
-		// By its address in the library, or by the ID of a version: evidence
+		// By its address in the library, or by the reference of a version: evidence
 		// has no address, and a record keeps the version it was given.
 		const path = query.get("file");
 		const number = query.get("v");
@@ -296,10 +297,10 @@ export function createDocuments(
 			throw new DocumentError(400);
 		const id =
 			path === null
-				? query.get("version")
+				? query.has("ref") && (await askedFor(db, request, "FILE"))
 				: await versionAt(db, actor, path, Number(number) || undefined);
 		if (path !== null && !id) throw new DocumentError(actor ? 404 : 401);
-		if (!id || !z.uuid().safeParse(id).success) throw new DocumentError(400);
+		if (!id) throw new DocumentError(400);
 		// The kind never leaves the server. It only picks the rule to check.
 		const [file] = await db
 			.select({ evidence: documents.evidence })

@@ -395,6 +395,7 @@ function Early({
 					</button>
 				</div>
 				<Listing
+					local
 					label="Lines from before the first day of the feed"
 					rows={rows}
 					columns={earlyColumns}

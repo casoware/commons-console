@@ -1,5 +1,5 @@
 {
-  "id": "bc435e98-c13b-41e9-9e44-1710588a213d",
+  "id": "7e445776-0d37-4b8c-9e8a-ce27ebd3a3e0",
   "prevId": "4fea38f0-8f82-4cd9-8e7b-bc8de8c24093",
   "version": "7",
   "dialect": "postgresql",
@@ -4870,6 +4870,12 @@
           "notNull": true,
           "default": false
         },
+        "signed_in_by": {
+          "name": "signed_in_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "verified_at": {
           "name": "verified_at",
           "type": "timestamp with time zone",
@@ -6318,6 +6324,13 @@
         },
         "email_verified": {
           "name": "email_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "password_by_mail": {
+          "name": "password_by_mail",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -23535,6 +23548,44 @@
         "protection_setting_singleton": {
           "name": "protection_setting_singleton",
           "value": "\"protection_setting\".\"singleton\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.record_reference": {
+      "name": "record_reference",
+      "schema": "",
+      "columns": {
+        "record_id": {
+          "name": "record_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "record_reference_reference_unique": {
+          "name": "record_reference_reference_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "reference"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "record_reference_form": {
+          "name": "record_reference_form",
+          "value": "\"record_reference\".\"reference\" ~ '^[A-Z]{2,5}-([A-Z][2-9A-Z]{4}|[0-9]{5,})$'"
         }
       },
       "isRLSEnabled": false

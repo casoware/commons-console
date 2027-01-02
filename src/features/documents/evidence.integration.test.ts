@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { migratedDatabase } from "#/db/testing";
+import { referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { createDocuments, type DocumentActor } from "./documents.server";
 import { attach } from "./evidence.fixture";
@@ -88,7 +89,9 @@ const open = async (actor: DocumentActor | null, id: string) =>
 	(
 		await library.handle(
 			actor,
-			new Request(`https://example.test/api/documents?version=${id}`),
+			new Request(
+				`https://example.test/api/documents?ref=${await referenceTo(db, id)}`,
+			),
 		)
 	).status;
 async function publish(actor: DocumentActor, documentId: string) {

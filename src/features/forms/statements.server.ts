@@ -82,7 +82,7 @@ export async function assemble(
 	};
 }
 export async function statementPDF(
-	id: string,
+	reference: string,
 	asOf: string,
 	issuedAt: Date,
 	record: Statement,
@@ -91,7 +91,7 @@ export async function statementPDF(
 	const money = (value: string) => formatAmount(BigInt(value));
 	return renderPdf({
 		title: record.association,
-		reference: `Closing statement · ${id}`,
+		reference: `Closing statement · ${reference}`,
 		issuedAt,
 		sections: [
 			{

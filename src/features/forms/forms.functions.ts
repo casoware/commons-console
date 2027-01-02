@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 export const openForm = createServerFn({ method: "POST" })
-	.validator(z.uuid())
+	.validator(z.string().max(200))
 	.handler(async ({ data }) => {
 		const { gate } = await import("../protection/guard.server");
 		await gate("lookup");

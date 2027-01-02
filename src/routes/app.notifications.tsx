@@ -6,12 +6,13 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { PageHeader, Section, TabLink, Tabs } from "#/components/section";
-import { threadLink } from "../features/mail/address";
 import {
 	listNotifications,
 	setNotificationRead,
 } from "../features/notifications/notifications.functions";
 import { useNotificationHints } from "../features/notifications/use-notification-hints";
+import { addressOf } from "../features/references/kinds";
+import { nameOf } from "../features/references/names";
 export const Route = createFileRoute("/app/notifications")({
 	staticData: { section: true },
 	validateSearch: z.object({
@@ -20,7 +21,9 @@ export const Route = createFileRoute("/app/notifications")({
 	component: NotificationsPage,
 });
 const linkOf = (thread: unknown) =>
-	typeof thread === "string" ? threadLink(thread) : { to: "/app/inbox" };
+	addressOf((typeof thread === "string" && nameOf(thread)) || "") ?? {
+		to: "/app/inbox",
+	};
 function NotificationsPage() {
 	useNotificationHints();
 	const client = useQueryClient();

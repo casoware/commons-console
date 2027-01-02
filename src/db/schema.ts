@@ -669,6 +669,7 @@ export * from "../features/personal/schema";
 export * from "../features/properties/merge-schema";
 export * from "../features/properties/transfer-schema";
 export * from "../features/protection/schema";
+export * from "../features/references/schema";
 export * from "../features/reports/schema";
 export * from "../features/site/schema";
 export * from "../features/vendors/schema";

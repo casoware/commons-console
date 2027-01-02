@@ -48,6 +48,8 @@ import {
 	today,
 } from "../properties/access.server";
 import { finder, shortAddress } from "../properties/address";
+import { pathOf } from "../references/kinds";
+import { referenceFor } from "../references/references.server";
 import { sentBy } from "../site/name.server";
 import { manageable, readable, readsAny, writable } from "./access.server";
 import {
@@ -387,14 +389,14 @@ async function still(tx: Tx, a: Actor, id: string) {
 // Tells a person that they were added. What the matter is about stays behind
 // the sign-in, because mail is read by others.
 const notice =
-	(to: { name: string; email: string }, id: string): NamedMail =>
+	(to: { name: string; email: string }, reference: string): NamedMail =>
 	(name) => ({
 		kind: "account.invitation",
 		to: to.email,
 		subject: `You were added to a matter at ${name}`,
 		text: [
 			`${to.name}, the association added you to one of its matters.`,
-			`Open ${invitationLink(`/sign-in?redirect=${encodeURIComponent(`/app/matters?matter=${id}`)}`, to.email)}`,
+			`Open ${invitationLink(`/sign-in?redirect=${encodeURIComponent(pathOf(reference))}`, to.email)}`,
 			`Sign in with this email address, ${to.email}.`,
 			"If you did not expect this message, contact the association.",
 			sentBy(name, "somebody added you to a matter"),
@@ -655,7 +657,8 @@ export async function changeMatter(
 					write: x.write,
 					endsOn: x.endsOn,
 				});
-				if (account.told) await mail(notice(account, id), tx);
+				if (account.told)
+					await mail(notice(account, await referenceFor(tx, id)), tx);
 				break;
 			}
 			case "remove": {

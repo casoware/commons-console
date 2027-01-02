@@ -1,7 +1,7 @@
 import { fileDelivery } from "@formless63/file-delivery";
 import { and, desc, eq, or, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "#/db";
+import { askedFor } from "#/features/references/references.server";
 import { renderPdf } from "#/lib/pdf.server";
 import { type Actor, requireActor } from "../access/access.server";
 import { type Database, zone } from "../properties/access.server";
@@ -122,7 +122,7 @@ export async function getResults({ request }: { request: Request }) {
 		const response = await results(
 			db,
 			await requireActor(request.headers),
-			z.uuid().parse(new URL(request.url).searchParams.get("id")),
+			await askedFor(db, request, "VOTE"),
 		);
 		if (response) return response;
 	} catch {}

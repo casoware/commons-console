@@ -2,6 +2,7 @@ import { randomUUID as uid } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
+import { internalId } from "#/features/references/testing";
 import { changeAccount, listAccounts } from "../access/accounts.server";
 import { createRegister as accessRegister } from "../access/register.server";
 import { dispatch, plan } from "../communications/delivery.server";
@@ -400,6 +401,7 @@ it("asks once, sends all or nothing by that answer, and lists the others for pos
 			text = (typeof mail === "function" ? mail("Maple Hollow") : mail).text;
 		});
 		expect(text).toContain("how you want to receive communication");
+		expect(text).not.toMatch(internalId);
 	}));
 
 it("asks nothing before the second factor of somebody whose office needs one", () =>

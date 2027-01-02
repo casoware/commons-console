@@ -9,6 +9,7 @@ import { Dialog } from "#/features/documents/dialog";
 import { Save, Text, time, timezone } from "#/features/meetings/controls";
 import { readDesk } from "#/features/meetings/events.functions";
 import { statusText, willHold } from "#/features/outbound/model";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 import { Body, button, field, heading } from "#/features/site/published";
 
 const views = ["drafts", "scheduled", "sent", "rules"] as const;
@@ -108,7 +109,8 @@ function Announcements() {
 		gcTime: 0,
 		refetchInterval: 60000,
 	});
-	const { view = "drafts" } = Route.useSearch();
+	const view =
+		pageIn(views, Route.useSearch().view, useOpenRecord()) ?? "drafts";
 	const [adding, setAdding] = useState(false);
 	const [outcome, setOutcome] = useState<Outcome>("all");
 	const close = () => setAdding(false);
@@ -339,6 +341,7 @@ function Announcements() {
 										outcome === "all" ||
 										status(row) === outcome),
 							)}
+							all={data.drafts}
 							columns={columns}
 							id={rowId}
 							empty={

@@ -1,12 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import {
-	Filter,
-	PageHeader,
-	Section,
-	useOpenRecord,
-} from "#/components/section";
+import { Filter, PageHeader, Section } from "#/components/section";
 import { Quarantine, useQuarantine } from "#/features/forms/quarantine";
 import {
 	Requests,
@@ -14,6 +9,7 @@ import {
 	submissionStates,
 	useRequests,
 } from "#/features/forms/review";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 import { FormsList } from "#/features/site/published";
 import { availableForms } from "#/features/site/site.functions";
 import { Workspace } from "#/features/site/workspace";
@@ -22,14 +18,14 @@ const states = Object.keys(submissionStates) as [
 	SubmissionState,
 	...SubmissionState[],
 ];
+const views = ["open", "submissions", "mine", "aside", "editor"] as const;
 export const Route = createFileRoute("/app/forms")({
 	staticData: { section: true },
 	validateSearch: z.object({
-		view: z
-			.enum(["open", "submissions", "mine", "aside", "editor"])
-			.optional()
-			.catch(undefined),
+		view: z.enum(views).optional().catch(undefined),
 		state: z.enum(states).optional().catch(undefined),
+		// An earlier version of a form, beside its reference.
+		version: z.int().positive().optional().catch(undefined),
 	}),
 	component: Forms,
 });
@@ -37,9 +33,8 @@ function Forms() {
 	const { user, access } = Route.useRouteContext();
 	const search = Route.useSearch();
 	const { state } = search;
-	const submission = useOpenRecord();
 	const navigate = useNavigate();
-	const { view = "open" } = search;
+	const view = pageIn(views, search.view, useOpenRecord()) ?? "open";
 	const scope = access.officeId ?? user.id;
 	const has = (right: (typeof access.actions)[number]) =>
 		access.actions.includes(right);
@@ -84,16 +79,15 @@ function Forms() {
 				)}
 				{(view === "submissions" || (view === "mine" && reviews)) && (
 					<Requests
-						key={`${scope} ${submission}`}
+						key={scope}
 						scope={scope}
 						userId={user.id}
-						initial={submission}
 						state={view === "submissions" ? state : undefined}
 						mine={view === "mine"}
 					/>
 				)}
 				{view === "editor" && has("forms.manage") && (
-					<Workspace forms scope={scope} />
+					<Workspace forms scope={scope} version={search.version} />
 				)}
 			</div>
 		</Section>

@@ -3,7 +3,7 @@ import { type Column, Listing } from "#/components/listing";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { sortHomes } from "#/features/properties/address";
-import { RecordLink } from "#/features/record-link";
+import { RecordLink } from "#/features/references/reference";
 import {
 	Account,
 	amount,
@@ -644,6 +644,7 @@ export function Deposits({ books, save }: Screen) {
 				Undeposited · {formatAmount(total(waiting.map((r) => r.amount)))}
 			</h2>
 			<Listing
+				local
 				label="Undeposited payments"
 				rows={waiting}
 				columns={columns}
@@ -790,15 +791,11 @@ export function Deposits({ books, save }: Screen) {
 								</p>
 							)}
 							<p className="flex flex-wrap gap-3">
-								<RecordLink className={link} kind="entry" id={batch.entryId}>
+								<RecordLink className={link} id={batch.entryId}>
 									Journal entry
 								</RecordLink>
 								{batch.reversalId && (
-									<RecordLink
-										className={link}
-										kind="entry"
-										id={batch.reversalId}
-									>
+									<RecordLink className={link} id={batch.reversalId}>
 										Reversal
 									</RecordLink>
 								)}

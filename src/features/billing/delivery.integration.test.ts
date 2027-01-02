@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { migratedDatabase } from "#/db/testing";
+import { internalId } from "#/features/references/testing";
 import {
 	type EmailMessage,
 	emailError,
@@ -308,6 +309,7 @@ it("states the open balance in a reminder and never logs a failed send as sent",
 	expect(text).toContain(`Past due · $30.00`);
 	expect(text).toContain("payments and credits $70.00");
 	expect(text).not.toContain("Total due");
+	expect(JSON.stringify(sent)).not.toMatch(internalId);
 	expect((await collected(id)).log[0].delivery).toBe("accepted");
 	// An accepted reminder starts the interval.
 	expect(await remind(accept, true)).toBe(false);

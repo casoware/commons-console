@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
-import { RecordLink } from "#/features/record-link";
+import { fileOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
-
 import { readDirectory } from "./vendors.functions";
 import { hint, row } from "./view";
 export function Activity({ id }: { id: string }) {
@@ -84,11 +84,7 @@ function History({
 							{award.rationale} · {formatAmount(b.cents)} · {b.basis}
 						</p>
 						{award.resolutionId && (
-							<RecordLink
-								className="underline"
-								kind="resolution"
-								id={award.resolutionId}
-							>
+							<RecordLink className="underline" id={award.resolutionId}>
 								{award.resolution}
 							</RecordLink>
 						)}
@@ -119,7 +115,7 @@ function History({
 					{attachment && (
 						<a
 							className="underline"
-							href={`/api/vendor-record?id=${attachment.id}`}
+							href={fileOf("vendor-record", attachment.id)}
 						>
 							{attachment.name}
 						</a>
@@ -140,25 +136,21 @@ function History({
 			view: (
 				<>
 					<div className={row}>
-						<RecordLink className="underline" kind="payable" id={b.id}>
+						<RecordLink className="underline" id={b.id}>
 							{b.state} · {formatAmount(b.cents)}
 						</RecordLink>
 						{credit && (
-							<RecordLink
-								className="underline"
-								kind="payable"
-								id={credit.originalId}
-							>
+							<RecordLink className="underline" id={credit.originalId}>
 								Original bill
 							</RecordLink>
 						)}
 						{b.entryId && (
-							<RecordLink className="underline" kind="entry" id={b.entryId}>
+							<RecordLink className="underline" id={b.entryId}>
 								{fund?.code} · {code?.code} {code?.name}
 							</RecordLink>
 						)}
 						{b.voidEntryId && (
-							<RecordLink className="underline" kind="entry" id={b.voidEntryId}>
+							<RecordLink className="underline" id={b.voidEntryId}>
 								Reversal
 							</RecordLink>
 						)}
@@ -175,7 +167,6 @@ function History({
 							<RecordLink
 								key={l.id}
 								className="block underline"
-								kind="thread"
 								id={l.threadId}
 							>
 								{l.subject}
@@ -187,7 +178,7 @@ function History({
 							<a
 								key={l.id}
 								className="block underline"
-								href={`/api/payable-evidence?id=${l.id}`}
+								href={fileOf("payable-evidence", l.id)}
 							>
 								{l.name}
 							</a>
@@ -204,24 +195,20 @@ function History({
 				title: `Payment · ${b.invoiceNumber}`,
 				view: (
 					<div className={row}>
-						<RecordLink className="underline" kind="entry" id={p.entryId}>
+						<RecordLink className="underline" id={p.entryId}>
 							{formatAmount(p.cents)} · Paid {p.paidOn}
 						</RecordLink>
-						<RecordLink className="underline" kind="bank" id={p.bankId}>
+						<RecordLink className="underline" id={p.bankId}>
 							Bank register
 						</RecordLink>
 						{undone ? (
-							<RecordLink
-								className="underline"
-								kind="entry"
-								id={undone.entryId}
-							>
+							<RecordLink className="underline" id={undone.entryId}>
 								Voided {undone.accountingDate} · {undone.reason}
 							</RecordLink>
 						) : match?.statement ? (
 							<a
 								className="underline"
-								href={`/api/statements?id=${match.statement}`}
+								href={fileOf("statements", match.statement)}
 							>
 								Matched · {match.day}
 							</a>

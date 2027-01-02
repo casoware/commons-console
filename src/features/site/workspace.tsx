@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, Listing } from "#/components/listing";
+import { useOpenRecord } from "#/features/references/record";
 import { parseAmount } from "../accounting/journal";
 import { Destination } from "../forms/destination";
 import { FieldEditor } from "../forms/editor";
@@ -38,6 +39,8 @@ function status(row: RecordVersion) {
 }
 
 const rowId = (row: RecordVersion) => row.id;
+const family = (row: RecordVersion) => row.familyId;
+const revision = (row: RecordVersion) => row.revision;
 const columns: Column<RecordVersion>[] = [
 	{ title: "Title", value: (r) => r.title, opens: true },
 	{ title: "Section", value: (r) => sections[r.section], wide: true },
@@ -46,7 +49,17 @@ const columns: Column<RecordVersion>[] = [
 	{ title: "Version", value: (r) => r.revision, amount: true, wide: true },
 	{ title: "Author", value: (r) => r.author, wide: true },
 ];
-export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
+export function Workspace({
+	forms,
+	scope,
+	version,
+}: {
+	forms: boolean;
+	scope: string;
+	// The one that the address names. Otherwise the latest.
+	version?: number;
+}) {
+	const named = useOpenRecord()?.id;
 	const client = useQueryClient();
 	const [templateKey, setTemplateKey] = useState("");
 	const [editing, setEditing] = useState<RecordVersion | "new">();
@@ -80,6 +93,12 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 	const rows = query.data?.filter((row) => row.section !== "home");
 	if (query.isError) return <p role="alert">Editor unavailable.</p>;
 	if (!rows) return <p role="status">Loading revisions…</p>;
+	const versions = rows
+		.filter((row) => row.familyId === named)
+		.sort((a, b) => b.revision - a.revision);
+	const opened = version
+		? versions.find((row) => row.revision === version)
+		: versions[0];
 	if (editing)
 		return (
 			<Editor
@@ -132,6 +151,9 @@ export function Workspace({ forms, scope }: { forms: boolean; scope: string }) {
 				rows={rows}
 				columns={columns}
 				id={rowId}
+				record={family}
+				version={revision}
+				open={opened?.id}
 				empty={forms ? "No forms yet." : "No posts yet."}
 				detail={(row) => {
 					const latest = !rows.some(

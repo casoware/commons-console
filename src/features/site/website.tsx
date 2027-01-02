@@ -64,10 +64,13 @@ const when = (value: Date) =>
 export function Website({
 	view,
 	page,
+	version,
 	scope,
 }: {
 	view: View;
 	page: Page;
+	// Of a post that the address names.
+	version?: number;
 	scope: string;
 }) {
 	const query = useQuery({
@@ -105,7 +108,7 @@ export function Website({
 					</a>
 				</PageHeader>
 				{view === "posts" ? (
-					<Workspace forms={false} scope={scope} />
+					<Workspace forms={false} scope={scope} version={version} />
 				) : query.isError ? (
 					<p role="alert">Editor unavailable.</p>
 				) : !state ? (

@@ -1,7 +1,6 @@
 import { IconArrowUpRight, IconX } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { threadLink } from "./address";
+import { RecordLink } from "../references/reference";
 import { Notice } from "./notice";
 import { Thread } from "./thread";
 import { useInbox } from "./use-inbox";
@@ -40,12 +39,12 @@ export function ThreadSheet({
 		>
 			<div className="flex h-full flex-col">
 				<div className="flex items-center justify-end gap-1 border-b bg-sidebar/50 px-2 text-sm">
-					<Link
-						{...threadLink(threadId)}
+					<RecordLink
+						id={threadId}
 						className="mr-auto flex items-center gap-1 px-2 font-medium underline underline-offset-4"
 					>
 						Open in the inbox <IconArrowUpRight size={15} aria-hidden />
-					</Link>
+					</RecordLink>
 					<button
 						type="button"
 						className="icon-button"

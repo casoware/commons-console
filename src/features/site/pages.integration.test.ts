@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { schemaTemplate, scratchDatabase } from "#/db/testing";
+import { referenceTo } from "#/features/references/testing";
 import { createPrivateFiles } from "#/lib/private-files.server";
 import { lockBilling } from "../billing/context.server";
 import * as notices from "../communications/notices.server";
@@ -50,7 +51,8 @@ function jpeg(extra: number[] = []) {
 		0xd9,
 	]);
 }
-const get = (id: string) => new Request(`http://localhost/api?id=${id}`);
+const get = async (id: string) =>
+	new Request(`http://localhost/api?ref=${await referenceTo(db, id)}`);
 const post = async (content: Record<string, unknown>, form = false) => {
 	const id = await update(db, editor, form, {
 		action: "save",
@@ -400,7 +402,7 @@ describe("public pages", () => {
 		expect(stored.status).toBe(200);
 		const { id } = (await stored.json()) as { id: string };
 		const status = async (actor: typeof editor | null) =>
-			(await images.read(actor, id, get(id))).status;
+			(await images.read(actor, id, await get(id))).status;
 		expect([
 			await status(null),
 			await status(owner),

@@ -17,17 +17,17 @@ import {
 } from "#/features/site/published";
 import { PublicScreen } from "#/features/site/shell";
 import { siteFrame } from "#/features/site/site.functions";
-export const Route = createFileRoute("/forms/$id")({
+export const Route = createFileRoute("/forms/$reference")({
 	loader: () => siteFrame(),
 	component: FormView,
 });
 type Form = NonNullable<Awaited<ReturnType<typeof openForm>>>;
 function FormView() {
-	const { id } = Route.useParams();
+	const { reference } = Route.useParams();
 	const frame = Route.useLoaderData();
 	const page = useQuery({
-		queryKey: ["intake", id],
-		queryFn: () => openForm({ data: id }),
+		queryKey: ["intake", reference],
+		queryFn: () => openForm({ data: reference }),
 		staleTime: Infinity,
 		retry: false,
 		gcTime: 0,
@@ -58,7 +58,7 @@ function FormView() {
 const result = z.discriminatedUnion("ok", [
 	z.object({
 		ok: z.literal(true),
-		receipt: z.object({ id: z.uuid(), createdAt: z.iso.datetime() }),
+		receipt: z.object({ reference: z.string(), createdAt: z.iso.datetime() }),
 	}),
 	z.object({ ok: z.literal(false), message: z.string() }),
 ]);
@@ -66,7 +66,10 @@ function Questionnaire({ form }: { form: Form }) {
 	const [answers, setAnswers] = useState<Record<string, string>>({});
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [receipt, setReceipt] = useState<{ id: string; createdAt: string }>();
+	const [receipt, setReceipt] = useState<{
+		reference: string;
+		createdAt: string;
+	}>();
 	const state = new Map<string, string>();
 	const questions = form.fields.filter((f) => {
 		if (!visible(f, state)) return false;
@@ -104,12 +107,12 @@ function Questionnaire({ form }: { form: Form }) {
 					{form.title} · Version {form.revision}
 				</p>
 				<p>{new Date(receipt.createdAt).toLocaleString("en-US")}</p>
-				<p>Reference · {receipt.id}</p>
+				<p>Reference · {receipt.reference}</p>
 				<button
 					className={button}
 					type="button"
 					onClick={() =>
-						navigator.clipboard.writeText(receipt.id).then(
+						navigator.clipboard.writeText(receipt.reference).then(
 							() => toast.success("Copied"),
 							() => toast.error("Copy failed"),
 						)

@@ -9,6 +9,8 @@ import { mailName, sentBy } from "#/features/site/name.server";
 import { publications } from "#/features/site/schema";
 import type { Database } from "#/features/site/site.server";
 import { defineJob } from "#/integrations/jobs/types";
+import { pathOf } from "../references/kinds";
+import { referenceFor } from "../references/references.server";
 import { reviewers } from "./routing.server";
 import {
 	formAlerts as alerts,
@@ -101,8 +103,9 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 			.where(eq(notices.id, id));
 		return { skipped: true };
 	}
+	const reference = await referenceFor(db, claim.submissionId);
 	const link = new URL(
-		row.userId ? "/app/forms?view=submissions" : "/follow-up",
+		row.userId ? pathOf(reference) : "/follow-up",
 		env.APP_BASE_URL,
 	);
 	if (!row.userId) {
@@ -118,7 +121,7 @@ export async function deliverNotice(db: Database, id: string, send = deliver) {
 	}
 	const name = await mailName(db);
 	const text = [
-		`Reference ${claim.submissionId}`,
+		`Reference ${reference}`,
 		`Status · ${row.status}`,
 		row.userId
 			? "Sign in to review your submission."
@@ -184,11 +187,12 @@ export async function deliverAlert(db: Database, id: string, send = deliver) {
 		return { skipped: true };
 	}
 	const name = await mailName(db);
+	const reference = await referenceFor(db, claim.submissionId);
 	const text = [
 		`A submission of “${row.title}” arrived.`,
-		`Reference ${claim.submissionId}`,
+		`Reference ${reference}`,
 		"Sign in to review it.",
-		new URL("/app/forms?view=submissions", env.APP_BASE_URL).href,
+		new URL(pathOf(reference), env.APP_BASE_URL).href,
 		sentBy(name, "you review the submissions of this form"),
 	].join("\n\n");
 	let accepted: Awaited<ReturnType<typeof deliver>> = false;

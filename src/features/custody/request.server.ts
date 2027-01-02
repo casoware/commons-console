@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { db } from "#/db";
+import { askedFor } from "#/features/references/references.server";
 import { refusalText } from "#/lib/fault.server";
 import { refused } from "#/lib/public-error";
 import { requireActor } from "../access/access.server";
@@ -28,7 +28,7 @@ export async function delivery({ request }: { request: Request }) {
 		return await download(
 			db,
 			await requireActor(request.headers),
-			z.uuid().parse(new URL(request.url).searchParams.get("id")),
+			await askedFor(db, request, "EXP"),
 		);
 	} catch {
 		return new Response(null, {

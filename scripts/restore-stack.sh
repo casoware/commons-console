@@ -72,7 +72,7 @@ up() {
 }
 
 check() {
- local work port proxied code version failed=0 waiting tries
+ local work port proxied code file version failed=0 waiting tries
  [[ -n $(docker ps -q --filter "label=com.docker.compose.project=$name") ]] || fail "$name is not running."
  work=$(mktemp -d)
  # shellcheck disable=SC2064
@@ -100,10 +100,10 @@ SQL
  if [[ -s $work/wrong ]]; then bad Files "$(wc -l < "$work/wrong") of $(wc -l < "$work/files"):"; cat "$work/wrong"
  else say Files "$(wc -l < "$work/files") recorded in the database, all present and unchanged"; fi
 
- version=$(query -c 'select id from document_version limit 1')
- if [[ -z $version ]]; then say Documents 'none in this backup'
+ file=$(query -c 'select reference from record_reference join document_version v on record_id = v.id::text limit 1')
+ if [[ -z $file ]]; then say Documents 'none in this backup'
  else
-  code=$(proxied "/api/documents?version=$version")
+  code=$(proxied "/api/documents?ref=$file")
   if [[ $code == 401 && ! -s $work/body ]]; then say Documents 'refused without a sign-in'; else bad Documents "a visitor got $code"; fi
  fi
 

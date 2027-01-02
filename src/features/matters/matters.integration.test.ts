@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as schema from "#/db/schema";
+import { internalId } from "#/features/references/testing";
 import { panel } from "../correspondence/links.server";
 import { visibleVersion } from "../documents/publications.server";
 import { change as meetingChange } from "../meetings/input";
@@ -41,9 +42,10 @@ async function prepare({ db, pool, operator, addRoster, resident }: Kit) {
 	const mail: string[] = [];
 	const save = (a: typeof board, input: Command) =>
 		changeMatter(db, a, command.parse(input), async (message) => {
-			mail.push(
-				(typeof message === "function" ? message("Maple Hollow") : message).to,
-			);
+			const made =
+				typeof message === "function" ? message("Maple Hollow") : message;
+			expect(made.text).not.toMatch(internalId);
+			mail.push(made.to);
 		});
 	const list = (a: typeof board, input = {}) =>
 		listMatters(db, a, query.parse(input));

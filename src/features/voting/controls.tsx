@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { RecordLink } from "#/features/references/reference";
 import { confirmed } from "../account/confirm";
 import { local } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
@@ -22,9 +22,8 @@ export function OpenVotes({ scope }: { scope: string }) {
 	return (
 		<section className={panel}>
 			{query.data.map((v) => (
-				<Link
-					to="/app/voting"
-					state={{ record: v.id }}
+				<RecordLink
+					id={v.id}
 					className="block font-semibold underline"
 					key={v.id}
 				>
@@ -34,7 +33,7 @@ export function OpenVotes({ scope }: { scope: string }) {
 							: "Recorded vote open"
 						: "Nonbinding poll"}{" "}
 					· {v.title}
-				</Link>
+				</RecordLink>
 			))}
 		</section>
 	);

@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { fileOf } from "#/features/references/names";
+import { RecordLink } from "#/features/references/reference";
 import { EvidenceField } from "../documents/evidence-field";
 import { local, time, timezone } from "../meetings/controls";
 import { button, field, panel } from "../site/published";
@@ -44,13 +45,9 @@ export function PublishedResults({
 	return results.map((result) => (
 		<section key={result.id} className="space-y-1">
 			<p>
-				<Link
-					className="font-medium underline"
-					to="/app/voting"
-					state={{ record: result.id }}
-				>
+				<RecordLink className="font-medium underline" id={result.id}>
 					{result.title}
-				</Link>{" "}
+				</RecordLink>{" "}
 				·{" "}
 				{result.binding
 					? result.method === "outside"
@@ -157,7 +154,7 @@ export function Outcome({
 					{tallies.length} counts · Last {latest.at.toLocaleString()}
 				</p>
 			)}
-			<a className={button} href={`/api/vote-results?id=${id}`}>
+			<a className={button} href={fileOf("vote-results", id)}>
 				Results PDF
 			</a>
 			{!outside && row.status === "locked" && row.binding && has("certify") && (
@@ -192,10 +189,7 @@ function Figures({ row, c }: { row: Contest; c: Certificate }) {
 			<p className="whitespace-pre-line">{c.procedure}</p>
 			{c.note && <p>Explanation · {c.note}</p>}
 			{c.evidenceId && (
-				<a
-					className="underline"
-					href={`/api/documents?version=${c.evidenceId}`}
-				>
+				<a className="underline" href={fileOf("documents", c.evidenceId)}>
 					{c.evidenceName}
 				</a>
 			)}

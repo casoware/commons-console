@@ -67,12 +67,42 @@ import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppVendorsRouteImport } from './routes/app.vendors'
 import { Route as AppVotingRouteImport } from './routes/app.voting'
 import { Route as AppWebsiteRouteImport } from './routes/app.website'
-import { Route as FormsIdRouteImport } from './routes/forms.$id'
+import { Route as FormsReferenceRouteImport } from './routes/forms.$reference'
 import { Route as RecordsIndexRouteImport } from './routes/records.index'
 import { Route as RecordsSplatRouteImport } from './routes/records.$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as AppAccessIndexRouteImport } from './routes/app.access.index'
+import { Route as AppAccessSplatRouteImport } from './routes/app.access.$'
+import { Route as AppAccountingIndexRouteImport } from './routes/app.accounting.index'
+import { Route as AppAccountingSplatRouteImport } from './routes/app.accounting.$'
+import { Route as AppAccountsIndexRouteImport } from './routes/app.accounts.index'
+import { Route as AppAccountsSplatRouteImport } from './routes/app.accounts.$'
+import { Route as AppAnnouncementsIndexRouteImport } from './routes/app.announcements.index'
+import { Route as AppAnnouncementsSplatRouteImport } from './routes/app.announcements.$'
+import { Route as AppBillingIndexRouteImport } from './routes/app.billing.index'
+import { Route as AppBillingSplatRouteImport } from './routes/app.billing.$'
 import { Route as AppDocumentsIndexRouteImport } from './routes/app.documents.index'
 import { Route as AppDocumentsSplatRouteImport } from './routes/app.documents.$'
+import { Route as AppExportIndexRouteImport } from './routes/app.export.index'
+import { Route as AppExportSplatRouteImport } from './routes/app.export.$'
+import { Route as AppFormsIndexRouteImport } from './routes/app.forms.index'
+import { Route as AppFormsSplatRouteImport } from './routes/app.forms.$'
+import { Route as AppInboxIndexRouteImport } from './routes/app.inbox.index'
+import { Route as AppInboxSplatRouteImport } from './routes/app.inbox.$'
+import { Route as AppMattersIndexRouteImport } from './routes/app.matters.index'
+import { Route as AppMattersSplatRouteImport } from './routes/app.matters.$'
+import { Route as AppMeetingsIndexRouteImport } from './routes/app.meetings.index'
+import { Route as AppMeetingsSplatRouteImport } from './routes/app.meetings.$'
+import { Route as AppMigrationIndexRouteImport } from './routes/app.migration.index'
+import { Route as AppMigrationSplatRouteImport } from './routes/app.migration.$'
+import { Route as AppPropertiesIndexRouteImport } from './routes/app.properties.index'
+import { Route as AppPropertiesSplatRouteImport } from './routes/app.properties.$'
+import { Route as AppVendorsIndexRouteImport } from './routes/app.vendors.index'
+import { Route as AppVendorsSplatRouteImport } from './routes/app.vendors.$'
+import { Route as AppVotingIndexRouteImport } from './routes/app.voting.index'
+import { Route as AppVotingSplatRouteImport } from './routes/app.voting.$'
+import { Route as AppWebsiteIndexRouteImport } from './routes/app.website.index'
+import { Route as AppWebsiteSplatRouteImport } from './routes/app.website.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -364,9 +394,9 @@ const AppWebsiteRoute = AppWebsiteRouteImport.update({
   path: '/website',
   getParentRoute: () => AppRoute,
 } as any)
-const FormsIdRoute = FormsIdRouteImport.update({
-  id: '/forms/$id',
-  path: '/forms/$id',
+const FormsReferenceRoute = FormsReferenceRouteImport.update({
+  id: '/forms/$reference',
+  path: '/forms/$reference',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecordsIndexRoute = RecordsIndexRouteImport.update({
@@ -384,6 +414,56 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppAccessIndexRoute = AppAccessIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAccessRoute,
+} as any)
+const AppAccessSplatRoute = AppAccessSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppAccessRoute,
+} as any)
+const AppAccountingIndexRoute = AppAccountingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAccountingRoute,
+} as any)
+const AppAccountingSplatRoute = AppAccountingSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppAccountingRoute,
+} as any)
+const AppAccountsIndexRoute = AppAccountsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAccountsRoute,
+} as any)
+const AppAccountsSplatRoute = AppAccountsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppAccountsRoute,
+} as any)
+const AppAnnouncementsIndexRoute = AppAnnouncementsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAnnouncementsRoute,
+} as any)
+const AppAnnouncementsSplatRoute = AppAnnouncementsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppAnnouncementsRoute,
+} as any)
+const AppBillingIndexRoute = AppBillingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppBillingRoute,
+} as any)
+const AppBillingSplatRoute = AppBillingSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppBillingRoute,
+} as any)
 const AppDocumentsIndexRoute = AppDocumentsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -393,6 +473,106 @@ const AppDocumentsSplatRoute = AppDocumentsSplatRouteImport.update({
   id: '/$',
   path: '/$',
   getParentRoute: () => AppDocumentsRoute,
+} as any)
+const AppExportIndexRoute = AppExportIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppExportRoute,
+} as any)
+const AppExportSplatRoute = AppExportSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppExportRoute,
+} as any)
+const AppFormsIndexRoute = AppFormsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppFormsRoute,
+} as any)
+const AppFormsSplatRoute = AppFormsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppFormsRoute,
+} as any)
+const AppInboxIndexRoute = AppInboxIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppInboxRoute,
+} as any)
+const AppInboxSplatRoute = AppInboxSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppInboxRoute,
+} as any)
+const AppMattersIndexRoute = AppMattersIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppMattersRoute,
+} as any)
+const AppMattersSplatRoute = AppMattersSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppMattersRoute,
+} as any)
+const AppMeetingsIndexRoute = AppMeetingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppMeetingsRoute,
+} as any)
+const AppMeetingsSplatRoute = AppMeetingsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppMeetingsRoute,
+} as any)
+const AppMigrationIndexRoute = AppMigrationIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppMigrationRoute,
+} as any)
+const AppMigrationSplatRoute = AppMigrationSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppMigrationRoute,
+} as any)
+const AppPropertiesIndexRoute = AppPropertiesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppPropertiesRoute,
+} as any)
+const AppPropertiesSplatRoute = AppPropertiesSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppPropertiesRoute,
+} as any)
+const AppVendorsIndexRoute = AppVendorsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppVendorsRoute,
+} as any)
+const AppVendorsSplatRoute = AppVendorsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppVendorsRoute,
+} as any)
+const AppVotingIndexRoute = AppVotingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppVotingRoute,
+} as any)
+const AppVotingSplatRoute = AppVotingSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppVotingRoute,
+} as any)
+const AppWebsiteIndexRoute = AppWebsiteIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppWebsiteRoute,
+} as any)
+const AppWebsiteSplatRoute = AppWebsiteSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppWebsiteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -430,36 +610,66 @@ export interface FileRoutesByFullPath {
   '/api/vote-events': typeof ApiVoteEventsRoute
   '/api/vote-results': typeof ApiVoteResultsRoute
   '/api/vote-roll': typeof ApiVoteRollRoute
-  '/app/access': typeof AppAccessRoute
-  '/app/accounting': typeof AppAccountingRoute
-  '/app/accounts': typeof AppAccountsRoute
-  '/app/announcements': typeof AppAnnouncementsRoute
+  '/app/access': typeof AppAccessRouteWithChildren
+  '/app/accounting': typeof AppAccountingRouteWithChildren
+  '/app/accounts': typeof AppAccountsRouteWithChildren
+  '/app/announcements': typeof AppAnnouncementsRouteWithChildren
   '/app/approvals': typeof AppApprovalsRoute
-  '/app/billing': typeof AppBillingRoute
+  '/app/billing': typeof AppBillingRouteWithChildren
   '/app/documents': typeof AppDocumentsRouteWithChildren
-  '/app/export': typeof AppExportRoute
-  '/app/forms': typeof AppFormsRoute
-  '/app/inbox': typeof AppInboxRoute
-  '/app/matters': typeof AppMattersRoute
-  '/app/meetings': typeof AppMeetingsRoute
-  '/app/migration': typeof AppMigrationRoute
+  '/app/export': typeof AppExportRouteWithChildren
+  '/app/forms': typeof AppFormsRouteWithChildren
+  '/app/inbox': typeof AppInboxRouteWithChildren
+  '/app/matters': typeof AppMattersRouteWithChildren
+  '/app/meetings': typeof AppMeetingsRouteWithChildren
+  '/app/migration': typeof AppMigrationRouteWithChildren
   '/app/notifications': typeof AppNotificationsRoute
   '/app/operations': typeof AppOperationsRoute
   '/app/ownership': typeof AppOwnershipRoute
-  '/app/properties': typeof AppPropertiesRoute
+  '/app/properties': typeof AppPropertiesRouteWithChildren
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/vendors': typeof AppVendorsRoute
-  '/app/voting': typeof AppVotingRoute
-  '/app/website': typeof AppWebsiteRoute
-  '/forms/$id': typeof FormsIdRoute
+  '/app/vendors': typeof AppVendorsRouteWithChildren
+  '/app/voting': typeof AppVotingRouteWithChildren
+  '/app/website': typeof AppWebsiteRouteWithChildren
+  '/forms/$reference': typeof FormsReferenceRoute
   '/records/$': typeof RecordsSplatRoute
   '/app/': typeof AppIndexRoute
   '/records/': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/app/access/$': typeof AppAccessSplatRoute
+  '/app/accounting/$': typeof AppAccountingSplatRoute
+  '/app/accounts/$': typeof AppAccountsSplatRoute
+  '/app/announcements/$': typeof AppAnnouncementsSplatRoute
+  '/app/billing/$': typeof AppBillingSplatRoute
   '/app/documents/$': typeof AppDocumentsSplatRoute
+  '/app/export/$': typeof AppExportSplatRoute
+  '/app/forms/$': typeof AppFormsSplatRoute
+  '/app/inbox/$': typeof AppInboxSplatRoute
+  '/app/matters/$': typeof AppMattersSplatRoute
+  '/app/meetings/$': typeof AppMeetingsSplatRoute
+  '/app/migration/$': typeof AppMigrationSplatRoute
+  '/app/properties/$': typeof AppPropertiesSplatRoute
+  '/app/vendors/$': typeof AppVendorsSplatRoute
+  '/app/voting/$': typeof AppVotingSplatRoute
+  '/app/website/$': typeof AppWebsiteSplatRoute
+  '/app/access/': typeof AppAccessIndexRoute
+  '/app/accounting/': typeof AppAccountingIndexRoute
+  '/app/accounts/': typeof AppAccountsIndexRoute
+  '/app/announcements/': typeof AppAnnouncementsIndexRoute
+  '/app/billing/': typeof AppBillingIndexRoute
   '/app/documents/': typeof AppDocumentsIndexRoute
+  '/app/export/': typeof AppExportIndexRoute
+  '/app/forms/': typeof AppFormsIndexRoute
+  '/app/inbox/': typeof AppInboxIndexRoute
+  '/app/matters/': typeof AppMattersIndexRoute
+  '/app/meetings/': typeof AppMeetingsIndexRoute
+  '/app/migration/': typeof AppMigrationIndexRoute
+  '/app/properties/': typeof AppPropertiesIndexRoute
+  '/app/vendors/': typeof AppVendorsIndexRoute
+  '/app/voting/': typeof AppVotingIndexRoute
+  '/app/website/': typeof AppWebsiteIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -494,35 +704,50 @@ export interface FileRoutesByTo {
   '/api/vote-events': typeof ApiVoteEventsRoute
   '/api/vote-results': typeof ApiVoteResultsRoute
   '/api/vote-roll': typeof ApiVoteRollRoute
-  '/app/access': typeof AppAccessRoute
-  '/app/accounting': typeof AppAccountingRoute
-  '/app/accounts': typeof AppAccountsRoute
-  '/app/announcements': typeof AppAnnouncementsRoute
   '/app/approvals': typeof AppApprovalsRoute
-  '/app/billing': typeof AppBillingRoute
-  '/app/export': typeof AppExportRoute
-  '/app/forms': typeof AppFormsRoute
-  '/app/inbox': typeof AppInboxRoute
-  '/app/matters': typeof AppMattersRoute
-  '/app/meetings': typeof AppMeetingsRoute
-  '/app/migration': typeof AppMigrationRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/operations': typeof AppOperationsRoute
   '/app/ownership': typeof AppOwnershipRoute
-  '/app/properties': typeof AppPropertiesRoute
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/vendors': typeof AppVendorsRoute
-  '/app/voting': typeof AppVotingRoute
-  '/app/website': typeof AppWebsiteRoute
-  '/forms/$id': typeof FormsIdRoute
+  '/forms/$reference': typeof FormsReferenceRoute
   '/records/$': typeof RecordsSplatRoute
   '/app': typeof AppIndexRoute
   '/records': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/app/access/$': typeof AppAccessSplatRoute
+  '/app/accounting/$': typeof AppAccountingSplatRoute
+  '/app/accounts/$': typeof AppAccountsSplatRoute
+  '/app/announcements/$': typeof AppAnnouncementsSplatRoute
+  '/app/billing/$': typeof AppBillingSplatRoute
   '/app/documents/$': typeof AppDocumentsSplatRoute
+  '/app/export/$': typeof AppExportSplatRoute
+  '/app/forms/$': typeof AppFormsSplatRoute
+  '/app/inbox/$': typeof AppInboxSplatRoute
+  '/app/matters/$': typeof AppMattersSplatRoute
+  '/app/meetings/$': typeof AppMeetingsSplatRoute
+  '/app/migration/$': typeof AppMigrationSplatRoute
+  '/app/properties/$': typeof AppPropertiesSplatRoute
+  '/app/vendors/$': typeof AppVendorsSplatRoute
+  '/app/voting/$': typeof AppVotingSplatRoute
+  '/app/website/$': typeof AppWebsiteSplatRoute
+  '/app/access': typeof AppAccessIndexRoute
+  '/app/accounting': typeof AppAccountingIndexRoute
+  '/app/accounts': typeof AppAccountsIndexRoute
+  '/app/announcements': typeof AppAnnouncementsIndexRoute
+  '/app/billing': typeof AppBillingIndexRoute
   '/app/documents': typeof AppDocumentsIndexRoute
+  '/app/export': typeof AppExportIndexRoute
+  '/app/forms': typeof AppFormsIndexRoute
+  '/app/inbox': typeof AppInboxIndexRoute
+  '/app/matters': typeof AppMattersIndexRoute
+  '/app/meetings': typeof AppMeetingsIndexRoute
+  '/app/migration': typeof AppMigrationIndexRoute
+  '/app/properties': typeof AppPropertiesIndexRoute
+  '/app/vendors': typeof AppVendorsIndexRoute
+  '/app/voting': typeof AppVotingIndexRoute
+  '/app/website': typeof AppWebsiteIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -560,36 +785,66 @@ export interface FileRoutesById {
   '/api/vote-events': typeof ApiVoteEventsRoute
   '/api/vote-results': typeof ApiVoteResultsRoute
   '/api/vote-roll': typeof ApiVoteRollRoute
-  '/app/access': typeof AppAccessRoute
-  '/app/accounting': typeof AppAccountingRoute
-  '/app/accounts': typeof AppAccountsRoute
-  '/app/announcements': typeof AppAnnouncementsRoute
+  '/app/access': typeof AppAccessRouteWithChildren
+  '/app/accounting': typeof AppAccountingRouteWithChildren
+  '/app/accounts': typeof AppAccountsRouteWithChildren
+  '/app/announcements': typeof AppAnnouncementsRouteWithChildren
   '/app/approvals': typeof AppApprovalsRoute
-  '/app/billing': typeof AppBillingRoute
+  '/app/billing': typeof AppBillingRouteWithChildren
   '/app/documents': typeof AppDocumentsRouteWithChildren
-  '/app/export': typeof AppExportRoute
-  '/app/forms': typeof AppFormsRoute
-  '/app/inbox': typeof AppInboxRoute
-  '/app/matters': typeof AppMattersRoute
-  '/app/meetings': typeof AppMeetingsRoute
-  '/app/migration': typeof AppMigrationRoute
+  '/app/export': typeof AppExportRouteWithChildren
+  '/app/forms': typeof AppFormsRouteWithChildren
+  '/app/inbox': typeof AppInboxRouteWithChildren
+  '/app/matters': typeof AppMattersRouteWithChildren
+  '/app/meetings': typeof AppMeetingsRouteWithChildren
+  '/app/migration': typeof AppMigrationRouteWithChildren
   '/app/notifications': typeof AppNotificationsRoute
   '/app/operations': typeof AppOperationsRoute
   '/app/ownership': typeof AppOwnershipRoute
-  '/app/properties': typeof AppPropertiesRoute
+  '/app/properties': typeof AppPropertiesRouteWithChildren
   '/app/resident': typeof AppResidentRoute
   '/app/security': typeof AppSecurityRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/vendors': typeof AppVendorsRoute
-  '/app/voting': typeof AppVotingRoute
-  '/app/website': typeof AppWebsiteRoute
-  '/forms/$id': typeof FormsIdRoute
+  '/app/vendors': typeof AppVendorsRouteWithChildren
+  '/app/voting': typeof AppVotingRouteWithChildren
+  '/app/website': typeof AppWebsiteRouteWithChildren
+  '/forms/$reference': typeof FormsReferenceRoute
   '/records/$': typeof RecordsSplatRoute
   '/app/': typeof AppIndexRoute
   '/records/': typeof RecordsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/app/access/$': typeof AppAccessSplatRoute
+  '/app/accounting/$': typeof AppAccountingSplatRoute
+  '/app/accounts/$': typeof AppAccountsSplatRoute
+  '/app/announcements/$': typeof AppAnnouncementsSplatRoute
+  '/app/billing/$': typeof AppBillingSplatRoute
   '/app/documents/$': typeof AppDocumentsSplatRoute
+  '/app/export/$': typeof AppExportSplatRoute
+  '/app/forms/$': typeof AppFormsSplatRoute
+  '/app/inbox/$': typeof AppInboxSplatRoute
+  '/app/matters/$': typeof AppMattersSplatRoute
+  '/app/meetings/$': typeof AppMeetingsSplatRoute
+  '/app/migration/$': typeof AppMigrationSplatRoute
+  '/app/properties/$': typeof AppPropertiesSplatRoute
+  '/app/vendors/$': typeof AppVendorsSplatRoute
+  '/app/voting/$': typeof AppVotingSplatRoute
+  '/app/website/$': typeof AppWebsiteSplatRoute
+  '/app/access/': typeof AppAccessIndexRoute
+  '/app/accounting/': typeof AppAccountingIndexRoute
+  '/app/accounts/': typeof AppAccountsIndexRoute
+  '/app/announcements/': typeof AppAnnouncementsIndexRoute
+  '/app/billing/': typeof AppBillingIndexRoute
   '/app/documents/': typeof AppDocumentsIndexRoute
+  '/app/export/': typeof AppExportIndexRoute
+  '/app/forms/': typeof AppFormsIndexRoute
+  '/app/inbox/': typeof AppInboxIndexRoute
+  '/app/matters/': typeof AppMattersIndexRoute
+  '/app/meetings/': typeof AppMeetingsIndexRoute
+  '/app/migration/': typeof AppMigrationIndexRoute
+  '/app/properties/': typeof AppPropertiesIndexRoute
+  '/app/vendors/': typeof AppVendorsIndexRoute
+  '/app/voting/': typeof AppVotingIndexRoute
+  '/app/website/': typeof AppWebsiteIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -651,13 +906,43 @@ export interface FileRouteTypes {
     | '/app/vendors'
     | '/app/voting'
     | '/app/website'
-    | '/forms/$id'
+    | '/forms/$reference'
     | '/records/$'
     | '/app/'
     | '/records/'
     | '/api/auth/$'
+    | '/app/access/$'
+    | '/app/accounting/$'
+    | '/app/accounts/$'
+    | '/app/announcements/$'
+    | '/app/billing/$'
     | '/app/documents/$'
+    | '/app/export/$'
+    | '/app/forms/$'
+    | '/app/inbox/$'
+    | '/app/matters/$'
+    | '/app/meetings/$'
+    | '/app/migration/$'
+    | '/app/properties/$'
+    | '/app/vendors/$'
+    | '/app/voting/$'
+    | '/app/website/$'
+    | '/app/access/'
+    | '/app/accounting/'
+    | '/app/accounts/'
+    | '/app/announcements/'
+    | '/app/billing/'
     | '/app/documents/'
+    | '/app/export/'
+    | '/app/forms/'
+    | '/app/inbox/'
+    | '/app/matters/'
+    | '/app/meetings/'
+    | '/app/migration/'
+    | '/app/properties/'
+    | '/app/vendors/'
+    | '/app/voting/'
+    | '/app/website/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -692,35 +977,50 @@ export interface FileRouteTypes {
     | '/api/vote-events'
     | '/api/vote-results'
     | '/api/vote-roll'
+    | '/app/approvals'
+    | '/app/notifications'
+    | '/app/operations'
+    | '/app/ownership'
+    | '/app/resident'
+    | '/app/security'
+    | '/app/settings'
+    | '/forms/$reference'
+    | '/records/$'
+    | '/app'
+    | '/records'
+    | '/api/auth/$'
+    | '/app/access/$'
+    | '/app/accounting/$'
+    | '/app/accounts/$'
+    | '/app/announcements/$'
+    | '/app/billing/$'
+    | '/app/documents/$'
+    | '/app/export/$'
+    | '/app/forms/$'
+    | '/app/inbox/$'
+    | '/app/matters/$'
+    | '/app/meetings/$'
+    | '/app/migration/$'
+    | '/app/properties/$'
+    | '/app/vendors/$'
+    | '/app/voting/$'
+    | '/app/website/$'
     | '/app/access'
     | '/app/accounting'
     | '/app/accounts'
     | '/app/announcements'
-    | '/app/approvals'
     | '/app/billing'
+    | '/app/documents'
     | '/app/export'
     | '/app/forms'
     | '/app/inbox'
     | '/app/matters'
     | '/app/meetings'
     | '/app/migration'
-    | '/app/notifications'
-    | '/app/operations'
-    | '/app/ownership'
     | '/app/properties'
-    | '/app/resident'
-    | '/app/security'
-    | '/app/settings'
     | '/app/vendors'
     | '/app/voting'
     | '/app/website'
-    | '/forms/$id'
-    | '/records/$'
-    | '/app'
-    | '/records'
-    | '/api/auth/$'
-    | '/app/documents/$'
-    | '/app/documents'
   id:
     | '__root__'
     | '/'
@@ -780,13 +1080,43 @@ export interface FileRouteTypes {
     | '/app/vendors'
     | '/app/voting'
     | '/app/website'
-    | '/forms/$id'
+    | '/forms/$reference'
     | '/records/$'
     | '/app/'
     | '/records/'
     | '/api/auth/$'
+    | '/app/access/$'
+    | '/app/accounting/$'
+    | '/app/accounts/$'
+    | '/app/announcements/$'
+    | '/app/billing/$'
     | '/app/documents/$'
+    | '/app/export/$'
+    | '/app/forms/$'
+    | '/app/inbox/$'
+    | '/app/matters/$'
+    | '/app/meetings/$'
+    | '/app/migration/$'
+    | '/app/properties/$'
+    | '/app/vendors/$'
+    | '/app/voting/$'
+    | '/app/website/$'
+    | '/app/access/'
+    | '/app/accounting/'
+    | '/app/accounts/'
+    | '/app/announcements/'
+    | '/app/billing/'
     | '/app/documents/'
+    | '/app/export/'
+    | '/app/forms/'
+    | '/app/inbox/'
+    | '/app/matters/'
+    | '/app/meetings/'
+    | '/app/migration/'
+    | '/app/properties/'
+    | '/app/vendors/'
+    | '/app/voting/'
+    | '/app/website/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -824,7 +1154,7 @@ export interface RootRouteChildren {
   ApiVoteEventsRoute: typeof ApiVoteEventsRoute
   ApiVoteResultsRoute: typeof ApiVoteResultsRoute
   ApiVoteRollRoute: typeof ApiVoteRollRoute
-  FormsIdRoute: typeof FormsIdRoute
+  FormsReferenceRoute: typeof FormsReferenceRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -1236,11 +1566,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWebsiteRouteImport
       parentRoute: typeof AppRoute
     }
-    '/forms/$id': {
-      id: '/forms/$id'
-      path: '/forms/$id'
-      fullPath: '/forms/$id'
-      preLoaderRoute: typeof FormsIdRouteImport
+    '/forms/$reference': {
+      id: '/forms/$reference'
+      path: '/forms/$reference'
+      fullPath: '/forms/$reference'
+      preLoaderRoute: typeof FormsReferenceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/records/': {
@@ -1264,6 +1594,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/access/': {
+      id: '/app/access/'
+      path: '/'
+      fullPath: '/app/access/'
+      preLoaderRoute: typeof AppAccessIndexRouteImport
+      parentRoute: typeof AppAccessRoute
+    }
+    '/app/access/$': {
+      id: '/app/access/$'
+      path: '/$'
+      fullPath: '/app/access/$'
+      preLoaderRoute: typeof AppAccessSplatRouteImport
+      parentRoute: typeof AppAccessRoute
+    }
+    '/app/accounting/': {
+      id: '/app/accounting/'
+      path: '/'
+      fullPath: '/app/accounting/'
+      preLoaderRoute: typeof AppAccountingIndexRouteImport
+      parentRoute: typeof AppAccountingRoute
+    }
+    '/app/accounting/$': {
+      id: '/app/accounting/$'
+      path: '/$'
+      fullPath: '/app/accounting/$'
+      preLoaderRoute: typeof AppAccountingSplatRouteImport
+      parentRoute: typeof AppAccountingRoute
+    }
+    '/app/accounts/': {
+      id: '/app/accounts/'
+      path: '/'
+      fullPath: '/app/accounts/'
+      preLoaderRoute: typeof AppAccountsIndexRouteImport
+      parentRoute: typeof AppAccountsRoute
+    }
+    '/app/accounts/$': {
+      id: '/app/accounts/$'
+      path: '/$'
+      fullPath: '/app/accounts/$'
+      preLoaderRoute: typeof AppAccountsSplatRouteImport
+      parentRoute: typeof AppAccountsRoute
+    }
+    '/app/announcements/': {
+      id: '/app/announcements/'
+      path: '/'
+      fullPath: '/app/announcements/'
+      preLoaderRoute: typeof AppAnnouncementsIndexRouteImport
+      parentRoute: typeof AppAnnouncementsRoute
+    }
+    '/app/announcements/$': {
+      id: '/app/announcements/$'
+      path: '/$'
+      fullPath: '/app/announcements/$'
+      preLoaderRoute: typeof AppAnnouncementsSplatRouteImport
+      parentRoute: typeof AppAnnouncementsRoute
+    }
+    '/app/billing/': {
+      id: '/app/billing/'
+      path: '/'
+      fullPath: '/app/billing/'
+      preLoaderRoute: typeof AppBillingIndexRouteImport
+      parentRoute: typeof AppBillingRoute
+    }
+    '/app/billing/$': {
+      id: '/app/billing/$'
+      path: '/$'
+      fullPath: '/app/billing/$'
+      preLoaderRoute: typeof AppBillingSplatRouteImport
+      parentRoute: typeof AppBillingRoute
+    }
     '/app/documents/': {
       id: '/app/documents/'
       path: '/'
@@ -1278,8 +1678,217 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDocumentsSplatRouteImport
       parentRoute: typeof AppDocumentsRoute
     }
+    '/app/export/': {
+      id: '/app/export/'
+      path: '/'
+      fullPath: '/app/export/'
+      preLoaderRoute: typeof AppExportIndexRouteImport
+      parentRoute: typeof AppExportRoute
+    }
+    '/app/export/$': {
+      id: '/app/export/$'
+      path: '/$'
+      fullPath: '/app/export/$'
+      preLoaderRoute: typeof AppExportSplatRouteImport
+      parentRoute: typeof AppExportRoute
+    }
+    '/app/forms/': {
+      id: '/app/forms/'
+      path: '/'
+      fullPath: '/app/forms/'
+      preLoaderRoute: typeof AppFormsIndexRouteImport
+      parentRoute: typeof AppFormsRoute
+    }
+    '/app/forms/$': {
+      id: '/app/forms/$'
+      path: '/$'
+      fullPath: '/app/forms/$'
+      preLoaderRoute: typeof AppFormsSplatRouteImport
+      parentRoute: typeof AppFormsRoute
+    }
+    '/app/inbox/': {
+      id: '/app/inbox/'
+      path: '/'
+      fullPath: '/app/inbox/'
+      preLoaderRoute: typeof AppInboxIndexRouteImport
+      parentRoute: typeof AppInboxRoute
+    }
+    '/app/inbox/$': {
+      id: '/app/inbox/$'
+      path: '/$'
+      fullPath: '/app/inbox/$'
+      preLoaderRoute: typeof AppInboxSplatRouteImport
+      parentRoute: typeof AppInboxRoute
+    }
+    '/app/matters/': {
+      id: '/app/matters/'
+      path: '/'
+      fullPath: '/app/matters/'
+      preLoaderRoute: typeof AppMattersIndexRouteImport
+      parentRoute: typeof AppMattersRoute
+    }
+    '/app/matters/$': {
+      id: '/app/matters/$'
+      path: '/$'
+      fullPath: '/app/matters/$'
+      preLoaderRoute: typeof AppMattersSplatRouteImport
+      parentRoute: typeof AppMattersRoute
+    }
+    '/app/meetings/': {
+      id: '/app/meetings/'
+      path: '/'
+      fullPath: '/app/meetings/'
+      preLoaderRoute: typeof AppMeetingsIndexRouteImport
+      parentRoute: typeof AppMeetingsRoute
+    }
+    '/app/meetings/$': {
+      id: '/app/meetings/$'
+      path: '/$'
+      fullPath: '/app/meetings/$'
+      preLoaderRoute: typeof AppMeetingsSplatRouteImport
+      parentRoute: typeof AppMeetingsRoute
+    }
+    '/app/migration/': {
+      id: '/app/migration/'
+      path: '/'
+      fullPath: '/app/migration/'
+      preLoaderRoute: typeof AppMigrationIndexRouteImport
+      parentRoute: typeof AppMigrationRoute
+    }
+    '/app/migration/$': {
+      id: '/app/migration/$'
+      path: '/$'
+      fullPath: '/app/migration/$'
+      preLoaderRoute: typeof AppMigrationSplatRouteImport
+      parentRoute: typeof AppMigrationRoute
+    }
+    '/app/properties/': {
+      id: '/app/properties/'
+      path: '/'
+      fullPath: '/app/properties/'
+      preLoaderRoute: typeof AppPropertiesIndexRouteImport
+      parentRoute: typeof AppPropertiesRoute
+    }
+    '/app/properties/$': {
+      id: '/app/properties/$'
+      path: '/$'
+      fullPath: '/app/properties/$'
+      preLoaderRoute: typeof AppPropertiesSplatRouteImport
+      parentRoute: typeof AppPropertiesRoute
+    }
+    '/app/vendors/': {
+      id: '/app/vendors/'
+      path: '/'
+      fullPath: '/app/vendors/'
+      preLoaderRoute: typeof AppVendorsIndexRouteImport
+      parentRoute: typeof AppVendorsRoute
+    }
+    '/app/vendors/$': {
+      id: '/app/vendors/$'
+      path: '/$'
+      fullPath: '/app/vendors/$'
+      preLoaderRoute: typeof AppVendorsSplatRouteImport
+      parentRoute: typeof AppVendorsRoute
+    }
+    '/app/voting/': {
+      id: '/app/voting/'
+      path: '/'
+      fullPath: '/app/voting/'
+      preLoaderRoute: typeof AppVotingIndexRouteImport
+      parentRoute: typeof AppVotingRoute
+    }
+    '/app/voting/$': {
+      id: '/app/voting/$'
+      path: '/$'
+      fullPath: '/app/voting/$'
+      preLoaderRoute: typeof AppVotingSplatRouteImport
+      parentRoute: typeof AppVotingRoute
+    }
+    '/app/website/': {
+      id: '/app/website/'
+      path: '/'
+      fullPath: '/app/website/'
+      preLoaderRoute: typeof AppWebsiteIndexRouteImport
+      parentRoute: typeof AppWebsiteRoute
+    }
+    '/app/website/$': {
+      id: '/app/website/$'
+      path: '/$'
+      fullPath: '/app/website/$'
+      preLoaderRoute: typeof AppWebsiteSplatRouteImport
+      parentRoute: typeof AppWebsiteRoute
+    }
   }
 }
+
+interface AppAccessRouteChildren {
+  AppAccessSplatRoute: typeof AppAccessSplatRoute
+  AppAccessIndexRoute: typeof AppAccessIndexRoute
+}
+
+const AppAccessRouteChildren: AppAccessRouteChildren = {
+  AppAccessSplatRoute: AppAccessSplatRoute,
+  AppAccessIndexRoute: AppAccessIndexRoute,
+}
+
+const AppAccessRouteWithChildren = AppAccessRoute._addFileChildren(
+  AppAccessRouteChildren,
+)
+
+interface AppAccountingRouteChildren {
+  AppAccountingSplatRoute: typeof AppAccountingSplatRoute
+  AppAccountingIndexRoute: typeof AppAccountingIndexRoute
+}
+
+const AppAccountingRouteChildren: AppAccountingRouteChildren = {
+  AppAccountingSplatRoute: AppAccountingSplatRoute,
+  AppAccountingIndexRoute: AppAccountingIndexRoute,
+}
+
+const AppAccountingRouteWithChildren = AppAccountingRoute._addFileChildren(
+  AppAccountingRouteChildren,
+)
+
+interface AppAccountsRouteChildren {
+  AppAccountsSplatRoute: typeof AppAccountsSplatRoute
+  AppAccountsIndexRoute: typeof AppAccountsIndexRoute
+}
+
+const AppAccountsRouteChildren: AppAccountsRouteChildren = {
+  AppAccountsSplatRoute: AppAccountsSplatRoute,
+  AppAccountsIndexRoute: AppAccountsIndexRoute,
+}
+
+const AppAccountsRouteWithChildren = AppAccountsRoute._addFileChildren(
+  AppAccountsRouteChildren,
+)
+
+interface AppAnnouncementsRouteChildren {
+  AppAnnouncementsSplatRoute: typeof AppAnnouncementsSplatRoute
+  AppAnnouncementsIndexRoute: typeof AppAnnouncementsIndexRoute
+}
+
+const AppAnnouncementsRouteChildren: AppAnnouncementsRouteChildren = {
+  AppAnnouncementsSplatRoute: AppAnnouncementsSplatRoute,
+  AppAnnouncementsIndexRoute: AppAnnouncementsIndexRoute,
+}
+
+const AppAnnouncementsRouteWithChildren =
+  AppAnnouncementsRoute._addFileChildren(AppAnnouncementsRouteChildren)
+
+interface AppBillingRouteChildren {
+  AppBillingSplatRoute: typeof AppBillingSplatRoute
+  AppBillingIndexRoute: typeof AppBillingIndexRoute
+}
+
+const AppBillingRouteChildren: AppBillingRouteChildren = {
+  AppBillingSplatRoute: AppBillingSplatRoute,
+  AppBillingIndexRoute: AppBillingIndexRoute,
+}
+
+const AppBillingRouteWithChildren = AppBillingRoute._addFileChildren(
+  AppBillingRouteChildren,
+)
 
 interface AppDocumentsRouteChildren {
   AppDocumentsSplatRoute: typeof AppDocumentsSplatRoute
@@ -1295,57 +1904,197 @@ const AppDocumentsRouteWithChildren = AppDocumentsRoute._addFileChildren(
   AppDocumentsRouteChildren,
 )
 
+interface AppExportRouteChildren {
+  AppExportSplatRoute: typeof AppExportSplatRoute
+  AppExportIndexRoute: typeof AppExportIndexRoute
+}
+
+const AppExportRouteChildren: AppExportRouteChildren = {
+  AppExportSplatRoute: AppExportSplatRoute,
+  AppExportIndexRoute: AppExportIndexRoute,
+}
+
+const AppExportRouteWithChildren = AppExportRoute._addFileChildren(
+  AppExportRouteChildren,
+)
+
+interface AppFormsRouteChildren {
+  AppFormsSplatRoute: typeof AppFormsSplatRoute
+  AppFormsIndexRoute: typeof AppFormsIndexRoute
+}
+
+const AppFormsRouteChildren: AppFormsRouteChildren = {
+  AppFormsSplatRoute: AppFormsSplatRoute,
+  AppFormsIndexRoute: AppFormsIndexRoute,
+}
+
+const AppFormsRouteWithChildren = AppFormsRoute._addFileChildren(
+  AppFormsRouteChildren,
+)
+
+interface AppInboxRouteChildren {
+  AppInboxSplatRoute: typeof AppInboxSplatRoute
+  AppInboxIndexRoute: typeof AppInboxIndexRoute
+}
+
+const AppInboxRouteChildren: AppInboxRouteChildren = {
+  AppInboxSplatRoute: AppInboxSplatRoute,
+  AppInboxIndexRoute: AppInboxIndexRoute,
+}
+
+const AppInboxRouteWithChildren = AppInboxRoute._addFileChildren(
+  AppInboxRouteChildren,
+)
+
+interface AppMattersRouteChildren {
+  AppMattersSplatRoute: typeof AppMattersSplatRoute
+  AppMattersIndexRoute: typeof AppMattersIndexRoute
+}
+
+const AppMattersRouteChildren: AppMattersRouteChildren = {
+  AppMattersSplatRoute: AppMattersSplatRoute,
+  AppMattersIndexRoute: AppMattersIndexRoute,
+}
+
+const AppMattersRouteWithChildren = AppMattersRoute._addFileChildren(
+  AppMattersRouteChildren,
+)
+
+interface AppMeetingsRouteChildren {
+  AppMeetingsSplatRoute: typeof AppMeetingsSplatRoute
+  AppMeetingsIndexRoute: typeof AppMeetingsIndexRoute
+}
+
+const AppMeetingsRouteChildren: AppMeetingsRouteChildren = {
+  AppMeetingsSplatRoute: AppMeetingsSplatRoute,
+  AppMeetingsIndexRoute: AppMeetingsIndexRoute,
+}
+
+const AppMeetingsRouteWithChildren = AppMeetingsRoute._addFileChildren(
+  AppMeetingsRouteChildren,
+)
+
+interface AppMigrationRouteChildren {
+  AppMigrationSplatRoute: typeof AppMigrationSplatRoute
+  AppMigrationIndexRoute: typeof AppMigrationIndexRoute
+}
+
+const AppMigrationRouteChildren: AppMigrationRouteChildren = {
+  AppMigrationSplatRoute: AppMigrationSplatRoute,
+  AppMigrationIndexRoute: AppMigrationIndexRoute,
+}
+
+const AppMigrationRouteWithChildren = AppMigrationRoute._addFileChildren(
+  AppMigrationRouteChildren,
+)
+
+interface AppPropertiesRouteChildren {
+  AppPropertiesSplatRoute: typeof AppPropertiesSplatRoute
+  AppPropertiesIndexRoute: typeof AppPropertiesIndexRoute
+}
+
+const AppPropertiesRouteChildren: AppPropertiesRouteChildren = {
+  AppPropertiesSplatRoute: AppPropertiesSplatRoute,
+  AppPropertiesIndexRoute: AppPropertiesIndexRoute,
+}
+
+const AppPropertiesRouteWithChildren = AppPropertiesRoute._addFileChildren(
+  AppPropertiesRouteChildren,
+)
+
+interface AppVendorsRouteChildren {
+  AppVendorsSplatRoute: typeof AppVendorsSplatRoute
+  AppVendorsIndexRoute: typeof AppVendorsIndexRoute
+}
+
+const AppVendorsRouteChildren: AppVendorsRouteChildren = {
+  AppVendorsSplatRoute: AppVendorsSplatRoute,
+  AppVendorsIndexRoute: AppVendorsIndexRoute,
+}
+
+const AppVendorsRouteWithChildren = AppVendorsRoute._addFileChildren(
+  AppVendorsRouteChildren,
+)
+
+interface AppVotingRouteChildren {
+  AppVotingSplatRoute: typeof AppVotingSplatRoute
+  AppVotingIndexRoute: typeof AppVotingIndexRoute
+}
+
+const AppVotingRouteChildren: AppVotingRouteChildren = {
+  AppVotingSplatRoute: AppVotingSplatRoute,
+  AppVotingIndexRoute: AppVotingIndexRoute,
+}
+
+const AppVotingRouteWithChildren = AppVotingRoute._addFileChildren(
+  AppVotingRouteChildren,
+)
+
+interface AppWebsiteRouteChildren {
+  AppWebsiteSplatRoute: typeof AppWebsiteSplatRoute
+  AppWebsiteIndexRoute: typeof AppWebsiteIndexRoute
+}
+
+const AppWebsiteRouteChildren: AppWebsiteRouteChildren = {
+  AppWebsiteSplatRoute: AppWebsiteSplatRoute,
+  AppWebsiteIndexRoute: AppWebsiteIndexRoute,
+}
+
+const AppWebsiteRouteWithChildren = AppWebsiteRoute._addFileChildren(
+  AppWebsiteRouteChildren,
+)
+
 interface AppRouteChildren {
-  AppAccessRoute: typeof AppAccessRoute
-  AppAccountingRoute: typeof AppAccountingRoute
-  AppAccountsRoute: typeof AppAccountsRoute
-  AppAnnouncementsRoute: typeof AppAnnouncementsRoute
+  AppAccessRoute: typeof AppAccessRouteWithChildren
+  AppAccountingRoute: typeof AppAccountingRouteWithChildren
+  AppAccountsRoute: typeof AppAccountsRouteWithChildren
+  AppAnnouncementsRoute: typeof AppAnnouncementsRouteWithChildren
   AppApprovalsRoute: typeof AppApprovalsRoute
-  AppBillingRoute: typeof AppBillingRoute
+  AppBillingRoute: typeof AppBillingRouteWithChildren
   AppDocumentsRoute: typeof AppDocumentsRouteWithChildren
-  AppExportRoute: typeof AppExportRoute
-  AppFormsRoute: typeof AppFormsRoute
-  AppInboxRoute: typeof AppInboxRoute
-  AppMattersRoute: typeof AppMattersRoute
-  AppMeetingsRoute: typeof AppMeetingsRoute
-  AppMigrationRoute: typeof AppMigrationRoute
+  AppExportRoute: typeof AppExportRouteWithChildren
+  AppFormsRoute: typeof AppFormsRouteWithChildren
+  AppInboxRoute: typeof AppInboxRouteWithChildren
+  AppMattersRoute: typeof AppMattersRouteWithChildren
+  AppMeetingsRoute: typeof AppMeetingsRouteWithChildren
+  AppMigrationRoute: typeof AppMigrationRouteWithChildren
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppOperationsRoute: typeof AppOperationsRoute
   AppOwnershipRoute: typeof AppOwnershipRoute
-  AppPropertiesRoute: typeof AppPropertiesRoute
+  AppPropertiesRoute: typeof AppPropertiesRouteWithChildren
   AppResidentRoute: typeof AppResidentRoute
   AppSecurityRoute: typeof AppSecurityRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppVendorsRoute: typeof AppVendorsRoute
-  AppVotingRoute: typeof AppVotingRoute
-  AppWebsiteRoute: typeof AppWebsiteRoute
+  AppVendorsRoute: typeof AppVendorsRouteWithChildren
+  AppVotingRoute: typeof AppVotingRouteWithChildren
+  AppWebsiteRoute: typeof AppWebsiteRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAccessRoute: AppAccessRoute,
-  AppAccountingRoute: AppAccountingRoute,
-  AppAccountsRoute: AppAccountsRoute,
-  AppAnnouncementsRoute: AppAnnouncementsRoute,
+  AppAccessRoute: AppAccessRouteWithChildren,
+  AppAccountingRoute: AppAccountingRouteWithChildren,
+  AppAccountsRoute: AppAccountsRouteWithChildren,
+  AppAnnouncementsRoute: AppAnnouncementsRouteWithChildren,
   AppApprovalsRoute: AppApprovalsRoute,
-  AppBillingRoute: AppBillingRoute,
+  AppBillingRoute: AppBillingRouteWithChildren,
   AppDocumentsRoute: AppDocumentsRouteWithChildren,
-  AppExportRoute: AppExportRoute,
-  AppFormsRoute: AppFormsRoute,
-  AppInboxRoute: AppInboxRoute,
-  AppMattersRoute: AppMattersRoute,
-  AppMeetingsRoute: AppMeetingsRoute,
-  AppMigrationRoute: AppMigrationRoute,
+  AppExportRoute: AppExportRouteWithChildren,
+  AppFormsRoute: AppFormsRouteWithChildren,
+  AppInboxRoute: AppInboxRouteWithChildren,
+  AppMattersRoute: AppMattersRouteWithChildren,
+  AppMeetingsRoute: AppMeetingsRouteWithChildren,
+  AppMigrationRoute: AppMigrationRouteWithChildren,
   AppNotificationsRoute: AppNotificationsRoute,
   AppOperationsRoute: AppOperationsRoute,
   AppOwnershipRoute: AppOwnershipRoute,
-  AppPropertiesRoute: AppPropertiesRoute,
+  AppPropertiesRoute: AppPropertiesRouteWithChildren,
   AppResidentRoute: AppResidentRoute,
   AppSecurityRoute: AppSecurityRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppVendorsRoute: AppVendorsRoute,
-  AppVotingRoute: AppVotingRoute,
-  AppWebsiteRoute: AppWebsiteRoute,
+  AppVendorsRoute: AppVendorsRouteWithChildren,
+  AppVotingRoute: AppVotingRouteWithChildren,
+  AppWebsiteRoute: AppWebsiteRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
 }
 
@@ -1399,7 +2148,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVoteEventsRoute: ApiVoteEventsRoute,
   ApiVoteResultsRoute: ApiVoteResultsRoute,
   ApiVoteRollRoute: ApiVoteRollRoute,
-  FormsIdRoute: FormsIdRoute,
+  FormsReferenceRoute: FormsReferenceRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

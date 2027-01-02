@@ -10,14 +10,14 @@ import {
 	updateCustody,
 } from "#/features/custody/custody.functions";
 import { change, labels, type Scope } from "#/features/custody/model";
+import { fileOf } from "#/features/references/names";
+import { pageIn, useOpenRecord } from "#/features/references/record";
 
+const views = ["packages", "prepare", "retention"] as const;
 export const Route = createFileRoute("/app/export")({
 	staticData: { section: true },
 	validateSearch: z.object({
-		view: z
-			.enum(["packages", "prepare", "retention"])
-			.optional()
-			.catch(undefined),
+		view: z.enum(views).optional().catch(undefined),
 	}),
 	component: Export,
 	gcTime: 0,
@@ -43,7 +43,8 @@ const columns: Column<Pack>[] = [
 	{ title: "State", value: (p) => (p.disposedAt ? "Disposed" : "Kept") },
 ];
 function Export() {
-	const { view = "packages" } = Route.useSearch();
+	const view =
+		pageIn(views, Route.useSearch().view, useOpenRecord()) ?? "packages";
 	const { user, access } = Route.useRouteContext();
 	const [busy, setBusy] = useState(false);
 	const [notice, status] = useState("");
@@ -335,7 +336,7 @@ function Export() {
 										{p.downloadable && (
 											<a
 												download
-												href={`/api/custody?id=${p.id}`}
+												href={fileOf("custody", p.id)}
 												className={button}
 											>
 												Download ZIP

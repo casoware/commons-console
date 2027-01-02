@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { fileOf } from "#/features/references/names";
+import { RecordDetails, Reference } from "#/features/references/reference";
 import { Body, button, heading, panel } from "../site/published";
 import { PublishedResults } from "../voting/results";
 import { dashboard } from "./events.functions";
@@ -36,8 +38,17 @@ export function Notices({ notices }: { notices: Notice[] }) {
 	));
 }
 /** Meetings of the calendar, a line each that opens. */
-export function Calendar({ events }: { events: Data["events"] }) {
-	return events.map((row) => <Meeting key={row.id} row={row} />);
+export function Calendar({
+	events,
+	records = [],
+}: {
+	events: Data["events"];
+	// Those that the page also has as records. Their address opens the record.
+	records?: string[];
+}) {
+	return events.map((row) => (
+		<Meeting key={row.id} row={row} recorded={records.includes(row.id)} />
+	));
 }
 function Community({ data }: { data: Data }) {
 	const earlier = data.events.filter((row) => row.past);
@@ -63,14 +74,23 @@ function Community({ data }: { data: Data }) {
 		</>
 	);
 }
-function Meeting({ row }: { row: Data["events"][number] }) {
+function Meeting({
+	row,
+	recorded,
+}: {
+	row: Data["events"][number];
+	recorded: boolean;
+}) {
 	const date = (d: Date) =>
 		new Date(d).toLocaleString("en-US", {
 			timeZone: row.zone,
 			timeZoneName: "short",
 		});
 	return (
-		<details className="space-y-3 border-t pt-3">
+		<RecordDetails
+			id={recorded ? undefined : row.id}
+			className="space-y-3 border-t pt-3"
+		>
 			<summary className="cursor-pointer font-medium">
 				{date(row.startsAt)} · {row.title} {row.minutes && "· Approved minutes"}
 			</summary>
@@ -109,17 +129,18 @@ function Meeting({ row }: { row: Data["events"][number] }) {
 					<PublishedResults results={row.results} />
 				</>
 			)}
-			<div className="flex flex-wrap gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				{(["ics", "pdf"] as const).map((format) => (
 					<a
 						key={format}
-						href={`/api/meeting?id=${row.id}&format=${format}`}
+						href={fileOf("meeting", row.id, { format })}
 						className={button}
 					>
 						{format === "ics" ? "Add to calendar" : "Packet PDF"}
 					</a>
 				))}
+				<Reference id={row.id} />
 			</div>
-		</details>
+		</RecordDetails>
 	);
 }

@@ -27,9 +27,9 @@ Both connections require a sign-in and a validated TLS certificate. The form off
 
 ### Connect from the server
 
-An installer can supply the same settings without the browser. Copy the mailbox ID from **Mailbox settings** or **Shared addresses**. Pass a private JSON object through standard input from a secret store or a mode-600 file outside the checkout. Never include credentials in a command argument.
+An installer can supply the same settings without the browser. Pass a private JSON object through standard input from a secret store or a mode-600 file outside the checkout. Never include credentials in a command argument.
 
-- `mailboxId` is the copied ID.
+- `address` is the address of the mailbox, as in **Shared addresses**.
 - `imap` and `smtp` are objects with `host`, numeric `port`, `security` (either `tls` or `starttls`), `user` and `password`.
 - `sentFolder` is the path of the Sent folder. `inboxFolder` defaults to `INBOX`. `displayName` is the name shown to recipients and is optional.
 

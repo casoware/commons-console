@@ -41,6 +41,7 @@ import {
 	people,
 } from "#/features/properties/schema";
 import { withheld } from "../outbound/gate.server";
+import { referenceOf } from "../references/references.server";
 import { edit } from "./input";
 import {
 	noticeDeliveries as d,
@@ -48,7 +49,6 @@ import {
 	newsOptOuts,
 	noticeRules as rules,
 } from "./schema";
-
 export const currentMeeting = sql<boolean>`(${n.meetingId} is null or exists(select 1 from ${meetings} where ${meetings.id}=${n.meetingId} and ${meetings.revision}=${n.meetingRevision} and ${meetings.approvedAt} is not null and ${meetings.cancelledAt} is null and (${meetings.audience}='public' or ${n.audience}='meeting')))`;
 export const live = sql<boolean>`(${n.approvedAt} is not null and ${n.withdrawnAt} is null and ${n.startsAt}<=now() and ${n.expiresAt}>now() and ${currentMeeting} and
  (${n.ruleId} is null or exists(select 1 from ${rules} where ${rules.id}=${n.ruleId} and ${rules.retiredAt} is null)))`;
@@ -68,6 +68,7 @@ export async function feed(db: Database, a: Actor | null) {
 	return db
 		.select({
 			id: n.id,
+			reference: referenceOf(n.id),
 			title: n.title,
 			body: n.body,
 			kind: n.kind,
@@ -99,6 +100,8 @@ const publish = (a: Actor) => can(a, "announcements.publish");
 const send = (a: Actor) => can(a, "announcements.send");
 const staff = (a: Actor) =>
 	or(can(a, "announcements.manage"), publish(a), send(a));
+/** Announcements that somebody who prepares or sends them has on their desk. */
+export const onDesk = (a: Actor) => and(staff(a), authorized(a));
 // Somebody will see the answers: the mailbox syncs, whoever set that up.
 export const synced = sql<boolean>`(${boxes.autoSync} and coalesce(${boxes.lastSync}>now()-interval '15 minutes',false) and ${boxes.syncState} in ('ready','syncing') and exists(select 1 from ${mailTransports} where ${mailTransports.mailboxId}=${boxes.id}))`;
 export function monitored(a: Actor | JobActor, box: string | SQLWrapper) {
@@ -122,7 +125,7 @@ export async function desk(db: Database, a: Actor) {
 	const drafts = await db
 		.select()
 		.from(n)
-		.where(and(staff(a), authorized(a)))
+		.where(onDesk(a))
 		.orderBy(desc(n.createdAt));
 	const mailboxes = await db
 		.select({ id: boxes.id, title: boxes.title })

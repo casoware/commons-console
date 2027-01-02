@@ -6,6 +6,7 @@ import { env } from "#/env";
 import { under } from "#/features/access/access-sql.server";
 import { formatAmount } from "#/features/accounting/journal";
 import { today } from "#/features/properties/access.server";
+import { referenceFor } from "#/features/references/references.server";
 import type { EmailMessage } from "#/integrations/email/email.server";
 import { EmailError } from "#/integrations/email/errors.server";
 import { getApplicationEmail } from "#/lib/email.server";
@@ -121,7 +122,7 @@ async function receiptContent(
 		person: row.payer,
 		propertyId: row.propertyId,
 		subject: "Payment receipt",
-		body: `Receipt ${row.id}\nReceived ${row.receivedOn} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
+		body: `Receipt ${await referenceFor(tx, row.id)}\nReceived ${row.receivedOn} · ${await paymentTotal(tx, row.id, allowed)}\nReference ${row.reference}\nUnapplied ${formatAmount(Math.max(0, row.creditDelta))}`,
 	};
 }
 

@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { migratedDatabase } from "#/db/testing";
+import { referenceTo } from "#/features/references/testing";
 import { confirmFirst } from "../account/step-up";
 import { feed, update as send } from "../communications/notices.server";
 import {
@@ -386,7 +387,7 @@ describe("single exercise across recorded channels", () => {
 			action: "grant",
 			id,
 			seatId: owned.id,
-			code: code.id,
+			code: await referenceTo(db, code.id),
 		});
 		const [proxy] = (await dashboard(db, second)).proxies;
 		const mandate = { id, seatId: owned.id, proxyId: proxy.id };

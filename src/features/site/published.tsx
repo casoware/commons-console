@@ -34,8 +34,8 @@ export function FormsList({ entries }: { entries: Entry[] }) {
 				.map((form) => (
 					<li key={form.id}>
 						<Link
-							to="/forms/$id"
-							params={{ id: form.id }}
+							to="/forms/$reference"
+							params={{ reference: form.reference }}
 							className="flex items-center justify-between gap-3 py-3 text-sm hover:underline"
 						>
 							<span>

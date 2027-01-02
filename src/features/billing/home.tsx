@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { nameOf } from "#/features/references/names";
 import { formatAmount } from "../accounting/journal";
 import { button } from "../accounting/style";
 import { getMethods } from "../payments/payments.functions";
@@ -7,7 +8,6 @@ import { OnlinePayment } from "../payments/resident";
 import { getHomeBilling, getInstructions } from "./billing.functions";
 import { card, Pdf } from "./controls";
 import { total } from "./model";
-
 export function HomeBilling({
 	userId,
 	home,
@@ -98,7 +98,7 @@ export function HomeBilling({
 						{next ? (
 							<a
 								className="inline-block rounded-lg bg-(--on-panel) px-3 py-2 font-medium text-(--panel) hover:underline"
-								href={`#invoice-${next.id}`}
+								href={`#${nameOf(next.id)}`}
 							>
 								Review and pay {next.number}
 							</a>
@@ -124,7 +124,7 @@ export function HomeBilling({
 					{!open.length && <p>No open invoices.</p>}
 					{[...open, ...bills.filter((row) => !row.remaining)].map((row) => (
 						<div
-							id={`invoice-${row.id}`}
+							id={nameOf(row.id)}
 							className="space-y-2 border-t pt-3"
 							key={row.id}
 						>

@@ -327,7 +327,10 @@ async function prepare(
 				.join(" union all "),
 		);
 		const counts: Record<string, string> = {};
-		for (const { name, n } of counted.rows) counts[name] = n;
+		// The reference of a record comes and stays with it, so those say nothing of
+		// their own.
+		for (const { name, n } of counted.rows)
+			if (name !== "record_reference") counts[name] = n;
 		for (const row of (
 			await pool.query(
 				"select sequencename, last_value::text from pg_sequences where schemaname='public'",

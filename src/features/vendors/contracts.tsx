@@ -1,6 +1,9 @@
 import { type FormEvent, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { apart } from "#/features/access/labels";
+import { fileOf } from "#/features/references/names";
+import { useOpenRecord } from "#/features/references/record";
+import { Reference } from "#/features/references/reference";
 import { formatAmount } from "../accounting/journal";
 import { input, primary } from "../accounting/style";
 import { encode } from "./intake";
@@ -405,6 +408,7 @@ const keptColumns: Column<Kept>[] = [
 export function Contracts(props: Props) {
 	const { data } = props;
 	const { contracts, proposals, history, attachments, today } = data.contracts;
+	const asked = useOpenRecord()?.id;
 	const [search, find] = useState("");
 	const matches = (s: string) =>
 		s.toLowerCase().includes(search.trim().toLowerCase());
@@ -413,12 +417,13 @@ export function Contracts(props: Props) {
 		data.positions.find((o) => o.id === vendor(id)?.responsibleOfficeId)
 			?.title ?? "No responsible office";
 	const named = (id: string) => vendor(id)?.displayName ?? "";
-	const projects = [...new Set(proposals.map((b) => b.project))]
-		.map((project) => {
+	const projects = [...new Set(proposals.map((b) => b.project))].map(
+		(project) => {
 			const bids = proposals.filter((b) => b.project === project);
 			const signed = contracts.find((c) => c.project === project);
 			const chosen = bids.find((b) => b.id === signed?.bidId);
 			return {
+				id: bids[0].id,
 				project,
 				bids,
 				vendors: bids.map((b) => named(b.vendorId)).join(", "),
@@ -426,18 +431,20 @@ export function Contracts(props: Props) {
 				from: signed?.starts ?? "",
 				cents: chosen?.cents ?? Math.min(...bids.map((b) => b.cents)),
 			};
-		})
-		.filter((p) => matches(`${p.project} ${p.vendors}`));
-	const kept = history
-		.map((h) => ({
-			...h,
-			vendor: named(h.vendorId),
-			project: proposals.find((v) => v.id === h.bidId)?.project,
-			replaced: history.some(
-				(next) => next.replaces === h.id && next.effective <= today,
-			),
-		}))
-		.filter((h) => matches(`${h.label} ${h.vendor} ${h.project ?? ""}`));
+		},
+	);
+	const found = projects.filter((p) => matches(`${p.project} ${p.vendors}`));
+	const kept = history.map((h) => ({
+		...h,
+		vendor: named(h.vendorId),
+		project: proposals.find((v) => v.id === h.bidId)?.project,
+		replaced: history.some(
+			(next) => next.replaces === h.id && next.effective <= today,
+		),
+	}));
+	const foundKept = kept.filter((h) =>
+		matches(`${h.label} ${h.vendor} ${h.project ?? ""}`),
+	);
 	function window(
 		label: string,
 		opens: string | null,
@@ -480,7 +487,10 @@ export function Contracts(props: Props) {
 			<h2 className="text-lg font-semibold">Proposals and contracts</h2>
 			<Listing
 				label="Proposals and contracts"
-				rows={projects}
+				rows={found}
+				all={projects}
+				// Any proposal for a project opens it.
+				open={projects.find((p) => p.bids.some((b) => b.id === asked))?.project}
 				columns={projectColumns}
 				id={projectId}
 				empty={
@@ -499,6 +509,7 @@ export function Contracts(props: Props) {
 											{formatAmount(b.cents)} · {b.basis}
 										</span>
 										<span className={hint}>{b.received}</span>
+										<Reference id={b.id} />
 									</div>
 									<p className="whitespace-pre-wrap">{b.scope}</p>
 									{!signed &&
@@ -548,7 +559,8 @@ export function Contracts(props: Props) {
 			<h2 className="text-lg font-semibold">Service and records</h2>
 			<Listing
 				label="Service and records"
-				rows={kept}
+				rows={foundKept}
+				all={kept}
 				columns={keptColumns}
 				id={keptId}
 				empty={
@@ -572,7 +584,7 @@ export function Contracts(props: Props) {
 							{attachment && (
 								<a
 									className="underline"
-									href={`/api/vendor-record?id=${attachment.id}`}
+									href={fileOf("vendor-record", attachment.id)}
 									download
 								>
 									{attachment.name}

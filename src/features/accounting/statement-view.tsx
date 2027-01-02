@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { type Column, Listing } from "#/components/listing";
 import { Filter } from "#/components/section";
+import { fileOf } from "#/features/references/names";
 import type { BankLine } from "#/features/reports/model";
 import { type Comparison, explain } from "./bank-balance";
 import { FeedControls } from "./feed-view";
@@ -159,6 +160,7 @@ export function Statements(props: Props & { show?: string }) {
 				key={filter}
 				label="Bank lines"
 				rows={visible}
+				all={rows}
 				columns={columns}
 				id={rowId}
 				empty={filter === "todo" ? "Nothing is waiting." : "No lines."}
@@ -358,7 +360,7 @@ export function Statements(props: Props & { show?: string }) {
 									)}
 								{data.access.export && receipt.format !== "feed" && (
 									<a
-										href={`/api/statements?id=${receipt.id}`}
+										href={fileOf("statements", receipt.id)}
 										className="underline"
 									>
 										Download original

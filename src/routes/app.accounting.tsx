@@ -1,13 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { z } from "zod";
 import { type Column, Listing } from "#/components/listing";
-import {
-	PageHeader,
-	Section,
-	useOpenRecord,
-	useWaiting,
-} from "#/components/section";
+import { PageHeader, Section, useWaiting } from "#/components/section";
 import { FinanceView } from "#/features/accounting/finance-view";
 import { Journal } from "#/features/accounting/journal-view";
 import {
@@ -25,6 +21,9 @@ import {
 	panel,
 	primary,
 } from "#/features/accounting/style";
+import { addressOf } from "#/features/references/kinds";
+import { nameOf } from "#/features/references/names";
+import { idIf, pageIn, useOpenRecord } from "#/features/references/record";
 import { Reports } from "#/features/reports/view";
 
 export const Route = createFileRoute("/app/accounting")({
@@ -37,9 +36,14 @@ export const Route = createFileRoute("/app/accounting")({
 		show?: string;
 	} => ({
 		section: names.find((name) => name === params.section),
-		// What is picked within a section: a report, a state of the bank lines.
-		show:
-			typeof params.show === "string" ? params.show.slice(0, 80) : undefined,
+		// What is picked within a section: a report, a state of the bank lines. These
+		// are words, and an identifier is not one.
+		show: z
+			.string()
+			.regex(/^\D{1,80}$/)
+			.optional()
+			.catch(undefined)
+			.parse(params.show),
 	}),
 });
 
@@ -69,7 +73,8 @@ function Accounting() {
 	const search = Route.useSearch();
 	const navigate = useNavigate();
 	const record = useOpenRecord();
-	const entryId = record ?? "";
+	// The register that opens. A line names the one it is in.
+	const bank = idIf(record, "BANK", "LINE");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
@@ -83,13 +88,15 @@ function Accounting() {
 	// The books open on what needs attention. Before there are accounts, on
 	// setting them up.
 	const section =
-		search.section ?? (!setup || setup.accounts.length ? "review" : "account");
+		pageIn(names, search.section, record) ??
+		(!setup || setup.accounts.length ? "review" : "account");
 	const open = (section: Name, record?: string) =>
-		void navigate({
-			to: "/app/accounting",
-			search: { section },
-			state: { record },
-		});
+		void navigate(
+			addressOf(nameOf(record) ?? "") ?? {
+				to: "/app/accounting",
+				search: { section },
+			},
+		);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: what was said belongs to the section that was open
 	useEffect(() => {
 		setMessage("");
@@ -165,19 +172,14 @@ function Accounting() {
 							/>
 						)}
 						{section === "journal" && (
-							<Journal
-								key={entryId}
-								setup={setup}
-								userId={user.id}
-								entryId={entryId}
-							/>
+							<Journal setup={setup} userId={user.id} />
 						)}
 						{(section === "registers" ||
 							section === "budgets" ||
 							section === "statements") && (
 							<FinanceView
-								key={record}
-								initialBank={record}
+								key={bank}
+								named={bank}
 								setup={setup}
 								userId={user.id}
 								tab={section}
