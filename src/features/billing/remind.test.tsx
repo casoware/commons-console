@@ -46,11 +46,11 @@ const reminded = (hours: number): Reminded => ({
 });
 const rows = [
 	{ id: crypto.randomUUID(), reminded: reminded(0.1) },
-	{ id: crypto.randomUUID(), reminded: reminded(30) },
+	{ id: crypto.randomUUID(), reminded: reminded(72) },
 	{ id: crypto.randomUUID(), reminded: null },
 ].map((row, n) => ({ ...row, number: `MH-${n}`, remaining: 100 }));
 
-test("a reminder asks for the chosen invoices once, without those reminded today unless somebody says so", async () => {
+test("a reminder asks for the chosen invoices once, without those reminded today or yesterday unless somebody says so", async () => {
 	const { createRoot } = await import("react-dom/client");
 	const { QueryClient, QueryClientProvider } = await import(
 		"@tanstack/react-query"
@@ -69,7 +69,7 @@ test("a reminder asks for the chosen invoices once, without those reminded today
 					<Remind
 						method="email"
 						rows={rows}
-						today="2026-06-01"
+						today={new Date().toLocaleDateString("en-CA")}
 						close={close}
 						done={() => {}}
 					/>

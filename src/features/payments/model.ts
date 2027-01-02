@@ -231,8 +231,13 @@ export type Reminded = {
 	method: Delivery["method"];
 	// Kept back, because mail is limited.
 	held: boolean;
+	// Went out with a billing cycle, before the due date.
+	cycle?: boolean;
 };
-/** The newest reminder that went out or still will. The log is newest first. */
+/**
+ * The newest reminder that went out or still will, from the log, newest first,
+ * or from a billing cycle.
+ */
 export function lastReminder(
 	log: {
 		kind: string;
@@ -241,28 +246,24 @@ export function lastReminder(
 		sentOn: string | null;
 		delivery: DeliveryState | null;
 	}[],
+	cycle?: Reminded,
 ): Reminded | null {
 	const last = log.find(
 		(e) => e.kind === "reminder" && e.delivery && e.delivery !== "rejected",
 	);
-	return last
-		? {
-				at: last.createdAt,
-				on: last.sentOn,
-				method: last.reason === "postal" ? "postal" : "email",
-				held: last.delivery === "restricted",
-			}
-		: null;
+	if (!last || (cycle && cycle.at > last.createdAt)) return cycle ?? null;
+	return {
+		at: last.createdAt,
+		on: last.sentOn,
+		method: last.reason === "postal" ? "postal" : "email",
+		held: last.delivery === "restricted",
+	};
 }
-/** Within a day: another reminder is then worth a second thought. */
-export const justReminded = (
-	last: Reminded,
-	today: string,
-	now = Date.now(),
-) =>
-	last.on
-		? dayDistance(last.on, today) <= 1
-		: now - last.at.getTime() < 86400000;
+export const remindedDay = (last: Reminded) =>
+	last.on ?? last.at.toLocaleDateString("en-CA");
+/** Today or yesterday: another reminder is then worth a second thought. */
+export const justReminded = (last: Reminded, today: string) =>
+	dayDistance(remindedDay(last), today) <= 1;
 export type PaidInstallment = {
 	dueOn: string;
 	cents: number;

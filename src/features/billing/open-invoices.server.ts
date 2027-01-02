@@ -4,7 +4,6 @@
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { journalEntries, people } from "#/db/schema";
 import { roll } from "../payments/collections.server";
-import { lastReminder } from "../payments/model";
 import type { Tx } from "./context.server";
 import { isImportedLate, kindLabel, requireBilling } from "./model";
 import { ownReceipt } from "./read.server";
@@ -96,7 +95,7 @@ export async function openInvoices(tx: Tx, view: SQL<boolean>, day: string) {
 						: null,
 				former: row.former,
 				escalate: row.escalate,
-				reminded: lastReminder(row.log),
+				reminded: row.reminded,
 				remindable: row.age > 0 && !row.excluded && row.reminderMode !== "none",
 				payments: paid
 					.filter((one) => one.invoiceId === row.id)

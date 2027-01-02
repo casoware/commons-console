@@ -18,7 +18,7 @@ import { Remind, remindedOn } from "../billing/remind";
 import { RecordLink } from "../references/reference";
 import type { Range } from "../reports/periods";
 import { excludedText, HoldButton } from "./hold";
-import { buckets, collectionAction, holds, lastReminder } from "./model";
+import { buckets, collectionAction, holds } from "./model";
 import { getCollections, saveCollections } from "./payments.functions";
 import { useAction, Working } from "./processor-view";
 import { LateLines } from "./remove-charge";
@@ -57,11 +57,8 @@ const columns: Column<Receivable>[] = [
 	{
 		title: "Reminded",
 		hint: "When the last reminder went out",
-		value: (r) => lastReminder(r.log)?.at.getTime() ?? 0,
-		show: (r) => {
-			const last = lastReminder(r.log);
-			return last ? remindedOn(last) : "";
-		},
+		value: (r) => r.reminded?.at.getTime() ?? 0,
+		show: (r) => (r.reminded ? remindedOn(r.reminded) : ""),
 		wide: true,
 	},
 	{
@@ -234,7 +231,7 @@ export function Collections({ books }: Screen) {
 								remaining: row.remaining,
 								email: books.invoices.find((one) => one.id === row.id)?.snapshot
 									.recipient.email,
-								reminded: lastReminder(row.log),
+								reminded: row.reminded,
 							}))}
 						today={today}
 						close={() => setMethod(undefined)}

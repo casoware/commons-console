@@ -938,7 +938,7 @@ function Bulk({
 						if (
 							mailed &&
 							!window.confirm(
-								`${count(mailed, "invoice")} of these went out as a paper reminder less than a day ago. Print them again?`,
+								`${count(mailed, "invoice")} of these went out as a paper reminder today or yesterday. Print them again?`,
 							)
 						)
 							event.preventDefault();

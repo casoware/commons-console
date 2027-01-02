@@ -13,6 +13,8 @@ import { db } from "#/db";
 import {
 	association,
 	billingDeliveries,
+	cycleItems,
+	cycles,
 	invoices,
 	propertyRelationships,
 } from "#/db/schema";
@@ -47,11 +49,13 @@ import {
 	bucket,
 	type CollectionAction,
 	dayDistance,
+	lastReminder,
 	lateCycles,
 	nextCharge,
 	openOn,
 	penalty,
 	plusDays,
+	type Reminded,
 	removalCauses,
 } from "./model";
 import {
@@ -59,6 +63,40 @@ import {
 	invoiceRecurrences as repeats,
 	collectionRules as rules,
 } from "./schema";
+
+/** The last reminder of each invoice that a billing cycle sent by itself. */
+async function cycleReminders(tx: Tx, allowed: SQL<boolean>) {
+	const sent = await tx
+		.select({
+			state: cycleItems.state,
+			at: cycleItems.createdAt,
+			mailedOn: cycles.mailedOn,
+			open: sql<{ invoiceId: string }[]>`${cycleItems.data}->'open'`,
+		})
+		.from(cycleItems)
+		.innerJoin(cycles, eq(cycles.id, cycleItems.cycleId))
+		.where(
+			and(
+				allowed,
+				eq(cycles.kind, "reminder"),
+				sql`(${cycleItems.state} in ('queued','uncertain','accepted','restricted') or (${cycleItems.state}='print' and ${cycles.mailedOn} is not null))`,
+			),
+		)
+		.orderBy(cycles.day, cycleItems.createdAt);
+	return new Map(
+		sent.flatMap(({ state, at, mailedOn, open }) => {
+			const paper = state === "print";
+			const reminded: Reminded = {
+				at: new Date(Math.max(+at, paper ? Date.parse(mailedOn ?? "") : 0)),
+				on: paper ? mailedOn : null,
+				method: paper ? "postal" : "email",
+				held: state === "restricted",
+				cycle: true,
+			};
+			return open.map((part) => [part.invoiceId, reminded] as const);
+		}),
+	);
+}
 
 /**
  * What is owed at the end of a day, and what to do about it. Payments count
@@ -87,6 +125,7 @@ export async function roll(
 		.leftJoin(billingDeliveries, eq(billingDeliveries.id, events.id))
 		.where(allowed)
 		.orderBy(desc(events.createdAt));
+	const byCycle = await cycleReminders(tx, allowed);
 	const rows = await balances(tx, allowed);
 	const paidOn = await paidByDay(tx, allowed);
 	const statuses = await tx
@@ -310,6 +349,7 @@ export async function roll(
 								]
 							: [],
 				),
+				reminded: lastReminder(log, byCycle.get(row.id)),
 				log: log.map((e) => {
 					const made = rows.find((r) => r.id === e.chargeId);
 					return {

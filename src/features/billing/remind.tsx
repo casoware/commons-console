@@ -8,6 +8,7 @@ import {
 	collectionAction,
 	justReminded,
 	type Reminded,
+	remindedDay,
 } from "../payments/model";
 import { saveCollections } from "../payments/payments.functions";
 import { useRereadMoney } from "./controls";
@@ -20,14 +21,14 @@ export const remindedOn = (last: Reminded) => (
 		className="whitespace-nowrap"
 		title={`Last reminder ${remindedText(last)}`}
 	>
-		{last.on ?? last.at.toLocaleDateString("en-CA")}
+		{remindedDay(last)}
 	</span>
 );
 /** How and when somebody was reminded, in words. */
 export const remindedText = (last: Reminded) =>
 	last.on
 		? `on paper, mailed ${last.on}`
-		: `by email, ${last.at.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${last.held ? ", held because mail is limited" : ""}`;
+		: `${last.cycle ? "automatically " : ""}by email, ${last.at.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${last.held ? ", held because mail is limited" : ""}`;
 
 type Row = {
 	id: string;
@@ -39,7 +40,7 @@ type Row = {
 };
 /**
  * Sends a reminder of each invoice, or records the ones on paper. Who was
- * reminded less than a day ago is left out, unless somebody says otherwise.
+ * reminded today or yesterday is left out, unless somebody says otherwise.
  */
 export function Remind({
 	method,
@@ -98,7 +99,7 @@ export function Remind({
 			</p>
 			{recent.length > 0 && (
 				<div className="space-y-2 border-l-4 border-primary px-3 py-1">
-					<p>Reminded less than a day ago:</p>
+					<p>Reminded today or yesterday:</p>
 					<ul className="max-h-40 overflow-y-auto">
 						{recent.map((row) => (
 							<li key={row.id}>

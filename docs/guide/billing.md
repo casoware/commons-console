@@ -15,7 +15,7 @@ Opening **Billing** needs `accounting · view`. Posting, correcting, sending, ap
 
 ![Receivables of a sample association: what is owed, past due and collected, charts by month, what needs attention, the ages and a list of homes](../images/receivables.png)
 
-**Billing** opens on **Receivables**. Press a figure or an age to see its homes. Open a home in the list for its invoices, late charges and payments, and record a payment right there. Choose several homes to send a reminder or print what they owe. If somebody was reminded less than a day ago, you are asked before they get another one.
+**Billing** opens on **Receivables**. Press a figure or an age to see its homes. Open a home in the list for its invoices, late charges and payments, and record a payment right there. Choose several homes to send a reminder or print what they owe. If somebody was reminded today or yesterday, also automatically, you are asked before they get another one.
 
 To look up one invoice by its number, press **All invoices**. [What the figures count](../BILLING.md#receivables).
 

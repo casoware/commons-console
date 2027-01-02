@@ -4,7 +4,10 @@ import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { associations } from "../migration/testing";
 import { changeHeld } from "../outbound/held.server";
-import { applyLateCharges } from "../payments/collections.server";
+import {
+	applyLateCharges,
+	readCollections,
+} from "../payments/collections.server";
 import { removeLateCharge } from "../payments/late.server";
 import type { CycleSettings } from "./cycle";
 import { noCycle } from "./cycle";
@@ -152,6 +155,13 @@ it("reminds once before a due date, by post only if the association says so", ()
 		const states = async () =>
 			(await db.select().from(s.cycleItems)).map((row) => row.state).sort();
 		expect(await states()).toEqual(["accepted", "none", "settled"]);
+		// Whoever is about to remind them by hand sees that.
+		const { list } = await readCollections(a, db);
+		expect(
+			list.flatMap(({ propertyId, reminded }) =>
+				reminded ? [[propertyId, reminded.method, reminded.cycle]] : [],
+			),
+		).toEqual([[mail.id, "email", true]]);
 		expect(cycle.told).toEqual([]);
 		// The next due date, by post too.
 		await save(town, cycle, { on: null, homes: null, post: true }, a, 1);
