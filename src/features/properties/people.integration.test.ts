@@ -402,6 +402,35 @@ it("asks once, sends all or nothing by that answer, and lists the others for pos
 		expect(text).toContain("how you want to receive communication");
 	}));
 
+it("asks nothing before the second factor of somebody whose office needs one", () =>
+	association(async (kit) => {
+		const { db } = kit;
+		const { ids } = await town(kit);
+		const ada = await signedIn(kit, ids.ada, "ada@example.test");
+		await db.insert(s.accessGrants).values({
+			userId: ada.userId,
+			role: "administrator",
+			action: "vendors.view",
+		});
+		const stand = async (authenticator: boolean, shown: boolean) => {
+			await db
+				.update(s.user)
+				.set({ twoFactorEnabled: authenticator })
+				.where(eq(s.user.id, ada.userId));
+			await db
+				.update(s.session)
+				.set({ factorVerified: shown })
+				.where(eq(s.session.id, ada.sessionId));
+			return (await accessRegister(db).context(ada)).asksCommunication;
+		};
+		// The setup is still owed, and then the code of the new authenticator.
+		for (const authenticator of [false, true]) {
+			expect(await stand(authenticator, false)).toBe(false);
+			await expect(chooseCommunication(db, ada, true)).rejects.toThrow();
+		}
+		expect(await stand(true, true)).toBe(true);
+	}));
+
 it("ends all of it with the link in a message, and lists the next notice for post", () =>
 	association(async (kit) => {
 		const { db } = kit;
