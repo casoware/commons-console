@@ -29,10 +29,32 @@ async function home(actor: Actor) {
 		resident(db, actor),
 		residentBilling(actor),
 		calendar(db, actor),
-		listLibrary(db, actor, { page: 0 }),
+		listLibrary(db, actor, { page: 0 }, false, { size: 60 }),
 	]);
 	const next = meetings.find((meeting) => !meeting.past);
-	const newest = library.rows.slice(0, 6);
+	// What the association shared with one of their homes, and what it released.
+	const files = library.rows.map((row) => ({
+		...row,
+		home: row.history.find((release) => release.home)?.home ?? null,
+	}));
+	const newest = [
+		...files.filter((row) => row.home).slice(0, 4),
+		...files.filter((row) => !row.home).slice(0, 4),
+	];
+	const names = new Map(people.homes.map(({ id, name }) => [id, name]));
+	const payments = [
+		...billing.payments.map((row) => ({ ...row, label: null })),
+		...billing.imported,
+	]
+		.map(({ id, date, amount, label, propertyId }) => ({
+			id,
+			date,
+			amount,
+			label,
+			home: names.get(propertyId ?? "") ?? null,
+		}))
+		.sort((a, b) => b.date.localeCompare(a.date))
+		.slice(0, 4);
 	const link = await fileLinks(
 		db,
 		actor,
@@ -71,11 +93,12 @@ async function home(actor: Actor) {
 					zone: next.zone,
 				}
 			: null,
-		documents: newest.map(({ versionId, name, category, createdAt }) => ({
+		payments,
+		documents: newest.map(({ versionId, name, home, createdAt }) => ({
 			versionId,
 			href: link(versionId),
 			name,
-			category,
+			home,
 			createdAt,
 		})),
 	};

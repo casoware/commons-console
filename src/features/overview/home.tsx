@@ -8,7 +8,7 @@ import { NextMeeting } from "./waiting";
 
 /** What a homeowner comes for: what they owe, records, the next meeting. */
 export function HomeOverview({ data, scope }: { data: Data; scope: string }) {
-	const { homes, documents, meeting, invitations, today } = data;
+	const { homes, payments, documents, meeting, invitations, today } = data;
 	return (
 		<>
 			<OpenVotes scope={scope} />
@@ -67,29 +67,78 @@ export function HomeOverview({ data, scope }: { data: Data; scope: string }) {
 					<p className={none}>No approved homes.</p>
 				)}
 			</Part>
-			<NextMeeting meeting={meeting} />
-			<Part title="New documents" all={<Link to="/app/documents">All</Link>}>
-				{documents.length ? (
+			{payments.length > 0 && (
+				<Part title="Recent payments">
 					<ul className="divide-y">
-						{documents.map((file) => (
-							<li key={file.versionId}>
-								<a href={file.href} className={line}>
-									<span className="min-w-0 flex-1 break-words">
-										{file.name}
-									</span>
-									<span className="shrink-0 text-xs text-muted-foreground">
-										{new Date(file.createdAt).toLocaleDateString("en-US", {
-											dateStyle: "medium",
-										})}
-									</span>
-								</a>
+						{payments.map((row) => (
+							<li
+								key={row.id}
+								className="flex items-baseline gap-3 py-2 text-sm"
+							>
+								<span className="w-28 shrink-0 text-muted-foreground tabular-nums">
+									{displayDay(row.date)}
+								</span>
+								<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+									{[homes.length > 1 && row.home, row.label]
+										.filter(Boolean)
+										.join(" · ")}
+								</span>
+								<span className="tabular-nums">{formatAmount(row.amount)}</span>
 							</li>
 						))}
 					</ul>
-				) : (
-					<p className={none}>Nothing was released to you yet.</p>
-				)}
-			</Part>
+				</Part>
+			)}
+			<NextMeeting meeting={meeting} />
+			<Files
+				title={
+					homes.length > 1 ? "Shared with your homes" : "Shared with your home"
+				}
+				rows={documents.filter((file) => file.home)}
+				named={homes.length > 1}
+			/>
+			<Files
+				title="New documents"
+				rows={documents.filter((file) => !file.home)}
+			/>
 		</>
+	);
+}
+/** Documents to open, newest first. Without one there is no list. */
+function Files({
+	title,
+	rows,
+	named,
+}: {
+	title: string;
+	rows: Data["documents"];
+	// With more than one home, which of them it is for.
+	named?: boolean;
+}) {
+	if (!rows.length) return null;
+	return (
+		<Part title={title} all={<Link to="/app/documents">All</Link>}>
+			<ul className="divide-y">
+				{rows.map((file) => (
+					<li key={file.versionId}>
+						<a href={file.href} className={line}>
+							<span className="min-w-0 flex-1 break-words">
+								{file.name}
+								{named && (
+									<span className="block text-xs text-muted-foreground">
+										{file.home}
+									</span>
+								)}
+							</span>
+							<span className="shrink-0 text-xs text-muted-foreground">
+								{new Date(file.createdAt).toLocaleDateString("en-US", {
+									dateStyle: "medium",
+								})}
+							</span>
+						</a>
+					</li>
+				))}
+			</ul>
+		</Part>
 	);
 }
