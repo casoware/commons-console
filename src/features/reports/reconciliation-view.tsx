@@ -416,9 +416,8 @@ export function Reconcile({
 								<option value="">None</option>
 								{documents.map((row) => (
 									<option key={row.id} value={row.id}>
-										{row.createdAt.toISOString().slice(0, 10)} ·{" "}
-										{row.format.toUpperCase()} · {row.rowCount} rows ·{" "}
-										{formatAmount(row.totalCents)}
+										{row.importedOn} · {row.format.toUpperCase()} ·{" "}
+										{row.rowCount} rows · {formatAmount(row.totalCents)}
 									</option>
 								))}
 							</select>

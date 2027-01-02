@@ -25,6 +25,9 @@ import {
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
 export const zone = sql`coalesce((select timezone from association where singleton),'America/New_York')`;
 export const today = sql<string>`(statement_timestamp() at time zone ${zone})::date`;
+/** The day of an instant where the association is. In UTC the evening is tomorrow. */
+export const dayOf = (at: SQLWrapper) =>
+	sql<string>`(${at} at time zone ${zone})::date::text`;
 export const currentLink = sql<boolean>`coalesce(${links.startsOn}<=${today} and (${links.endsOn} is null or ${links.endsOn}>${today}),false)`;
 export const denied = "This record is unavailable or your access has changed.";
 export const formerPerson =

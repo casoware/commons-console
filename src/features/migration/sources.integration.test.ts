@@ -18,7 +18,9 @@ const fixed = (otherwise: string) => ({
 	join: " " as const,
 	otherwise,
 });
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date().toLocaleDateString("en-CA", {
+	timeZone: "America/New_York",
+});
 // As a commercial product writes it: a title line, names in two columns, dates
 // month first, money with a sign, and one home that nobody has claimed.
 const members = `Maple Hollow member export

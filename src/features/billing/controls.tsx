@@ -175,9 +175,8 @@ export function DeliveryControls({
 			<div className="mt-2 space-y-3">
 				{attempts.map((row) => (
 					<p key={row.id}>
-						{row.sentOn ?? row.createdAt.toISOString().slice(0, 10)} ·{" "}
-						{deliveryMethods[row.method]} · {row.destination} ·{" "}
-						{deliveryStates[row.state]}
+						{row.sentOn ?? row.recordedOn} · {deliveryMethods[row.method]} ·{" "}
+						{row.destination} · {deliveryStates[row.state]}
 					</p>
 				))}
 				{books.access.send && (

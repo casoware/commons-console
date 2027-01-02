@@ -397,11 +397,11 @@ describe("standard resident rights", () => {
 		expect(await held(owner, a)).toEqual(ownerSet);
 		expect(await passes(can(owner, "home.view", { propertyId: a }))).toBe(true);
 		expect(await sees(owner)).toEqual(everything);
-		// Today where the association is. In the evening the UTC day is tomorrow.
-		const [{ day }] = await db
-			.select({ day: sql<string>`${today}::text` })
-			.from(sql`(values(1)) as clock`);
-		await save({ action: "endRelationship", ...home, endsOn: day });
+		// Today is the association's. In UTC it may be tomorrow already.
+		const [clock] = await db
+			.select({ today: sql<string>`${today}::text` })
+			.from(s.association);
+		await save({ action: "endRelationship", ...home, endsOn: clock.today });
 		expect(await held(owner, a)).toEqual([]);
 		expect(await passes(can(owner, "home.view", { propertyId: a }))).toBe(
 			false,
