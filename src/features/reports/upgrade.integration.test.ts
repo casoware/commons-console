@@ -7,13 +7,13 @@ import { schemaTemplate, scratchDatabase } from "#/db/testing";
 const scratch = scratchDatabase("reconcile_upgrade");
 const { pool } = scratch;
 const template = schemaTemplate("_bank_lines");
-beforeAll(() => scratch.create(template));
-afterAll(scratch.drop);
-
-it("keeps the matches of completed reconciliations through the upgrade", async () => {
+const active = [uid(), uid(), uid()],
+	reopened = [uid(), uid()];
+// Records of the earlier version, and then every migration since. That takes
+// longer than a test may.
+beforeAll(async () => {
+	await scratch.create(template);
 	// The rows a reconciliation needs, without the full history behind them.
-	const active = [uid(), uid(), uid()],
-		reopened = [uid(), uid()];
 	const client = await pool.connect();
 	try {
 		await client.query("set session_replication_role=replica");
@@ -51,6 +51,10 @@ it("keeps the matches of completed reconciliations through the upgrade", async (
 		client.release();
 	}
 	await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+}, 30000);
+afterAll(scratch.drop);
+
+it("keeps the matches of completed reconciliations through the upgrade", async () => {
 	const { rows } = await pool.query(
 		"select transaction_id,line_id,position,recorded,released_at from bank_match order by position",
 	);

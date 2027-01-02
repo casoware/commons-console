@@ -747,7 +747,7 @@ it("posts the void of a payment from a closed period in the open one", async () 
 		.where(eq(s.fiscalPeriods.startsOn, "2025-01-01"));
 	await expect(
 		voidPayment(id, payment.id, treasurer, "2025-06-30"),
-	).rejects.toThrow(/open period/);
+	).rejects.toThrow(/books are closed/);
 	expect(await find(id)).toMatchObject({ state: "paid", settled: 1000 });
 	await voidPayment(id, payment.id, treasurer, july);
 	expect(await position(vendorId)).toEqual(books(1000, 1000, 0));

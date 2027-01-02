@@ -10,6 +10,8 @@ Better Auth handles `/api/auth/$`. Provisioning or a resident invitation starts 
 
 The application checks the caller's authority again in SQL. Public requests have narrow entry points for released content, open forms and time-limited follow-up. Processor callbacks require signature verification.
 
+The application’s connections run with PostgreSQL’s `jit` off (`src/db/index.ts`). The access checks make queries long, and on tables of this size compiling one took longer than running it.
+
 ### Refusals and faults
 
 A refusal is a sentence written for the person who made the request, such as "Someone changed this record. Reload before saving." Throw it as a `PublicError` from `src/lib/public-error.ts` or as one of its subclasses (`AccountingError`, `RegisterError` and others). It reaches the caller word for word, also through another domain. Every other error is a fault. The caller gets a fixed text, and the log gets the error's type, code, table, constraint and places in the source, without its message.

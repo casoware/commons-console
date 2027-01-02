@@ -30,7 +30,7 @@ import {
 	ownCan,
 	verified,
 } from "../access/access-sql.server";
-import { openBankLine } from "../accounting/statement-book.server";
+import { reviewBankLine } from "../accounting/statement-book.server";
 import { reviewer } from "../forms/visibility.server";
 import { glance } from "../mail/inbox.server";
 import { right } from "../mail/rights.server";
@@ -96,7 +96,7 @@ export async function waiting(db: Database, a: Actor) {
 		const [bank] = await tx
 			.select({ n: count() })
 			.from(bankTransactions)
-			.where(and(can(a, "accounting.view"), openBankLine));
+			.where(and(can(a, "accounting.view"), reviewBankLine));
 		const bills = await decidable(tx, a);
 		const [tasks] = await tx
 			.select({ n: count() })

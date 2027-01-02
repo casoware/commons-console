@@ -107,10 +107,6 @@ export function createAssociation(
 					: Math.trunc(row.assessmentCents / 100) +
 						"." +
 						pad(row.assessmentCents % 100),
-			fiscalEnd:
-				row.fiscalEndMonth && row.fiscalEndDay
-					? `${pad(row.fiscalEndMonth)}-${pad(row.fiscalEndDay)}`
-					: "",
 		};
 	}
 	async function save(actor: Actor, data: SettingsInput) {
@@ -119,12 +115,10 @@ export function createAssociation(
 			assessment,
 			issueDate,
 			dueDate,
-			fiscalEnd,
 			revision,
 			communicationText,
 			...values
 		} = data;
-		const [month, day] = fiscalEnd.split("-").map(Number);
 		const access = and(admin(actor), eq(a.revision, revision));
 		const [before] = await database
 			.select({ logo: a.logoKey })
@@ -156,8 +150,6 @@ export function createAssociation(
 						logoKey: key,
 						issueDate: issueDate || null,
 						dueDate: dueDate || null,
-						fiscalEndMonth: month || null,
-						fiscalEndDay: day || null,
 						assessmentCents: assessment ? toCents(assessment) : null,
 					})
 					.where(access)

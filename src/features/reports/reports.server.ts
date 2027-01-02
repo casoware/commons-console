@@ -509,6 +509,8 @@ export async function buildReport(
 				const age = dayDistance(part.dueOn, to);
 				const item = {
 					...links,
+					who: detail,
+					number: ref,
 					detail: ref + " · " + detail,
 					date: part.dueOn,
 					amount,
@@ -773,6 +775,8 @@ export async function buildReport(
 			if (amount) {
 				reports.payable.push({
 					...links,
+					who: bill.payee,
+					number: bill.invoiceNumber,
 					label: bill.dueDate
 						? bucket(dayDistance(bill.dueDate, to))
 						: "No due date",

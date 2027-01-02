@@ -86,30 +86,35 @@ export async function statementPDF(
 	asOf: string,
 	issuedAt: Date,
 	record: Statement,
+	zone: string,
 ) {
 	const { renderPdf } = await import("#/lib/pdf.server");
 	const money = (value: string) => formatAmount(BigInt(value));
-	return renderPdf({
-		title: record.association,
-		reference: `Closing statement · ${reference}`,
-		issuedAt,
-		sections: [
-			{
-				heading: fullAddress(record.street),
-				body: `As of ${asOf} · USD\nReceivables ${money(record.receivables)}\nUnapplied credits ${money(record.unapplied)}`,
-			},
-			{
-				heading: "Open invoices",
-				body:
-					record.open
-						.map((i) => `${i.date} · ${i.ref} · ${money(i.remaining)}`)
-						.join("\n") || "None",
-			},
-			{ heading: "Additional items", body: record.notes || "None recorded" },
-			{
-				heading: "Supporting documents",
-				body: record.documents.map((d) => d.name).join("\n") || "None selected",
-			},
-		],
-	});
+	return renderPdf(
+		{
+			title: record.association,
+			reference: `Closing statement · ${reference}`,
+			issuedAt,
+			sections: [
+				{
+					heading: fullAddress(record.street),
+					body: `As of ${asOf} · USD\nReceivables ${money(record.receivables)}\nUnapplied credits ${money(record.unapplied)}`,
+				},
+				{
+					heading: "Open invoices",
+					body:
+						record.open
+							.map((i) => `${i.date} · ${i.ref} · ${money(i.remaining)}`)
+							.join("\n") || "None",
+				},
+				{ heading: "Additional items", body: record.notes || "None recorded" },
+				{
+					heading: "Supporting documents",
+					body:
+						record.documents.map((d) => d.name).join("\n") || "None selected",
+				},
+			],
+		},
+		zone,
+	);
 }

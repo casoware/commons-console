@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { accessReview } from "../../features/access/review.server";
 import { accountEmail } from "../../features/account/mail.server";
 import { feedSync } from "../../features/accounting/feed-job.server";
+import { fiscalYears } from "../../features/accounting/fiscal.server";
 import { billingSend } from "../../features/billing/jobs.server";
 import { communicationJobs } from "../../features/communications/jobs.server";
 import { documentExpiry } from "../../features/documents/expiry.server";
@@ -32,6 +33,7 @@ export const jobRegistry = {
 	"forms.notify": formNotice,
 	...mailJobs,
 	"bank.refresh": feedSync,
+	"fiscal.years": fiscalYears,
 	"documents.expiry": documentExpiry,
 	"vendors.remind": vendorReminder,
 	"access.review": accessReview,
@@ -81,6 +83,7 @@ export const applicationQueues = [
 	"mail.sync",
 	"mail.deliver",
 	"bank.refresh",
+	"fiscal.years",
 	"documents.expiry",
 	"vendors.remind",
 	"access.review",
@@ -105,6 +108,7 @@ export const applicationSchedules: readonly ScheduledJob[] = [
 	{ name: "notices.poll", cron: "* * * * *", payload: {} },
 	{ name: "mail.poll", cron: "*/5 * * * *", payload: {} },
 	{ name: "bank.refresh", cron: "15 10 * * *", payload: {} },
+	{ name: "fiscal.years", cron: "20 9 * * *", payload: {} },
 	{ name: "documents.expiry", cron: "0 * * * *", payload: {} },
 	{ name: "vendors.remind", cron: "0 * * * *", payload: {} },
 	{ name: "access.review", cron: "5 * * * *", payload: {} },

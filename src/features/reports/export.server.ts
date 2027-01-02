@@ -6,53 +6,50 @@ import { association } from "#/db/schema";
 import { recordOf } from "#/features/references/references.server";
 import { transferConfig } from "#/integrations/import-export/config.server";
 import { exportCsv } from "#/integrations/import-export/csv.server";
-import { renderPdf } from "#/lib/pdf.server";
 import { can, requireActor } from "../access/access.server";
-import { formatAmount } from "../accounting/journal";
+import { zonedFormat } from "../access/time";
 import { requireBilling } from "../billing/model";
 import { archived } from "./close.server";
-import {
-	categories,
-	filters,
-	type Report,
-	type ReportName,
-	reportNames,
-} from "./model";
-import { buildReport } from "./reports.server";
+import { type Statement, sheetOf, statementRequest } from "./statement";
+import { statementPdf } from "./statement-pdf.server";
+import { buildStatement } from "./statements.server";
 
-export function reportCsv(data: Report, keys: ReportName[]) {
+/** One statement as a sheet. Several stand under each other, with their names. */
+export function statementCsv(statements: readonly Statement[]) {
+	if (statements.length === 1) {
+		const { header, rows } = sheetOf(statements[0]);
+		return exportCsv(rows, header, transferConfig());
+	}
+	const sheets = statements.map((statement) => ({
+		title: statement.title,
+		...sheetOf(statement),
+	}));
+	const width = Math.max(...sheets.map(({ header }) => header.length));
+	const fill = (row: readonly string[]) => [
+		...row,
+		...Array.from({ length: width - row.length }, () => ""),
+	];
 	return exportCsv(
-		keys.flatMap((k) =>
-			data.reports[k].map((r) => [
-				reportNames[k],
-				data.filters.from,
-				data.filters.to,
-				r.date,
-				r.label,
-				r.detail,
-				r.amount,
-				r.entry,
-				r.invoice,
-				r.payable,
-				r.statement,
-			]),
-		),
+		sheets.flatMap(({ title, header, rows }) => [
+			[title, ...fill(header)],
+			...rows.map((row) => [title, ...fill(row)]),
+		]),
 		[
-			"Accrual report",
-			"From",
-			"Through",
-			"Date",
-			"Category",
-			"Detail",
-			"Signed USD cents",
-			"Journal entry",
-			"Invoice",
-			"Payable",
 			"Statement",
+			...Array.from({ length: width }, (_, index) => `Column ${index + 1}`),
 		],
 		transferConfig(),
 	);
 }
+
+const query = z.object({
+	format: z.enum(["csv", "pdf"]),
+	// Shown in the browser, to read or to print.
+	view: z.literal("1").optional(),
+	// The statements that were kept when a period was closed.
+	archive: z.string().max(40).optional(),
+	part: z.coerce.number().int().nonnegative().optional(),
+});
 export async function downloadReport({ request }: { request: Request }) {
 	const headers = {
 		"Cache-Control": "private, no-store",
@@ -60,68 +57,53 @@ export async function downloadReport({ request }: { request: Request }) {
 	};
 	try {
 		const actor = await requireActor(request.headers);
-		const params = new URL(request.url).searchParams;
-		const category = z.enum(["all", ...categories]).parse(params.get("report"));
-		const keys = category === "all" ? categories : [category];
-		const format = z.enum(["csv", "pdf"]).parse(params.get("format"));
-		const archive = params.get("archive");
-		const fund = params.get("fund");
-		const { data, issuedAt } = await db.transaction(
+		const params = Object.fromEntries(new URL(request.url).searchParams);
+		const { format, view, archive, part } = query.parse(params);
+		const { statements, zone } = await db.transaction(
 			async (tx) => {
 				const [ok] = await tx
-					.select({ id: association.singleton })
+					.select({ zone: association.timezone })
 					.from(association)
 					.where(
 						and(can(actor, "accounting.view"), can(actor, "accounting.export")),
 					);
 				requireBilling(ok);
-				if (archive !== null) {
-					const record = await archived(
+				if (archive) {
+					const { snapshot } = await archived(
 						tx,
 						actor,
 						await recordOf(tx, archive, "CLOSE"),
 					);
-					return { data: record.snapshot, issuedAt: record.createdAt };
+					const kept = snapshot.statements ?? [];
+					return {
+						zone: ok.zone,
+						statements: part === undefined ? kept : kept.slice(part, part + 1),
+					};
 				}
-				const input = filters.parse({
-					from: params.get("from"),
-					to: params.get("to"),
-					fundId: fund !== null ? await recordOf(tx, fund, "FUND") : undefined,
-				});
+				const { format: _f, view: _v, ...asked } = params;
 				return {
-					data: await buildReport(tx, actor, input),
-					issuedAt: new Date(),
+					zone: ok.zone,
+					statements: [
+						await buildStatement(tx, actor, statementRequest.parse(asked)),
+					],
 				};
 			},
 			{ isolationLevel: "repeatable read", accessMode: "read only" },
 		);
+		requireBilling(statements.length);
 		const bytes =
 			format === "csv"
-				? reportCsv(data, keys)
-				: await renderPdf({
-						issuedAt,
-						title: "Financial reports · accrual basis · USD",
-						reference: data.filters.from + " – " + data.filters.to,
-						sections: keys.map((k) => ({
-							heading: reportNames[k],
-							body:
-								data.reports[k]
-									.map((r) =>
-										[r.date, r.label, r.detail, formatAmount(r.amount)]
-											.filter(Boolean)
-											.join(" · "),
-									)
-									.join("\n") || "No rows",
-						})),
-					});
+				? statementCsv(statements)
+				: await statementPdf(statements, zonedFormat(zone).format(new Date()));
+		const [first] = statements;
 		return new Response(new Uint8Array(bytes), {
 			headers: {
 				...headers,
 				...fileDelivery({
 					contentType:
 						format === "csv" ? "text/csv;charset=utf-8" : "application/pdf",
-					filename: `${category}-${data.filters.to}.${format}`,
-					download: true,
+					filename: `${statements.length > 1 ? "Board packet" : first.title}, ${first.period}.${format}`,
+					download: !(view && format === "pdf"),
 				}).headers,
 			},
 		});

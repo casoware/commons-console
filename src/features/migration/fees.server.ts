@@ -300,19 +300,20 @@ export async function fees(c: Context): Promise<Batch> {
 		)
 		.where(and(gate, eq(funds.active, true)))
 		.orderBy(funds.id);
-	const periods = await tx
+	// Years that are missing are added with the entries. Closed ones stay closed.
+	const closed = await tx
 		.select()
 		.from(fiscalPeriods)
-		.where(and(gate, eq(fiscalPeriods.locked, false)))
+		.where(and(gate, eq(fiscalPeriods.locked, true)))
 		.orderBy(fiscalPeriods.id);
 	const general = new Set<string>();
 	for (const { deposit } of groups) {
 		const fund = chart.find((f) => f.id === deposit.fundId);
 		if (!fund?.account) general.add(noFeeAccount(fund?.code ?? ""));
 		if (
-			!periods.some((p) => p.startsOn <= deposit.day && p.endsOn >= deposit.day)
+			closed.some((p) => p.startsOn <= deposit.day && p.endsOn >= deposit.day)
 		)
-			general.add(`Open an accounting period that covers ${deposit.day}.`);
+			general.add(`The accounting period that holds ${deposit.day} is closed.`);
 	}
 	// A declared opening covers assets and liabilities. A fee moves money between
 	// expense and income, unless the payments had been posted against another
@@ -429,7 +430,7 @@ export async function fees(c: Context): Promise<Batch> {
 				payments: members.map((item) => [item.payment.id, item.fee]),
 			})),
 			chart,
-			periods,
+			closed,
 		}),
 	};
 }

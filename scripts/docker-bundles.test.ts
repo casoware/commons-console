@@ -24,6 +24,17 @@ test("the Dockerfile still bundles the worker and the operator scripts", () => {
 	);
 	for (const step of steps) expect(step).toContain('".output/$script.mjs"');
 });
+test("the image holds every font that a PDF uses", () => {
+	const used = /type PaperFont = ([^;]+);/.exec(
+		readFileSync(join(root, "src/lib/pdf.server.ts"), "utf8"),
+	)?.[1];
+	const copied = /for weight in ([^;]+);/.exec(
+		readFileSync(join(root, "Dockerfile"), "utf8"),
+	)?.[1];
+	expect(copied?.trim().split(/\s+/)).toEqual(
+		[...(used ?? "").matchAll(/"([^"]+)"/g)].map(([, weight]) => weight),
+	);
+});
 test.each(steps.map((step) => [scripts(step).join(", "), step]))(
 	"bundles %s",
 	(_, step) => {

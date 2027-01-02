@@ -13,6 +13,8 @@ import { parseAmount } from "./journal";
 import { AccountingError } from "./setup.server";
 import {
 	lineSchema,
+	type MonthEnd,
+	noText,
 	type SetAside,
 	type StatementColumns,
 	type StatementLine,
@@ -85,8 +87,19 @@ const usual = {
 	debit: column([/debit/, /withdraw/, /money out/]),
 	credit: column([/^credit/, /credit amount/, /deposit/, /money in/]),
 	externalId: column([/^(transaction|trans|fit) ?id$/, /^id$/]),
-	reference: column([/check/, /reference|^ref\b/]),
-	status: column(/^status$/),
+	checkNumber: column([/^(check|chk|ck)( ?(number|no|num|#))?\b/, /check/]),
+	reference: column([/reference|^ref\b/]),
+	status: column([/^(posting |transaction )?status$/]),
+	balance: column([/^(running |ledger |account )?balance\b/]),
+};
+const isDates = (values: string[]) => {
+	const filled = values.map((value) => value.trim()).filter(Boolean);
+	return (
+		filled.length > 0 &&
+		filled.every((value) =>
+			/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\b/.test(value),
+		)
+	);
 };
 
 // Read the column names of a CSV so a person can pick them from a list.
@@ -108,7 +121,9 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 		const guess: StatementColumns["guess"] = {
 			date: named("date"),
 			description: named("description"),
+			checkNumber: named("checkNumber"),
 			reference: named("reference"),
+			balance: named("balance"),
 			externalId: named("externalId"),
 			...(amount
 				? { amount }
@@ -122,6 +137,14 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 			(row) => row[found?.positions.get("date") ?? -1] ?? "",
 		);
 		const parts = dates.map((day) => day.split(/[/.-]/).map(Number));
+		const at = found?.positions.get("status") ?? -1;
+		// Only words that say whether a row is posted.
+		if (
+			sample.every((row) =>
+				states.includes((row[at] ?? "").trim().toLowerCase()),
+			)
+		)
+			guess.status = named("status");
 		guess.order = dates.every((day) => /^\d{4}-/.test(day.trim()))
 			? "iso"
 			: parts.some(([first]) => first > 12)
@@ -129,6 +152,14 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 				: "mdy";
 		return {
 			columns: [...new Set(columns.filter(Boolean))],
+			dates: [
+				...new Set(
+					columns.filter(
+						(name, index) =>
+							name && isDates(sample.map((row) => row[index] ?? "")),
+					),
+				),
+			],
 			sample: sample.slice(0, 3),
 			guess,
 		};
@@ -138,6 +169,7 @@ export function readColumns(bytes: Uint8Array): StatementColumns {
 	}
 }
 
+const states = ["pending", "posted", "cleared", "complete", "completed"];
 function csvRows(source: string, mapping: StatementMapping) {
 	const grid = readGrid(source);
 	const { order, ...chosen } = mapping;
@@ -163,6 +195,8 @@ function csvRows(source: string, mapping: StatementMapping) {
 	const money = decimal();
 	const lines: StatementLine[] = [];
 	const aside = memos();
+	// Each row that moved money, with the balance behind it.
+	const running: Running[] = [];
 	for (let index = header.row + 1; index < grid.length; index++) {
 		const cells = grid[index];
 		if (cells.every((value) => !value.trim())) continue;
@@ -171,13 +205,7 @@ function csvRows(source: string, mapping: StatementMapping) {
 		try {
 			if (cells.length !== titles.length) fail(invalid);
 			const status = get("status").toLowerCase();
-			if (
-				mapping.status &&
-				!["pending", "posted", "cleared", "complete", "completed"].includes(
-					status,
-				)
-			)
-				fail(invalid);
+			if (mapping.status && !states.includes(status)) fail(invalid);
 			// An empty amount is a mistake. Only a written zero is a memo.
 			let written = "";
 			const read = (value: string) => {
@@ -194,20 +222,82 @@ function csvRows(source: string, mapping: StatementMapping) {
 			const cents = mapping.amount ? read(get("amount")) : credit - debit;
 			const line = {
 				rowNumber: index + 1,
-				description: [get("description"), mapping.reference && get("reference")]
-					.filter(Boolean)
-					.join(" · "),
+				// A bank can leave a check without a text.
+				description:
+					get("description") ||
+					(get("checkNumber") ? `Check ${get("checkNumber")}` : noText),
+				checkNumber: /[1-9]/.test(get("checkNumber"))
+					? get("checkNumber").replace(/^0+(?=\d)/, "")
+					: null,
+				reference: get("reference") || null,
 				occurredOn: readDate(get("date")).value ?? "",
 				externalId: get("externalId") || null,
 				pending: status === "pending",
 			};
 			if (!cents && written) aside.add(written, line);
 			else lines.push(lineSchema.parse({ ...line, cents }));
+			if (cents && mapping.balance && !line.pending) {
+				const { value } = money(get("balance"));
+				if (value !== null)
+					running.push({
+						day: line.occurredOn,
+						cents,
+						balance: isZero(value) ? 0 : signedCents(value),
+					});
+			}
 		} catch {
 			fail(`Check date, amount, description and status on row ${index + 1}.`);
 		}
 	}
-	return { lines, aside: [...aside.found.values()] };
+	return {
+		lines,
+		aside: [...aside.found.values()],
+		...(running.length ? { balance: checkBalance(running) } : {}),
+	};
+}
+
+type Running = { day: string; cents: number; balance: number };
+/**
+ * Adds the amounts of a file up against its running balance. A file can list
+ * the newest row first. Without a disagreement, the balance at the end of each
+ * month that is over in the file is what a statement would say.
+ */
+export function checkBalance(rows: Running[]) {
+	const wrongIn = (list: Running[]) =>
+		list.filter(
+			(row, index) =>
+				index > 0 && list[index - 1].balance + row.cents !== row.balance,
+		).length;
+	const turned = [...rows].reverse();
+	const newestFirst =
+		rows[0].day === rows[rows.length - 1].day
+			? wrongIn(turned) < wrongIn(rows)
+			: rows[0].day > rows[rows.length - 1].day;
+	const ordered = newestFirst ? turned : rows;
+	const wrong = wrongIn(ordered);
+	const monthEnds: MonthEnd[] = [];
+	// Days out of order would put a row in the wrong month.
+	const inOrder = ordered.every(
+		(row, index) => !index || ordered[index - 1].day <= row.day,
+	);
+	if (!wrong && inOrder)
+		for (const [index, row] of ordered.entries()) {
+			const next = ordered[index + 1];
+			if (!next) break;
+			const month = (day: string) => day.slice(0, 7);
+			let day = row.day;
+			// A month without a row ends with the balance before it.
+			while (month(day) < month(next.day)) {
+				const [year, number] = day.split("-").map(Number);
+				const last = new Date(Date.UTC(year, number, 0));
+				monthEnds.push({
+					day: last.toISOString().slice(0, 10),
+					cents: row.balance,
+				});
+				day = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10);
+			}
+		}
+	return { rows: ordered.length, wrong, monthEnds };
 }
 
 function array<T>(value: T | T[] | undefined) {
@@ -236,8 +326,13 @@ function ofxRows(source: string, kind: string) {
 			rowNumber: index + 1,
 			occurredOn: `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`,
 			description:
-				[line.NAME, line.MEMO, line.REFNUM].filter(Boolean).join(" · ") ||
-				line.TRNTYPE,
+				[line.NAME, line.MEMO].filter(Boolean).join(" · ") || line.TRNTYPE,
+			checkNumber:
+				("CHECKNUM" in line ? line.CHECKNUM : undefined)?.replace(
+					/^0+(?=\d)/,
+					"",
+				) || null,
+			reference: line.REFNUM || null,
 			externalId: isPosted ? line.FITID : (line.REFNUM ?? null),
 			pending: !isPosted,
 		};
@@ -258,7 +353,7 @@ export function parseStatement(
 	bytes: Uint8Array,
 	kind: string,
 	mapping?: StatementMapping,
-): Omit<StatementPreview, "confirmation"> {
+): Omit<StatementPreview, "confirmation" | "check"> {
 	try {
 		const source = decode(bytes);
 		const parsed = mapping ? csvRows(source, mapping) : ofxRows(source, kind);

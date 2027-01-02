@@ -4,9 +4,9 @@ import type { Actor } from "../access/access-sql.server";
 import { attachable, visibleVersion } from "../documents/publications.server";
 import {
 	type Database,
+	dayOf,
 	ensure,
 	today,
-	zone,
 } from "../properties/access.server";
 import { finder } from "../properties/address";
 import { certified, type Input, papers, refusal } from "./model";
@@ -173,7 +173,7 @@ async function progress(
 					and(
 						mine,
 						isNull(ballotIssues.returnedOn),
-						sql`${x.receivedOn}::date between (${ballotIssues.createdAt} at time zone ${zone})::date and least(${today},(${event.rules.closes}::timestamptz at time zone ${zone})::date)`,
+						sql`${x.receivedOn}::date between ${dayOf(ballotIssues.createdAt)}::date and least(${today},${dayOf(sql`${event.rules.closes}::timestamptz`)}::date)`,
 					),
 				)
 				.returning({ id: ballotIssues.id })

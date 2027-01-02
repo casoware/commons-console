@@ -48,7 +48,7 @@ import { right } from "../mail/rights.server";
 import { readable as matterReadable } from "../matters/access.server";
 import { readable, staff, works } from "../meetings/meetings.server";
 import { access as migrates } from "../migration/files.server";
-import { zone } from "../properties/access.server";
+import { dayOf } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import { managed } from "../site/site.server";
 import { rights } from "../vendors/rights.server";
@@ -124,7 +124,7 @@ function rule(a: Actor, kind: Kind): Rule {
 				id: meetings.id,
 				may: or(readable(a), staff(a)),
 				page: sql`case when ${meetings.endsAt}<statement_timestamp() then 'earlier' else 'upcoming' end`,
-				words: sql`to_char(${meetings.startsAt} at time zone ${zone},'YYYY-MM-DD')||' '||${meetings.kind}`,
+				words: sql`${dayOf(meetings.startsAt)}||' '||${meetings.kind}`,
 			};
 		case "RES":
 			return {

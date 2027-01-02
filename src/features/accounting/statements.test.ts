@@ -53,16 +53,18 @@ test("columns are offered from the file's own header and a quiet month has no ro
 	expect(guess).toMatchObject({
 		date: "Posted Date",
 		description: "Payee",
-		reference: "Check No.",
+		checkNumber: "Check No.",
 		debit: "Withdrawals",
 		credit: "Deposits",
 		order: "mdy",
 	});
 	const mapping = mappingSchema.parse(guess);
 	const { lines } = parseStatement(source, "checking", mapping);
-	expect(lines.map((line) => [line.cents, line.description])).toEqual([
-		[-35000, "Landscaping · 1041"],
-		[12500, "Mobile deposit"],
+	expect(
+		lines.map((line) => [line.cents, line.description, line.checkNumber]),
+	).toEqual([
+		[-35000, "Landscaping", "1041"],
+		[12500, "Mobile deposit", null],
 	]);
 	expect(parseStatement(bytes(header), "checking", mapping)).toMatchObject({
 		lines: [],
@@ -144,4 +146,49 @@ test("a register is suggested for a feed account only when one clearly fits", ()
 			[bank("one", "savings", null)],
 		),
 	).toEqual([]);
+});
+
+test("a file keeps the check and reference numbers apart and its balance is added up", () => {
+	const source = bytes(
+		[
+			"Transaction ID,Posting Date,Effective Date,Type,Status,Amount,Check Number,Reference Number,Description,Category,Balance",
+			"9,2/3/2026,2/1/2026,Debit,Posted,-20.00,,88120,Power company,Utilities,1030.00",
+			"8,1/30/2026,1/30/2026,Check,Posted,-50.00,001041,70001,,,1050.00",
+			"7,1/5/2026,1/4/2026,Credit,Posted,100.00,0,70000,Deposit,,1100.00",
+		].join("\n"),
+	);
+	const { dates, guess } = readColumns(source);
+	expect(dates).toEqual(["Posting Date", "Effective Date"]);
+	expect(guess).toMatchObject({
+		date: "Posting Date",
+		checkNumber: "Check Number",
+		reference: "Reference Number",
+		externalId: "Transaction ID",
+		balance: "Balance",
+	});
+	const mapping = mappingSchema.parse(guess);
+	const { lines, balance } = parseStatement(source, "checking", mapping);
+	expect(
+		lines.map((line) => [line.description, line.checkNumber, line.reference]),
+	).toEqual([
+		["Power company", null, "88120"],
+		["Check 001041", "1041", "70001"],
+		["Deposit", null, "70000"],
+	]);
+	// The newest is first in the file, and February is not over in it.
+	expect(balance).toEqual({
+		rows: 3,
+		wrong: 0,
+		monthEnds: [{ day: "2026-01-31", cents: 105000 }],
+	});
+	const missing = new TextDecoder()
+		.decode(source)
+		.split("\n")
+		.filter((line) => !line.startsWith("8"))
+		.join("\n");
+	expect(parseStatement(bytes(missing), "checking", mapping).balance).toEqual({
+		rows: 2,
+		wrong: 1,
+		monthEnds: [],
+	});
 });

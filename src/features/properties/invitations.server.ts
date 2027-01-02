@@ -14,11 +14,11 @@ import { withheld } from "../outbound/gate.server";
 import {
 	currentLink,
 	type Database,
+	dayOf,
 	ensure,
 	formerPerson,
 	invitedHomes,
 	today,
-	zone,
 } from "./access.server";
 import { homeNames, sortHomes } from "./address";
 import { capacities } from "./capacity";
@@ -64,7 +64,7 @@ async function candidates(
  order by ${invites.grantId} is not null desc limit 1)`,
 			invitedOn: sql<
 				string | null
-			>`(select to_char(max(i.created_at) at time zone ${zone},'YYYY-MM-DD') from home_invitation i where i.relationship_id=${links.id})`,
+			>`(select ${dayOf(sql`max(i.created_at)`)} from home_invitation i where i.relationship_id=${links.id})`,
 			account: sql<
 				"open" | "closed" | null
 			>`(select case when u.closed_at is null then 'open' else 'closed' end from "user" u

@@ -1,0 +1,344 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { lazy, type ReactNode, Suspense, useState } from "react";
+import { PageHeader } from "#/components/section";
+import { total } from "#/features/billing/model";
+import { RecordLink } from "#/features/references/reference";
+import { monthEnd } from "#/features/reports/periods";
+import { getFindings } from "#/features/reports/reports.functions";
+import { FeedState } from "./bank-view";
+import { books, dollars, Figures } from "./parts";
+import { postingEvents } from "./posting";
+import { Opener, Rows } from "./rows";
+import type { PageProps } from "./workspace";
+
+const Chart = lazy(() =>
+	import("#/integrations/charts/Chart").then((m) => ({ default: m.Chart })),
+);
+type Task = { id: string; what: string; count: number; go: () => void };
+
+/** What needs doing, and where the money is. */
+export function Summary(props: PageProps) {
+	const { setup, figures, scope, open } = props;
+	const query = useQuery({
+		queryKey: [books, "findings", scope],
+		queryFn: () => getFindings(),
+		retry: false,
+	});
+	const [opened, setOpened] = useState("");
+	const found = query.data?.result;
+	const lastMonth = monthEnd(figures.today, -1);
+	const funds = setup.funds.filter((row) => row.active);
+	const tasks: Task[] = [
+		...figures.banks.flatMap((bank) => [
+			{
+				id: `${bank.id}/review`,
+				what: `Bank lines to review in ${bank.name}`,
+				count: bank.review,
+				go: () => open("bank", { bank: bank.code }),
+			},
+			{
+				id: `${bank.id}/unread`,
+				what: `Bank lines that could not be read in ${bank.name}`,
+				count: bank.unread,
+				go: () => open("bank", { bank: bank.code }),
+			},
+			{
+				id: `${bank.id}/reconcile`,
+				what: bank.reconciled
+					? `Reconcile ${bank.name}, last done through ${bank.reconciled.through}`
+					: `Reconcile ${bank.name} for the first time`,
+				count: !bank.reconciled || bank.reconciled.through < lastMonth ? 1 : 0,
+				go: () => open("reconcile", { bank: bank.code }),
+			},
+		]),
+		{
+			id: "posting",
+			what: "Accounts that automatic posting still needs",
+			count: funds.reduce(
+				(n, fund) =>
+					n +
+					new Set(
+						postingEvents
+							.filter((event) => !event.online && !event.apart)
+							.flatMap(({ debit, credit }) => [...debit, ...credit])
+							.filter(
+								(side) =>
+									typeof side === "string" &&
+									side !== "processorFees" &&
+									!setup.mappings.some(
+										(row) =>
+											row.fundId === fund.id &&
+											row.purpose === side &&
+											row.accountId,
+									),
+							),
+					).size,
+				0,
+			),
+			go: () => open("posting"),
+		},
+	].filter((task) => task.count);
+	const groups = [...new Set(found?.rows.map((row) => row.label))].map(
+		(label) => ({
+			label,
+			rows: found?.rows.filter((row) => row.label === label) ?? [],
+		}),
+	);
+	type Line =
+		| { id: string; what: string; count: number; cents?: number; task: Task }
+		| {
+				id: string;
+				what: string;
+				count: number;
+				cents?: number;
+				group: (typeof groups)[number];
+		  };
+	const lines: Line[] = [
+		...tasks.map((task) => ({
+			id: task.id,
+			what: task.what,
+			count: task.count,
+			task,
+		})),
+		...groups.map((group) => ({
+			id: group.label,
+			what: group.label,
+			count: group.rows.length,
+			cents: total(group.rows.map((row) => row.amount)),
+			group,
+		})),
+	];
+	return (
+		<>
+			<PageHeader detail={<FeedState {...props} />} />
+			<Figures
+				items={[
+					...figures.banks.map((bank) => ({
+						label: bank.name,
+						value: dollars(bank.balance),
+						hint: bank.compared
+							? `The bank reported ${dollars(bank.compared.bank)} on ${bank.compared.day}`
+							: "In the books",
+					})),
+					!!found && {
+						label: "Income this year",
+						value: dollars(found.income),
+					},
+					!!found && {
+						label: "Expenses this year",
+						value: dollars(found.expenses),
+					},
+				]}
+			/>
+			<section className="space-y-2">
+				<h2 className="text-base font-semibold">To do</h2>
+				<Rows
+					label="To do"
+					rows={lines}
+					id={(line) => line.id}
+					open={opened}
+					onOpen={setOpened}
+					empty={
+						query.isPending ? "Looking…" : "Nothing. The books are up to date."
+					}
+					columns={[
+						{
+							title: "What",
+							value: (line) => line.what,
+							grows: true,
+							show: (line) =>
+								"task" in line ? (
+									<button
+										type="button"
+										className="min-h-8 text-left underline underline-offset-4"
+										onClick={line.task.go}
+									>
+										{line.what}
+									</button>
+								) : (
+									<Opener
+										open={opened === line.id}
+										onClick={() => setOpened(opened === line.id ? "" : line.id)}
+									>
+										{line.what}
+									</Opener>
+								),
+						},
+						{
+							title: "Count",
+							value: (line) => line.count,
+							amount: true,
+						},
+						{
+							title: "Amount",
+							value: (line) => line.cents ?? null,
+							show: (line) =>
+								line.cents === undefined ? "" : dollars(line.cents),
+							amount: true,
+							wide: true,
+						},
+					]}
+					detail={(line) =>
+						"group" in line ? (
+							<ul className="max-h-96 divide-y overflow-y-auto px-1 py-2">
+								{line.group.rows.map((row, index) => (
+									<li
+										// biome-ignore lint/suspicious/noArrayIndexKey: findings have no identity of their own
+										key={index}
+										className="flex gap-3 py-1.5"
+									>
+										<span className="w-24 shrink-0 tabular-nums">
+											{row.date}
+										</span>
+										<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+											<Where row={row}>{row.detail}</Where>
+										</span>
+										<span className="tabular-nums">{dollars(row.amount)}</span>
+									</li>
+								))}
+							</ul>
+						) : (
+							<p className="px-1 py-2">
+								<button
+									type="button"
+									className="underline"
+									onClick={line.task.go}
+								>
+									Open
+								</button>
+							</p>
+						)
+					}
+				/>
+			</section>
+			<div className="grid gap-8 lg:grid-cols-2">
+				{found && figures.banks.length > 0 && (
+					<section className="relative min-w-0 space-y-2 overflow-x-clip">
+						<h2 className="text-base font-semibold">
+							At the bank, last twelve months
+						</h2>
+						<Suspense fallback={<div className="h-60" />}>
+							<Chart
+								kind="bar"
+								title="Money at the bank at the end of each month, in dollars"
+								className="text-primary [&_text]:fill-muted-foreground [&_text]:text-xs"
+								data={found.cash.map((row) => ({
+									label: row.label.slice(0, 3),
+									value: row.cents / 100,
+								}))}
+							/>
+						</Suspense>
+					</section>
+				)}
+				{setup.funds.length > 0 && (
+					<section className="min-w-0 space-y-2">
+						<h2 className="text-base font-semibold">Funds</h2>
+						<Rows
+							label="Funds"
+							rows={setup.funds.map((fund) => {
+								const held = figures.balances.filter(
+									(row) => row.fundId === fund.id,
+								);
+								const of = (kinds: string[]) =>
+									total(
+										held
+											.filter((row) =>
+												kinds.includes(
+													setup.accounts.find((one) => one.id === row.accountId)
+														?.kind ?? "",
+												),
+											)
+											.map((row) => row.cents),
+									);
+								return {
+									fund,
+									bank: total(
+										held
+											.filter((row) =>
+												figures.banks.some(
+													(bank) => bank.accountId === row.accountId,
+												),
+											)
+											.map((row) => row.cents),
+									),
+									balance: of(["asset", "liability"]),
+								};
+							})}
+							id={(row) => row.fund.id}
+							empty="No funds."
+							columns={[
+								{
+									title: "Fund",
+									value: (row) => row.fund.name,
+									grows: true,
+									show: (row) => (
+										<button
+											type="button"
+											className="min-h-8 text-left underline underline-offset-4"
+											onClick={() =>
+												open("transactions", { fund: row.fund.code })
+											}
+										>
+											{row.fund.name}
+										</button>
+									),
+								},
+								{
+									title: "At the bank",
+									value: (row) => row.bank,
+									show: (row) => dollars(row.bank),
+									amount: true,
+								},
+								{
+									title: "Balance",
+									hint: "What the fund owns less what it owes",
+									value: (row) => row.balance,
+									show: (row) => dollars(row.balance),
+									amount: true,
+								},
+							]}
+						/>
+					</section>
+				)}
+			</div>
+		</>
+	);
+}
+
+type Found = NonNullable<
+	Awaited<ReturnType<typeof getFindings>>["result"]
+>["rows"][number];
+/** The record a finding is about, where something can be done about it. */
+function Where({ row, children }: { row: Found; children: ReactNode }) {
+	const look = "underline";
+	if (row.payable)
+		return (
+			<RecordLink id={row.payable} className={look}>
+				{children}
+			</RecordLink>
+		);
+	if (row.invoice)
+		return (
+			<RecordLink id={row.invoice} className={look}>
+				{children}
+			</RecordLink>
+		);
+	if (row.action === "billing" || row.action === "processor")
+		return (
+			<Link
+				to="/app/billing"
+				search={{ view: row.action === "billing" ? "deposits" : "processor" }}
+				className={look}
+			>
+				{children}
+			</Link>
+		);
+	if (row.entry)
+		return (
+			<RecordLink id={row.entry} className={look}>
+				{children}
+			</RecordLink>
+		);
+	return children;
+}

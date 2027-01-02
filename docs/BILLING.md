@@ -1,6 +1,6 @@
 # Billing
 
-Use association settings to confirm the display name and remittance address. In **Billing → Settings**, set the invoice title, number prefix, terms, payment instructions, partial installment rule and allocation order. The numbering sequence is shared. Prefix changes affect drafts saved afterward. Set up active funds, income accounts, open periods and posting mappings in **Accounting** before issuing.
+Use association settings to confirm the display name and remittance address. In **Billing → Settings**, set the invoice title, number prefix, terms, payment instructions, partial installment rule and allocation order. The numbering sequence is shared. Prefix changes affect drafts saved afterward. Set up active funds, income accounts and automatic posting in **Accounting** before issuing.
 
 An accounting view grant opens the billing workspace. Posting, correcting, sending, approving penalty lines and exporting records require separate grants. A bill-to record in Properties can represent an individual, trust or entity without a login. Billing a contact does not grant access to a home.
 

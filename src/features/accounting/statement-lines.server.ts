@@ -25,6 +25,7 @@ import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import { lineSource, openBook } from "./statement-book.server";
 import { classify, heldLines } from "./statement-store.server";
 import {
+	checkOf,
 	isMerged,
 	isOpen,
 	isUndecided,
@@ -197,6 +198,8 @@ async function resolve(
 				pending: false,
 				description: row.description,
 				externalId: row.externalId ?? other.externalId,
+				checkNumber: row.checkNumber ?? other.checkNumber,
+				reference: row.reference ?? other.reference,
 				occurredOn: row.occurredOn,
 			})
 			.where(and(allowed, eq(bankTransactions.id, other.id)));
@@ -352,14 +355,16 @@ async function match(
 	actor: Actor,
 	allowed: SQL<boolean>,
 	input: Extract<LineChange, { action: "match" }>,
+	// The entries of each account, read once for many lines.
+	read?: Map<string, Awaited<ReturnType<typeof openBook>>>,
 ) {
 	const { row, bank } = await readyLine(tx, allowed, input.transactionId);
-	const book = await openBook(
-		tx,
-		allowed,
-		bank.accountId,
-		plusDays(row.occurredOn, lateDays),
-	);
+	const through = plusDays(row.occurredOn, lateDays);
+	if (read && !read.has(bank.accountId))
+		read.set(bank.accountId, await openBook(tx, allowed, bank.accountId));
+	const book =
+		read?.get(bank.accountId)?.filter((line) => line.day <= through) ??
+		(await openBook(tx, allowed, bank.accountId, through));
 	const ids = [...new Set(input.lineIds)];
 	const chosen = book.filter((line) => ids.includes(line.id));
 	const sum = chosen.reduce((n, line) => n + BigInt(line.amount), 0n);
@@ -554,14 +559,38 @@ async function requireNew(
 			id: row.id,
 			day: row.occurredOn,
 			description: row.description,
+			check: checkOf(row),
 			amount: row.cents,
 		},
 		book,
 	);
-	if (similar)
+	if (similar && !similar.otherCheck)
 		refuse(
 			`“${similar.lines[0].reference}” on ${similar.lines[0].day} is already recorded for this amount. Match it, or confirm that this is a different event.`,
 		);
+}
+
+const chooseAccount =
+	"Choose an account for this entry. Owner payments, deposits and vendor bills are recorded in Billing and Vendors.";
+/** An account that an entry from a bank line can use, or nothing. */
+export async function plainAccount(
+	tx: Pick<Tx, "select">,
+	allowed: SQL<boolean>,
+	id: string,
+) {
+	const [account] = await tx
+		.select({ kind: ledgerAccounts.kind })
+		.from(ledgerAccounts)
+		.where(
+			and(
+				allowed,
+				eq(ledgerAccounts.id, id),
+				eq(ledgerAccounts.active, true),
+				sql`not exists(select 1 from ${bankAccounts} where ${bankAccounts.accountId}=${ledgerAccounts.id})`,
+				sql`not exists(select 1 from ${postingMappings} where ${postingMappings.accountId}=${ledgerAccounts.id} and ${inArray(postingMappings.purpose, [...controls])})`,
+			),
+		);
+	return account;
 }
 
 // Post one balanced entry for a bank line and link both in one transaction.
@@ -575,6 +604,7 @@ async function record(
 	const { row, bank } = await readyLine(tx, allowed, input.transactionId);
 	if (!input.separate) await requireNew(tx, allowed, row, bank.accountId);
 	const { entry, fundId } = input;
+	const kind: RecordKind = entry.kind === "split" ? "other" : entry.kind;
 	const cents = Math.abs(row.cents);
 	const outgoing = row.cents < 0;
 	const posting: LineInput[] = [];
@@ -612,28 +642,37 @@ async function record(
 				{ fundId: from.fundId, purpose: "balance", side: "debit", cents },
 				{ fundId: to.fundId, purpose: "balance", side: "credit", cents },
 			);
+	} else if (entry.kind === "split") {
+		const { parts } = entry;
+		if (parts.reduce((n, part) => n + BigInt(part.cents), 0n) !== BigInt(cents))
+			refuse("The parts have to add up to the amount of the bank line.");
+		for (const accountId of new Set(parts.map((part) => part.accountId)))
+			if (!(await plainAccount(tx, allowed, accountId))) refuse(chooseAccount);
+		// Each fund pays its own parts out of the bank account.
+		const perFund = new Map<string, number>();
+		for (const part of parts)
+			perFund.set(part.fundId, (perFund.get(part.fundId) ?? 0) + part.cents);
+		for (const [id, amount] of perFund)
+			posting.push({
+				fundId: id,
+				accountId: bank.accountId,
+				side: outgoing ? "credit" : "debit",
+				cents: amount,
+			});
+		for (const part of parts)
+			posting.push({
+				...part,
+				memo: part.memo || undefined,
+				side: outgoing ? "debit" : "credit",
+			});
 	} else {
 		if (entry.kind === "fee" && !outgoing)
 			refuse("A bank fee takes money out of the account.");
 		if (entry.kind === "interest" && outgoing)
 			refuse("Interest adds money to the account.");
-		const [account] = await tx
-			.select({ kind: ledgerAccounts.kind })
-			.from(ledgerAccounts)
-			.where(
-				and(
-					allowed,
-					eq(ledgerAccounts.id, entry.accountId),
-					eq(ledgerAccounts.active, true),
-					sql`not exists(select 1 from ${bankAccounts} where ${bankAccounts.accountId}=${ledgerAccounts.id})`,
-					sql`not exists(select 1 from ${postingMappings} where ${postingMappings.accountId}=${ledgerAccounts.id} and ${inArray(postingMappings.purpose, [...controls])})`,
-				),
-			);
+		const account = await plainAccount(tx, allowed, entry.accountId);
 		const wanted = { fee: "expense", interest: "income", other: account?.kind };
-		if (!account || account.kind !== wanted[entry.kind])
-			refuse(
-				"Choose an account for this entry. Owner payments, deposits and vendor bills are recorded in Billing and Vendors.",
-			);
+		if (!account || account.kind !== wanted[entry.kind]) refuse(chooseAccount);
 		posting.push(
 			{
 				fundId,
@@ -652,7 +691,7 @@ async function record(
 	const posted = await postEntry(tx, actor, {
 		sourceType: lineSource,
 		sourceId: await nextSource(tx, allowed, row.id),
-		kind: entry.kind === "other" ? "manual" : entry.kind,
+		kind: kind === "other" ? "manual" : kind,
 		currency: "USD",
 		accountingDate,
 		reference: row.description.slice(0, 120),
@@ -669,9 +708,16 @@ async function record(
 		[pair, other?.accountId],
 	] as const) {
 		if (!transaction) continue;
-		const line = created.find((item) => item.accountId === accountId);
-		if (!line) throw new AccountingError(unavailable);
-		await link(tx, actor, allowed, transaction.id, [line.id], entry.kind);
+		const own = created.filter((item) => item.accountId === accountId);
+		if (!own.length) throw new AccountingError(unavailable);
+		await link(
+			tx,
+			actor,
+			allowed,
+			transaction.id,
+			own.map((item) => item.id),
+			kind,
+		);
 	}
 	await logChange(tx, actor, "transaction", row.id, "record", {
 		kind: entry.kind,
@@ -739,6 +785,13 @@ export async function changeLine(tx: Tx, actor: Actor, input: LineChange) {
 			return restore(tx, actor, allowed, input.transactionId);
 		case "match":
 			return match(tx, actor, allowed, input);
+		case "accept": {
+			// An entry that two of them want is refused when it is linked again.
+			const read = new Map();
+			for (const item of input.items)
+				await match(tx, actor, allowed, { action: "match", ...item }, read);
+			return;
+		}
 		case "unmatch":
 			return unmatch(tx, actor, allowed, input.transactionId);
 		case "record":

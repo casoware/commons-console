@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { command, filters, period, reconciliation, settlement } from "./model";
+import { command, draft, period, reconciliation, settlement } from "./model";
+import { statementRequest } from "./statement";
 
 export const getOverview = createServerFn({ method: "POST" }).handler(
 	async () => {
@@ -16,12 +17,19 @@ export const getMemberPackets = createServerFn({ method: "POST" }).handler(
 		return action(memberPackets);
 	},
 );
+export const getFindings = createServerFn({ method: "POST" }).handler(
+	async () => {
+		const { action } = await import("../billing/actions.server");
+		const { readFindings } = await import("./findings.server");
+		return action(readFindings);
+	},
+);
 export const getReport = createServerFn({ method: "POST" })
-	.validator(filters)
+	.validator(statementRequest)
 	.handler(async ({ data }) => {
 		const { action } = await import("../billing/actions.server");
-		const { readReport } = await import("./reports.server");
-		return action((actor) => readReport(actor, data));
+		const { readStatement } = await import("./statements.server");
+		return action((actor) => readStatement(actor, data));
 	});
 export const getArchive = createServerFn({ method: "POST" })
 	.validator(z.uuid())
@@ -39,6 +47,23 @@ export const getStatement = createServerFn({ method: "POST" })
 		const { action } = await import("../billing/actions.server");
 		const { previewStatement } = await import("./reconciliation.server");
 		return action((actor) => previewStatement(actor, data));
+	});
+export const getStart = createServerFn({ method: "POST" })
+	.validator(z.uuid())
+	.handler(async ({ data }) => {
+		const { action } = await import("../billing/actions.server");
+		const { readStart } = await import("./reconciliation.server");
+		return action((actor) => readStart(actor, data));
+	});
+export const saveStart = createServerFn({ method: "POST" })
+	.validator(draft)
+	.handler(async ({ data }) => {
+		const { action } = await import("../billing/actions.server");
+		const { saveDraft } = await import("./reconciliation.server");
+		return action(async (actor) => {
+			await saveDraft(actor, data);
+			return null;
+		});
 	});
 export const getSettlement = createServerFn({ method: "POST" })
 	.validator(settlement)

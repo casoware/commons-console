@@ -51,62 +51,67 @@ export async function results(database: Database, a: Actor, id: string) {
 			? "Certified results"
 			: "Preliminary count"
 		: "Nonbinding poll";
-	const bytes = await renderPdf({
-		title: q.title,
-		reference: `${status} · v${row.revision}`,
-		issuedAt: c?.confirmedAt ?? row.certifiedAt ?? row.at,
-		sections: [
-			{
-				heading: c
-					? "Secret ballot, counted outside the application"
-					: "Recorded ballot",
-				body: q.description,
-			},
-			{
-				heading: "Quorum",
-				body: `${rules.electorate} · ${r.represented} represented of ${r.eligible} eligible · ${rules.quorum} required · ${r.quorum ? "Reached" : "Not reached"}`,
-			},
-			{
-				heading: "Count",
-				body: [
-					c
-						? `${c.issued} ballots issued · ${c.returned} returned · ${c.spoiled} spoiled · ${c.abstained} blank or abstaining`
-						: `${r.voted} cast · ${r.abstentions} abstentions`,
-					...r.totals.map((t) => `${t.name} · ${t.votes}`),
-				].join("\n"),
-			},
-			{
-				heading: "Outcome",
-				body: [
-					`Threshold ${describeThreshold(rules)} (${r.base})`,
-					`Selected · ${selected.join(", ") || "None"}`,
-					undecided.length
-						? `Tie · ${undecided.join(", ")} · ${ties[rules.tie]}`
-						: "",
-					decision
-						? `Tie of ${r.tie.join(", ")} decided by ${decision.decidedBy} · ${decision.note}`
-						: "",
-				]
-					.filter(Boolean)
-					.join("\n"),
-			},
-			...(c
-				? [
-						{
-							heading: c.correctsId ? "Corrected certificate" : "Certificate",
-							body: [
-								`Counted ${c.countedAt.toLocaleString("en-US", { timeZone: row.zone, timeZoneName: "short" })}`,
-								c.procedure,
-								...c.tellers.map((teller) => `${teller.name} · ${teller.role}`),
-								c.note ?? "",
-							]
-								.filter(Boolean)
-								.join("\n"),
-						},
+	const bytes = await renderPdf(
+		{
+			title: q.title,
+			reference: `${status} · v${row.revision}`,
+			issuedAt: c?.confirmedAt ?? row.certifiedAt ?? row.at,
+			sections: [
+				{
+					heading: c
+						? "Secret ballot, counted outside the application"
+						: "Recorded ballot",
+					body: q.description,
+				},
+				{
+					heading: "Quorum",
+					body: `${rules.electorate} · ${r.represented} represented of ${r.eligible} eligible · ${rules.quorum} required · ${r.quorum ? "Reached" : "Not reached"}`,
+				},
+				{
+					heading: "Count",
+					body: [
+						c
+							? `${c.issued} ballots issued · ${c.returned} returned · ${c.spoiled} spoiled · ${c.abstained} blank or abstaining`
+							: `${r.voted} cast · ${r.abstentions} abstentions`,
+						...r.totals.map((t) => `${t.name} · ${t.votes}`),
+					].join("\n"),
+				},
+				{
+					heading: "Outcome",
+					body: [
+						`Threshold ${describeThreshold(rules)} (${r.base})`,
+						`Selected · ${selected.join(", ") || "None"}`,
+						undecided.length
+							? `Tie · ${undecided.join(", ")} · ${ties[rules.tie]}`
+							: "",
+						decision
+							? `Tie of ${r.tie.join(", ")} decided by ${decision.decidedBy} · ${decision.note}`
+							: "",
 					]
-				: []),
-		],
-	});
+						.filter(Boolean)
+						.join("\n"),
+				},
+				...(c
+					? [
+							{
+								heading: c.correctsId ? "Corrected certificate" : "Certificate",
+								body: [
+									`Counted ${c.countedAt.toLocaleString("en-US", { timeZone: row.zone, timeZoneName: "short" })}`,
+									c.procedure,
+									...c.tellers.map(
+										(teller) => `${teller.name} · ${teller.role}`,
+									),
+									c.note ?? "",
+								]
+									.filter(Boolean)
+									.join("\n"),
+							},
+						]
+					: []),
+			],
+		},
+		row.zone,
+	);
 	const file = fileDelivery({
 		contentType: "application/pdf",
 		filename: "results.pdf",

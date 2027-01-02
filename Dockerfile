@@ -23,9 +23,11 @@ RUN for script in configure-mailbox jobs-doctor jobs-smoke jobs-worker runtime-s
 # The standalone billing worker reads the bundled font engine's Unicode
 # table relative to the entry point. Its font file uses Node resolution.
 RUN cp node_modules/unicode-properties/data.trie .output/ && \
-    mkdir -p .output/node_modules/@expo-google-fonts/noto-sans/400Regular && \
-    cp node_modules/@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf \
-       .output/node_modules/@expo-google-fonts/noto-sans/400Regular/
+    for weight in 400Regular 600SemiBold; do \
+      mkdir -p ".output/node_modules/@expo-google-fonts/noto-sans/$weight" && \
+      cp "node_modules/@expo-google-fonts/noto-sans/$weight/NotoSans_$weight.ttf" \
+         ".output/node_modules/@expo-google-fonts/noto-sans/$weight/" || exit 1; \
+    done
 
 FROM node:26.15.1-alpine AS runtime
 WORKDIR /app

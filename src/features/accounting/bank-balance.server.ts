@@ -1,9 +1,10 @@
-import { type SQL, sql } from "drizzle-orm";
-import { association, reconciliations, stripePayouts } from "#/db/schema";
+import { inArray, type SQL, sql } from "drizzle-orm";
+import { reconciliations, stripePayouts } from "#/db/schema";
+import { dayOf } from "#/features/properties/access.server";
 import type { BookLine } from "#/features/reports/model";
 import type { Comparison } from "./bank-balance";
 import {
-	type bankAccounts,
+	bankAccounts,
 	bankBalances,
 	bankMatches,
 	bankTransactions,
@@ -12,7 +13,7 @@ import { journalEntries, journalLines } from "./schema";
 import type { LedgerTransaction as Tx } from "./setup.server";
 import { openBankLine } from "./statement-book.server";
 
-const waiting = sql`(${openBankLine} and not exists(select 1 from ${stripePayouts} where ${stripePayouts.bankLineId}=${bankTransactions.id}))`;
+const waiting = openBankLine;
 const unposted = sql`(${bankTransactions.pending} and ${bankTransactions.resolution} is null)`;
 const amount = sql`(case when l.side='debit' then l.cents else -l.cents end)`;
 
@@ -26,6 +27,7 @@ export async function compareBalances(
 	banks: (typeof bankAccounts.$inferSelect)[],
 	book: Record<string, BookLine[]>,
 ) {
+	if (!banks.length) return {};
 	const { rows: reported } = await tx.execute<{
 		bank_id: string;
 		cents: string;
@@ -34,11 +36,16 @@ export async function compareBalances(
 		first: string | null;
 		settled: boolean;
 	}>(sql`
- select distinct on (b.bank_id) b.bank_id,b.cents,b.reported_at,
- (b.reported_at at time zone ${association.timezone})::date::text as day,
+ select b.bank_id,b.cents,b.reported_at,
+ ${dayOf(sql`b.reported_at`)} as day,
  (select min(t.occurred_on)::text from ${bankTransactions} t where t.bank_id=b.bank_id) as first,
  exists(select 1 from ${reconciliations} r where r.bank_id=b.bank_id and r.reopened_at is null) as settled
- from ${bankBalances} b cross join ${association} where ${view} order by b.bank_id,b.reported_at desc`);
+ from ${bankAccounts} cross join lateral (
+ select * from ${bankBalances} one where one.bank_id=${bankAccounts.id} order by one.reported_at desc limit 1) b
+ where ${view} and ${inArray(
+		bankAccounts.id,
+		banks.map((bank) => bank.id),
+ )}`);
 	const result: Record<string, Comparison> = {};
 	for (const bank of banks) {
 		const latest = reported.find((row) => row.bank_id === bank.id);

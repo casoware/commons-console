@@ -22,6 +22,7 @@ import {
 	vendors,
 } from "#/db/schema";
 import { linkFees } from "../accounting/fees.server";
+import { fiscalYearEnd } from "../accounting/fiscal";
 import { formatAmount } from "../accounting/journal";
 import { postEntries } from "../accounting/journal.server";
 import {
@@ -32,7 +33,7 @@ import {
 	recipients,
 } from "../billing/context.server";
 import { invoicePdf } from "../billing/paper.server";
-import { currentLink } from "../properties/access.server";
+import { currentLink, zoneOf } from "../properties/access.server";
 import { shortAddress } from "../properties/address";
 import {
 	add,
@@ -320,6 +321,7 @@ async function post(c: Context, items: Posted[]) {
 			hash: string;
 			entry: string;
 		}[] = [];
+		const paperZone = await zoneOf(tx);
 		for (const bill of saved) {
 			const item = part.find((r) => r.id === bill.id);
 			check(item);
@@ -330,7 +332,7 @@ async function post(c: Context, items: Posted[]) {
 			const bytes =
 				c.rehearsal && issued.length
 					? new Uint8Array()
-					: await invoicePdf(bill, issuedAt);
+					: await invoicePdf(bill, issuedAt, paperZone);
 			await books.putObject(pdfKey, bytes);
 			keys.push(pdfKey);
 			item.row.invoiceId = bill.id;
@@ -569,10 +571,11 @@ export async function records(c: Context): Promise<Batch> {
 		.from(funds)
 		.where(and(permitted, eq(funds.active, true)))
 		.orderBy(funds.id);
-	const periods = await tx
+	// Years that are missing are added with the entries. Closed ones stay closed.
+	const closed = await tx
 		.select()
 		.from(fiscalPeriods)
-		.where(and(permitted, eq(fiscalPeriods.locked, false)))
+		.where(and(permitted, eq(fiscalPeriods.locked, true)))
 		.orderBy(fiscalPeriods.id);
 	const billing = financial ? await policy(tx, gate) : null;
 	const lots = await tx
@@ -1040,8 +1043,8 @@ export async function records(c: Context): Promise<Batch> {
 						: (named(line.credit) ??
 							(balance ? unapplied : named(line.offset)));
 			const until = due.value ?? (line.due ? null : day);
-			if (!periods.some((p) => p.startsOn <= when && p.endsOn >= when))
-				general.add(`Open an accounting period that covers ${when}.`);
+			if (closed.some((p) => p.startsOn <= when && p.endsOn >= when))
+				general.add(`The accounting period that holds ${when} is closed.`);
 			if (
 				invoice &&
 				!(settings.displayName && settings.remittanceAddress && billing)
@@ -1218,7 +1221,10 @@ export async function records(c: Context): Promise<Batch> {
 		}
 	}
 	const yearOf = (day: string) =>
-		periods.find((p) => p.startsOn <= day && p.endsOn >= day)?.yearEnd;
+		fiscalYearEnd(day, {
+			month: settings.fiscalEndMonth,
+			day: settings.fiscalEndDay,
+		});
 	for (const { lead, row, outcome } of rows)
 		if (lead?.posting && !opening && lead.posting.day !== row.day) {
 			outcome.notes.push(`Posts on ${lead.posting.day} with its invoice`);
@@ -1264,11 +1270,13 @@ export async function records(c: Context): Promise<Batch> {
 				);
 			if (
 				settlement &&
-				!periods.some(
+				closed.some(
 					(p) => p.startsOn <= settlement.day && p.endsOn >= settlement.day,
 				)
 			)
-				general.add(`Open an accounting period that covers ${settlement.day}.`);
+				general.add(
+					`The accounting period that holds ${settlement.day} is closed.`,
+				);
 		}
 	}
 	if (stale.length)
@@ -1364,7 +1372,7 @@ export async function records(c: Context): Promise<Batch> {
 			accounts,
 			maps,
 			chart,
-			periods,
+			closed,
 			billing,
 		}),
 	};

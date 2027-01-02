@@ -34,7 +34,7 @@ export const submitJournal = createServerFn({ method: "POST" })
 		);
 		const { requireActor } = await import("#/features/access/access.server");
 		const { db } = await import("#/db");
-		const { postEntry, repeatEntry } = await import("./journal.server");
+		const { postManual, repeatEntry } = await import("./journal.server");
 		const { reverseFromJournal } = await import("./corrections.server");
 		setResponseHeader("Cache-Control", "private, no-store");
 		try {
@@ -43,12 +43,7 @@ export const submitJournal = createServerFn({ method: "POST" })
 				if (data.action === "reverse")
 					return reverseFromJournal(tx, actor, data.entry);
 				if (data.action === "repeat") return repeatEntry(tx, actor, data.entry);
-				const { requestId, ...entry } = data.entry;
-				return postEntry(tx, actor, {
-					...entry,
-					sourceType: "manual",
-					sourceId: requestId,
-				});
+				return postManual(tx, actor, data.entry);
 			});
 			return { ...result, error: null };
 		} catch (error) {

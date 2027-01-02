@@ -3,9 +3,9 @@ import { accessGrants as grants, invoices, user } from "#/db/schema";
 import type { Actor } from "../access/access-sql.server";
 import {
 	type Database,
+	dayOf,
 	ensure,
 	today,
-	zone,
 } from "../properties/access.server";
 import { homeNames, recordedAddress } from "../properties/address";
 import {
@@ -44,7 +44,7 @@ async function register(db: Database, a: Actor, r: Rules) {
 					eq(grants.action, "voting.board"),
 					eq(grants.role, "board"),
 					isNull(grants.revokedAt),
-					sql`(${grants.startsAt} at time zone ${zone})::date<=${cutoff} and (${grants.endsAt} is null or (${grants.endsAt} at time zone ${zone})::date>${cutoff}) and ${cutoff}::date<=${today}`,
+					sql`${dayOf(grants.startsAt)}::date<=${cutoff} and (${grants.endsAt} is null or ${dayOf(grants.endsAt)}::date>${cutoff}) and ${cutoff}::date<=${today}`,
 				),
 			);
 		for (const row of rows)

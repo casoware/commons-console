@@ -12,7 +12,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { documentVersions, offices, user } from "../../db/schema";
 import { bankAccounts, statementImports } from "../accounting/finance-schema";
-import type { Reconciled, Reconciliation, Report, Totals } from "./model";
+import type {
+	Reconciled,
+	Reconciliation,
+	Report,
+	StatementInput,
+	Totals,
+} from "./model";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const version = () => ({
@@ -52,6 +58,18 @@ export const reconciliations = pgTable(
 		check("reconciled_range", sql`${t.startsOn}<=${t.endsOn}`),
 	],
 );
+// A reconciliation somebody has started. One for each account, so that the work
+// of an evening is still there the next day. It counts for nothing.
+export const reconciliationDrafts = pgTable("reconciliation_draft", {
+	bankId: uuid("bank_id")
+		.primaryKey()
+		.references(() => bankAccounts.id),
+	statement: jsonb("statement").$type<StatementInput>().notNull(),
+	actorId: text("actor_id")
+		.notNull()
+		.references(() => user.id),
+	updatedAt: at("updated_at").defaultNow().notNull(),
+});
 export const closings = pgTable(
 	"financial_close",
 	{

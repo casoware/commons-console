@@ -64,23 +64,23 @@ export const places = {
 	},
 	JE: {
 		to: "/app/accounting",
-		page: { section: "journal" },
+		page: { section: "transactions" },
 		label: "Journal entry",
 	},
 	LINE: {
 		to: "/app/accounting",
-		page: { section: "statements" },
+		page: { section: "bank" },
 		label: "Bank line",
 	},
 	BANK: {
 		to: "/app/accounting",
-		page: { section: "registers" },
+		page: { section: "transactions" },
 		label: "Bank account",
 	},
-	FUND: { to: "/app/accounting", page: { section: "fund" }, label: "Fund" },
+	FUND: { to: "/app/accounting", page: { section: "funds" }, label: "Fund" },
 	ACCT: {
 		to: "/app/accounting",
-		page: { section: "account" },
+		page: { section: "accounts" },
 		label: "Ledger account",
 	},
 	CLOSE: {

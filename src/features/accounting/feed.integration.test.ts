@@ -17,7 +17,7 @@ import { explain } from "./bank-balance";
 import { modify, readFinance } from "./finance.server";
 import { postEntry } from "./journal.server";
 import { parseStatement } from "./parse-statement.server";
-import type { FeedAction } from "./simplefin";
+import { type FeedAction, feedLimits } from "./simplefin";
 import {
 	configureFeed as configure,
 	feedStatus,
@@ -155,6 +155,8 @@ async function prepare(kit: Kit) {
 			tx: Parameters<typeof createNotification>[0],
 			input: NotificationInput,
 		) => createNotification(tx, input),
+		// These tests refresh as often as they like. The limits have their own.
+		limits: { provider: 1000, manual: 1000, apart: 0 },
 	};
 	const run = (input: FeedAction) => configure(a, input, io);
 	const status = async () => {
@@ -1055,4 +1057,39 @@ it("tells only somebody who may still manage the feed", () =>
 		).rejects.toThrow(/Reconnect/);
 		expect((await feedStatus(colleague, db))?.failure).toBe("reconnect");
 		expect(await db.select().from(s.notifications)).toEqual([]);
+	}));
+
+it("limits how often somebody asks, and needs the right and the name to disconnect", () =>
+	feed(async (f) => {
+		const { db } = f.kit;
+		const manager = await f.kit.operator([
+			"accounting.view",
+			"accounting.correct",
+			"access.manage",
+		]);
+		await f.connect(day(1));
+		const io = { ...f.io, limits: feedLimits };
+		const { id } = await f.status();
+		await f.sync();
+		const asked = f.simplefin.asked.length;
+		// The feed is up to date, so the next one has to wait.
+		await expect(
+			configure(f.kit.a, { operation: "sync", connectionId: id }, io),
+		).rejects.toThrow(/refreshes by itself every morning/);
+		expect(f.simplefin.asked).toHaveLength(asked);
+		expect((await feedStatus(f.kit.a, db))?.use.manual).toBeGreaterThan(0);
+
+		const disconnect = (by: typeof manager, confirmation: string) =>
+			configure(
+				by,
+				{ operation: "disconnect", connectionId: id, confirmation },
+				io,
+			);
+		await expect(disconnect(f.kit.a, "Checking")).rejects.toThrow(
+			/manage access/,
+		);
+		await expect(disconnect(manager, "yes")).rejects.toThrow(/Type the name/);
+		expect(await db.select().from(s.bankFeed)).toHaveLength(1);
+		await disconnect(manager, (await f.status()).confirm);
+		expect(await db.select().from(s.bankFeed)).toEqual([]);
 	}));

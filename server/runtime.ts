@@ -3,6 +3,7 @@ import {applicationQueues,scheduleApplicationJobs} from "../src/integrations/job
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "../src/db";
+import { currentYears } from "../src/features/accounting/fiscal.server";
 import {
 	assertTransactionalJobsDatabase,
 	createJobsBoss,
@@ -52,6 +53,7 @@ async function migrateSchemas() {
 
 export async function startRuntime() {
 	await migrateSchemas();
+	await db.transaction(currentYears);
 	initObservability({ registerSignals: false });
 	const worker = await startJobsWorker({
 		execute: (job, handler) => track(db, job.name, () => observeJob(job, handler)),

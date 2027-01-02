@@ -185,7 +185,7 @@ it("ties gross payments to net payouts and posts the fee in the same entry", asy
 		// The expense account is the installation's choice.
 		const options = receipts(source, { deposit: 5 }, { fees: "difference" });
 		expect((await kit.rehearse(options)).blockers).toEqual([
-			"Map processor fees for fund OP to an expense account in Accounting, under Posting mappings.",
+			"Map processor fees for fund OP to an expense account in Accounting, under Automatic posting.",
 		]);
 		await map();
 

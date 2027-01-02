@@ -20,6 +20,7 @@ export function EvidenceField({
 	value = "",
 	required,
 	className,
+	onFile,
 }: {
 	kind: EvidenceKind;
 	label: string;
@@ -31,6 +32,8 @@ export function EvidenceField({
 	value?: string;
 	required?: boolean;
 	className: string;
+	// A file from this computer, before it is stored.
+	onFile?: (file: File) => void;
 }) {
 	const select = useRef<HTMLSelectElement>(null);
 	const [added, setAdded] = useState<Choice[]>([]);
@@ -44,6 +47,7 @@ export function EvidenceField({
 		const field = event.currentTarget;
 		const file = field.files?.[0];
 		if (!file) return;
+		onFile?.(file);
 		setBusy(true);
 		setMessage("Uploading…");
 		try {

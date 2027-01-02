@@ -25,6 +25,10 @@ import {
 export type Database = NodePgDatabase<typeof import("#/db/schema")>;
 export const zone = sql`coalesce((select timezone from association where singleton),'America/New_York')`;
 export const today = sql<string>`(statement_timestamp() at time zone ${zone})::date`;
+/** The name of the zone, for code that writes days and times itself. */
+export const zoneOf = async (tx: Pick<Database, "execute">) =>
+	(await tx.execute<{ zone: string }>(sql`select ${zone} as zone`)).rows[0]
+		.zone;
 /** The day of an instant where the association is. In UTC the evening is tomorrow. */
 export const dayOf = (at: SQLWrapper) =>
 	sql<string>`(${at} at time zone ${zone})::date::text`;

@@ -94,17 +94,13 @@ export function WaitingWork({
 			"bank",
 			<Link
 				to="/app/accounting"
-				search={{ section: "statements" }}
+				search={{ section: "bank" }}
 				className={line}
 				key="bank"
 			>
 				{inside(
 					w.bank,
-					many(
-						w.bank,
-						"bank transaction with no entry yet",
-						"bank transactions with no entry yet",
-					),
+					many(w.bank, "bank line to review", "bank lines to review"),
 				)}
 			</Link>,
 		]);
@@ -152,11 +148,11 @@ export function WaitingWork({
 			"review",
 			<Link
 				to="/app/accounting"
-				search={{ section: "review" }}
+				search={{ section: "summary" }}
 				className={line}
 				key="review"
 			>
-				{inside(null, "Treasurer review", "Balances and what needs attention")}
+				{inside(null, "Accounting", "Balances and what needs attention")}
 			</Link>,
 		]);
 	return (

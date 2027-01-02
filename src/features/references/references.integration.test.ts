@@ -70,7 +70,8 @@ it("gives each record one reference, and the same one in every upgrade", async (
 			await records(kit);
 			const before = await kit.census();
 			await kit.upgrade();
-			expect(await kit.census()).toEqual(before);
+			// A later migration may add tables.
+			expect(await kit.census()).toMatchObject(before);
 			const all = await given(kit);
 			// Accounts and mailboxes differ from copy to copy, or have none.
 			delete all[kit.a.userId];

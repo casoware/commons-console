@@ -21,9 +21,9 @@ import { readable } from "../meetings/meetings.server";
 import { meetingAttendance as attendance, meetings } from "../meetings/schema";
 import {
 	type Database,
+	dayOf,
 	ensure,
 	today,
-	zone,
 } from "../properties/access.server";
 import {
 	input,
@@ -201,7 +201,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 						eq(meetings.id, x.meetingId),
 						right(a, "manage"),
 						readable(a),
-						sql`${x.rules.cutoff}::date<=(${x.rules.opens}::timestamptz at time zone ${zone})::date and ${x.rules.closes}::timestamptz>now()`,
+						sql`${x.rules.cutoff}::date<=${dayOf(sql`${x.rules.opens}::timestamptz`)}::date and ${x.rules.closes}::timestamptz>now()`,
 					),
 				);
 			ensure(meeting);
@@ -278,7 +278,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				.where(eq(meetings.id, event.meetingId))
 				.for("share");
 		const received = "receivedAt" in x ? (x.receivedAt ?? null) : null;
-		const meetingDate = sql`(${meetings.startsAt} at time zone ${zone})::date`;
+		const meetingDate = sql`${dayOf(meetings.startsAt)}::date`;
 		const [time] = await tx
 			.select({
 				active: inWindow,
@@ -289,7 +289,7 @@ export async function change(db: Database, a: Actor, raw: unknown) {
 				meetingDay: sql<boolean>`${today}=${meetingDate}`,
 				// Entry after closing is limited to what arrived before the deadline.
 				onTime: sql<boolean>`coalesce(${received}::timestamptz<=statement_timestamp() and ${received}::timestamptz<(${v.rules}->>'closes')::timestamptz,false)`,
-				receivedOnDay: sql<boolean>`coalesce((${received}::timestamptz at time zone ${zone})::date=${meetingDate},false)`,
+				receivedOnDay: sql<boolean>`coalesce(${dayOf(sql`${received}::timestamptz`)}::date=${meetingDate},false)`,
 			})
 			.from(v)
 			.innerJoin(meetings, eq(v.meetingId, meetings.id))

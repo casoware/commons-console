@@ -23,22 +23,14 @@ import {
 	documentVersions,
 	journalEntries as entries,
 	journalLines as lines,
-	payablePayments,
-	payables,
-	receipts,
 	statementImports,
 	statementRows,
 	stripePayouts,
 } from "#/db/schema";
 import { type Actor, can, under } from "../access/access-sql.server";
 import { feesOf, grossOf } from "../accounting/fees.server";
-import { openBook } from "../accounting/statement-book.server";
-import {
-	isOpen,
-	isUndecided,
-	keptLine,
-	lateDays,
-} from "../accounting/statements";
+import { describeBook } from "../accounting/statement-book.server";
+import { isOpen, isUndecided, keptLine } from "../accounting/statements";
 import {
 	fingerprint,
 	logChange,
@@ -48,18 +40,22 @@ import {
 import { requireBilling, total } from "../billing/model";
 import { attachable } from "../documents/publications.server";
 import { plusDays } from "../payments/model";
-import { rights } from "../vendors/rights.server";
 import {
 	type BankLine,
 	type BookLine,
 	type Command,
 	calculate,
+	type Draft,
 	isBalanced,
 	type Reconciliation,
 	type Settlement,
 	type StatementInput,
 } from "./model";
-import { closings, reconciliations as history } from "./schema";
+import {
+	closings,
+	reconciliationDrafts as drafts,
+	reconciliations as history,
+} from "./schema";
 
 export async function checkUnlocked(
 	tx: Tx,
@@ -364,6 +360,26 @@ async function preview(
 			later: row.day > endsOn,
 			clearedOn: clearances.find((c) => c.lineId === row.id)?.clearedOn ?? null,
 		}));
+	// An entry that the statement shows and no bank line explains stands for its
+	// own line, on a day within the statement.
+	const explained = new Set(matches.flatMap((m) => m.lineIds));
+	const elsewhere = activity.matches.filter((m) => !explained.has(m.lineId));
+	for (const lineId of new Set(input.ticked)) {
+		if (explained.has(lineId)) continue;
+		const line = book.find((row) => row.id === lineId);
+		requireBilling(
+			line && !line.later && !elsewhere.some((m) => m.lineId === lineId),
+			"An entry that you ticked is no longer open in this account. Look at the list again.",
+		);
+		bankLines.push({
+			id: line.id,
+			day: line.day < startsOn ? startsOn : line.day,
+			description: line.reference,
+			amount: line.amount,
+			ticked: true,
+		});
+		matches.push({ transactionId: line.id, lineIds: [line.id] });
+	}
 	const statement: Reconciliation = { ...input, matches };
 	const result = calculate(statement, bankLines, book, start, start);
 	requireBilling(
@@ -373,34 +389,20 @@ async function preview(
 	result.excluded = excluded;
 	const ready = isBalanced(result) && !undecided.length;
 	const digest = fingerprint({ statement, result, source: sourceDigest });
-	// Suggestions are ephemeral. A saved bank statement never contains vendor contact data.
-	const parties = await tx
-		.select({ id: payablePayments.entryId, name: payables.payee })
-		.from(payablePayments)
-		.innerJoin(payables, eq(payables.id, payablePayments.payableId))
-		.where(and(allowed, rights(actor).bills));
-	const checks = await tx
-		.select({ id: receipts.depositId, payer: receipts.payer })
-		.from(receipts)
-		.where(allowed);
-	const options = await openBook(
-		tx,
-		allowed,
-		bank.accountId,
-		plusDays(endsOn, lateDays),
-	);
-	const name = (line: BookLine, sourceId?: string) => {
-		const vendor = parties.find((p) => p.id === line.entryId);
-		if (vendor) line.party = vendor.name;
-		if (line.type === "deposit")
-			line.party = checks
-				.filter((r) => r.id === sourceId)
-				.map((r) => r.payer.name)
-				.join(" ");
-	};
-	for (const line of result.book)
-		name(line, recorded.find((r) => r.id === line.id)?.sourceId);
-	for (const line of options) name(line, line.sourceId);
+	// Who and what is for the person at the screen. A saved reconciliation never
+	// contains it.
+	const sourceOf = new Map(recorded.map((row) => [row.id, row.sourceId]));
+	const described = result.book.map((line) => ({
+		...line,
+		sourceId: sourceOf.get(line.id) ?? "",
+	}));
+	await describeBook(tx, actor, allowed, described);
+	for (const line of result.book) {
+		const { party = "", about } =
+			described.find((row) => row.id === line.id) ?? {};
+		line.party = party;
+		line.about = about;
+	}
 	return {
 		statement,
 		result,
@@ -408,7 +410,11 @@ async function preview(
 		undecided,
 		pending,
 		late,
-		options,
+		// Entries that a bank line of another period explains.
+		elsewhere: elsewhere.flatMap((m) => {
+			const day = activity.byId.get(m.transactionId)?.occurredOn;
+			return day ? [{ lineId: m.lineId, day }] : [];
+		}),
 		digest,
 	};
 }
@@ -466,7 +472,10 @@ export async function completeStatement(
 		current.ready && current.digest === digest,
 		"Resolve differences or refresh the statement before completing.",
 	);
-	for (const line of current.result.book) line.party = "";
+	for (const line of current.result.book) {
+		line.party = "";
+		delete line.about;
+	}
 	const [stored] = await tx
 		.insert(history)
 		.values({
@@ -483,11 +492,104 @@ export async function completeStatement(
 		})
 		.returning();
 	await clear(tx, actor, allowed, stored.snapshot, false);
+	await tx.delete(drafts).where(and(allowed, eq(drafts.bankId, bankId)));
 	await logChange(tx, actor, "reconciliation", id, "complete", {
 		bankId,
 		importId: importId ?? null,
 		evidenceId: evidenceId ?? null,
 	});
+}
+
+/**
+ * Where the next reconciliation of an account starts, and the one that somebody
+ * has begun. Without an earlier one it starts where the books do.
+ */
+export async function readStart(actor: Actor, bankId: string) {
+	return db.transaction((tx) => startOf(tx, actor, bankId), {
+		isolationLevel: "repeatable read",
+		accessMode: "read only",
+	});
+}
+export async function startOf(tx: Tx, actor: Actor, bankId: string) {
+	const view = can(actor, "accounting.view");
+	const [bank] = await tx
+		.select()
+		.from(bankAccounts)
+		.where(and(view, eq(bankAccounts.id, bankId)));
+	requireBilling(bank, "Choose a bank account.");
+	const [prior] = await activeStatements(tx, view, bankId);
+	const [draft] = await tx
+		.select({ statement: drafts.statement, updatedAt: drafts.updatedAt })
+		.from(drafts)
+		.where(and(view, eq(drafts.bankId, bankId)));
+	const openings = prior
+		? []
+		: (
+				await registerLines(
+					tx,
+					view,
+					and(eq(lines.accountId, bank.accountId), eq(entries.kind, "opening")),
+				)
+			).filter((row) => !row.undone);
+	const waiting = (await unsettled(tx, actor)).includes(bankId);
+	return {
+		first: !prior,
+		startsOn: prior
+			? plusDays(prior.endsOn, 1)
+			: (openings.at(-1)?.day ?? bank.zeroOpeningOn),
+		opening: prior?.statement.closing ?? total(openings.map(signed)),
+		draft: draft ?? null,
+		// What the running balance of a file says at the end of a month.
+		monthEnds: (
+			await tx
+				.select({ monthEnds: statementImports.monthEnds })
+				.from(statementImports)
+				.where(and(view, eq(statementImports.bankId, bankId)))
+				.orderBy(asc(statementImports.createdAt))
+		).flatMap((row) => row.monthEnds ?? []),
+		// Imported entries from before, which settle together.
+		waiting,
+		evidence: await tx
+			.select({
+				id: documentVersions.id,
+				name: documentVersions.name,
+				version: documentVersions.version,
+			})
+			.from(documentVersions)
+			.where(
+				and(
+					can(actor, "accounting.correct"),
+					view,
+					attachable(actor, "statement"),
+				),
+			)
+			.orderBy(desc(documentVersions.createdAt)),
+	};
+}
+/** Keeps what somebody has ticked so far. It counts for nothing. */
+export async function saveDraft(actor: Actor, input: Draft) {
+	return db.transaction((tx) => keepDraft(tx, actor, input));
+}
+export async function keepDraft(tx: Tx, actor: Actor, input: Draft) {
+	actor = under(actor, "accounting.correct");
+	const allowed = sql<boolean>`${can(actor, "accounting.view")} and ${can(actor, "accounting.correct")}`;
+	const { bankId, statement } = input;
+	const [bank] = await tx
+		.select({ id: bankAccounts.id })
+		.from(bankAccounts)
+		.where(and(allowed, eq(bankAccounts.id, bankId)));
+	requireBilling(bank);
+	if (!statement) {
+		await tx.delete(drafts).where(and(allowed, eq(drafts.bankId, bankId)));
+		return;
+	}
+	if (statement.evidenceId)
+		await checkEvidence(tx, actor, allowed, statement.evidenceId);
+	const now = { statement, actorId: actor.userId, updatedAt: new Date() };
+	await tx
+		.insert(drafts)
+		.values({ bankId, ...now })
+		.onConflictDoUpdate({ target: drafts.bankId, set: now });
 }
 
 // Imported ledger rows that the earlier system had already seen clear. They

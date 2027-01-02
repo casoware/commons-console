@@ -16,8 +16,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { offices, user } from "../../db/schema";
 import { funds, journalEntries, journalLines, ledgerAccounts } from "./schema";
-import type { ExceptionReason, FeedFailure, FeedNotice } from "./simplefin";
-import type { RecordKind, StatementMapping } from "./statements";
+import type {
+	ExceptionReason,
+	FeedFailure,
+	FeedNotice,
+	FeedRequest,
+} from "./simplefin";
+import type { MonthEnd, RecordKind, StatementMapping } from "./statements";
 
 function author() {
 	return {
@@ -128,6 +133,8 @@ export const statementImports = pgTable(
 		byteCount: integer("byte_count").notNull(),
 		rowCount: integer("row_count").notNull(),
 		totalCents: bigint("total_cents", { mode: "number" }).notNull(),
+		// What the running balance of a file says at the end of each month.
+		monthEnds: jsonb("month_ends").$type<MonthEnd[]>(),
 	},
 	(t) => [
 		uniqueIndex("statement_source").on(t.bankId, t.digest),
@@ -144,6 +151,9 @@ function observation() {
 		cents: bigint("cents", { mode: "number" }).notNull(),
 		description: text("description").notNull(),
 		externalId: text("external_id"),
+		// As a file says them, apart from the description.
+		checkNumber: text("check_number"),
+		reference: text("reference"),
 		pending: boolean("pending").notNull(),
 	};
 }
@@ -239,6 +249,33 @@ export const processorFees = pgTable(
 	],
 );
 
+// What a treasurer wants to happen with lines of a wording. It fills in the
+// suggestion for a new line. It never posts.
+export const bankRules = pgTable(
+	"bank_rule",
+	{
+		...author(),
+		// One account, or every account.
+		bankId: uuid("bank_id").references(() => bankAccounts.id),
+		wording: text("wording").notNull(),
+		direction: text("direction").$type<"in" | "out">().notNull(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => ledgerAccounts.id),
+		fundId: uuid("fund_id")
+			.notNull()
+			.references(() => funds.id),
+		retiredAt: timestamp("retired_at", { withTimezone: true }),
+	},
+	(t) => [
+		index("bank_rule_bank").on(t.bankId),
+		index("bank_rule_account").on(t.accountId),
+		index("bank_rule_fund").on(t.fundId),
+		check("bank_rule_direction", sql`${t.direction} in ('in','out')`),
+		check("bank_rule_wording", sql`length(${t.wording}) between 3 and 200`),
+	],
+);
+
 export const statementRows = pgTable(
 	"statement_row",
 	{
@@ -307,6 +344,8 @@ export const bankFeed = pgTable(
 			.default({}),
 		failure: text("failure").$type<FeedFailure>(),
 		notices: jsonb("notices").$type<FeedNotice[]>().notNull().default([]),
+		// The requests of the last day, which the provider limits.
+		requests: jsonb("requests").$type<FeedRequest[]>().notNull().default([]),
 		leaseId: uuid("lease_id"),
 		leasedUntil: timestamp("leased_until", { withTimezone: true }),
 	},

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "#/db";
 import { type Actor, requireActor } from "#/features/access/access.server";
 import { formatAmount } from "#/features/accounting/journal";
-import { ownsProfile } from "#/features/properties/access.server";
+import { ownsProfile, zoneOf } from "#/features/properties/access.server";
 import {
 	askedFor,
 	referenceFor,
@@ -60,6 +60,7 @@ export async function billingPdf(
 			return invoicePdf(
 				row,
 				new Date(),
+				await zoneOf(db),
 				true,
 				await savedLogo(
 					db,
@@ -85,6 +86,7 @@ export async function billingPdf(
 	}
 	return db.transaction(
 		async (tx) => {
+			const zone = await zoneOf(tx);
 			if (type === "receipt") {
 				const permitted = or(
 					staff,
@@ -113,27 +115,30 @@ export async function billingPdf(
 					.innerJoin(receipts, eq(receipts.id, allocations.receiptId))
 					.innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
 					.where(and(permitted, eq(receipts.id, id)));
-				return renderPdf({
-					title: row.reversalId ? "Reversed receipt" : "Receipt",
-					reference: await referenceFor(tx, id),
-					issuedAt: row.createdAt,
-					sections: [
-						{
-							heading: row.payer.name,
-							body: `${row.receivedOn} · ${row.kind} · ${row.reference}\n${await paymentTotal(tx, row.id, permitted)} USD`,
-						},
-						{
-							heading: "Allocations",
-							body: [
-								...lines.map(
-									(line) =>
-										`${line.details.policy.prefix}${String(line.number).padStart(5, "0")} · ${formatAmount(line.cents)}`,
-								),
-								`Credit change · ${formatAmount(row.creditDelta)}`,
-							].join("\n"),
-						},
-					],
-				});
+				return renderPdf(
+					{
+						title: row.reversalId ? "Reversed receipt" : "Receipt",
+						reference: await referenceFor(tx, id),
+						issuedAt: row.createdAt,
+						sections: [
+							{
+								heading: row.payer.name,
+								body: `${row.receivedOn} · ${row.kind} · ${row.reference}\n${await paymentTotal(tx, row.id, permitted)} USD`,
+							},
+							{
+								heading: "Allocations",
+								body: [
+									...lines.map(
+										(line) =>
+											`${line.details.policy.prefix}${String(line.number).padStart(5, "0")} · ${formatAmount(line.cents)}`,
+									),
+									`Credit change · ${formatAmount(row.creditDelta)}`,
+								].join("\n"),
+							},
+						],
+					},
+					zone,
+				);
 			}
 			if (type === "deposit") {
 				const [batch] = await tx
@@ -152,22 +157,27 @@ export async function billingPdf(
 								: eq(receipts.depositId, id),
 						),
 					);
-				return renderPdf({
-					title: batch.reversalId ? "Reversed deposit batch" : "Deposit batch",
-					reference: batch.reference,
-					issuedAt: batch.createdAt,
-					sections: [
-						{
-							heading: `${batch.depositedOn} · ${formatAmount(batch.totalCents)}`,
-							body: checks
-								.map(
-									(row) =>
-										`${row.receivedOn} · ${row.kind} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.returnId ? " · Returned" : ""}`,
-								)
-								.join("\n"),
-						},
-					],
-				});
+				return renderPdf(
+					{
+						title: batch.reversalId
+							? "Reversed deposit batch"
+							: "Deposit batch",
+						reference: batch.reference,
+						issuedAt: batch.createdAt,
+						sections: [
+							{
+								heading: `${batch.depositedOn} · ${formatAmount(batch.totalCents)}`,
+								body: checks
+									.map(
+										(row) =>
+											`${row.receivedOn} · ${row.kind} · ${row.payer.name} · ${row.reference} · ${formatAmount(row.amount)}${row.returnId ? " · Returned" : ""}`,
+									)
+									.join("\n"),
+							},
+						],
+					},
+					zone,
+				);
 			}
 			const pack = type === "pack" || type === "paper";
 			const scoped = pack
@@ -199,23 +209,27 @@ export async function billingPdf(
 							logos.get(row.snapshot.logoDigest ?? ""),
 						),
 					),
+					zone,
 				);
 			}
-			return renderPdf({
-				title: "Property statement",
-				reference: rows[0].snapshot.property ?? (await referenceFor(tx, id)),
-				issuedAt: new Date(),
-				sections: [
-					...rows.map((row) => ({
-						heading: `${row.displayNumber} · ${row.issueDate}`,
-						body: `Original ${formatAmount(row.totalCents)} · Applied ${formatAmount(row.totalCents - row.remaining)} · Balance ${formatAmount(row.remaining)}`,
-					})),
-					{
-						heading: "Outstanding",
-						body: formatAmount(total(rows.map((row) => row.remaining))),
-					},
-				],
-			});
+			return renderPdf(
+				{
+					title: "Property statement",
+					reference: rows[0].snapshot.property ?? (await referenceFor(tx, id)),
+					issuedAt: new Date(),
+					sections: [
+						...rows.map((row) => ({
+							heading: `${row.displayNumber} · ${row.issueDate}`,
+							body: `Original ${formatAmount(row.totalCents)} · Applied ${formatAmount(row.totalCents - row.remaining)} · Balance ${formatAmount(row.remaining)}`,
+						})),
+						{
+							heading: "Outstanding",
+							body: formatAmount(total(rows.map((row) => row.remaining))),
+						},
+					],
+				},
+				zone,
+			);
 		},
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);

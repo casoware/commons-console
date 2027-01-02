@@ -60,18 +60,27 @@ export function RowLink({
 		<span {...props} />
 	);
 }
-/** Closes the open record and shows the page that it is on. */
+/**
+ * Closes the open record and shows the page that it is on, narrowed to what the
+ * record alone said until now.
+ */
 export function useBackToList() {
 	const navigate = useNavigate();
 	const open = useOpenRecord();
-	return () => {
+	return (at?: Record<string, string | undefined>) => {
 		const place = open && placeOfReference(open.reference);
 		if (!place) return;
+		const page: Record<string, string> =
+			place.page ?? (open.page ? { view: open.page } : {});
 		void navigate({
 			to: place.to,
 			search: ((search: Record<string, unknown>) => ({
-				...(place.page ?? (open.page ? { view: open.page } : {})),
 				...search,
+				...at,
+				// A screen may say that its address names no page.
+				...Object.fromEntries(
+					Object.entries(page).filter(([key]) => !search[key]),
+				),
 				version: undefined,
 			})) as never,
 			resetScroll: false,

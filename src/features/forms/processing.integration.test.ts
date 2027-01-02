@@ -1,9 +1,9 @@
 import { randomUUID as uid } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import * as s from "#/db/schema";
-import { schemaTemplate, scratchDatabase } from "#/db/testing";
+import { migratedDatabase } from "#/db/testing";
 import { originals } from "../billing/paper.server";
 import { allocateReceipt, reverseReceipt } from "../billing/settlement.server";
 import { quote } from "./fee";
@@ -11,11 +11,11 @@ import { digest } from "./notice.server";
 import { desk, downloadStatement, processRequest } from "./processing.server";
 import { createReview } from "./review.server";
 
-const template = schemaTemplate();
+const scratch = migratedDatabase("closings");
+const db = drizzle(scratch.pool, { schema: s });
+afterAll(scratch.drop);
 
 it("keeps closing authority, disclosure, payment and approval independent across reissue and reversal", async () => {
-	const scratch = scratchDatabase("closings");
-	const db = drizzle(scratch.pool, { schema: s });
 	const a = { userId: uid(), sessionId: uid() },
 		createdBy = a.userId;
 	const queue = async () => {};
@@ -29,7 +29,6 @@ it("keeps closing authority, disclosure, payment and approval independent across
 		accountId = uid();
 	const clean: string[] = [];
 	try {
-		await scratch.create(template);
 		await db.insert(s.user).values({
 			id: createdBy,
 			name: "Reviewer",
@@ -211,10 +210,10 @@ it("keeps closing authority, disclosure, payment and approval independent across
 		expect((await desk(db, a, id)).issue).toBe(true);
 		// The reason comes from billing and reaches the reviewer unchanged.
 		await expect(
-			apply({ ...invoice, issue: "2023-02-01" }),
+			apply({ ...invoice, issue: "1949-02-01" }),
 		).rejects.toMatchObject({
 			forUser: true,
-			message: "An open period is required for the accounting date.",
+			message: expect.stringContaining("There is no fiscal year for 1949"),
 		});
 		const invoiceId = await apply(invoice);
 		expect(await apply(invoice)).toBe(invoiceId);
@@ -290,7 +289,6 @@ it("keeps closing authority, disclosure, payment and approval independent across
 			.where(eq(s.accessGrants.action, "forms.review"));
 		await expect(desk(db, a, id)).rejects.toThrow();
 	} finally {
-		await scratch.drop();
 		for (const key of clean) await originals.deleteObject(key);
 	}
-}, 30000);
+});

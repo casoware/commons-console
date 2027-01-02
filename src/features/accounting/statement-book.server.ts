@@ -2,20 +2,30 @@ import {
 	and,
 	asc,
 	eq,
+	inArray,
 	isNull,
 	ne,
 	type SQL,
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
-import { reconciliations, stripePayouts } from "#/db/schema";
+import {
+	payablePayments,
+	payables,
+	receipts,
+	reconciliations,
+	stripePayouts,
+} from "#/db/schema";
+import type { Actor } from "#/features/access/access-sql.server";
 import type { BookLine } from "#/features/reports/model";
+import { rights } from "#/features/vendors/rights.server";
 import {
 	bankMatches,
 	bankTransactions,
 	statementImports,
 	statementRows,
 } from "./finance-schema";
+import { origin } from "./journal";
 import { journalEntries as entries, journalLines as lines } from "./schema";
 import type { LedgerTransaction as Tx } from "./setup.server";
 
@@ -25,7 +35,12 @@ export const lineSource = "bank-line";
 // A posted line that counts toward its statement and nothing explains yet.
 export const openBankLine = sql<boolean>`(not ${bankTransactions.pending}
  and (${bankTransactions.resolution}='distinct' or (${bankTransactions.resolution} is null and ${bankTransactions.candidateId} is null))
- and not exists(select 1 from ${bankMatches} where ${bankMatches.transactionId}=${bankTransactions.id} and ${bankMatches.releasedAt} is null))`;
+ and not exists(select 1 from ${bankMatches} where ${bankMatches.transactionId}=${bankTransactions.id} and ${bankMatches.releasedAt} is null)
+ and not exists(select 1 from ${stripePayouts} where ${stripePayouts.bankLineId}=${bankTransactions.id}))`;
+// The same, and a posted line that could be a copy of another until somebody
+// decides. These are the lines that need an answer.
+export const reviewBankLine = sql<boolean>`(${openBankLine} or (not ${bankTransactions.pending}
+ and ${bankTransactions.candidateId} is not null and ${bankTransactions.resolution} is null))`;
 
 // Lines from before the first day that only the feed brought and nobody has
 // decided or used: no match, payout, recorded entry, reconciliation or file, and no other
@@ -99,4 +114,72 @@ export async function openBook(
 		amount: row.side === "debit" ? row.cents : -row.cents,
 		reversed: reversed.has(row.entryId) || undefined,
 	}));
+}
+
+/**
+ * Says what each register line is: the invoices that a deposit paid and by whom,
+ * or the bill that a payment settled. Bills only for somebody who may see them.
+ */
+export async function describeBook(
+	tx: Tx,
+	actor: Actor,
+	allowed: SQL<boolean>,
+	book: (BookLine & { sourceId: string })[],
+) {
+	const ids = book
+		.filter((line) => line.type === "deposit")
+		.map((line) => line.sourceId);
+	const paid = ids.length
+		? await tx
+				.select({
+					depositId: receipts.depositId,
+					kind: receipts.kind,
+					reference: receipts.reference,
+					payer: sql<string>`${receipts.payer}->>'name'`,
+					invoices: sql<
+						string[]
+					>`coalesce((select array_agg(distinct (i.snapshot->'policy'->>'prefix')||lpad(i.number::text,5,'0')) from receipt_allocation a join invoice i on i.id=a.invoice_id where a.receipt_id=${receipts.id}),'{}')`,
+				})
+				.from(receipts)
+				.where(and(allowed, inArray(receipts.depositId, ids)))
+		: [];
+	const entryIds = book
+		.filter((line) => line.type.startsWith("payable"))
+		.map((line) => line.entryId);
+	const bills = entryIds.length
+		? await tx
+				.select({
+					entryId: payablePayments.entryId,
+					reference: payablePayments.reference,
+					payee: payables.payee,
+					number: payables.invoiceNumber,
+				})
+				.from(payablePayments)
+				.innerJoin(payables, eq(payables.id, payablePayments.payableId))
+				.where(
+					and(
+						allowed,
+						rights(actor).bills,
+						inArray(payablePayments.entryId, entryIds),
+					),
+				)
+		: [];
+	const some = (words: string[], n: number) =>
+		words.length > n
+			? `${words.slice(0, n).join(", ")} and ${words.length - n} more`
+			: words.join(", ");
+	for (const line of book) {
+		const bill = bills.find((row) => row.entryId === line.entryId);
+		const payments = paid.filter((row) => row.depositId === line.sourceId);
+		if (bill) {
+			line.party = bill.payee;
+			line.about = `payment of bill ${bill.number} to ${bill.payee}`;
+		} else if (line.type === "deposit" && payments.length) {
+			const names = [...new Set(payments.map((row) => row.payer))];
+			const invoices = [...new Set(payments.flatMap((row) => row.invoices))];
+			line.party = names.join(" ");
+			line.about = `${payments.length === 1 ? "payment" : `deposit of ${payments.length} payments`}${invoices.length ? ` of ${invoices.length === 1 ? "invoice" : "invoices"} ${some(invoices.sort(), 3)}` : ""} by ${some(names, 2)}`;
+		} else
+			line.about = `${line.type === "manual" ? "entry" : origin(line.type).toLowerCase()} “${line.reference}”`;
+	}
 }

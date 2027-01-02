@@ -14,6 +14,7 @@ import { association } from "#/db/schema";
 import { env } from "#/env";
 import {
 	type Actor,
+	can,
 	canQueued,
 	type JobActor,
 	under,
@@ -21,6 +22,7 @@ import {
 import type { Channel } from "#/features/notifications/catalog";
 import { wants } from "#/features/notifications/choices.server";
 import { plusDays } from "#/features/payments/model";
+import { endTime, zoneOf } from "#/features/properties/access.server";
 import type { NotificationInput } from "#/integrations/notifications/notifications.server";
 import { report } from "#/lib/fault.server";
 import { logChange, modify, unavailable } from "./finance.server";
@@ -30,13 +32,16 @@ import {
 	bankFeed,
 	bankTransactions,
 } from "./finance-schema";
+import { ledgerAccounts } from "./schema";
 import { AccountingError, type LedgerTransaction as Tx } from "./setup.server";
 import {
 	type FeedAction,
 	type FeedFailure,
 	type FeedNotice,
+	feedLimits,
 	feedState,
 	feedStates,
+	feedUse,
 	nameDigits,
 } from "./simplefin";
 import {
@@ -52,7 +57,7 @@ import {
 } from "./simplefin-client.server";
 import { earlyLine } from "./statement-book.server";
 import { importStatement, saveExceptions } from "./statement-store.server";
-import type { StatementLine } from "./statements";
+import { plainText, type StatementLine } from "./statements";
 
 const connection = z.strictObject({
 	access: z.string(),
@@ -131,7 +136,12 @@ const notify: Notify = async (tx, input, byEmail) => {
 };
 
 /** What the feed works with. Tests pass their own. */
-type Io = { db: typeof db; provider: Provider; send: Notify };
+type Io = {
+	db: typeof db;
+	provider: Provider;
+	send: Notify;
+	limits?: typeof feedLimits;
+};
 const live = (): Io => ({ db, provider: bridge(), send: notify });
 
 const reconnectText =
@@ -142,12 +152,117 @@ const unavailableText =
 	"SimpleFIN did not answer. Nothing was lost, and the next refresh reads the same days. Try again later.";
 const limitText =
 	"SimpleFIN allows a limited number of refreshes a day. Nothing was lost. Try again in an hour or more.";
+const confirmText =
+	"Type the name as it is shown to disconnect the feed. Nothing was changed.";
+const behindBy = (through: Date | null) =>
+	!through || Date.now() - through.getTime() > 48 * 3600000;
+// One refresh reads a month at most, so the last one may have left days over.
+const daysLeft = (feed: { through: Date | null; syncedAt: Date | null }) =>
+	behindBy(feed.through) ||
+	(!!feed.through &&
+		!!feed.syncedAt &&
+		feed.syncedAt.getTime() - feed.through.getTime() > 3600000);
 const paymentText =
 	"SimpleFIN asks for payment of its subscription. Renew it in your SimpleFIN account, then refresh.";
 
-export async function feedStatus(actor: Actor, database: Io["db"] = db) {
-	const [feed] = await database.select().from(bankFeed).where(modify(actor));
+// Counts a refresh before it asks, so that a limit holds for everybody and for
+// requests that fail as well.
+async function spend(
+	io: Io,
+	where: SQL | undefined,
+	asked: number,
+	manual: boolean,
+) {
+	await io.db.transaction(async (tx) => {
+		const [feed] = await tx
+			.select({
+				requests: bankFeed.requests,
+				through: bankFeed.through,
+				syncedAt: bankFeed.syncedAt,
+			})
+			.from(bankFeed)
+			.where(where)
+			.for("update");
+		if (!feed) throw new AccountingError(unavailable);
+		const limits = io.limits ?? feedLimits;
+		const use = feedUse(feed.requests, daysLeft(feed), Date.now(), limits);
+		if (use.used + asked > limits.provider || (manual && use.next))
+			throw new AccountingError(
+				`The bank feed was asked ${use.manual} times by hand and ${use.used} times in all in the last day, and the provider limits this. ${manual ? `Ask again ${use.next ? `after ${use.next.toLocaleTimeString("en-US", { timeZone: await zoneOf(tx), hour: "numeric", minute: "2-digit" })}` : "later"}. ` : ""}The feed refreshes by itself every morning.`,
+			);
+		const day = Date.now() - 86400000;
+		const automatic = feed.requests.filter((one) => !one.manual).at(-1);
+		await tx
+			.update(bankFeed)
+			.set({
+				requests: [
+					...feed.requests.filter(
+						(one) => Date.parse(one.at) > day || (manual && one === automatic),
+					),
+					{ at: new Date().toISOString(), manual, asked },
+				],
+			})
+			.where(where);
+	});
+}
+
+/** What somebody types to take the connection away: an account it fills. */
+async function confirmation(
+	tx: Pick<Tx, "select">,
+	allowed: SQL<boolean>,
+	mapped: Record<string, string>,
+) {
+	const ids = Object.values(mapped);
+	const [account] = ids.length
+		? await tx
+				.select({ name: ledgerAccounts.name })
+				.from(bankAccounts)
+				.innerJoin(
+					ledgerAccounts,
+					eq(ledgerAccounts.id, bankAccounts.accountId),
+				)
+				.where(and(allowed, inArray(bankAccounts.id, ids)))
+				.orderBy(ledgerAccounts.code)
+				.limit(1)
+		: [];
+	return account?.name ?? "Disconnect";
+}
+const sameName = (a: string, b: string) => plainText(a) === plainText(b);
+
+/** Whether the feed works, for everybody who sees the books. */
+export async function feedHealth(
+	tx: Pick<Tx, "select">,
+	view: SQL<boolean>,
+): Promise<{
+	state: keyof typeof feedStates | "behind";
+	at: Date | null;
+} | null> {
+	const [feed] = await tx
+		.select({
+			failure: bankFeed.failure,
+			notices: bankFeed.notices,
+			at: bankFeed.syncedAt,
+			through: bankFeed.through,
+			mapped: bankFeed.mapped,
+		})
+		.from(bankFeed)
+		.where(view);
 	if (!feed) return null;
+	const state = feedState(feed.failure, feed.notices);
+	return {
+		state: state === "working" && behindBy(feed.through) ? "behind" : state,
+		at: feed.at,
+	};
+}
+
+export async function feedStatus(actor: Actor, database: Io["db"] = db) {
+	const allowed = modify(actor);
+	const [found] = await database
+		.select({ feed: bankFeed, manage: can(actor, "access.manage") })
+		.from(bankFeed)
+		.where(allowed);
+	if (!found) return null;
+	const { feed, manage } = found;
 	let choices: Omit<Known, "remote" | "connection">[] = [];
 	let failure = feed.failure;
 	let notices = feed.notices;
@@ -186,11 +301,11 @@ export async function feedStatus(actor: Actor, database: Io["db"] = db) {
 		syncedAt: feed.syncedAt,
 		failure,
 		notices,
-		stale:
-			!feed.syncedAt ||
-			Date.now() - feed.syncedAt.getTime() > 48 * 3600000 ||
-			!feed.through ||
-			Date.now() - feed.through.getTime() > 48 * 3600000,
+		stale: behindBy(feed.syncedAt) || behindBy(feed.through),
+		use: feedUse(feed.requests, daysLeft(feed)),
+		// Taking the connection away asks for more than the right to correct.
+		manage,
+		confirm: await confirmation(database, allowed, feed.mapped),
 	};
 }
 
@@ -206,6 +321,16 @@ const claimTexts: Record<ClaimFailed["token"], string> = {
 		"SimpleFIN accepted the setup token, but its answer could not be used. The token works only once. Create a new one.",
 };
 
+const manageText =
+	"Taking the connection away needs the right to manage access.";
+async function manages(tx: Pick<Tx, "select">, actor: Actor) {
+	const [held] = await tx
+		.select({ id: association.singleton })
+		.from(association)
+		.where(can(actor, "access.manage"));
+	return !!held;
+}
+
 async function connect(
 	actor: Actor,
 	allowed: SQL<boolean>,
@@ -217,11 +342,22 @@ async function connect(
 		throw new AccountingError("Choose a start date no later than today.");
 	// Everything that can refuse comes before the claim, which uses the token up.
 	const [current] = await io.db
-		.select({ id: bankFeed.id })
+		.select({
+			id: bankFeed.id,
+			failure: bankFeed.failure,
+			syncedAt: bankFeed.syncedAt,
+		})
 		.from(bankFeed)
 		.where(allowed);
 	if ((current?.id ?? null) !== input.connectionId)
 		throw new AccountingError(unavailable);
+	// Replacing a connection that works takes it away as well.
+	if (
+		current?.syncedAt &&
+		current.failure !== "reconnect" &&
+		!(await manages(io.db, actor))
+	)
+		throw new AccountingError(manageText);
 	let access: string;
 	try {
 		access = await io.provider.claim(input.setup, signal);
@@ -375,7 +511,7 @@ async function saveState(
 					canQueued(owner, "accounting.correct"),
 				),
 			);
-		// The Statements screen shows the state to everybody who may see it.
+		// The Bank screen shows the state to everybody who may see it.
 		if (!manages?.app) return true;
 		// It goes to a private address too and outlives access, so it names no
 		// bank and quotes nothing the provider said.
@@ -384,7 +520,7 @@ async function saveState(
 			recipientId: before.actorId,
 			type: "accounting.bank-feed",
 			title: `Bank feed: ${feedStates[shown].toLowerCase()}`,
-			body: `${told[shown]}\n\nOpen Accounting, then Statements: ${env.APP_BASE_URL.replace(/\/$/, "")}/app/accounting`,
+			body: `${told[shown]}\n\nOpen Accounting, then Setup and Bank accounts: ${env.APP_BASE_URL.replace(/\/$/, "")}/app/accounting?section=banks`,
 		};
 		// A message that cannot be sent must not undo the reading.
 		await tx
@@ -406,6 +542,7 @@ async function readAccounts(
 		.innerJoin(association, allowed)
 		.where(and(allowed, eq(bankFeed.id, id)));
 	if (!feed) throw new AccountingError(unavailable);
+	await spend(io, and(allowed, eq(bankFeed.id, id)), 1, true);
 	// A sync that ran meanwhile knows at least as much.
 	const same = and(
 		allowed,
@@ -524,7 +661,8 @@ export async function configureFeed(
 	actor: Actor,
 	input: FeedAction,
 	io: Io = live(),
-): Promise<{ updated: true; note?: string }> {
+): Promise<{ updated: true; note?: string; behind?: boolean }> {
+	const asked = actor;
 	actor = under(actor, "accounting.correct");
 	const allowed = modify(actor);
 	const signal = AbortSignal.timeout(30000);
@@ -536,7 +674,7 @@ export async function configureFeed(
 		.where(allowed);
 	if (!access) throw new AccountingError(unavailable);
 	if (input.operation === "connect") {
-		const id = await connect(actor, allowed, input, io, signal);
+		const id = await connect(asked, allowed, input, io, signal);
 		try {
 			await readAccounts(allowed, id, io, signal);
 		} catch (error) {
@@ -572,6 +710,14 @@ export async function configureFeed(
 			await trim(tx, actor, allowed, current.startedOn, input.transactionIds);
 			id = current.id;
 		} else {
+			if (!(await manages(tx, asked))) throw new AccountingError(manageText);
+			if (
+				!sameName(
+					input.confirmation,
+					await confirmation(tx, allowed, current.mapped),
+				)
+			)
+				throw new AccountingError(confirmText);
 			const [row] = await tx
 				.delete(bankFeed)
 				.where(and(allowed, eq(bankFeed.id, current.id)))
@@ -684,7 +830,7 @@ async function sync(
 	byEmail: boolean,
 	io: Io,
 	signal: AbortSignal,
-): Promise<{ updated: true; note?: string }> {
+): Promise<{ updated: true; note?: string; behind: boolean }> {
 	const leaseId = randomUUID();
 	const [feed] = await io.db
 		.update(bankFeed)
@@ -743,6 +889,7 @@ async function sync(
 			const [, start] = [from, feed.startedOn].sort();
 			groups.set(start, [...(groups.get(start) ?? []), [key, bankId]]);
 		}
+		await spend(io, held, groups.size, !byEmail);
 		const readings: {
 			from: string;
 			start: number;
@@ -755,7 +902,7 @@ async function sync(
 			const {
 				rows: [{ start }],
 			} = await io.db.execute<{ start: string }>(
-				sql`select extract(epoch from (${from}::date::timestamp at time zone ${zone.timezone}::text))::bigint as start`,
+				sql`select extract(epoch from ${endTime(from)})::bigint as start`,
 			);
 			const range = {
 				start: Number(start),
@@ -898,6 +1045,9 @@ async function sync(
 			await logChange(tx, actor, "feed", id, "sync", counts);
 			return {
 				updated: true,
+				behind:
+					!notices.length &&
+					readings.some(({ end }) => end < Math.floor(now / 1000)),
 				note: notices.length
 					? `Refresh complete. ${notices.map((notice) => notice.text).join(" ")}`
 					: undefined,
@@ -941,7 +1091,10 @@ export async function scheduledSync(signal: AbortSignal, io: Io = live()) {
 	const actor = { userId: owner.userId, officeId: owner.officeId ?? undefined };
 	const allowed = sql<boolean>`${canQueued(actor, "accounting.view")} and ${canQueued(actor, "accounting.correct")}`;
 	try {
-		await sync(actor, allowed, owner.id, true, io, signal);
+		// A new connection reads a month at a time until it has caught up.
+		for (let left = 6; left > 0 && !signal.aborted; left--)
+			if (!(await sync(actor, allowed, owner.id, true, io, signal)).behind)
+				break;
 		return { updated: true };
 	} catch (error) {
 		// The state is saved and the person was told. The job itself did its work.

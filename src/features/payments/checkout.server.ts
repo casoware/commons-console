@@ -16,6 +16,7 @@ import {
 } from "../billing/context.server";
 import { allocate, requireBilling } from "../billing/model";
 import { homeInvoice } from "../billing/read.server";
+import { dayOf } from "../properties/access.server";
 import {
 	merchantConfig,
 	payerAccess,
@@ -67,7 +68,7 @@ export async function homeMethods(actor: Actor) {
 			.select({
 				id: invoices.id,
 				pending: pending(),
-				today: sql<string>`(statement_timestamp() at time zone (select timezone from association))::date::text`,
+				today: dayOf(sql`statement_timestamp()`),
 			})
 			.from(invoices)
 			.where(visible(actor));

@@ -10,7 +10,9 @@ export const mappingSchema = z
 		amount: header.optional(),
 		debit: header.optional(),
 		credit: header.optional(),
+		checkNumber: header.optional(),
 		reference: header.optional(),
+		balance: header.optional(),
 		externalId: header.optional(),
 		status: header.optional(),
 	})
@@ -24,9 +26,11 @@ export const mappingColumns = {
 	amount: "Signed amount",
 	debit: "Money out",
 	credit: "Money in",
-	reference: "Reference or check number",
+	checkNumber: "Check number",
+	reference: "Reference number",
 	externalId: "Transaction ID",
 	status: "Status",
+	balance: "Running balance",
 } satisfies Record<Exclude<keyof StatementMapping, "order">, string>;
 // Inspecting reads the columns of a CSV before a mapping exists.
 export const statementRequest = z
@@ -52,6 +56,8 @@ export const lineSchema = z.strictObject({
 	cents: z.int().refine((n) => n !== 0),
 	externalId: z.string().min(1).max(300).nullable(),
 	description: z.string().trim().min(1).max(500),
+	checkNumber: z.string().max(40).nullish(),
+	reference: z.string().max(200).nullish(),
 	pending: z.boolean(),
 	rowNumber: z.int().positive(),
 });
@@ -64,18 +70,35 @@ export type SetAside = {
 	amount: string;
 	description: string;
 };
+/** A balance that the bank states for the last day of a month. */
+export type MonthEnd = { day: string; cents: number };
 export type StatementColumns = {
 	columns: string[];
+	// The columns that hold dates. A bank can list when a line was posted and
+	// when it counts.
+	dates: string[];
 	sample: string[][];
 	guess: Partial<StatementMapping>;
 };
 export type StatementPreview = {
 	confirmation: string;
+	check: StatementCheck;
 	lines: StatementLine[];
 	// Zero amounts. They move no money, so they are kept apart.
 	aside: SetAside[];
 	totalCents: number;
 	bankSuffix?: string;
+	// What the running balance says, when the file has one.
+	balance?: { rows: number; wrong: number; monthEnds: MonthEnd[] };
+};
+/** What an import would do with each row, by its number in the file. */
+export type StatementCheck = {
+	outcomes: Record<number, "existing" | "advanced" | "review" | "new">;
+	// The whole file was added before.
+	before: boolean;
+	// For each column with dates, how many rows are on the same day as a line of
+	// the same amount that is here.
+	pairs: { column: string; rows: number }[];
 };
 
 export const recordKinds = {
@@ -115,10 +138,26 @@ export function keptLine<T extends Decided>(rows: Map<string, T>, row: T) {
 
 export const plainText = (value: string) =>
 	value.trim().toLowerCase().replace(/\s+/g, " ");
+export const noText = "No description";
 const words = (value: string) =>
 	plainText(value)
+		.replace(plainText(noText), "")
 		.split(/[^a-z0-9]+/)
 		.filter((word) => word.length > 2);
+type Numbered = { description: string; checkNumber?: string | null };
+/** The number of the check, from its own field or as the text says it. */
+export const checkOf = ({ description, checkNumber }: Numbered) =>
+	(
+		checkNumber ||
+		/\b(?:check|chk|ck)\b[\s:.#]*(?:(?:no|number)\b[\s:.#]*)?(\d{2,})\b/i.exec(
+			description,
+		)?.[1]
+	)?.replace(/^0+(?=\d)/, "");
+/** Everything a line says, in one text to compare with. */
+export const fullText = (line: Numbered) =>
+	line.checkNumber
+		? `${line.description} check ${checkOf(line)}`
+		: line.description;
 // Two checks for one amount are different events when their numbers differ.
 export function differentChecks(a: string, b: string) {
 	const number = (text: string) =>

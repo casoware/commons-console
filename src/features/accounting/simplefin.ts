@@ -27,6 +27,8 @@ export const feedAction = z.discriminatedUnion("operation", [
 	z.strictObject({
 		operation: z.literal("disconnect"),
 		connectionId: z.uuid(),
+		// The name that the screen asks for, typed by hand.
+		confirmation: z.string().trim().max(200),
 	}),
 ]);
 export type FeedAction = z.infer<typeof feedAction>;
@@ -40,6 +42,45 @@ export type FeedNotice = {
 	// The account it is about, if the feed says so.
 	key?: string;
 };
+/** A refresh: when, whether somebody asked for it, and how often it asked. */
+export type FeedRequest = { at: string; manual: boolean; asked: number };
+/**
+ * The provider expects 24 requests a day at most, and shuts a connection off
+ * that keeps asking for more. The automatic refresh needs a few of them, so
+ * somebody can ask for six, and for one an hour once the feed is up to date.
+ */
+export const feedLimits = { provider: 24, manual: 6, apart: 60 };
+const hour = 3600000;
+/**
+ * What the last day used of the limits, and when somebody may ask again. A feed
+ * that is behind reads a month at a time, so it need not wait in between.
+ */
+export function feedUse(
+	requests: FeedRequest[],
+	behind: boolean,
+	now = Date.now(),
+	limits = feedLimits,
+) {
+	const recent = requests.filter(({ at }) => Date.parse(at) > now - 24 * hour);
+	const manual = recent.filter((one) => one.manual);
+	const used = recent.reduce((n, one) => n + one.asked, 0);
+	const after = (one: FeedRequest | undefined, wait: number) =>
+		one ? Date.parse(one.at) + wait : 0;
+	const next = Math.max(
+		used >= limits.provider ? after(recent[0], 24 * hour) : 0,
+		manual.length >= limits.manual
+			? after(manual[manual.length - limits.manual], 24 * hour)
+			: 0,
+		behind ? 0 : after(manual.at(-1), limits.apart * 60000),
+	);
+	return {
+		used,
+		manual: manual.length,
+		next: next > now ? new Date(next) : null,
+		automatic: requests.filter((one) => !one.manual).at(-1)?.at ?? null,
+	};
+}
+
 export const feedStates = {
 	working: "Working",
 	attention: "Needs attention",
