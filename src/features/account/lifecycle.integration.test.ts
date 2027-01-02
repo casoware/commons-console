@@ -561,19 +561,29 @@ describe("account lifecycle", () => {
 		const actor = await client.actor();
 		await stale(id);
 		const replacement = password();
-		const terms = {
-			invoiceId: randomUUID(),
+		// Automatic payments keep a payment method. The invoice does not exist, and
+		// the answer does not tell.
+		const invoiceId = randomUUID();
+		const automatic: Parameters<typeof checkout>[1] = {
+			parts: [{ invoiceId, cents: 100 }],
 			method: "card",
-			amount: 100,
 			gross: 100,
 			revision: 1,
-			terms: {},
-		} as unknown as Parameters<typeof checkout>[1];
+			automatic: {
+				invoiceId,
+				terms: {
+					limit: 100,
+					until: "2099-12-31",
+					noticeDays: 10,
+					confirmed: true,
+				},
+			},
+		};
 		const refusals = [
 			() => savePassword(actor, replacement),
 			() => removeMethod(actor, "google"),
 			() => removeAuthenticator(actor),
-			() => checkout(actor, terms),
+			() => checkout(actor, automatic),
 		];
 		for (const refusal of refusals)
 			await expect(refusal()).rejects.toThrow(confirmFirst);
@@ -601,7 +611,7 @@ describe("account lifecycle", () => {
 		await expect(
 			savePassword(await other.actor(), replacement),
 		).rejects.toThrow(confirmFirst);
-		await expect(checkout(actor, terms)).rejects.not.toThrow(confirmFirst);
+		await expect(checkout(actor, automatic)).rejects.not.toThrow(confirmFirst);
 		await savePassword(actor, replacement);
 		expect(await other.verified()).toBe(false);
 		expect(
