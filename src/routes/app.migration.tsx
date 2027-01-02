@@ -228,54 +228,54 @@ function Migration() {
 			counts={{ files: data.list.length, history: runs.length }}
 			countLabel={view === "files" ? "files" : "batches"}
 		>
-			<section className="grid min-w-0 gap-4 text-sm">
-				<PageHeader>
-					{view === "files" && (
-						<DialogButton label="Add files" className={primary}>
-							<DialogForm label="Add files" save={upload}>
-								<label>
-									Where these files come from
-									<input
-										className={input}
-										name="label"
-										maxLength={200}
-										required
-									/>
-								</label>
-								<label>
-									Files
-									<input
-										className={input}
-										required
-										multiple
-										name="source"
-										type="file"
-									/>
-								</label>
-								<label>
-									<input type="checkbox" name="supporting" /> Keep these as
-									supporting files only
-								</label>
-								<p className="text-xs text-muted-foreground">
-									Add statements and other supporting files together with the
-									export that names them. CSV and XLSX: up to 4 MiB,{" "}
-									{maxRows.toLocaleString("en-US")} rows and {maxColumns}{" "}
-									columns. Columns you choose no field for are ignored.
-									Supporting files: up to 16 MiB.
-								</p>
-							</DialogForm>
-						</DialogButton>
+			<SaidContext value={notice}>
+				<section className="grid min-w-0 gap-4 text-sm">
+					<PageHeader>
+						{view === "files" && (
+							<DialogButton label="Add files" className={primary}>
+								<DialogForm label="Add files" save={upload}>
+									<label>
+										Where these files come from
+										<input
+											className={input}
+											name="label"
+											maxLength={200}
+											required
+										/>
+									</label>
+									<label>
+										Files
+										<input
+											className={input}
+											required
+											multiple
+											name="source"
+											type="file"
+										/>
+									</label>
+									<label>
+										<input type="checkbox" name="supporting" /> Keep these as
+										supporting files only
+									</label>
+									<p className="text-xs text-muted-foreground">
+										Add statements and other supporting files together with the
+										export that names them. CSV and XLSX: up to 4 MiB,{" "}
+										{maxRows.toLocaleString("en-US")} rows and {maxColumns}{" "}
+										columns. Columns you choose no field for are ignored.
+										Supporting files: up to 16 MiB.
+									</p>
+								</DialogForm>
+							</DialogButton>
+						)}
+					</PageHeader>
+					{notice && (
+						<p
+							role="status"
+							className="sticky top-(--below-bar) z-10 border-l-4 border-primary bg-background px-3 py-1.5"
+						>
+							{notice}
+						</p>
 					)}
-				</PageHeader>
-				{notice && (
-					<p
-						role="status"
-						className="sticky top-(--below-bar) z-10 border-l-4 border-primary bg-background px-3 py-1.5"
-					>
-						{notice}
-					</p>
-				)}
-				<SaidContext value={notice}>
 					<fieldset className="grid min-w-0 gap-4" disabled={busy}>
 						{/* Stays, so that a mapping in progress survives a look elsewhere. */}
 						<div className="grid min-w-0 gap-4" hidden={view !== "files"}>
@@ -488,8 +488,8 @@ function Migration() {
 							<ArchiveSearch archive={archive.data} search={search} act={act} />
 						)}
 					</fieldset>
-				</SaidContext>
-			</section>
+				</section>
+			</SaidContext>
 		</Section>
 	);
 }
