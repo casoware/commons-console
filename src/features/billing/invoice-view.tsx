@@ -1,5 +1,9 @@
-import { type FormEvent, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
+import { PageHeader, Search, Toolbar } from "#/components/section";
+import { SaveBar, Setting } from "#/components/settings";
 import { formatAmount } from "#/features/accounting/journal";
 import { button, input, primary } from "#/features/accounting/style";
 import { Correspondence } from "#/features/correspondence/panel";
@@ -13,6 +17,7 @@ import {
 	amount,
 	Correction,
 	card,
+	Deliveries,
 	DeliveryControls,
 	dates,
 	Fund,
@@ -38,15 +43,9 @@ const dueOn = (row: Invoice) =>
 export function Invoices(props: Screen) {
 	return <InvoiceList {...props} />;
 }
-/** What is not issued yet, and the form for another one. */
+/** What is not issued yet. */
 export function Drafts(props: Screen) {
-	const some = props.books.invoices.some((row) => !row.entryId);
-	return (
-		<>
-			{some && <InvoiceList {...props} drafts />}
-			<DraftForm books={props.books} save={props.save} />
-		</>
-	);
+	return <InvoiceList {...props} drafts />;
 }
 function InvoiceList({
 	books,
@@ -73,7 +72,6 @@ function InvoiceList({
 					.toLowerCase()
 					.includes(filter.trim().toLowerCase())),
 	);
-	const [editing, setEditing] = useState("");
 	const { today } = books.access;
 	const merged = new Set(
 		books.invoices.flatMap((row) =>
@@ -117,26 +115,36 @@ function InvoiceList({
 	const unsent = new Set(books.undelivered.map((row) => row.id));
 	return (
 		<>
+			<PageHeader title={drafts ? undefined : "All invoices"}>
+				{drafts && (
+					<DialogButton label="New draft" className={primary} wide>
+						<DraftForm books={books} save={save} />
+					</DialogButton>
+				)}
+				{!drafts && (
+					<Link to="/app/billing" className="underline">
+						Receivables
+					</Link>
+				)}
+			</PageHeader>
 			{!drafts && (
-				<label className="block max-w-md">
-					Find by number, property or recipient
-					<input
-						type="search"
-						className={input}
+				<Toolbar label="Invoices">
+					<Search
+						label="Number, property or recipient"
 						value={filter}
-						onChange={(event) => setFilter(event.target.value)}
+						onChange={setFilter}
 					/>
-				</label>
-			)}
-			{!drafts && hidden > 0 && (
-				<label className="block">
-					<input
-						type="checkbox"
-						checked={voided}
-						onChange={(event) => setVoided(event.target.checked)}
-					/>{" "}
-					Show voided invoices · {hidden}
-				</label>
+					{hidden > 0 && (
+						<label>
+							<input
+								type="checkbox"
+								checked={voided}
+								onChange={(event) => setVoided(event.target.checked)}
+							/>{" "}
+							Show voided · {hidden}
+						</label>
+					)}
+				</Toolbar>
 			)}
 			<Listing
 				label={drafts ? "Drafts" : "Invoices"}
@@ -144,7 +152,7 @@ function InvoiceList({
 				all={books.invoices}
 				columns={columns}
 				id={invoiceId}
-				empty="No matching invoices."
+				empty={drafts ? "No drafts." : "No matching invoices."}
 				detail={(row) => {
 					const snapshot = row.snapshot;
 					const undone = voids.get(row.id);
@@ -208,7 +216,25 @@ function InvoiceList({
 								))}
 								<p>{snapshot.terms}</p>
 							</details>
+							<Deliveries books={books} target="invoice" id={row.id} />
 							<div className="flex flex-wrap items-center gap-3">
+								{row.entryId && !row.voidEntryId && (
+									<>
+										<DeliveryControls
+											books={books}
+											deliver={deliver}
+											target="invoice"
+											id={row.id}
+											email={snapshot.recipient.email}
+											address={snapshot.recipient.address}
+											atHome={snapshot.recipient.atHome}
+										/>
+										{books.access.correct &&
+											row.remaining === row.billedCents && (
+												<Correction action="void" id={row.id} save={save} />
+											)}
+									</>
+								)}
 								{(books.access.export ||
 									(!row.entryId && books.access.post)) && (
 									<Pdf
@@ -254,73 +280,33 @@ function InvoiceList({
 										>
 											Issue {row.displayNumber}
 										</button>
-										<button
-											className={button}
-											type="button"
-											aria-expanded={editing === row.id}
-											onClick={() =>
-												setEditing(editing === row.id ? "" : row.id)
-											}
+										<DialogButton
+											label="Edit draft"
+											title={`Edit ${row.displayNumber}`}
+											wide
 										>
-											{editing === row.id ? "Close editor" : "Edit draft"}
-										</button>
+											<DraftForm books={books} save={save} current={row} />
+										</DialogButton>
+										<DialogButton label="Discard draft">
+											<DialogForm
+												label={`Discard ${row.displayNumber}`}
+												save={() =>
+													save({
+														action: "discard",
+														id: row.id,
+														revision: row.revision,
+													})
+												}
+											>
+												<label className="flex items-center gap-2">
+													<input type="checkbox" required /> Remove this draft.
+													Its number is not reused.
+												</label>
+											</DialogForm>
+										</DialogButton>
 									</>
 								)}
 							</div>
-							{row.revision && books.access.post && (
-								<>
-									{editing === row.id && (
-										<DraftForm
-											key={row.revision}
-											books={books}
-											save={save}
-											current={row}
-											done={() => setEditing("")}
-										/>
-									)}
-									<details>
-										<summary className="cursor-pointer font-medium">
-											Discard draft
-										</summary>
-										<form
-											className="mt-2 space-y-2"
-											onSubmit={(event) => {
-												event.preventDefault();
-												void save({
-													action: "discard",
-													id: row.id,
-													revision: row.revision,
-												});
-											}}
-										>
-											<label className="flex items-center gap-2">
-												<input type="checkbox" required /> Remove this draft.
-												Its number is not reused.
-											</label>
-											<button type="submit" className={button}>
-												Discard {row.displayNumber}
-											</button>
-										</form>
-									</details>
-								</>
-							)}
-							{row.entryId && !row.voidEntryId && (
-								<>
-									<DeliveryControls
-										books={books}
-										deliver={deliver}
-										target="invoice"
-										id={row.id}
-										email={snapshot.recipient.email}
-										address={snapshot.recipient.address}
-										atHome={snapshot.recipient.atHome}
-									/>
-									{books.access.correct &&
-										row.remaining === row.billedCents && (
-											<Correction action="void" id={row.id} save={save} />
-										)}
-								</>
-							)}
 						</article>
 					);
 				}}
@@ -333,10 +319,8 @@ function DraftForm({
 	books,
 	save,
 	current,
-	done,
 }: Pick<Screen, "books" | "save"> & {
 	current?: Screen["books"]["invoices"][number];
-	done?: () => void;
 }) {
 	const [keys, setKeys] = useState(() =>
 		current ? current.items.map((_, index) => index) : [0],
@@ -344,11 +328,8 @@ function DraftForm({
 	const snapshot = current?.snapshot;
 	// A new line must not reuse the key of a saved line that was removed.
 	const next = Math.max(...keys, (current?.items.length ?? 0) - 1) + 1;
-	const [request, setRequest] = useState(() => crypto.randomUUID());
-	async function submit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		const form = event.currentTarget;
-		const fields = new FormData(form);
+	const [request] = useState(() => crypto.randomUUID());
+	async function submit(fields: FormData) {
 		const items = keys.map((key) => {
 			const quantity = value(fields, `quantity-${key}`);
 			const parts = quantity.split(".");
@@ -373,29 +354,19 @@ function DraftForm({
 			attachmentId: value(fields, "attachmentId") || undefined,
 			items,
 		};
-		if (current) {
-			if (
-				await save({
-					action: "edit",
-					id: current.id,
-					revision: current.revision,
-					draft,
-				})
-			)
-				done?.();
-			return;
-		}
-		if (await save({ action: "draft", id: request, draft })) {
-			setRequest(crypto.randomUUID());
-			form.reset();
-			setKeys([0]);
-		}
+		return save(
+			current
+				? {
+						action: "edit",
+						id: current.id,
+						revision: current.revision,
+						draft,
+					}
+				: { action: "draft", id: request, draft },
+		);
 	}
 	return (
-		<form className={card} onSubmit={submit}>
-			<h2 className="font-semibold">
-				{current ? `Edit ${current.displayNumber}` : "New draft"}
-			</h2>
+		<DialogForm label={current ? "Save changes" : "Save draft"} save={submit}>
 			<div className={grid}>
 				<label>
 					Bill to
@@ -490,8 +461,10 @@ function DraftForm({
 			{keys.map((key, index) => {
 				const item = current?.items[key];
 				return (
-					<fieldset key={key} className="min-w-0 rounded-lg border p-3">
-						<legend>Line {index + 1}</legend>
+					<fieldset key={key} className="min-w-0">
+						<legend className="mb-2 w-full border-t pt-3 font-medium">
+							Line {index + 1}
+						</legend>
 						<div className={grid}>
 							<label>
 								Charge type
@@ -574,20 +547,15 @@ function DraftForm({
 					</fieldset>
 				);
 			})}
-			<div className="flex flex-wrap gap-2">
-				<button
-					className={button}
-					type="button"
-					disabled={keys.length >= 100}
-					onClick={() => setKeys([...keys, next])}
-				>
-					Add line
-				</button>
-				<button type="submit" className={primary}>
-					{current ? "Save changes" : "Save draft"}
-				</button>
-			</div>
-		</form>
+			<button
+				className={`${button} justify-self-start`}
+				type="button"
+				disabled={keys.length >= 100}
+				onClick={() => setKeys([...keys, next])}
+			>
+				Add line
+			</button>
+		</DialogForm>
 	);
 }
 
@@ -595,8 +563,9 @@ export function Policies({ books, save }: Screen) {
 	const settings = books.settings?.settings;
 	return (
 		<>
+			<PageHeader />
 			<form
-				className={card}
+				className="max-w-3xl"
 				key={books.settings?.revision}
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -616,92 +585,81 @@ export function Policies({ books, save }: Screen) {
 					});
 				}}
 			>
-				<h2 className="font-semibold">Billing settings</h2>
-				<div className={grid}>
-					<label>
-						Invoice title
-						<input
-							className={input}
-							name="title"
-							required
-							maxLength={160}
-							defaultValue={settings?.title}
-						/>
-					</label>
-					<label>
-						Number prefix
-						<input
-							name="prefix"
-							className={input}
-							required
-							maxLength={16}
-							defaultValue={settings?.prefix}
-						/>
-					</label>
-					<label>
-						Payment terms
-						<textarea
-							className={input}
-							name="terms"
-							maxLength={1500}
-							required
-							defaultValue={settings?.terms}
-						/>
-					</label>
-					<label>
-						Payment instructions
-						<textarea
-							className={input}
-							name="instructions"
-							maxLength={1500}
-							required
-							defaultValue={settings?.instructions}
-						/>
-					</label>
-					<label>
-						Partial installments
-						<select
-							required
-							className={input}
-							name="partial"
-							defaultValue={settings ? (settings.partial ? "yes" : "no") : ""}
-						>
-							<option value="">Choose policy</option>
-							<option value="yes">Allow</option>
-							<option value="no">Require full installments</option>
-						</select>
-					</label>
-					<label>
-						Allocation priority
-						<select
-							required
-							className={input}
-							name="order"
-							defaultValue={settings?.order ?? ""}
-						>
-							<option value="">Choose order</option>
-							<option value="oldest">Earliest due first</option>
-							<option value="listed">Selected invoice order</option>
-						</select>
-					</label>
-					<label>
-						Late charges in that order
-						<select
-							className={input}
-							name="late"
-							defaultValue={settings?.late ?? "dated"}
-						>
-							{Object.entries(lateOrders).map(([id, label]) => (
-								<option key={id} value={id}>
-									{label}
-								</option>
-							))}
-						</select>
-					</label>
-				</div>
-				<button type="submit" className={primary}>
-					Save billing settings
-				</button>
+				<h2 className="font-semibold">Invoices and payments</h2>
+				<Setting label="Invoice title">
+					<input
+						className={input}
+						name="title"
+						required
+						maxLength={160}
+						defaultValue={settings?.title}
+					/>
+				</Setting>
+				<Setting label="Number prefix">
+					<input
+						name="prefix"
+						className={input}
+						required
+						maxLength={16}
+						defaultValue={settings?.prefix}
+					/>
+				</Setting>
+				<Setting label="Payment terms">
+					<textarea
+						className={input}
+						name="terms"
+						maxLength={1500}
+						required
+						defaultValue={settings?.terms}
+					/>
+				</Setting>
+				<Setting label="Payment instructions">
+					<textarea
+						className={input}
+						name="instructions"
+						maxLength={1500}
+						required
+						defaultValue={settings?.instructions}
+					/>
+				</Setting>
+				<Setting label="Partial installments">
+					<select
+						required
+						className={input}
+						name="partial"
+						defaultValue={settings ? (settings.partial ? "yes" : "no") : ""}
+					>
+						<option value="">Choose policy</option>
+						<option value="yes">Allow</option>
+						<option value="no">Require full installments</option>
+					</select>
+				</Setting>
+				<Setting label="Allocation priority">
+					<select
+						required
+						className={input}
+						name="order"
+						defaultValue={settings?.order ?? ""}
+					>
+						<option value="">Choose order</option>
+						<option value="oldest">Earliest due first</option>
+						<option value="listed">Selected invoice order</option>
+					</select>
+				</Setting>
+				<Setting label="Late charges in that order">
+					<select
+						className={input}
+						name="late"
+						defaultValue={settings?.late ?? "dated"}
+					>
+						{Object.entries(lateOrders).map(([id, label]) => (
+							<option key={id} value={id}>
+								{label}
+							</option>
+						))}
+					</select>
+				</Setting>
+				<SaveBar label="Save billing settings" />
 			</form>
 			<CycleRules allowed={books.access.correct} />
 		</>
@@ -731,248 +689,243 @@ const runColumns: Column<Run>[] = [
 		amount: true,
 	},
 ];
-export function Runs({ books, save }: Screen) {
-	const [request, setRequest] = useState(() => crypto.randomUUID());
-	const [seed, setSeed] = useState("");
-	const previous = books.runs.find((r) => r.id === seed)?.settings;
-	const [skip, setSkip] = useState<string[]>([]);
-	const [target, setTarget] = useState({ kind: "", year: "" });
-	const seedFrom = (row: (typeof books.runs)[number], skipped: string[]) => {
-		setSeed(row.id);
-		setRequest(crypto.randomUUID());
-		setSkip(skipped);
-		setTarget({
-			kind: row.settings.kind,
-			year: String(row.settings.year),
-		});
-		window.scrollTo(0, 0);
-	};
-	const billedFor = (year: number) =>
-		new Map(
-			books.invoices
-				.filter((row) => row.annualYear === year && !row.voidEntryId)
-				.map((row) => [row.propertyId, row.displayNumber]),
-		);
+const billedFor = (books: Screen["books"], year: number) =>
+	new Map(
+		books.invoices
+			.filter((row) => row.annualYear === year && !row.voidEntryId)
+			.map((row) => [row.propertyId, row.displayNumber]),
+	);
+/** A new run, or one that starts with the settings of an earlier one. */
+function RunForm({
+	books,
+	save,
+	from,
+	skipped: before = [],
+}: Pick<Screen, "books" | "save"> & { from?: Run; skipped?: string[] }) {
+	const [request] = useState(() => crypto.randomUUID());
+	const previous = from?.settings;
+	const [skip, setSkip] = useState(before);
+	const [target, setTarget] = useState({
+		kind: previous?.kind ?? "",
+		year: String(previous?.year ?? ""),
+	});
 	const billed =
-		target.kind === "annual" ? billedFor(Number(target.year)) : new Map();
+		target.kind === "annual"
+			? billedFor(books, Number(target.year))
+			: new Map();
 	const open = books.homes.filter((row) => !billed.has(row.propertyId));
 	const skipped = open.filter((row) => skip.includes(row.propertyId)).length;
 	return (
-		<>
-			<details open={!!seed} key={`wizard ${seed}`}>
-				<summary className="cursor-pointer font-semibold">
-					Assessment wizard
-				</summary>
-				<form
-					className="space-y-3 pt-3"
-					key={seed}
-					onSubmit={async (event) => {
-						event.preventDefault();
-						const fields = new FormData(event.currentTarget);
-						if (
-							await save({
-								action: "run",
-								id: request,
-								run: {
-									kind: value(fields, "kind"),
-									year: Number(value(fields, "year")),
-									description: value(fields, "description"),
-									expected: Number(value(fields, "expected")),
-									amount: amount(fields, "amount"),
-									issueDate: value(fields, "issue"),
-									dueDates: dates(fields),
-									accountId: value(fields, "accountId"),
-									fundId: value(fields, "fundId"),
-									delivery: value(fields, "delivery"),
-									reminders: value(fields, "reminders"),
-									exclusions: Object.fromEntries(
-										skip
-											.filter((id) => !billed.has(id))
-											.map((id) => [id, value(fields, id)]),
-									),
-								},
-							})
-						)
-							setRequest(crypto.randomUUID());
-					}}
-				>
-					<div className={grid}>
-						<label>
-							Run type
-							<select
-								name="kind"
-								className={input}
-								required
-								defaultValue={previous?.kind ?? ""}
-								onChange={(event) =>
-									setTarget({ ...target, kind: event.target.value })
-								}
-							>
-								<option value="">Choose type</option>
-								<option value="annual">Annual</option>
-								<option value="special">Special</option>
-							</select>
-						</label>
-						<label>
-							Assessment year
-							<input
-								className={input}
-								name="year"
-								required
-								type="number"
-								min="1000"
-								max="9999"
-								defaultValue={previous?.year}
-								onChange={(event) =>
-									setTarget({ ...target, year: event.target.value })
-								}
-							/>
-						</label>
-						<label>
-							Description
-							<input
-								className={input}
-								name="description"
-								required
-								maxLength={160}
-								defaultValue={previous?.description}
-							/>
-						</label>
-						<label>
-							Amount per property (USD)
-							<input
-								className={input}
-								inputMode="decimal"
-								name="amount"
-								required
-								defaultValue={
-									previous
-										? localMoney(previous.amount)
-										: books.access.defaultAmount
-											? localMoney(books.access.defaultAmount)
-											: ""
-								}
-							/>
-						</label>
-						<label>
-							Issue date
-							<input
-								type="date"
-								className={input}
-								name="issue"
-								required
-								defaultValue={previous?.issueDate ?? books.access.issue ?? ""}
-							/>
-						</label>
-						<label>
-							Due dates (YYYY-MM-DD, comma separated)
-							<input
-								className={input}
-								name="due"
-								required
-								defaultValue={
-									previous?.dueDates.join(", ") ?? books.access.due ?? ""
-								}
-							/>
-						</label>
-						<Fund books={books} defaultValue={previous?.fundId} />
-						<Account books={books} defaultValue={previous?.accountId} />
-						<label>
-							Delivery
-							<select
-								required
-								name="delivery"
-								className={input}
-								defaultValue={previous?.delivery ?? ""}
-							>
-								<option value="">Choose delivery</option>
-								<option value="preference">Contact preference</option>
-								<option value="email">Email</option>
-								<option value="postal">Postal</option>
-							</select>
-						</label>
-						<label>
-							Reminder policy
-							<select
-								name="reminders"
-								className={input}
-								required
-								defaultValue={previous?.reminders ?? ""}
-							>
-								<option value="">Choose reminders</option>
-								{Object.entries(reminderChoices).map(([id, label]) => (
-									<option key={id} value={id}>
-										{label}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Expected active properties
-							<input
-								type="number"
-								min="1"
-								className={input}
-								name="expected"
-								required
-								defaultValue={previous?.expected}
-							/>
-						</label>
-					</div>
-					<details>
-						<summary className="cursor-pointer">
-							Active properties · {books.homes.length} ·{" "}
-							{!!billed.size &&
-								`${books.homes.length - open.length} already billed · `}
-							{open.length - skipped} to bill · {skipped} skipped
-						</summary>
-						{books.homes
-							.filter((row) => billed.has(row.propertyId))
-							.map((row) => (
-								<p className="border-t py-2" key={row.propertyId}>
-									{row.property} · Already billed · {billed.get(row.propertyId)}
-								</p>
-							))}
-						{open.map((row) => (
-							<div className="border-t py-2" key={row.propertyId}>
-								<label className="flex gap-2">
-									<input
-										type="checkbox"
-										checked={!skip.includes(row.propertyId)}
-										onChange={(event) =>
-											setSkip(
-												event.target.checked
-													? skip.filter((id) => id !== row.propertyId)
-													: [...skip, row.propertyId],
-											)
-										}
-									/>
-									{row.property} ·{" "}
-									{row.recipient?.name ?? "Missing primary recipient"}
-									{previous?.exclusions[row.propertyId] &&
-										!skip.includes(row.propertyId) &&
-										` · Skipped before · ${previous.exclusions[row.propertyId]}`}
-								</label>
-								{skip.includes(row.propertyId) && (
-									<label>
-										Skip reason
-										<input
-											name={row.propertyId}
-											required
-											className={input}
-											maxLength={160}
-											defaultValue={previous?.exclusions[row.propertyId]}
-										/>
-									</label>
-								)}
-							</div>
+		<DialogForm
+			label="Save and preview"
+			save={(fields) =>
+				save({
+					action: "run",
+					id: request,
+					run: {
+						kind: value(fields, "kind"),
+						year: Number(value(fields, "year")),
+						description: value(fields, "description"),
+						expected: Number(value(fields, "expected")),
+						amount: amount(fields, "amount"),
+						issueDate: value(fields, "issue"),
+						dueDates: dates(fields),
+						accountId: value(fields, "accountId"),
+						fundId: value(fields, "fundId"),
+						delivery: value(fields, "delivery"),
+						reminders: value(fields, "reminders"),
+						exclusions: Object.fromEntries(
+							skip
+								.filter((id) => !billed.has(id))
+								.map((id) => [id, value(fields, id)]),
+						),
+					},
+				})
+			}
+		>
+			<div className={grid}>
+				<label>
+					Run type
+					<select
+						name="kind"
+						className={input}
+						required
+						defaultValue={previous?.kind ?? ""}
+						onChange={(event) =>
+							setTarget({ ...target, kind: event.target.value })
+						}
+					>
+						<option value="">Choose type</option>
+						<option value="annual">Annual</option>
+						<option value="special">Special</option>
+					</select>
+				</label>
+				<label>
+					Assessment year
+					<input
+						className={input}
+						name="year"
+						required
+						type="number"
+						min="1000"
+						max="9999"
+						defaultValue={previous?.year}
+						onChange={(event) =>
+							setTarget({ ...target, year: event.target.value })
+						}
+					/>
+				</label>
+				<label>
+					Description
+					<input
+						className={input}
+						name="description"
+						required
+						maxLength={160}
+						defaultValue={previous?.description}
+					/>
+				</label>
+				<label>
+					Amount per property (USD)
+					<input
+						className={input}
+						inputMode="decimal"
+						name="amount"
+						required
+						defaultValue={
+							previous
+								? localMoney(previous.amount)
+								: books.access.defaultAmount
+									? localMoney(books.access.defaultAmount)
+									: ""
+						}
+					/>
+				</label>
+				<label>
+					Issue date
+					<input
+						type="date"
+						className={input}
+						name="issue"
+						required
+						defaultValue={previous?.issueDate ?? books.access.issue ?? ""}
+					/>
+				</label>
+				<label>
+					Due dates (YYYY-MM-DD, comma separated)
+					<input
+						className={input}
+						name="due"
+						required
+						defaultValue={
+							previous?.dueDates.join(", ") ?? books.access.due ?? ""
+						}
+					/>
+				</label>
+				<Fund books={books} defaultValue={previous?.fundId} />
+				<Account books={books} defaultValue={previous?.accountId} />
+				<label>
+					Delivery
+					<select
+						required
+						name="delivery"
+						className={input}
+						defaultValue={previous?.delivery ?? ""}
+					>
+						<option value="">Choose delivery</option>
+						<option value="preference">Contact preference</option>
+						<option value="email">Email</option>
+						<option value="postal">Postal</option>
+					</select>
+				</label>
+				<label>
+					Reminder policy
+					<select
+						name="reminders"
+						className={input}
+						required
+						defaultValue={previous?.reminders ?? ""}
+					>
+						<option value="">Choose reminders</option>
+						{Object.entries(reminderChoices).map(([id, label]) => (
+							<option key={id} value={id}>
+								{label}
+							</option>
 						))}
-					</details>
-					<button type="submit" className={primary}>
-						Save and preview
-					</button>
-				</form>
+					</select>
+				</label>
+				<label>
+					Expected active properties
+					<input
+						type="number"
+						min="1"
+						className={input}
+						name="expected"
+						required
+						defaultValue={previous?.expected}
+					/>
+				</label>
+			</div>
+			<details>
+				<summary className="cursor-pointer">
+					Active properties · {books.homes.length} ·{" "}
+					{!!billed.size &&
+						`${books.homes.length - open.length} already billed · `}
+					{open.length - skipped} to bill · {skipped} skipped
+				</summary>
+				{books.homes
+					.filter((row) => billed.has(row.propertyId))
+					.map((row) => (
+						<p className="border-t py-2" key={row.propertyId}>
+							{row.property} · Already billed · {billed.get(row.propertyId)}
+						</p>
+					))}
+				{open.map((row) => (
+					<div className="border-t py-2" key={row.propertyId}>
+						<label className="flex gap-2">
+							<input
+								type="checkbox"
+								checked={!skip.includes(row.propertyId)}
+								onChange={(event) =>
+									setSkip(
+										event.target.checked
+											? skip.filter((id) => id !== row.propertyId)
+											: [...skip, row.propertyId],
+									)
+								}
+							/>
+							{row.property} ·{" "}
+							{row.recipient?.name ?? "Missing primary recipient"}
+							{previous?.exclusions[row.propertyId] &&
+								!skip.includes(row.propertyId) &&
+								` · Skipped before · ${previous.exclusions[row.propertyId]}`}
+						</label>
+						{skip.includes(row.propertyId) && (
+							<label>
+								Skip reason
+								<input
+									name={row.propertyId}
+									required
+									className={input}
+									maxLength={160}
+									defaultValue={previous?.exclusions[row.propertyId]}
+								/>
+							</label>
+						)}
+					</div>
+				))}
 			</details>
+		</DialogForm>
+	);
+}
+export function Runs({ books, save }: Screen) {
+	return (
+		<>
+			<PageHeader>
+				<DialogButton label="New assessment" className={primary} wide>
+					<RunForm books={books} save={save} />
+				</DialogButton>
+			</PageHeader>
 			<Listing
 				label="Assessment runs"
 				rows={books.runs}
@@ -983,7 +936,7 @@ export function Runs({ books, save }: Screen) {
 					const { preview, settings } = row;
 					const blocked = preview.rows.some((r) => !r.skip && r.issue);
 					const already = preview.rows.filter((r) => r.billed).length;
-					const covered = billedFor(settings.year);
+					const covered = billedFor(books, settings.year);
 					const newest = books.runs.find(
 						(r) =>
 							r.issuedAt &&
@@ -1060,59 +1013,56 @@ export function Runs({ books, save }: Screen) {
 											<Pdf type="pack" id={row.id} title="Print mailing pack" />
 										)}
 										{!!missed && (
-											<button
-												type="button"
-												className={button}
-												onClick={() => seedFrom(row, [])}
+											<DialogButton
+												label={`Bill ${missed} missed ${missed === 1 ? "property" : "properties"}`}
+												wide
 											>
-												Bill {missed} missed{" "}
-												{missed === 1 ? "property" : "properties"}
-											</button>
+												<RunForm books={books} save={save} from={row} />
+											</DialogButton>
 										)}
 									</div>
 								</>
 							) : (
 								<>
-									<button
-										className={button}
-										type="button"
-										onClick={() =>
-											seedFrom(row, Object.keys(settings.exclusions))
-										}
-									>
-										Revise in new preview
-									</button>
-									{blocked ? (
-										<p>Resolve or skip missing recipients.</p>
-									) : (
-										<form
-											className="space-y-2"
-											onSubmit={(event) => {
-												event.preventDefault();
-												void save({
-													action: "issueRun",
-													id: row.id,
-													fingerprint: preview.fingerprint,
-												});
-											}}
-										>
-											<label className="flex items-center gap-2">
-												<input type="checkbox" required /> I reviewed the
-												roster, exceptions and total.
-											</label>
-											<button
+									{blocked && <p>Resolve or skip missing recipients.</p>}
+									<div className="flex flex-wrap items-center gap-3">
+										{!blocked && (
+											<DialogButton
+												label={`Issue ${preview.count} invoices`}
 												className={primary}
-												type="submit"
 												disabled={!preview.count}
 											>
-												Issue {preview.count} invoices
-											</button>
-											<p>
-												Issuing posts receivables. Delivery and collection are
-												separate.
-											</p>
-										</form>
-									)}
+												<DialogForm
+													label={`Issue ${preview.count} invoices`}
+													save={() =>
+														save({
+															action: "issueRun",
+															id: row.id,
+															fingerprint: preview.fingerprint,
+														})
+													}
+												>
+													<p>
+														{settings.year} · {settings.description} ·{" "}
+														{formatAmount(preview.total)}. Issuing posts
+														receivables. Delivery and collection are separate.
+													</p>
+													<label className="flex items-center gap-2">
+														<input type="checkbox" required /> I reviewed the
+														roster, exceptions and total.
+													</label>
+												</DialogForm>
+											</DialogButton>
+										)}
+										<DialogButton label="Revise in new preview" wide>
+											<RunForm
+												books={books}
+												save={save}
+												from={row}
+												skipped={Object.keys(settings.exclusions)}
+											/>
+										</DialogButton>
+									</div>
 								</>
 							)}
 						</article>

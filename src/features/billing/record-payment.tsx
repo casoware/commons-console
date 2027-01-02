@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-
+import { Dialog } from "#/components/dialog";
 import { firstOpenDay } from "#/features/accounting/fiscal";
 import { formatAmount } from "#/features/accounting/journal";
 import { FormDialog } from "#/features/accounting/parts";
 import { input } from "#/features/accounting/style";
-import { Dialog } from "#/features/documents/dialog";
 import { getBilling } from "./billing.functions";
 import {
 	Account,

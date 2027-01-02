@@ -81,6 +81,7 @@ export async function roll(
 		.select({
 			...getTableColumns(events),
 			delivery: billingDeliveries.state,
+			sentOn: billingDeliveries.sentOn,
 		})
 		.from(events)
 		.leftJoin(billingDeliveries, eq(billingDeliveries.id, events.id))

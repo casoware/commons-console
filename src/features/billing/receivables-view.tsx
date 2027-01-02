@@ -1,34 +1,31 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { Dialog } from "#/components/dialog";
 import { MoneyChart, monthName } from "#/components/money-chart";
 import { PageHeader, TabLink, Tabs } from "#/components/section";
 import { DateSelector, rangeLabel } from "#/components/ui/date-selector";
 import { NumberTicker } from "#/components/ui/number-ticker";
 import { SegmentBar } from "#/components/ui/progress";
 import { Stat, StatRow, statLink } from "#/components/ui/stat";
-import { Dialog } from "#/features/documents/dialog";
 import { formatAmount } from "../accounting/journal";
-import { FormDialog, text } from "../accounting/parts";
 import { type Col, Opener, Rows } from "../accounting/rows";
-import { button, input, primary } from "../accounting/style";
-import { HeldNotice } from "../outbound/limited";
+import { button, primary } from "../accounting/style";
 import { collectedSegments } from "../overview/charts";
 import { Part } from "../overview/parts";
 import { excludedText } from "../payments/hold";
-import { type buckets, collectionAction } from "../payments/model";
-import { saveCollections } from "../payments/payments.functions";
+import { type buckets, justReminded } from "../payments/model";
 import { finder } from "../properties/address";
 import { filePath } from "../references/kinds";
 import { nameOf } from "../references/names";
 import { RecordLink } from "../references/reference";
 import type { Range } from "../reports/periods";
 import { getReceivables } from "./billing.functions";
-import { type Books, link, useRereadMoney, useToastSave } from "./controls";
+import { type Books, link, useToastSave } from "./controls";
 import { OpenInvoice } from "./open-invoice";
 import type { Receivables as Data, HomeRow } from "./receivables.server";
 import { PaymentDialog, type PaymentFor } from "./record-payment";
+import { Remind, remindedOn } from "./remind";
 import { DeliveryProgress, SendInvoices } from "./send-view";
 
 const held = (home: HomeRow) =>
@@ -571,6 +568,11 @@ function HomeName({ home, access }: { home: HomeRow; access: Data["access"] }) {
 	);
 }
 
+/** The newest reminder about any open invoice of a home. */
+const lastOf = (home: HomeRow) =>
+	home.invoices
+		.flatMap((row) => row.reminded ?? [])
+		.sort((a, b) => b.at.getTime() - a.at.getTime())[0];
 /** One row for each home, with its open invoices inside. */
 function Homes({
 	data,
@@ -597,6 +599,7 @@ function Homes({
 	);
 	const marked = rows.filter((home) => chosen.includes(home.id));
 	const credits = rows.some((home) => home.credit > 0);
+	const asked = rows.some(lastOf);
 	const choices = (Object.keys(shows) as Show[]).flatMap((id) => {
 		const n = homes.filter(shows[id].is).length;
 		// What nobody has now is left out, except for what people look for.
@@ -647,6 +650,20 @@ function Homes({
 				),
 			wide: true,
 		},
+		...(asked
+			? [
+					{
+						title: "Reminded",
+						hint: "When the last reminder of something past due went out",
+						value: (home: HomeRow) => lastOf(home)?.at.getTime() ?? 0,
+						show: (home: HomeRow) => {
+							const last = lastOf(home);
+							return last ? remindedOn(last) : "";
+						},
+						wide: true as const,
+					},
+				]
+			: []),
 		{
 			title: "Oldest",
 			hint: "How long the oldest open amount is past due",
@@ -869,7 +886,15 @@ function Bulk({
 	const late = homes.flatMap((home) =>
 		home.invoices.filter((row) => row.remindable),
 	);
+	const homeOf = new Map(
+		homes.flatMap((home) => home.invoices.map((row) => [row.id, home.home])),
+	);
 	const aside = homes.flatMap((home) => home.invoices).length - late.length;
+	const mailed = late.filter(
+		(row) =>
+			row.reminded?.method === "postal" &&
+			justReminded(row.reminded, access.today),
+	).length;
 	const names = homes.flatMap((home) =>
 		home.isHome ? (nameOf(home.id) ?? []) : [],
 	);
@@ -909,6 +934,15 @@ function Bulk({
 					target="_blank"
 					rel="noreferrer"
 					href={filePath("billing", names.join(","), { type: "open" })}
+					onClick={(event) => {
+						if (
+							mailed &&
+							!window.confirm(
+								`${count(mailed, "invoice")} of these went out as a paper reminder less than a day ago. Print them again?`,
+							)
+						)
+							event.preventDefault();
+					}}
 				>
 					Print open invoices
 				</a>
@@ -919,7 +953,7 @@ function Bulk({
 			{method && (
 				<Remind
 					method={method}
-					rows={late}
+					rows={late.map((row) => ({ ...row, home: homeOf.get(row.id) }))}
 					aside={aside}
 					today={access.today}
 					close={() => setMethod(undefined)}
@@ -929,80 +963,6 @@ function Bulk({
 		</div>
 	);
 }
-function Remind({
-	method,
-	rows,
-	aside,
-	today,
-	close,
-	done,
-}: {
-	method: "email" | "postal";
-	rows: HomeRow["invoices"];
-	aside: number;
-	today: string;
-	close: () => void;
-	done: () => void;
-}) {
-	const reread = useRereadMoney();
-	return (
-		<FormDialog
-			title={method === "email" ? "Email a reminder" : "Record paper reminders"}
-			submit={
-				method === "email"
-					? `Send ${count(rows.length, "reminder")}`
-					: `Record ${count(rows.length, "reminder")}`
-			}
-			close={close}
-			save={async (fields) => {
-				const told: string[] = [];
-				// The server takes so many at a time.
-				for (let start = 0; start < rows.length; start += 200) {
-					const { result, error } = await saveCollections({
-						data: collectionAction.parse({
-							action: "follow",
-							ids: rows.slice(start, start + 200).map((row) => row.id),
-							method,
-							sentOn: text(fields, "on") || undefined,
-						}),
-					});
-					if (error) return error;
-					if (result) told.push(result);
-				}
-				toast.success(told.join(" · "));
-				await reread();
-				done();
-			}}
-		>
-			<p>
-				{count(rows.length, "invoice")} past due,{" "}
-				{formatAmount(rows.reduce((n, row) => n + row.remaining, 0))}
-				{aside > 0 &&
-					`. ${count(aside, "other invoice")} of these homes ${aside === 1 ? "is" : "are"} not due, on hold or left without reminders`}
-				.
-			</p>
-			{method === "email" ? (
-				<HeldNotice
-					separate
-					addresses={rows.flatMap((row) => row.email ?? [])}
-				/>
-			) : (
-				<label className="block">
-					Mailed on
-					<input
-						type="date"
-						name="on"
-						required
-						max={today}
-						defaultValue={today}
-						className={input}
-					/>
-				</label>
-			)}
-		</FormDialog>
-	);
-}
-
 /** Issued invoices that nobody was sent yet. */
 function Unsent({ books, close }: { books: Books; close: () => void }) {
 	const save = useToastSave();

@@ -1,10 +1,11 @@
 import { formatAmount } from "../accounting/journal";
 import { excludedText, HoldButton } from "../payments/hold";
 import type { LateCharge } from "../payments/late.server";
-import { type bucket, holds } from "../payments/model";
+import { type bucket, holds, type Reminded } from "../payments/model";
 import { LateLines } from "../payments/remove-charge";
 import { RecordLink } from "../references/reference";
 import { link, Pdf } from "./controls";
+import { remindedText } from "./remind";
 
 /** A payment by its kind and reference, without saying "Check" twice. */
 export const PaymentLink = ({
@@ -45,6 +46,7 @@ type Row = {
 	charges: Parameters<typeof LateLines>[0]["lines"];
 	next: { day: string; cents: number } | null;
 	excluded: string | null;
+	reminded: Reminded | null;
 	hold: { on: string; reason: string } | null;
 	former: boolean;
 	payments: {
@@ -131,6 +133,11 @@ export function OpenInvoice({
 				<p className="text-muted-foreground">
 					Late charge of {formatAmount(row.next.cents)} on {row.next.day}, if
 					this stays open
+				</p>
+			)}
+			{row.reminded && (
+				<p className="text-muted-foreground">
+					Last reminder {remindedText(row.reminded)}
 				</p>
 			)}
 			{row.former && (

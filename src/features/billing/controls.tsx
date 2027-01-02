@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
-import { button, input, primary } from "#/features/accounting/style";
+import { input } from "#/features/accounting/style";
 import { fileOf } from "#/features/references/names";
 import { HeldNotice } from "../outbound/limited";
 import { type getBilling, saveBilling } from "./billing.functions";
@@ -168,6 +169,35 @@ export function Account({
 	);
 }
 
+/** How a bill or receipt went out so far. */
+export function Deliveries({
+	books,
+	target,
+	id,
+}: Pick<Delivery, "target"> & { books: Books; id: string }) {
+	const attempts = attemptsOf(books, target, id);
+	return (
+		attempts.length > 0 && (
+			<details>
+				<summary className="cursor-pointer">
+					Delivery · {attempts.length}{" "}
+					{attempts.length === 1 ? "attempt" : "attempts"}
+				</summary>
+				{attempts.map((row) => (
+					<p key={row.id}>
+						{row.sentOn ?? row.recordedOn} · {deliveryMethods[row.method]} ·{" "}
+						{row.destination} · {deliveryStates[row.state]}
+					</p>
+				))}
+			</details>
+		)
+	);
+}
+const attemptsOf = (books: Books, target: Delivery["target"], id: string) =>
+	books.deliveries.filter(
+		(row) => (target === "invoice" ? row.invoiceId : row.receiptId) === id,
+	);
+/** The buttons that send a bill or receipt, or record that it was mailed. */
 export function DeliveryControls({
 	books,
 	deliver,
@@ -186,95 +216,71 @@ export function DeliveryControls({
 	atHome?: boolean;
 }) {
 	const [request, setRequest] = useState(() => crypto.randomUUID());
-	const attempts = books.deliveries.filter(
-		(row) => (target === "invoice" ? row.invoiceId : row.receiptId) === id,
-	);
+	const attempts = attemptsOf(books, target, id);
 	const latest = attempts.find((row) => row.method === "email")?.state;
 	const uncertain = latest === "uncertain";
-	async function record(
-		event: FormEvent<HTMLFormElement>,
-		method: Delivery["method"],
-	) {
-		event.preventDefault();
-		const form = event.currentTarget;
-		const fields = new FormData(form);
-		if (
-			await deliver({
-				target,
-				targetId: id,
-				id: request,
-				method,
-				reviewed: fields.has("reviewed"),
-				sentOn: value(fields, "sentOn") || undefined,
-			})
-		) {
-			setRequest(crypto.randomUUID());
-			form.reset();
-		}
+	async function record(fields: FormData, method: Delivery["method"]) {
+		const done = await deliver({
+			target,
+			targetId: id,
+			id: request,
+			method,
+			reviewed: fields.has("reviewed"),
+			sentOn: value(fields, "sentOn") || undefined,
+		});
+		if (done) setRequest(crypto.randomUUID());
+		return done;
 	}
+	const again = attempts.some((row) => row.method === "email");
+	if (!books.access.send) return null;
 	return (
-		<details>
-			<summary className="cursor-pointer font-medium">
-				Delivery · {attempts.length} attempts
-			</summary>
-			<div className="mt-2 space-y-3">
-				{attempts.map((row) => (
-					<p key={row.id}>
-						{row.sentOn ?? row.recordedOn} · {deliveryMethods[row.method]} ·{" "}
-						{row.destination} · {deliveryStates[row.state]}
-					</p>
-				))}
-				{books.access.send && (
-					<>
-						{email && latest !== "queued" && latest !== "restricted" && (
-							<form
-								className="space-y-2"
-								onSubmit={(event) => record(event, "email")}
-							>
-								<p>Email to {email}</p>
-								<HeldNotice addresses={[email]} />
-								{uncertain && (
-									<label className="flex items-center gap-2">
-										<input type="checkbox" required name="reviewed" /> I
-										reviewed the uncertain delivery before resending.
-									</label>
-								)}
-								<button type="submit" className={button}>
-									{attempts.some((row) => row.method === "email")
-										? "Resend email"
-										: "Send email"}
-								</button>
-							</form>
+		<>
+			{email && latest !== "queued" && latest !== "restricted" && (
+				<DialogButton label={again ? "Resend email" : "Send email"}>
+					<DialogForm
+						label={again ? "Resend email" : "Send email"}
+						save={(fields) => record(fields, "email")}
+					>
+						<p>Email to {email}</p>
+						<HeldNotice addresses={[email]} />
+						{uncertain && (
+							<label className="flex items-center gap-2">
+								<input type="checkbox" required name="reviewed" /> I reviewed
+								the uncertain delivery before resending.
+							</label>
 						)}
-						{address && (
-							<form
-								className="flex flex-wrap items-end gap-2"
-								onSubmit={(event) => record(event, "postal")}
-							>
-								<p className="w-full whitespace-pre-line">
-									{atHome && "Home address · "}
-									{address}
-								</p>
-								<label>
-									Mailed on
-									<input
-										name="sentOn"
-										type="date"
-										required
-										max={books.access.today}
-										className={input}
-									/>
-								</label>
-								<button type="submit" className={button}>
-									Record postal delivery
-								</button>
-							</form>
-						)}
-						{!address && !email && <p>No delivery address on file.</p>}
-					</>
-				)}
-			</div>
-		</details>
+					</DialogForm>
+				</DialogButton>
+			)}
+			{address && (
+				<DialogButton label="Record as mailed">
+					<DialogForm
+						label="Record as mailed"
+						save={(fields) => record(fields, "postal")}
+					>
+						<p className="whitespace-pre-line">
+							{atHome && "Home address · "}
+							{address}
+						</p>
+						<label>
+							Mailed on
+							<input
+								name="sentOn"
+								type="date"
+								required
+								max={books.access.today}
+								className={input}
+							/>
+						</label>
+					</DialogForm>
+				</DialogButton>
+			)}
+			{!address && !email && (
+				<span className="text-muted-foreground">
+					No delivery address on file
+				</span>
+			)}
+		</>
 	);
 }
 export function Correction({
@@ -287,22 +293,17 @@ export function Correction({
 	save: Screen["save"];
 }) {
 	return (
-		<details>
-			<summary className="cursor-pointer font-medium">
-				{action === "void" ? "Void invoice" : "Reverse"}
-			</summary>
-			<form
-				className="mt-2 flex flex-wrap items-end gap-2"
-				onSubmit={(event) => {
-					event.preventDefault();
-					const fields = new FormData(event.currentTarget);
-					void save({
+		<DialogButton label={action === "void" ? "Void invoice" : "Reverse"}>
+			<DialogForm
+				label="Post reversal"
+				save={(fields) =>
+					save({
 						action,
 						id,
 						reason: value(fields, "reason"),
 						accountingDate: value(fields, "date"),
-					});
-				}}
+					})
+				}
 			>
 				<label>
 					Accounting date
@@ -312,10 +313,7 @@ export function Correction({
 					Reason
 					<input name="reason" required maxLength={120} className={input} />
 				</label>
-				<button type="submit" className={primary}>
-					Post reversal
-				</button>
-			</form>
-		</details>
+			</DialogForm>
+		</DialogButton>
 	);
 }

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Column, Listing } from "#/components/listing";
+import { PageHeader } from "#/components/section";
 import { fileOf, nameOf } from "#/features/references/names";
 import { formatAmount } from "../accounting/journal";
 import { FormDialog, text } from "../accounting/parts";
@@ -136,6 +137,7 @@ export function Cycles() {
 	};
 	return (
 		<>
+			<PageHeader />
 			<p role="status" className="empty:hidden">
 				{message}
 			</p>

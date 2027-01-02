@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { nextOccurrence, roundCents } from "../accounting/journal";
+import type { Delivery, DeliveryState } from "../billing/model";
 import { chargeKinds, requireBilling, total } from "../billing/model";
 
 const id = z.uuid(),
@@ -222,6 +223,46 @@ export const dayDistance = (from: string, to: string) =>
 	Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 export const plusDays = (day: string, offset: number) =>
 	new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0, 10);
+/** When somebody was last reminded about an invoice, and how. */
+export type Reminded = {
+	at: Date;
+	// The day it was mailed, for one on paper.
+	on: string | null;
+	method: Delivery["method"];
+	// Kept back, because mail is limited.
+	held: boolean;
+};
+/** The newest reminder that went out or still will. The log is newest first. */
+export function lastReminder(
+	log: {
+		kind: string;
+		reason: string;
+		createdAt: Date;
+		sentOn: string | null;
+		delivery: DeliveryState | null;
+	}[],
+): Reminded | null {
+	const last = log.find(
+		(e) => e.kind === "reminder" && e.delivery && e.delivery !== "rejected",
+	);
+	return last
+		? {
+				at: last.createdAt,
+				on: last.sentOn,
+				method: last.reason === "postal" ? "postal" : "email",
+				held: last.delivery === "restricted",
+			}
+		: null;
+}
+/** Within a day: another reminder is then worth a second thought. */
+export const justReminded = (
+	last: Reminded,
+	today: string,
+	now = Date.now(),
+) =>
+	last.on
+		? dayDistance(last.on, today) <= 1
+		: now - last.at.getTime() < 86400000;
 export type PaidInstallment = {
 	dueOn: string;
 	cents: number;

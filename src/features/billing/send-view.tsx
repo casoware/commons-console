@@ -25,7 +25,7 @@ export function SendInvoices({
 	const mailable = paper.filter((row) => row.mailable);
 	const invoice = (id: string) => books.invoices.find((row) => row.id === id);
 	return (
-		<section className="space-y-3 rounded-lg border p-3">
+		<section className="space-y-3">
 			<h3 className="font-semibold">
 				{runId ? "Send all unsent" : "Send selected"} · {rows.length}
 			</h3>

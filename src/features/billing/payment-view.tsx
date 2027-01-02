@@ -1,5 +1,7 @@
 import { type ReactNode, useState } from "react";
+import { DialogButton, DialogForm } from "#/components/dialog";
 import { type Column, Listing } from "#/components/listing";
+import { Filter, PageHeader, Toolbar } from "#/components/section";
 import { formatAmount, parseAmount } from "#/features/accounting/journal";
 import { FormDialog } from "#/features/accounting/parts";
 import { button, input, primary } from "#/features/accounting/style";
@@ -10,6 +12,7 @@ import {
 	type Books,
 	Correction,
 	card,
+	Deliveries,
 	DeliveryControls,
 	daysOf,
 	grid,
@@ -41,20 +44,17 @@ function Undo({
 	children: ReactNode;
 }) {
 	return (
-		<details>
-			<summary className="cursor-pointer font-medium">{title}</summary>
-			<form
-				className="mt-2 space-y-3"
-				onSubmit={(event) => {
-					event.preventDefault();
-					const fields = new FormData(event.currentTarget);
-					void save({
+		<DialogButton label={title}>
+			<DialogForm
+				label={button}
+				save={(fields) =>
+					save({
 						action,
 						id,
 						reason: value(fields, "reason"),
 						accountingDate: value(fields, "date"),
-					});
-				}}
+					})
+				}
 			>
 				<p>{children}</p>
 				<div className={grid}>
@@ -76,11 +76,8 @@ function Undo({
 						<input name="reason" required maxLength={120} className={input} />
 					</label>
 				</div>
-				<button type="submit" className={primary}>
-					{button}
-				</button>
-			</form>
-		</details>
+			</DialogForm>
+		</DialogButton>
 	);
 }
 type Receipt = Books["receipts"][number];
@@ -225,15 +222,17 @@ export function Payments({ books, save, deliver }: Screen) {
 	const receipts = books.receipts.filter((row) => !shown.has(row.id));
 	return (
 		<>
-			{(access.post || access.correct) && (
-				<button
-					type="button"
-					className={primary}
-					onClick={() => setRecording(true)}
-				>
-					Record payment or correction
-				</button>
-			)}
+			<PageHeader>
+				{(access.post || access.correct) && (
+					<button
+						type="button"
+						className={primary}
+						onClick={() => setRecording(true)}
+					>
+						Record payment or correction
+					</button>
+				)}
+			</PageHeader>
 			{recording && (
 				<RecordPayment
 					books={books}
@@ -242,7 +241,6 @@ export function Payments({ books, save, deliver }: Screen) {
 				/>
 			)}
 			{news && <p role="status">{news}</p>}
-			<Imported books={books} save={save} />
 			<Listing
 				label="Payments and credits"
 				rows={receipts}
@@ -282,52 +280,56 @@ export function Payments({ books, save, deliver }: Screen) {
 						{row.creditDelta !== 0 && (
 							<p>Credit change · {formatAmount(row.creditDelta)}</p>
 						)}
-						{books.access.export && (
-							<Pdf type="receipt" id={row.id} title="Print receipt" />
-						)}
-						{!row.reversalId && (
-							<>
-								<DeliveryControls
-									books={books}
-									deliver={deliver}
-									target="receipt"
-									id={row.id}
-									email={row.payer.email}
-									address={row.payer.address}
-									atHome={row.payer.atHome}
-								/>
-								{access.correct &&
-									!row.imported &&
-									["check", "cash", "external", "provider"].includes(
-										row.kind,
-									) && (
-										<button
-											type="button"
-											className={button}
-											onClick={() => setRedating(row.id)}
-										>
-											Correct the received date
-										</button>
-									)}
-								{redating === row.id && (
-									<Redate
-										row={row}
-										close={() => setRedating("")}
-										saved={setNews}
+						<Deliveries books={books} target="receipt" id={row.id} />
+						<div className="flex flex-wrap items-center gap-3">
+							{!row.reversalId && (
+								<>
+									<DeliveryControls
+										books={books}
+										deliver={deliver}
+										target="receipt"
+										id={row.id}
+										email={row.payer.email}
+										address={row.payer.address}
+										atHome={row.payer.atHome}
 									/>
-								)}
-								{access.correct &&
-									!["provider", "freed"].includes(row.kind) &&
-									(row.depositId ? (
-										<Returned books={books} row={row} save={save} />
-									) : (
-										<Correction action="reverse" id={row.id} save={save} />
-									))}
-							</>
-						)}
+									{access.correct &&
+										!row.imported &&
+										["check", "cash", "external", "provider"].includes(
+											row.kind,
+										) && (
+											<button
+												type="button"
+												className={button}
+												onClick={() => setRedating(row.id)}
+											>
+												Correct the received date
+											</button>
+										)}
+									{redating === row.id && (
+										<Redate
+											row={row}
+											close={() => setRedating("")}
+											saved={setNews}
+										/>
+									)}
+									{access.correct &&
+										!["provider", "freed"].includes(row.kind) &&
+										(row.depositId ? (
+											<Returned books={books} row={row} save={save} />
+										) : (
+											<Correction action="reverse" id={row.id} save={save} />
+										))}
+								</>
+							)}
+							{books.access.export && (
+								<Pdf type="receipt" id={row.id} title="Print receipt" />
+							)}
+						</div>
 					</article>
 				)}
 			/>
+			<Imported books={books} save={save} />
 		</>
 	);
 }
@@ -373,51 +375,40 @@ function Imported({ books, save }: Pick<Screen, "books" | "save">) {
 				Imported payment history · {books.imported.length}
 			</summary>
 			<div className="mt-3 space-y-3">
-				<div className={grid}>
-					<label className="block">
-						Show
-						<select
-							className={input}
-							value={view}
-							onChange={(event) => {
-								setView(event.target.value as keyof typeof views);
-								setCount(50);
-							}}
-						>
-							{Object.entries(views)
-								.filter(
-									([id]) =>
-										!["tied", "untied"].includes(id) ||
-										books.imported.some((row) => row.compared),
-								)
-								.map(([id, label]) => (
-									<option key={id} value={id}>
-										{label}
-									</option>
-								))}
-						</select>
-					</label>
-					<label className="block">
-						Property
-						<select
-							className={input}
-							value={home}
-							onChange={(event) => {
-								setHome(event.target.value);
-								setCount(50);
-							}}
-						>
-							<option value="">All properties</option>
-							{sortHomes([...homes], ([, label]) => label).map(
-								([id, label]) => (
-									<option key={id} value={id}>
-										{label}
-									</option>
-								),
-							)}
-						</select>
-					</label>
-				</div>
+				<Toolbar label="Imported payments">
+					<Filter
+						label="Show"
+						value={view}
+						onChange={(value) => {
+							setView(value);
+							setCount(50);
+						}}
+						choices={Object.entries(views)
+							.filter(
+								([id]) =>
+									!["tied", "untied"].includes(id) ||
+									books.imported.some((row) => row.compared),
+							)
+							.map(([id, label]) => ({
+								id: id as keyof typeof views,
+								label,
+							}))}
+					/>
+					<Filter
+						label="Property"
+						value={home}
+						onChange={(value) => {
+							setHome(value);
+							setCount(50);
+						}}
+						choices={[
+							{ id: "", label: "All properties" },
+							...sortHomes([...homes], ([, label]) => label).map(
+								([id, label]) => ({ id, label }),
+							),
+						]}
+					/>
+				</Toolbar>
 				<p className="tabular-nums">
 					{rows.length} {rows.length === 1 ? "payment" : "payments"} ·{" "}
 					{formatAmount(total(rows.map((row) => row.amount ?? 0)))}
@@ -518,11 +509,88 @@ const depositColumns: Column<Batch>[] = [
 		amount: true,
 	},
 ];
-export function Deposits({ books, save }: Screen) {
-	const [request, setRequest] = useState(() => crypto.randomUUID());
-	const [chosen, setChosen] = useState<string[]>([]);
+/** One batch for the bank, out of the payments that were chosen. */
+function DepositForm({
+	books,
+	gross,
+	save,
+}: {
+	books: Books;
+	gross: number;
+	save: (batch: object) => Promise<boolean>;
+}) {
+	const [request] = useState(() => crypto.randomUUID());
 	const [fee, setFee] = useState("");
 	const [notice, setNotice] = useState("");
+	const kept = fee.trim() ? parseAmount(fee) : 0;
+	return (
+		<DialogForm
+			label={`Record deposit · ${formatAmount(Math.max(0, gross - (kept ?? 0)))}`}
+			save={async (fields) => {
+				if (kept === null || kept >= gross)
+					return void setNotice(
+						"Enter a processing fee that is less than the payments.",
+					);
+				setNotice("");
+				return save({
+					id: request,
+					reference: value(fields, "reference"),
+					bankId: value(fields, "bankId"),
+					depositedOn: value(fields, "date"),
+					...(kept ? { feeCents: kept } : {}),
+				});
+			}}
+		>
+			<div className={grid}>
+				<label>
+					Deposit account
+					<select className={input} name="bankId" required defaultValue="">
+						<option value="">Choose bank</option>
+						{books.banks.map((row) => (
+							<option key={row.id} value={row.id}>
+								{books.accounts.find((a) => a.id === row.accountId)?.name} ·{" "}
+								{row.kind}
+							</option>
+						))}
+					</select>
+				</label>
+				<label>
+					Deposit date
+					<input
+						className={input}
+						type="date"
+						name="date"
+						required
+						max={books.access.today}
+					/>
+				</label>
+				<label>
+					Batch reference
+					<input className={input} name="reference" required maxLength={160} />
+				</label>
+				<label>
+					Processing fee kept by a processor (USD)
+					<input
+						className={input}
+						inputMode="decimal"
+						value={fee}
+						placeholder="0.00"
+						onChange={(event) => setFee(event.target.value)}
+					/>
+				</label>
+			</div>
+			{!!kept && kept < gross && (
+				<p className="tabular-nums">
+					Payments {formatAmount(gross)} · processing fee {formatAmount(kept)} ·
+					to the bank {formatAmount(gross - kept)}
+				</p>
+			)}
+			{notice && <p role="alert">{notice}</p>}
+		</DialogForm>
+	);
+}
+export function Deposits({ books, save }: Screen) {
+	const [chosen, setChosen] = useState<string[]>([]);
 	const { today } = books.access;
 	// The columns keep their identity while the page is open.
 	const [undepositedColumns] = useState((): Column<Receipt>[] => [
@@ -546,12 +614,38 @@ export function Deposits({ books, save }: Screen) {
 	const gross = total(
 		waiting.filter((r) => chosen.includes(r.id)).map((r) => r.amount),
 	);
-	const kept = fee.trim() ? parseAmount(fee) : 0;
 	return (
 		<>
+			<PageHeader />
 			<h2 className="font-semibold">
 				Undeposited · {formatAmount(total(waiting.map((r) => r.amount)))}
 			</h2>
+			{books.access.post && waiting.length > 0 && (
+				<div className="sticky top-(--below-bar) z-10 flex flex-wrap items-center gap-3 bg-background py-2">
+					<p className="tabular-nums">
+						{chosen.length} chosen · {formatAmount(gross)}
+					</p>
+					<DialogButton
+						label="Record deposit"
+						className={primary}
+						disabled={!gross}
+					>
+						<DepositForm
+							books={books}
+							gross={gross}
+							save={async (batch) => {
+								const saved = await save({
+									action: "deposit",
+									receiptIds: chosen,
+									...batch,
+								});
+								if (saved) setChosen([]);
+								return saved;
+							}}
+						/>
+					</DialogButton>
+				</div>
+			)}
 			<Listing
 				local
 				label="Undeposited payments"
@@ -577,91 +671,6 @@ export function Deposits({ books, save }: Screen) {
 					</p>
 				)}
 			/>
-			{books.access.post && waiting.length > 0 && (
-				<form
-					className={card}
-					onSubmit={async (event) => {
-						event.preventDefault();
-						const form = event.currentTarget;
-						const fields = new FormData(form);
-						if (kept === null || kept >= gross)
-							return setNotice(
-								"Enter a processing fee that is less than the payments.",
-							);
-						setNotice("");
-						if (
-							await save({
-								action: "deposit",
-								id: request,
-								receiptIds: chosen,
-								reference: value(fields, "reference"),
-								bankId: value(fields, "bankId"),
-								depositedOn: value(fields, "date"),
-								...(kept ? { feeCents: kept } : {}),
-							})
-						) {
-							setChosen([]);
-							setFee("");
-							form.reset();
-							setRequest(crypto.randomUUID());
-						}
-					}}
-				>
-					<div className={grid}>
-						<label>
-							Deposit account
-							<select className={input} name="bankId" required defaultValue="">
-								<option value="">Choose bank</option>
-								{books.banks.map((row) => (
-									<option key={row.id} value={row.id}>
-										{books.accounts.find((a) => a.id === row.accountId)?.name} ·{" "}
-										{row.kind}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Deposit date
-							<input
-								className={input}
-								type="date"
-								name="date"
-								required
-								max={books.access.today}
-							/>
-						</label>
-						<label>
-							Batch reference
-							<input
-								className={input}
-								name="reference"
-								required
-								maxLength={160}
-							/>
-						</label>
-						<label>
-							Processing fee kept by a processor (USD)
-							<input
-								className={input}
-								inputMode="decimal"
-								value={fee}
-								placeholder="0.00"
-								onChange={(event) => setFee(event.target.value)}
-							/>
-						</label>
-					</div>
-					{!!kept && kept < gross && (
-						<p className="tabular-nums">
-							Payments {formatAmount(gross)} · processing fee{" "}
-							{formatAmount(kept)} · to the bank {formatAmount(gross - kept)}
-						</p>
-					)}
-					{notice && <p role="alert">{notice}</p>}
-					<button className={primary} type="submit" disabled={!chosen.length}>
-						Record deposit · {formatAmount(Math.max(0, gross - (kept ?? 0)))}
-					</button>
-				</form>
-			)}
 			<h2 className="font-semibold">Deposits</h2>
 			<Listing
 				label="Deposits"
@@ -710,7 +719,7 @@ export function Deposits({ books, save }: Screen) {
 								)}
 							</p>
 							{held.map((r) => (
-								<div key={r.id}>
+								<div key={r.id} className="flex flex-wrap items-center gap-3">
 									<p>
 										{r.payer.name} · {r.reference} · {formatAmount(r.amount)}{" "}
 										{r.returnId && "· Returned"}
@@ -722,37 +731,43 @@ export function Deposits({ books, save }: Screen) {
 										)}
 								</div>
 							))}
-							{books.access.export && (
-								<Pdf type="deposit" title="Print deposit batch" id={batch.id} />
-							)}
-							{books.access.correct && !batch.reversalId && (
-								<Undo
-									books={books}
-									action="undeposit"
-									id={batch.id}
-									save={async (input) => {
-										const saved = await save(input);
-										if (saved)
-											setChosen(
-												held.filter((r) => !r.reversalId).map((r) => r.id),
-											);
-										return saved;
-									}}
-									title="Reverse this deposit"
-									button={`Reverse deposit · ${formatAmount(batch.totalCents)}`}
-								>
-									Use this when the batch was recorded in error, for example
-									with a wrong check, date or bank. It takes{" "}
-									{formatAmount(batch.totalCents - batch.fee)} back out of the
-									bank register and returns {formatAmount(free)} in{" "}
-									{held.length - back.length}{" "}
-									{held.length - back.length === 1 ? "payment" : "payments"} to
-									undeposited, selected for a new batch. What owners owe does
-									not change.{" "}
-									{back.length > 0 &&
-										`The bank movement for ${back.length} returned ${back.length === 1 ? "payment" : "payments"} is reversed too. Those stay returned.`}
-								</Undo>
-							)}
+							<div className="flex flex-wrap items-center gap-3">
+								{books.access.export && (
+									<Pdf
+										type="deposit"
+										title="Print deposit batch"
+										id={batch.id}
+									/>
+								)}
+								{books.access.correct && !batch.reversalId && (
+									<Undo
+										books={books}
+										action="undeposit"
+										id={batch.id}
+										save={async (input) => {
+											const saved = await save(input);
+											if (saved)
+												setChosen(
+													held.filter((r) => !r.reversalId).map((r) => r.id),
+												);
+											return saved;
+										}}
+										title="Reverse this deposit"
+										button={`Reverse deposit · ${formatAmount(batch.totalCents)}`}
+									>
+										Use this when the batch was recorded in error, for example
+										with a wrong check, date or bank. It takes{" "}
+										{formatAmount(batch.totalCents - batch.fee)} back out of the
+										bank register and returns {formatAmount(free)} in{" "}
+										{held.length - back.length}{" "}
+										{held.length - back.length === 1 ? "payment" : "payments"}{" "}
+										to undeposited, selected for a new batch. What owners owe
+										does not change.{" "}
+										{back.length > 0 &&
+											`The bank movement for ${back.length} returned ${back.length === 1 ? "payment" : "payments"} is reversed too. Those stay returned.`}
+									</Undo>
+								)}
+							</div>
 						</article>
 					);
 				}}

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
-	Link,
 	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { SaidContext } from "#/components/dialog";
 import { PageHeader, Section } from "#/components/section";
 import {
 	getBilling,
@@ -183,39 +183,37 @@ function Books({ view }: { view: Page }) {
 				: true;
 	const Page = views[view];
 	return (
-		<div className="min-w-0 space-y-4 text-sm">
-			{view === "invoices" ? (
-				<PageHeader title="All invoices">
-					<Link to="/app/billing" className="underline">
-						Receivables
-					</Link>
-				</PageHeader>
-			) : (
-				<PageHeader />
-			)}
-			<fieldset disabled={busy} className="min-w-0 space-y-4">
-				<div className="sticky top-(--below-bar) z-10 rounded-lg bg-background">
+		<SaidContext value={error || message}>
+			<div className="min-w-0 space-y-4 text-sm">
+				{!allowed && <PageHeader />}
+				<fieldset disabled={busy} className="min-w-0 space-y-4">
 					{error && (
-						<p role="alert" className="border-l-4 border-destructive p-2">
+						<p
+							role="alert"
+							className="sticky top-(--below-bar) z-10 block border-l-4 border-destructive bg-background px-3 py-1.5 text-destructive"
+						>
 							{error}
 						</p>
 					)}
-					<p role="status" className="empty:hidden p-2">
+					<p
+						role="status"
+						className="sticky top-(--below-bar) z-10 block border-l-4 border-primary bg-background px-3 py-1.5 empty:hidden"
+					>
 						{busy ? "Working…" : message}
 					</p>
-				</div>
-				{!books.settings && view !== "settings" && (
-					<p>
-						Configure billing settings before issuing invoices or recording
-						payments.
-					</p>
-				)}
-				{allowed ? (
-					<Page key={view} books={books} save={save} deliver={deliver} />
-				) : (
-					<p>Your office cannot open this.</p>
-				)}
-			</fieldset>
-		</div>
+					{!books.settings && view !== "settings" && (
+						<p>
+							Configure billing settings before issuing invoices or recording
+							payments.
+						</p>
+					)}
+					{allowed ? (
+						<Page key={view} books={books} save={save} deliver={deliver} />
+					) : (
+						<p>Your office cannot open this.</p>
+					)}
+				</fieldset>
+			</div>
+		</SaidContext>
 	);
 }
