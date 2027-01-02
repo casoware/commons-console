@@ -20,7 +20,7 @@ Use the Bun and Node versions in [mise.toml](mise.toml), then follow [local setu
 | `bun run capabilities:check` | Capability catalog, contracts and add-on metadata agree |
 | `bun run theme:check` | Generated theme files match their source |
 | `bun run test:e2e` | Playwright against the product through Vite or `E2E_BASE_URL` |
-| `bun run test:fixtures` | Playwright against the isolated integration examples |
+| `bun run test:fixtures` | Playwright against the isolated integration examples, in a database of their own. Set `FIXTURES_PORT` if port 3011 is taken |
 | `bun run check` | Catalog, theme, lint, types, tests and build in one go |
 
 Run checks appropriate to your change. For a focused test, pass a path such as `bun test src/features/access/access.integration.test.ts`. Never point tests or fixtures at a database, directory or mail server that holds real data.
