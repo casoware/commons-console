@@ -540,6 +540,160 @@ it("keeps the statements of a period, and prints and exports the same figures", 
 		);
 	}));
 
+it("counts the expense entries that no vendor bill stands behind, as the ledger has them", () =>
+	file(async (kit) => {
+		const { db, a } = kit;
+		const { accounts } = await books(kit);
+		const reader = await kit.operator([
+			"accounting.view",
+			"vendors.view",
+			"payables.view",
+		]);
+		const read = (request: StatementRequest) =>
+			db.transaction((tx) => buildStatement(tx as Tx, reader, request));
+		const id = (code: string) =>
+			accounts.find((row) => row.code === code)?.id ?? "";
+		const [fund] = await db
+			.select()
+			.from(s.funds)
+			.where(eq(s.funds.code, "OP"));
+		const post = (
+			sourceType: string,
+			sourceId: string,
+			debit: string,
+			credit: string,
+			cents: number,
+		) =>
+			db.transaction((tx) =>
+				postEntry(tx, a, {
+					sourceType,
+					sourceId,
+					kind: sourceType === "manual" ? "manual" : "source",
+					currency: "USD",
+					accountingDate: "2026-08-10",
+					reference: "Mowing",
+					lines: [
+						{ fundId: fund.id, accountId: id(debit), side: "debit", cents },
+						{ fundId: fund.id, accountId: id(credit), side: "credit", cents },
+					],
+				}),
+			);
+		const august = { from: "2026-08-01", to: "2026-08-31" };
+		// Moves a cost to another account, which spends nothing.
+		await post("manual", uid(), "5100", "5000", 900);
+		const quiet = await read({ report: "vendors", ...august });
+		expect(quiet.lines).toEqual([]);
+		expect(quiet.notes).toEqual([]);
+		expect(quiet.see).toBeUndefined();
+		// A bill and its payment, next to an entry without one.
+		const [vendor] = await db
+			.insert(s.vendors)
+			.values({
+				displayName: "Landscaper",
+				legalName: "Landscaper Inc.",
+				contacts: "",
+				preferred: "",
+				terms: "",
+				notes: "",
+				assignments: "",
+			})
+			.returning();
+		const [bill, payment] = [uid(), uid()];
+		const owed = await post("payable", bill, "5000", "2000", 4000);
+		const paid = await post("payable.payment", payment, "2000", "1000", 4000);
+		await db.insert(s.payables).values({
+			id: bill,
+			kind: "bill",
+			vendorId: vendor.id,
+			payee: "Landscaper",
+			invoiceNumber: "77",
+			description: "Mowing",
+			fundId: fund.id,
+			accountId: id("5000"),
+			controlId: id("2000"),
+			cents: 4000,
+			settled: 4000,
+			state: "paid",
+			serviceDate: "2026-08-10",
+			entryId: owed.id,
+			actorId: a.userId,
+		});
+		const [bank] = await db
+			.select()
+			.from(s.bankAccounts)
+			.where(eq(s.bankAccounts.accountId, id("1000")));
+		await db.insert(s.payablePayments).values({
+			id: payment,
+			payableId: bill,
+			bankId: bank.id,
+			method: "check",
+			cents: 4000,
+			reference: "1060",
+			paidOn: "2026-08-10",
+			entryId: paid.id,
+			actorId: a.userId,
+		});
+		const billed = await read({ report: "vendors", ...august });
+		expect(amountOf(billed, "Landscaper")).toBe(4000);
+		expect(billed.notes).toEqual([]);
+		await post("bank-line", uid(), "5000", "1000", 1500);
+
+		const undone = await db.select().from(s.journalEntries);
+		/** The same number from the lines of the general ledger itself. */
+		const inLedger = async (from: string, to: string, fund?: string) => {
+			const { lines } = await read({ report: "ledger", from, to, fund });
+			const net = new Map<string, number>();
+			let spending = false;
+			for (const line of lines) {
+				if (line.kind === "section") spending = /^5/.test(line.label);
+				if (!spending || !line.entry) continue;
+				const [debit, credit] = (line.cells ?? []).slice(-3).map(Number);
+				net.set(line.entry, (net.get(line.entry) ?? 0) + debit - credit);
+			}
+			return [...net].filter(
+				([entry, cents]) =>
+					cents > 0 &&
+					entry !== owed.id &&
+					!undone.some(
+						(row) => row.reversalOf === entry && row.accountingDate <= to,
+					),
+			).length;
+		};
+		for (const [from, to, fund, count] of [
+			["2026-01-01", "2026-12-31", undefined, 4],
+			["2026-01-01", "2026-12-31", "OP", 3],
+			["2026-01-01", "2026-12-31", "RS", 1],
+			// Undone in the next year, and later in the same month.
+			["2025-01-01", "2025-12-31", undefined, 1],
+			["2026-02-01", "2026-02-09", undefined, 1],
+			["2026-02-01", "2026-02-10", undefined, 0],
+			["2026-08-01", "2026-08-31", undefined, 1],
+			["2026-06-01", "2026-06-30", undefined, 0],
+		] as const) {
+			const { notes, see } = await read({ report: "vendors", from, to, fund });
+			expect(await inLedger(from, to, fund)).toBe(count);
+			expect(notes).toEqual(
+				count
+					? [
+							count === 1
+								? "1 expense entry in this period was recorded directly in the ledger."
+								: `${count} expense entries in this period were recorded directly in the ledger.`,
+						]
+					: [],
+			);
+			expect(see).toEqual(
+				count ? { report: "ledger", from, to, fund } : undefined,
+			);
+		}
+		// What a processor kept has a report of its own.
+		await db.insert(s.postingMappings).values({
+			fundId: fund.id,
+			purpose: "processorFees",
+			accountId: id("5000"),
+		});
+		expect((await read({ report: "vendors", ...august })).notes).toEqual([]);
+	}));
+
 it("opens the books only to somebody who may see them", () =>
 	file(async (kit) => {
 		const { db } = kit;

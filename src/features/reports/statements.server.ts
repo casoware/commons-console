@@ -1166,6 +1166,45 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 	);
 }
 
+/**
+ * The entries of the period that spend money without a bill of a vendor, and
+ * were not undone by its end. What a processor kept is in the report of fees.
+ */
+async function withoutBill(books: Books) {
+	const { tx, view, request, purposes } = books;
+	const { from, to } = request;
+	const fund = fundOf(books);
+	const expenses = list(books, "expense").map((row) => row.id);
+	const other = expenses.filter(
+		(id) => !purposes.get(id)?.includes("processorFees"),
+	);
+	const { rows } = await tx.execute(sql`
+ select e.id from journal_entry e join journal_line l on l.entry_id=e.id
+ where ${view} and e.accounting_date between ${from}::date and ${to}::date
+ and l.account_id=any(${sql.param(expenses)}::uuid[]) ${fund ? sql`and l.fund_id=${fund.id}` : sql``}
+ and e.source_type not in ('payable','payable.payment','payable.void') and e.reversal_of is null
+ and not exists(select 1 from journal_entry r where r.reversal_of=e.id and r.accounting_date<=${to}::date)
+ group by e.id having sum(${signed})>0 and bool_or(l.side='debit' and l.account_id=any(${sql.param(other)}::uuid[]))`);
+	return rows.length;
+}
+/** Vendors are paid by entries too, which name none. An empty list hides that. */
+async function vendorReport(books: Books, report: Report): Promise<Statement> {
+	const { from, to, fund } = books.request;
+	const count = await withoutBill(books);
+	return {
+		...listReport(books, report, "vendors"),
+		empty: "No vendor bills were paid in this period.",
+		...(count
+			? {
+					notes: [
+						`${count === 1 ? "1 expense entry in this period was" : `${count} expense entries in this period were`} recorded directly in the ledger.`,
+					],
+					see: { report: "ledger", from, to, fund },
+				}
+			: {}),
+	};
+}
+
 type Finished = typeof reconciliations.$inferSelect;
 /** A finished reconciliation, as it was when it was finished. */
 function reconciliationReport(
@@ -1344,6 +1383,8 @@ export async function buildStatement(
 		case "receivable":
 		case "payable":
 			return agingReport(books, await rows());
+		case "vendors":
+			return vendorReport(books, await rows());
 		default:
 			return listReport(books, await rows(), report);
 	}

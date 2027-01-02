@@ -1,5 +1,5 @@
 import { paperFont } from "#/lib/pdf.server";
-import { cellText, type Line, type Statement } from "./statement";
+import { cellText, emptyText, type Line, type Statement } from "./statement";
 
 const ink = "#172432";
 const quiet = "#55606e";
@@ -231,7 +231,7 @@ export async function statementPdf(
 				.font("plain")
 				.fontSize(size)
 				.fillColor(quiet)
-				.text("Nothing in this period.", margin, y);
+				.text(emptyText(statement), margin, y);
 			y += size + 6;
 		}
 		doc.font("plain").fontSize(8.5).fillColor(quiet);

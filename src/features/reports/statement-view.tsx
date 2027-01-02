@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { RecordLink } from "#/features/references/reference";
 import { Hint } from "../accounting/parts";
 import type { PageProps } from "../accounting/workspace";
-import { cellText, type Line, type Statement } from "./statement";
+import {
+	cellText,
+	emptyText,
+	type Line,
+	reportTitles,
+	type Statement,
+} from "./statement";
 
 /** A statement on the screen, from the same figures as its PDF. */
 export function StatementView({
@@ -13,7 +19,7 @@ export function StatementView({
 	// Opens the entries behind a figure. A statement that was kept has none.
 	open?: PageProps["open"];
 }) {
-	const { columns, lines, notes } = statement;
+	const { columns, lines, notes, see } = statement;
 	const label = (line: Line) => {
 		const at = { className: "statement-link" };
 		if (line.payable)
@@ -107,10 +113,25 @@ export function StatementView({
 					</tbody>
 				</table>
 			</div>
-			{!lines.length && <p>Nothing in this period.</p>}
-			{notes.map((note) => (
+			{!lines.length && <p>{emptyText(statement)}</p>}
+			{notes.map((note, index) => (
 				<p key={note} className="text-xs text-muted-foreground">
 					{note}
+					{open && see && index === notes.length - 1 && (
+						<>
+							{" "}
+							<button
+								type="button"
+								className="underline"
+								onClick={() => {
+									const { report, from, to, fund } = see;
+									open("reports", { show: report, from, to, fund });
+								}}
+							>
+								{reportTitles[see.report]}
+							</button>
+						</>
+					)}
 				</p>
 			))}
 		</article>

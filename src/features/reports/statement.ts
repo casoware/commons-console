@@ -100,6 +100,10 @@ export type Statement = {
 	columns: Column[];
 	lines: Line[];
 	notes: string[];
+	// What it says without any lines, when that is not simply nothing.
+	empty?: string;
+	// Another report that holds what the last note is about.
+	see?: StatementRequest;
 	// The last line of every page: what day the figures are of.
 	footer: string;
 };
@@ -119,6 +123,8 @@ export function amountText(cents: number) {
 	const text = `${Math.floor(value / 100).toLocaleString("en-US")}.${String(value % 100).padStart(2, "0")}`;
 	return cents < 0 ? `(${text})` : text;
 }
+export const emptyText = ({ empty }: Pick<Statement, "empty">) =>
+	empty ?? "Nothing in this period.";
 export const shareText = (share: number) => `${Math.round(share)}%`;
 export function cellText(
 	cell: Cell | undefined,
