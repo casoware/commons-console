@@ -13,7 +13,7 @@ export const input =
 export function RecoveryCodes({ codes }: { codes: string[] }) {
 	const [copied, setCopied] = useState(false);
 	return (
-		<section className="space-y-3 rounded-lg border p-4">
+		<section className="space-y-3 border-l-4 border-primary pl-3">
 			<h2 className="font-semibold">Save your recovery codes</h2>
 			<p className="text-sm text-muted-foreground">
 				Store these somewhere safe. Each code works once if you lose your
