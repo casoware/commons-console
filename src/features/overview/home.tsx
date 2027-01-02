@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { formatAmount } from "../accounting/journal";
+import { at } from "../documents/address";
 import { displayDay } from "../ownership/model";
 import { OpenVotes } from "../voting/controls";
 import { line, none, Part } from "./parts";
@@ -94,12 +95,13 @@ export function HomeOverview({ data, scope }: { data: Data; scope: string }) {
 				title={
 					homes.length > 1 ? "Shared with your homes" : "Shared with your home"
 				}
-				rows={documents.filter((file) => file.home)}
+				rows={documents.filter((file) => file.shared)}
+				shared
 				named={homes.length > 1}
 			/>
 			<Files
 				title="New documents"
-				rows={documents.filter((file) => !file.home)}
+				rows={documents.filter((file) => !file.shared)}
 			/>
 		</>
 	);
@@ -109,22 +111,29 @@ function Files({
 	title,
 	rows,
 	named,
+	shared,
 }: {
 	title: string;
 	rows: Data["documents"];
 	// With more than one home, which of them it is for.
 	named?: boolean;
+	shared?: boolean;
 }) {
 	if (!rows.length) return null;
 	return (
-		<Part title={title} all={<Link to="/app/documents">All</Link>}>
+		<Part
+			title={title}
+			all={
+				<Link {...at("", shared ? { view: "shared" } : undefined)}>All</Link>
+			}
+		>
 			<ul className="divide-y">
 				{rows.map((file) => (
 					<li key={file.versionId}>
 						<a href={file.href} className={line}>
 							<span className="min-w-0 flex-1 break-words">
 								{file.name}
-								{named && (
+								{named && file.home && (
 									<span className="block text-xs text-muted-foreground">
 										{file.home}
 									</span>

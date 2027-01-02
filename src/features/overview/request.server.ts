@@ -12,6 +12,7 @@ import { dueDecisions } from "../access/review.server";
 import { residentBilling } from "../billing/read.server";
 import { fileLinks } from "../documents/browse.server";
 import { listLibrary } from "../documents/publications.server";
+import { readTree } from "../documents/tree.server";
 import { unreadMail } from "../mail/inbox.server";
 import { datesBetween } from "../meetings/dates.server";
 import { calendar } from "../meetings/meetings.server";
@@ -25,21 +26,24 @@ import { assignedWork, unread, waiting } from "./overview.server";
 // A homeowner sees their homes, what the association released to them and the
 // next meeting. Each list is the one of its own screen.
 async function home(actor: Actor) {
-	const [people, billing, meetings, library] = await Promise.all([
+	const [people, billing, meetings, library, tree] = await Promise.all([
 		resident(db, actor),
 		residentBilling(actor),
 		calendar(db, actor),
 		listLibrary(db, actor, { page: 0 }, false, { size: 60 }),
+		readTree(db, actor),
 	]);
 	const next = meetings.find((meeting) => !meeting.past);
 	// What the association shared with one of their homes, and what it released.
+	const own = new Set(tree.shared.map((item) => item.id));
 	const files = library.rows.map((row) => ({
 		...row,
+		shared: own.has(row.documentId),
 		home: row.history.find((release) => release.home)?.home ?? null,
 	}));
 	const newest = [
-		...files.filter((row) => row.home).slice(0, 4),
-		...files.filter((row) => !row.home).slice(0, 4),
+		...files.filter((row) => row.shared).slice(0, 4),
+		...files.filter((row) => !row.shared).slice(0, 4),
 	];
 	const names = new Map(people.homes.map(({ id, name }) => [id, name]));
 	const payments = [
@@ -94,10 +98,11 @@ async function home(actor: Actor) {
 				}
 			: null,
 		payments,
-		documents: newest.map(({ versionId, name, home, createdAt }) => ({
+		documents: newest.map(({ versionId, name, shared, home, createdAt }) => ({
 			versionId,
 			href: link(versionId),
 			name,
+			shared,
 			home,
 			createdAt,
 		})),
