@@ -43,7 +43,6 @@
         "clsx": "^2.1.1",
         "csv-parse": "7.0.3",
         "csv-stringify": "6.9.0",
-        "date-fns": "4.4.0",
         "drizzle-orm": "^0.45.4",
         "fflate": "0.8.4",
         "imapflow": "2.16.0",
