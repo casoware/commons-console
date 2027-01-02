@@ -183,7 +183,16 @@ describe("account administration", () => {
 			.delete(c)
 			.where(or(inArray(c.userId, made), inArray(c.requestedBy, made)));
 		await db.delete(s.delegations).where(inArray(s.delegations.userId, made));
-		await db.delete(t).where(inArray(t.userId, made));
+		const held = await db
+			.delete(t)
+			.where(inArray(t.userId, made))
+			.returning({ id: t.officeId });
+		await db.delete(s.offices).where(
+			inArray(
+				s.offices.id,
+				held.map((term) => term.id),
+			),
+		);
 		await db.delete(g).where(inArray(g.userId, made));
 		await db.delete(s.user).where(inArray(s.user.id, made));
 		await stopJobsClient();
