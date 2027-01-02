@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { Route as homes } from "#/routes/app.resident";
 import { administratorRights } from "./access/levels";
 import { type Action, actions } from "./access/permissions";
 import { jumpsIn, navigationFor, placeOf, waitsAt } from "./navigation";
@@ -103,4 +104,16 @@ it("finds the screen of an address, also below it", () => {
 	expect(groups.flatMap(jumpsIn).map(({ label }) => label)).toContain(
 		"Forms · Form editor",
 	);
+});
+
+it("sends administration from the homes to its own start page", () => {
+	const visit = (context: Access["context"]) => {
+		try {
+			homes.options.beforeLoad?.({ context: { access: { context } } } as never);
+		} catch (to) {
+			return (to as { options: { to: string } }).options.to;
+		}
+	};
+	expect(visit("administrator")).toBe("/app");
+	expect(visit("homeowner")).toBeUndefined();
 });

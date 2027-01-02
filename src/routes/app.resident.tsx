@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageHeader } from "#/components/section";
 import { HomeBilling } from "#/features/billing/home";
@@ -17,7 +17,14 @@ import { readResident } from "#/features/properties/register.functions";
 import { MemberPackets } from "#/features/reports/summary";
 import { OpenVotes } from "#/features/voting/controls";
 
-export const Route = createFileRoute("/app/resident")({ component: Resident });
+export const Route = createFileRoute("/app/resident")({
+	// Administration has no homes. Those of the same person open as homeowner.
+	beforeLoad: ({ context }) => {
+		if (context.access.context === "administrator")
+			throw redirect({ to: "/app", replace: true });
+	},
+	component: Resident,
+});
 function Resident() {
 	const { user, access } = Route.useRouteContext();
 	const [selected, setSelected] = useState("");
