@@ -49,6 +49,7 @@ import {
 	requireOpenPeriods,
 	resolvePostingSetups,
 } from "./setup.server";
+import { findTransfers } from "./transfers.server";
 
 type Tx = LedgerTransaction;
 type Entry = z.infer<typeof entrySchema>;
@@ -575,11 +576,14 @@ export async function readJournal(actor: Actor) {
 				.from(documentVersions)
 				.where(and(view, attachable(actor, "journal")))
 				.orderBy(desc(documentVersions.createdAt));
+			const transfers = await findTransfers(tx, view);
 			return {
 				permissions,
 				evidence,
 				entries: records.map((entry) => ({
 					...entry,
+					// It only moves money between our own accounts.
+					moves: transfers.has(entry.id),
 					lines: grouped.get(entry.id) ?? [],
 				})),
 			};

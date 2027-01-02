@@ -32,6 +32,8 @@ export const ofOneDay: ReportId[] = [
 	"receivable",
 	"payable",
 ];
+/** Reports about vendor bills, which take rights of their own. */
+export const ofBills: ReportId[] = ["payable", "vendors"];
 /** Reports that can show every fund in a column of its own. */
 export const perFund: ReportId[] = ["balance", "income", "cash"];
 export const comparisons = {

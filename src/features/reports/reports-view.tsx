@@ -8,6 +8,7 @@ import { getOverview, getReport } from "./reports.functions";
 import {
 	type Comparison,
 	comparable,
+	ofBills,
 	ofOneDay,
 	perFund,
 	reportGroups,
@@ -99,6 +100,9 @@ export function Reports({ setup, figures, scope, at, open }: PageProps) {
 							{ids.map((id) => (
 								<option key={id} value={id}>
 									{reportTitles[id]}
+									{figures.lacks.length > 0 &&
+										ofBills.includes(id) &&
+										" · needs a right you do not have"}
 								</option>
 							))}
 						</optgroup>

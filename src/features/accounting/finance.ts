@@ -231,7 +231,7 @@ export function annualActivity(
 				if (type === "opening") hasOpening = true;
 				continue;
 			}
-			if (type === "transfer") {
+			if (entry.moves) {
 				if (kind === "asset" || kind === "liability") transfers += amount;
 				continue;
 			}

@@ -1,6 +1,7 @@
 // Every statement against the ledger itself, and the statements against each
 // other. The ledger is added up here in another way than the reports do it.
 import { randomUUID as uid } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import * as s from "#/db/schema";
 import { postEntry, reverseEntry } from "../accounting/journal.server";
@@ -33,6 +34,7 @@ async function books({ db, a }: Kit) {
 			{ code: "1200", name: "Assessments due", kind: "asset" },
 			{ code: "2000", name: "Bills to pay", kind: "liability" },
 			{ code: "3000", name: "Fund balance", kind: "equity" },
+			{ code: "3100", name: "Moved between accounts", kind: "equity" },
 			{ code: "4000", name: "Assessments", kind: "income" },
 			{ code: "4100", name: "Interest", kind: "income" },
 			{ code: "5000", name: "Repairs", kind: "expense" },
@@ -155,6 +157,31 @@ async function books({ db, a }: Kit) {
 		["RS", "1010", -12345],
 	);
 	await post("2026-04-01", "manual", ["OP", "1000", 1], ["OP", "1200", -1]);
+	// Each side of a transfer as its own entry, as a list of bank lines has them.
+	// The last one is on its way at the end of the year.
+	for (const [out, into, cents] of [
+		["2026-04-10", "2026-04-12", 25000],
+		["2026-12-30", "2027-01-02", 700],
+	] as const) {
+		await post(out, "manual", ["OP", "1000", -cents], ["OP", "3100", cents]);
+		await post(into, "manual", ["RS", "1010", cents], ["RS", "3100", -cents]);
+	}
+	const mistaken = await post(
+		"2026-05-04",
+		"manual",
+		["OP", "1000", -9000],
+		["OP", "3000", 9000],
+		["RS", "1010", 9000],
+		["RS", "3000", -9000],
+	);
+	await undo(mistaken.id, "2026-06-02");
+	// Equal to a transfer in amount and day, and money spent all the same.
+	await post(
+		"2026-07-01",
+		"manual",
+		["OP", "5000", 25000],
+		["OP", "1000", -25000],
+	);
 
 	const lines = (await db.query.journalLines.findMany().execute()).map(
 		(line) => line,
@@ -197,6 +224,8 @@ it("ties every statement to the ledger and to the trial balance", () =>
 			["2025-01-01", "2025-12-31", [undefined]],
 			["2026-01-01", "2026-12-31", [undefined, "OP", "RS"]],
 			["2026-02-01", "2026-02-28", [undefined]],
+			["2026-05-01", "2026-05-31", ["OP"]],
+			["2026-06-01", "2026-06-30", [undefined]],
 		] as const;
 		for (const [from, to, funds] of ranges)
 			for (const fund of funds) {
@@ -208,13 +237,13 @@ it("ties every statement to the ledger and to the trial balance", () =>
 					const found = accounts.find((row) => row.code === code);
 					return `${code} · ${found?.name}`;
 				};
-				const [balance, income, cash, trial, general] = [
-					await ask("balance"),
-					await ask("income"),
-					await ask("cash"),
-					await ask("trial"),
-					await ask("ledger"),
-				];
+				const [balance, income, cash, trial, general] = await Promise.all([
+					ask("balance"),
+					ask("income"),
+					ask("cash"),
+					ask("trial"),
+					ask("ledger"),
+				]);
 				for (const { code, kind } of accounts) {
 					const own = (row: { code: string; fund: string }) =>
 						mine(row) && row.code === code;
@@ -271,7 +300,8 @@ it("ties every statement to the ledger and to the trial balance", () =>
 					start +
 						Number(amountOf(cash, "Opening balances entered")) +
 						Number(amountOf(cash, "Total received")) -
-						Number(amountOf(cash, "Total paid")),
+						Number(amountOf(cash, "Total paid")) +
+						Number(amountOf(cash, "Transfers between funds")),
 				).toBe(bank(to));
 				// The entries of the general ledger are the ones of the period.
 				const posted = general.lines.filter((line) => line.entry);
@@ -300,7 +330,7 @@ it("compares years, shows each fund, and follows the reserve", () =>
 		// What was undone this year was an expense of the last one.
 		expect(
 			[0, 1, 2].map((at) => amountOf(compared, "5000 · Repairs", at)),
-		).toEqual([12345 - 33333, 33333, 12345 - 33333 - 33333]);
+		).toEqual([37345 - 33333, 33333, 37345 - 33333 - 33333]);
 		const split = await read({ report: "balance", ...year, split: "funds" });
 		expect(split.columns.map((column) => column.title)).toEqual([
 			"Operating",
@@ -316,11 +346,109 @@ it("compares years, shows each fund, and follows the reserve", () =>
 		const held = (to: string) =>
 			ledger((row) => row.code === "1010" && row.day <= to);
 		expect(amountOf(reserve, "Balance at the start")).toBe(held("2025-12-31"));
-		expect(amountOf(reserve, "Transfers from and to other funds")).toBe(60000);
+		expect(amountOf(reserve, "Transfers between funds")).toBe(85000);
 		expect(amountOf(reserve, "Balance at the end")).toBe(held("2026-12-31"));
 		await expect(
 			read({ report: "trial", ...year, fund: "NONE" }),
 		).rejects.toThrow(/no fund/);
+	}));
+
+it("counts money between our own accounts as neither received nor paid", () =>
+	file(async (kit) => {
+		const { read } = await books(kit);
+		const year = { from: "2026-01-01", to: "2026-12-31" };
+		const split = await read({ report: "cash", ...year, split: "funds" });
+		const row = (label: string) =>
+			[0, 1, 2].map((at) => amountOf(split, label, at));
+		// Only what came from or went to somebody else, less what was undone.
+		expect(row("Total received")).toEqual([1, 0, 1]);
+		expect(row("Total paid")).toEqual([
+			50000 + 25000 - 33333,
+			12345,
+			50000 + 25000 - 33333 + 12345,
+		]);
+		// In the year as a whole only the last one has not arrived yet.
+		expect(row("Transfers between funds")).toEqual([-85700, 85000, -700]);
+		const april = { from: "2026-04-01", to: "2026-04-30" };
+		const month = await read({ report: "cash", ...april });
+		expect(amountOf(month, "Total received")).toBe(1);
+		expect(month.lines.map((line) => line.label)).not.toContain(
+			"Transfers between funds",
+		);
+		const income = await read({ report: "income", ...year, split: "funds" });
+		const labels = income.lines.map((line) => line.label);
+		expect(labels).toContain("Transfers between funds");
+		expect(labels).not.toContain("Other changes");
+		// What was undone counts against the month in which it was.
+		const undone = await read({
+			report: "cash",
+			from: "2026-06-01",
+			to: "2026-06-30",
+			split: "funds",
+		});
+		expect(
+			[0, 1, 2].map((at) => amountOf(undone, "Transfers between funds", at)),
+		).toEqual([9000, -9000, 0]);
+	}));
+
+it("ties the processor fees to their account, with the entries no processor explains", () =>
+	file(async (kit) => {
+		const { accounts, ledger, read } = await books(kit);
+		const [fund] = await kit.db
+			.select()
+			.from(s.funds)
+			.where(eq(s.funds.code, "OP"));
+		await kit.db.insert(s.postingMappings).values({
+			fundId: fund.id,
+			purpose: "processorFees",
+			accountId: accounts.find((row) => row.code === "5100")?.id ?? "",
+		});
+		// A deposit with the fee that was kept from it, in one entry.
+		const at = (code: string, side: "debit" | "credit", cents: number) => ({
+			fundId: fund.id,
+			accountId: accounts.find((row) => row.code === code)?.id ?? "",
+			side,
+			cents,
+		});
+		await kit.db.transaction((tx) =>
+			postEntry(tx, kit.a, {
+				sourceType: "manual",
+				sourceId: uid(),
+				kind: "manual",
+				currency: "USD",
+				accountingDate: "2026-09-01",
+				reference: "Card payments",
+				lines: [
+					at("1000", "debit", 58200),
+					at("5100", "debit", 1800),
+					at("4000", "credit", 60000),
+				],
+			}),
+		);
+		const year = { from: "2026-01-01", to: "2026-12-31" };
+		const whole = await read({ report: "fees", ...year });
+		expect(
+			[2, 3, 4].map((at) => amountOf(whole, "Through a processor", at)),
+		).toEqual([60000, 1800, 58200]);
+		expect(amountOf(whole, "Fees in the general ledger", 3)).toBe(81800);
+		// The days between an entry and its reversal, and a quiet month.
+		for (const [from, to, cents] of [
+			["2026-02-01", "2026-02-09", 7700],
+			["2026-07-01", "2026-07-31", 0],
+		] as const) {
+			const fees = await read({ report: "fees", from, to });
+			expect(
+				ledger(
+					(row) => row.code === "5100" && row.day >= from && row.day <= to,
+				),
+			).toBe(cents);
+			expect(Number(amountOf(fees, "Fees in the general ledger", 3))).toBe(
+				cents,
+			);
+			expect(fees.notes).toEqual([
+				"The fees agree with 5100 · Insurance in the general ledger.",
+			]);
+		}
 	}));
 
 it("says what is left of a budget during the year, and how it went at its end", () =>
@@ -399,4 +527,23 @@ it("opens the books only to somebody who may see them", () =>
 					}),
 				),
 			).rejects.toThrow(/rights/);
+		// Vendor bills take two more, and the report names the ones that lack.
+		const year = { from: "2026-01-01", to: "2026-12-31" };
+		const ask = async (report: "payable" | "vendors", ...actions: string[]) => {
+			const reader = await kit.operator(["accounting.view", ...actions]);
+			return db.transaction((tx) =>
+				buildStatement(tx as Tx, reader, { report, ...year }),
+			);
+		};
+		for (const report of ["payable", "vendors"] as const) {
+			await expect(ask(report)).rejects.toThrow(
+				/needs the rights “See vendors” and “See bills to pay”/,
+			);
+			await expect(ask(report, "vendors.view")).rejects.toThrow(
+				/needs the right “See bills to pay”/,
+			);
+			expect((await ask(report, "vendors.view", "payables.view")).report).toBe(
+				report,
+			);
+		}
 	}));

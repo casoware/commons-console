@@ -19,12 +19,10 @@ import {
 	payableEvidence,
 	payablePayments,
 	payables,
-	processorMovements,
 	receipts,
 	stripePayouts,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
-import { feesOf, grossOf } from "../accounting/fees.server";
 import { formatAmount } from "../accounting/journal";
 import type { Tx } from "../billing/context.server";
 import { requireBilling, total } from "../billing/model";
@@ -649,50 +647,6 @@ export async function buildReport(
 				amount: row.change.movement.amount,
 				action: "processor",
 			});
-	const parts = await tx
-		.select({ m: processorMovements, a: attempts })
-		.from(processorMovements)
-		.innerJoin(attempts, eq(attempts.id, processorMovements.attemptId))
-		.where(view)
-		.orderBy(asc(processorMovements.id));
-	for (const { m, a } of parts) {
-		const payment = paid.find((r) => r.id === m.receiptId);
-		const entry =
-			m.entryId ??
-			(m.movement.amount < 0 ? payment?.reversalId : payment?.entryId);
-		const day = entry && dates.get(entry);
-		if (day && selected(day))
-			reports.fees.push({
-				label: m.movement.type,
-				date: day,
-				detail:
-					"Gross " +
-					formatAmount(m.movement.amount) +
-					" · recovery " +
-					formatAmount(
-						m.recoveryDelta ?? Math.sign(m.movement.amount) * a.recovery,
-					) +
-					" · fee " +
-					formatAmount(m.movement.fee),
-				amount: m.movement.net,
-				entry,
-				invoice: a.invoiceId,
-			});
-	}
-	// Deposits of other processors: what the payments came to, and the fee.
-	const kept = await feesOf(tx, view);
-	for (const { entry, line } of journal) {
-		const fee = kept.get(line.id);
-		if (!fee || !selected(entry.accountingDate)) continue;
-		const { gross } = grossOf(line.cents, fee);
-		reports.fees.push({
-			label: "Processing fee",
-			date: entry.accountingDate,
-			detail: `${entry.reference} · gross ${formatAmount(gross)} · fee ${formatAmount(fee.fee)}`,
-			amount: gross - fee.fee,
-			entry: entry.id,
-		});
-	}
 	for (const payout of await tx
 		.select()
 		.from(stripePayouts)

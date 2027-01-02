@@ -12,13 +12,17 @@ import {
 	user,
 } from "#/db/schema";
 import { type Actor, can } from "../access/access-sql.server";
+import { needsRights } from "../access/rights";
+import { feesBetween } from "../accounting/fees.server";
 import { type FiscalEnd, fiscalYear } from "../accounting/fiscal";
 import { origin } from "../accounting/journal";
 import { normalSide } from "../accounting/setup";
+import { findTransfers } from "../accounting/transfers.server";
 import type { Tx } from "../billing/context.server";
 import { requireBilling, total } from "../billing/model";
 import { plusDays } from "../payments/model";
 import { fullName } from "../site/name.server";
+import { lacksForBills } from "../vendors/rights.server";
 import type { Report, Row } from "./model";
 import { compared } from "./periods";
 import { buildReport } from "./reports.server";
@@ -29,6 +33,7 @@ import {
 	comparable,
 	type Line,
 	longDay,
+	ofBills,
 	ofOneDay,
 	perFund,
 	periodText,
@@ -63,6 +68,8 @@ type Books = {
 	accounts: Account[];
 	funds: Fund[];
 	banks: Set<string>;
+	// Entries that only move money between the association's own accounts.
+	transfers: Awaited<ReturnType<typeof findTransfers>>;
 	// What automatic posting uses each account for.
 	purposes: Map<string, string[]>;
 	request: StatementRequest;
@@ -77,15 +84,17 @@ const safe = (value: string | null) => {
 	return cents;
 };
 const signed = sql`case when l.side='debit' then l.cents else -l.cents end`;
-// Undoing an opening balance or a transfer belongs to what it undoes.
-const kindOf = sql`coalesce(o.kind,e.kind)`;
+// Undoing an opening balance belongs to what it undoes.
+const typeOf = ({ transfers }: Books) =>
+	sql`case when coalesce(o.kind,e.kind)='opening' then 'opening' when e.id=any(${sql.param([...transfers.keys()])}::uuid[]) then 'transfer' else 'other' end`;
 
 async function activity(
-	{ tx, view }: Books,
+	books: Books,
 	from: string,
 	to: string,
 	fundIds?: string[],
 ) {
+	const { tx, view } = books;
 	const { rows } = await tx.execute<{
 		account: string;
 		fund: string;
@@ -94,7 +103,7 @@ async function activity(
 		debit: string | null;
 		credit: string | null;
 	}>(sql`
- select l.account_id as account,l.fund_id as fund,case when ${kindOf} in ('opening','transfer') then ${kindOf} else 'other' end as type,
+ select l.account_id as account,l.fund_id as fund,${typeOf(books)} as type,
   (sum(${signed}) filter (where e.accounting_date<${from}::date))::text as before,
   (sum(l.cents) filter (where e.accounting_date>=${from}::date and l.side='debit'))::text as debit,
   (sum(l.cents) filter (where e.accounting_date>=${from}::date and l.side='credit'))::text as credit
@@ -194,6 +203,7 @@ async function open(tx: Tx, actor: Actor, request: StatementRequest) {
 					.where(view)
 			).map((row) => row.id),
 		),
+		transfers: await findTransfers(tx, view),
 		request,
 	};
 	return books;
@@ -566,7 +576,8 @@ async function incomeStatement(books: Books) {
 }
 
 /** The other side of everything that moved money at the bank. */
-async function counterparts({ tx, view }: Books, { from, to }: Slice) {
+async function counterparts(books: Books, { from, to }: Slice) {
+	const { tx, view } = books;
 	const { rows } = await tx.execute<{
 		account: string;
 		fund: string;
@@ -575,10 +586,10 @@ async function counterparts({ tx, view }: Books, { from, to }: Slice) {
 		cents: string;
 	}>(sql`
  with cash as (select account_id from bank_account),
- moved as (select distinct e.id,l.fund_id,${kindOf} as kind,e.reversal_of is not null as undoes
+ moved as (select distinct e.id,l.fund_id,${typeOf(books)} as type,e.reversal_of is not null as undoes
   from journal_line l join journal_entry e on e.id=l.entry_id left join journal_entry o on o.id=e.reversal_of
   where ${view} and e.accounting_date between ${from}::date and ${to}::date and l.account_id in (select account_id from cash))
- select l.account_id as account,l.fund_id as fund,case when m.kind in ('opening','transfer') then m.kind else 'other' end as type,
+ select l.account_id as account,l.fund_id as fund,m.type,
   (l.side='credit')<>m.undoes as inward,(-sum(${signed}))::text as cents
  from moved m join journal_line l on l.entry_id=m.id and l.fund_id=m.fund_id
  where l.account_id not in (select account_id from cash) group by 1,2,3,4`);
@@ -629,34 +640,46 @@ async function cashReport(books: Books) {
 				: `${account.code} · ${account.name}`;
 		};
 		for (const account of books.accounts)
-			for (const transfer of [false, true])
-				out.row(
-					"line",
-					transfer
-						? inward
-							? "Transfers from other funds"
-							: "Transfers to other funds"
-						: named(account),
-					(slice) =>
-						side *
-						sum(
-							slice,
-							(row) =>
-								row.account === account.id &&
-								row.inward === inward &&
-								row.type !== "opening" &&
-								(row.type === "transfer") === transfer,
-						),
-					{ level: 1, account: account.code },
-				);
+			out.row(
+				"line",
+				named(account),
+				(slice) =>
+					side *
+					sum(
+						slice,
+						(row) =>
+							row.account === account.id &&
+							row.inward === inward &&
+							row.type === "other",
+					),
+				{ level: 1, account: account.code },
+			);
 		out.row(
 			"subtotal",
 			all,
 			(slice) =>
 				side *
-				sum(slice, (row) => row.inward === inward && row.type !== "opening"),
+				sum(slice, (row) => row.inward === inward && row.type === "other"),
 		);
 	}
+	// Money that stays with the association is neither received nor paid. For all
+	// funds together it cancels out.
+	const between = new Set(
+		[...moves.values()]
+			.flat()
+			.flatMap((row) => (row.type === "transfer" ? [row.account] : [])),
+	);
+	out.row(
+		"line",
+		"Transfers between funds",
+		(slice) => sum(slice, (row) => row.type === "transfer"),
+		{
+			account:
+				between.size === 1
+					? books.accounts.find((row) => between.has(row.id))?.code
+					: undefined,
+		},
+	);
 	out.row("total", "Cash at the end", (slice) => add(slice, closing, held));
 	out.section("Held in");
 	for (const account of books.accounts.filter((row) => books.banks.has(row.id)))
@@ -688,7 +711,7 @@ async function reserveReport(books: Books) {
 	out.accounts(list(books, "income"), change, -1);
 	for (const [type, label] of [
 		["opening", "Opening balances entered"],
-		["transfer", "Transfers from and to other funds"],
+		["transfer", "Transfers between funds"],
 		["other", "Other changes"],
 	] as const)
 		out.row(
@@ -892,10 +915,6 @@ const ages = ["Current", "1–29", "30–59", "60–89", "90–119", "120+"];
 async function agingReport(books: Books, report: Report) {
 	const { request, tx, view } = books;
 	const owners = request.report === "receivable";
-	requireBilling(
-		owners || report.privateVendors,
-		"Your rights do not show vendor bills.",
-	);
 	const rows = report.reports[owners ? "receivable" : "payable"];
 	const open = rows.filter((row) => row.label !== "Unapplied");
 	const ahead = rows.filter((row) => row.label === "Unapplied");
@@ -989,11 +1008,88 @@ async function agingReport(books: Books, report: Report) {
 	);
 }
 
+/** What processors collected, kept and paid out, tied to the fee account. */
+async function feeReport(books: Books) {
+	const { request, tx, view } = books;
+	const fund = fundOf(books);
+	const { accounts, rows, others } = await feesBetween(tx, view, {
+		...request,
+		fundId: fund?.id,
+	});
+	const sum = (key: "gross" | "fee", list: { [K in typeof key]?: number }[]) =>
+		total(list.map((row) => row[key] ?? 0));
+	const gross = sum("gross", rows);
+	const fees = sum("fee", rows);
+	const all = total([fees, sum("fee", others)]);
+	const named = books.accounts.filter((row) => accounts.includes(row.id));
+	const account =
+		named.length === 1
+			? `${named[0].code} · ${named[0].name}`
+			: "the accounts for fees";
+	const ledger = total(
+		(await activity(books, request.from, request.to, fund && [fund.id]))
+			.filter((row) => accounts.includes(row.accountId))
+			.map(change),
+	);
+	const lines: Line[] = rows.map((row) => ({
+		kind: "line",
+		label: title(row.kind),
+		entry: row.entry,
+		cells: [row.day, row.reference, row.gross, row.fee, row.gross - row.fee],
+	}));
+	if (rows.length)
+		lines.push({
+			kind: others.length ? "subtotal" : "total",
+			label: others.length ? "Through a processor" : "Total",
+			cells: ["", "", gross, fees, gross - fees],
+		});
+	if (others.length)
+		lines.push(
+			{ kind: "section", label: `Other entries in ${account}` },
+			...others.map(
+				(row): Line => ({
+					kind: "line",
+					level: 1,
+					label: "Entry",
+					entry: row.entry,
+					cells: [row.day, row.reference, null, row.fee, null],
+				}),
+			),
+			{
+				kind: "total",
+				label: "Fees in the general ledger",
+				cells: ["", "", null, all, null],
+			},
+		);
+	return head(
+		books,
+		[
+			{ title: "Date", kind: "text" },
+			{ title: "Details", kind: "text" },
+			{ title: "Gross collected", kind: "amount" },
+			{ title: "Fees", kind: "amount" },
+			{ title: "Net deposited", kind: "amount" },
+		],
+		{
+			about: "Kind",
+			basis: "By the day the fee was recorded, in US dollars",
+			lines,
+			notes: [
+				!named.length
+					? "No account is set for processor fees, and none was recorded."
+					: all === ledger
+						? `The fees agree with ${account} in the general ledger.`
+						: `The general ledger shows ${(ledger / 100).toFixed(2)} of fees in ${account}.`,
+			],
+		},
+	);
+}
+
+const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const lists = {
 	payments: "payments",
 	deposits: "deposits",
 	roll: "roll",
-	fees: "fees",
 	vendors: "vendors",
 } as const;
 function listReport(books: Books, report: Report, id: keyof typeof lists) {
@@ -1002,7 +1098,6 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 	);
 	// One sum for each vendor. The days are in the bills behind it.
 	const sums = id === "vendors";
-	const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 	return head(
 		books,
 		[
@@ -1042,11 +1137,7 @@ function listReport(books: Books, report: Report, id: keyof typeof lists) {
 					: []),
 			],
 			notes:
-				id === "vendors" && !report.privateVendors
-					? ["Your rights do not show vendor bills."]
-					: id === "roll"
-						? ["Invoices of an assessment for several homes."]
-						: [],
+				id === "roll" ? ["Invoices of an assessment for several homes."] : [],
 		},
 	);
 }
@@ -1201,6 +1292,14 @@ export async function buildStatement(
 			fundId: fundOf(books)?.id,
 		});
 	const { report } = request;
+	// Bills have rights of their own. An empty report would say that there are none.
+	if (ofBills.includes(report)) {
+		const lacking = await lacksForBills(tx, actor);
+		requireBilling(
+			!lacking.length,
+			needsRights(`“${reportTitles[report]}”`, lacking),
+		);
+	}
 	switch (report) {
 		case "balance":
 			return balanceSheet(books);
@@ -1216,6 +1315,8 @@ export async function buildStatement(
 			return ledgerReport(books);
 		case "reconciliation":
 			return reconciled(books);
+		case "fees":
+			return feeReport(books);
 		case "receivable":
 		case "payable":
 			return agingReport(books, await rows());

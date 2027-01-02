@@ -4,7 +4,12 @@ import { PageHeader, Toolbar } from "#/components/section";
 import { RecordLink } from "#/features/references/reference";
 import { useSetupSave } from "./chart-view";
 import { books, Failed, FormDialog, loading, text } from "./parts";
-import { type PostingEvent, postingEvents } from "./posting";
+import {
+	needed,
+	type PostingEvent,
+	postingEvents,
+	postingGaps,
+} from "./posting";
 import { accountKinds, type Purpose, purposes } from "./setup";
 import { getPosting } from "./setup.functions";
 import { input } from "./style";
@@ -45,16 +50,7 @@ export function Posting({ setup, figures, scope, open }: PageProps) {
 	const account = (purpose: Purpose) =>
 		setup.accounts.find((row) => row.id === mapping(purpose)?.accountId);
 	const online = query.data?.online ?? false;
-	// Something that cannot post until an account is chosen.
-	const blocked = (event: PostingEvent) =>
-		(!event.online || online) && (!event.apart || funds.length > 1);
-	// A fee is kept from payments online, and from a deposit now and then.
-	const needed = (purpose: Purpose) => purpose !== "processorFees" || online;
-	const missing = (event: PostingEvent) =>
-		[...event.debit, ...event.credit].filter(
-			(side): side is Purpose =>
-				typeof side === "string" && !account(side) && needed(side),
-		);
+	const uses = figures.uses[fund.id];
 	const side = (event: PostingEvent, sides: PostingEvent["debit"]) =>
 		sides.map((one) => {
 			if (typeof one !== "string")
@@ -64,24 +60,36 @@ export function Posting({ setup, figures, scope, open }: PageProps) {
 					</div>
 				);
 			const now = account(one);
-			const label = now ? `${now.code} · ${now.name}` : "Choose account";
+			const missing = !now && needed(event, one, uses, online);
+			const label = now
+				? `${now.code} · ${now.name}`
+				: missing
+					? "Choose account"
+					: "Not set, not needed yet";
 			return setup.settings.editable ? (
 				<button
 					key={one}
 					type="button"
 					title={`${purposes[one][0]}. Choose another account.`}
-					className={`block min-h-8 text-left underline decoration-dotted underline-offset-4 ${now ? "" : blocked(event) && needed(one) ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+					className={`block min-h-8 text-left underline decoration-dotted underline-offset-4 ${now ? "" : missing ? "font-semibold text-destructive" : "text-muted-foreground"}`}
 					onClick={() => setEditing(one)}
 				>
 					{label}
 				</button>
 			) : (
-				<div key={one} className="min-h-8 py-1.5">
-					{now ? label : "Not chosen"}
+				<div
+					key={one}
+					className={`min-h-8 py-1.5 ${now ? "" : missing ? "text-destructive" : "text-muted-foreground"}`}
+				>
+					{missing ? "Not chosen" : label}
 				</div>
 			);
 		});
-	const gaps = new Set(postingEvents.filter(blocked).flatMap(missing)).size;
+	const gaps = postingGaps(
+		setup.mappings.filter((row) => row.fundId === fund.id),
+		uses,
+		online,
+	).size;
 	const current = editing && mapping(editing);
 	const users = postingEvents.filter((event) =>
 		[...event.debit, ...event.credit].includes(editing ?? "cash"),
@@ -134,7 +142,9 @@ export function Posting({ setup, figures, scope, open }: PageProps) {
 						</thead>
 						<tbody>
 							{postingEvents
-								.filter((event) => !event.apart || funds.length > 1)
+								.filter(
+									(event) => event.needs !== "transfers" || funds.length > 1,
+								)
 								.map((event) => {
 									const example = query.data.examples.find(
 										(row) => row.event === event.id && row.fundId === fund.id,

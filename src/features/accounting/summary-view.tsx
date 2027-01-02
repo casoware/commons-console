@@ -8,7 +8,7 @@ import { monthEnd } from "#/features/reports/periods";
 import { getFindings } from "#/features/reports/reports.functions";
 import { FeedState } from "./bank-view";
 import { books, dollars, Figures } from "./parts";
-import { postingEvents } from "./posting";
+import { postingGaps } from "./posting";
 import { Opener, Rows } from "./rows";
 import type { PageProps } from "./workspace";
 
@@ -55,26 +55,14 @@ export function Summary(props: PageProps) {
 		{
 			id: "posting",
 			what: "Accounts that automatic posting still needs",
-			count: funds.reduce(
-				(n, fund) =>
-					n +
-					new Set(
-						postingEvents
-							.filter((event) => !event.online && !event.apart)
-							.flatMap(({ debit, credit }) => [...debit, ...credit])
-							.filter(
-								(side) =>
-									typeof side === "string" &&
-									side !== "processorFees" &&
-									!setup.mappings.some(
-										(row) =>
-											row.fundId === fund.id &&
-											row.purpose === side &&
-											row.accountId,
-									),
-							),
-					).size,
-				0,
+			count: total(
+				funds.map(
+					(fund) =>
+						postingGaps(
+							setup.mappings.filter((row) => row.fundId === fund.id),
+							figures.uses[fund.id],
+						).size,
+				),
 			),
 			go: () => open("posting"),
 		},

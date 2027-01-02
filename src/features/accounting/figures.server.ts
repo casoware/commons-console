@@ -1,9 +1,16 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "#/db";
-import { association, reconciliations } from "#/db/schema";
+import {
+	association,
+	invoices,
+	payables,
+	receipts,
+	reconciliations,
+} from "#/db/schema";
 import { type Actor, can } from "#/features/access/access-sql.server";
 import { needsRight } from "#/features/access/rights";
 import { today } from "#/features/properties/access.server";
+import { lacksForBills } from "#/features/vendors/rights.server";
 import { compareBalances } from "./bank-balance.server";
 import { modify } from "./finance.server";
 import {
@@ -12,10 +19,12 @@ import {
 	bankTransactions,
 	feedExceptions,
 } from "./finance-schema";
+import type { Uses } from "./posting";
 import { ledgerAccounts } from "./schema";
 import { AccountingError } from "./setup.server";
 import { feedHealth } from "./simplefin.server";
 import { openBook, reviewBankLine } from "./statement-book.server";
+import { findTransfers } from "./transfers.server";
 
 /** The numbers that stand beside the work on every accounting page. */
 export async function readFigures(
@@ -99,11 +108,23 @@ export async function readFigures(
 				.from(bankFeed)
 				.where(view);
 			const fed = Object.values(feed?.mapped ?? {});
+			const moved = [...(await findTransfers(tx, view)).keys()];
+			const { rows: used } = await tx.execute<Uses & { fund: string }>(sql`
+ select f.id as fund,exists(select 1 from ${invoices} i where i.fund_id=f.id) or exists(select 1 from ${receipts} r where r.fund_id=f.id) as billing,
+ exists(select 1 from ${payables} p where p.fund_id=f.id and p.state not in ('rejected','void')) as bills,
+ exists(select 1 from journal_line l where l.fund_id=f.id and l.entry_id=any(${sql.param(moved)}::uuid[])) as transfers
+ from fund f where ${view}`);
 			return {
 				access,
+				// The rights somebody would need to see what vendors are owed and paid.
+				lacks: await lacksForBills(tx, actor),
 				today: access.today,
 				// Every time that is shown is the time at the association.
 				zone: access.zone,
+				// What each fund deals with, and so which accounts it needs.
+				uses: Object.fromEntries(
+					used.map(({ fund, ...uses }): [string, Uses] => [fund, uses]),
+				),
 				feed: await feedHealth(tx, view),
 				balances: balances.map((row) => ({
 					accountId: row.account,

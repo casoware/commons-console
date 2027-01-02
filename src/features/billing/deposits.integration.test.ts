@@ -7,6 +7,7 @@ import { migratedDatabase } from "#/db/testing";
 import { changeLine } from "../accounting/statement-lines.server";
 import { plusDays } from "../payments/model";
 import { buildReport } from "../reports/reports.server";
+import { buildStatement } from "../reports/statements.server";
 import { authorize, balances, type Tx } from "./context.server";
 import { createDraft, issueInvoice } from "./invoices.server";
 import type { PaymentInput } from "./model";
@@ -501,14 +502,18 @@ const spent = async () => {
 	);
 	return rows[0].cents;
 };
-// Gross, fee and net of the deposits in the report.
-const kept = async () =>
-	(await report()).reports.fees
-		.map(({ detail, amount }) => [
-			detail?.replace(/^.* · gross/, "gross"),
-			amount,
-		])
-		.sort((a, b) => Number(a[1]) - Number(b[1]));
+// What the report adds up to, which has to be what the fee account holds.
+const kept = async () => {
+	const { lines, notes } = await write((tx) =>
+		buildStatement(tx, treasurer, {
+			report: "fees",
+			from: plusDays(day, -60),
+			to: day,
+		}),
+	);
+	expect(notes).toEqual([expect.stringMatching(/^The fees agree with/)]);
+	return lines.at(-1)?.cells?.slice(2);
+};
 
 it("posts what a processor kept together with the deposit", async () => {
 	const payments = [
@@ -524,11 +529,11 @@ it("posts what a processor kept together with the deposit", async () => {
 		undeposited: -20000,
 	});
 	expect((await spent()) - expense).toBe(590);
-	expect(await kept()).toEqual([["gross $200.00 · fee $5.90", 19410]]);
+	expect(await kept()).toEqual([20000, 590, 19410]);
 	await correct("undeposit", batch);
 	expect(await moved(before)).toMatchObject({ cash: 0, undeposited: 0 });
 	expect(await spent()).toBe(expense);
-	expect(await kept()).toEqual([]);
+	expect(await kept()).toEqual([0, 0, 0]);
 });
 
 it("matches a payout that is less than its deposits, and takes the fee back with the match", async () => {
@@ -600,15 +605,12 @@ it("matches a payout that is less than its deposits, and takes the fee back with
 		expect((await spent()) - expense).toBe(591);
 		expect(await active()).toBe(3);
 		expect(await applied()).toEqual(paid);
-		expect(await kept()).toEqual([
-			["gross $100.00 · fee $2.96", 9704],
-			["gross $100.00 · fee $2.95", 9705],
-		]);
+		expect(await kept()).toEqual([20000, 591, 19409]);
 		await undo();
 		expect(await active()).toBe(0);
 		expect(await applied()).toEqual(paid);
 		expect(await spent()).toBe(expense);
-		expect(await kept()).toEqual([]);
+		expect(await kept()).toEqual([0, 0, 0]);
 		const now = await moved(before);
 		expect(now.cash + now.undeposited).toBe(whole.cash);
 	}

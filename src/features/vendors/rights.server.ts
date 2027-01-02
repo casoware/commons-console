@@ -55,6 +55,21 @@ export function rights(a: Actor) {
 		correct: scoped(...records, "accounting.correct"),
 	};
 }
+/** The rights somebody lacks to see bills and payments of vendors. */
+export async function lacksForBills(
+	tx: Pick<LedgerTransaction, "select">,
+	a: Actor,
+) {
+	const [held] = await tx
+		.select({
+			"vendors.view": can(a, "vendors.view"),
+			"payables.view": can(a, "payables.view"),
+		})
+		.from(association);
+	return (["vendors.view", "payables.view"] as const).filter(
+		(action) => !held?.[action],
+	);
+}
 export async function lock(tx: Tx, access: SQL<boolean>, refusal?: string) {
 	// Serialize duplicate detection, authority changes and credits against payments.
 	const [known] = await tx
